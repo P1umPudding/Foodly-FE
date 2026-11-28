@@ -250,6 +250,7 @@ Standard, Timer-Benachrichtigung im Hintergrund). Nur Test-Builds, Store als eig
 ## Phase 8 — Offline-Modus (native App)
 
 **Stand 2026-11-28:** O1 (#354): Offline-Einstellungen im Profil + IndexedDB-Speicher (`src/api/offline`), noch ohne Sync.
+O2 (#355): Rezepte offline lesen (50 zuletzt geöffnete + „Offline behalten“, Limit-Eviction, Katalog, Bilder, Sync bei Start/Reconnect/Button, Banner).
 
 - Daten **cachen**, solange online; offline bereitstellen (vermutlich lokale
   **SQLite**-DB).
