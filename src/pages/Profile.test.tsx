@@ -9,7 +9,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
 }))
 
-type RequestMethod = Exclude<keyof typeof foodly, 'auth'>
+type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline'>
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
