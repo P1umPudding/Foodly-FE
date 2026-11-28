@@ -22,6 +22,8 @@ import { errorMessage } from '../lib/errorMessage'
 import { useRequest } from '../hooks/useRequest'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useWakeLock } from '../hooks/useWakeLock'
+import { useOfflineEnabled } from '../hooks/useOffline'
+import { useRecipePin } from '../components/recipe/useRecipePin'
 import { canEdit, isOwner } from '../editor/access'
 import { useCurrentUserId, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
 import { TagText } from '../components/TagText'
@@ -109,6 +111,8 @@ export function RecipeDetail() {
     toggle: toggleWakeLock,
   } = useWakeLock()
   const isDesktop = useIsDesktop()
+  const offlineEnabled = useOfflineEnabled()
+  const [pinned, setPinned] = useRecipePin(status === 'ready' ? recipe : null)
 
   useEffect(() => {
     openRecipe(recipeId)
@@ -192,7 +196,7 @@ export function RecipeDetail() {
             {/* Löschen isn't in the mockup's header: a lead decision keeps it reachable behind ⋯ (owner only). On
                 phones ⋯ also takes the action row's two toggles (#301), so there everyone gets it. One element
                 for both layouts, so an open menu survives a resize across the breakpoint. */}
-            {(owner || !isDesktop) && (
+            {(owner || !isDesktop || offlineEnabled) && (
               <DropdownMenu modal={false}>
                 <Tooltip>
                   {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs, so it can't sit under
@@ -239,9 +243,18 @@ export function RecipeDetail() {
                           Bildschirm anlassen
                         </DropdownMenuCheckboxItem>
                       )}
-                      {owner && <DropdownMenuSeparator />}
                     </>
                   )}
+                  {offlineEnabled && (
+                    <DropdownMenuCheckboxItem
+                      checked={pinned}
+                      onCheckedChange={setPinned}
+                      onSelect={(e) => e.preventDefault()}
+                    >
+                      Offline behalten
+                    </DropdownMenuCheckboxItem>
+                  )}
+                  {owner && (!isDesktop || offlineEnabled) && <DropdownMenuSeparator />}
                   {owner && (
                     <DropdownMenuItem
                       variant="destructive"

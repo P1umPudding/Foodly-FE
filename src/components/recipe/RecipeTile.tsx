@@ -5,7 +5,7 @@ import { RatingMeta } from './Stars'
 import { RoleCollabIndicator } from './RoleCollabIndicator'
 import { CategoryLine } from './CategoryDots'
 import { formatMinutes, visibleRating } from '../../api/views'
-import { recipeImageSrc } from '../../api/assets'
+import { useRecipeImageSrc } from './useRecipeImageSrc'
 import { useCurrentUserId, useUser } from '../../catalog/CatalogProvider'
 import { useImageFailed } from './failedImages'
 import type { Recipe, UserCategory } from '../../api/protocol'
@@ -21,7 +21,7 @@ export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; catego
   const me = useCurrentUserId()
   const owner = useUser(recipe.owner)
   const rating = visibleRating(recipe, me)
-  const src = recipe.mainImage !== null ? recipeImageSrc(recipe.mainImage) : null
+  const src = useRecipeImageSrc(recipe.mainImage)
   // A photo that fails to load turns the tile into the typographic one.
   const { failed, onError } = useImageFailed(src)
   const photo = failed ? null : src

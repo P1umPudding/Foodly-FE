@@ -17,6 +17,7 @@ import { Brand } from './BrandMark'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { useNavState } from './useNavState'
 import { FOCUS_RING } from '../focusRing'
+import { OfflineBanner } from './OfflineBanner'
 import { ProfileLink } from './ProfileLink'
 import { Sidebar, loadSidebarCollapsed, saveSidebarCollapsed } from './Sidebar'
 import { TabBar } from './TabBar'
@@ -141,6 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <TimerPanel />
               {!isDesktop && onMainPage && <ProfileLink variant="avatar" />}
             </header>
+            <OfflineBanner />
             <main className="flex-1">{children}</main>
           </div>
           {tabBar && <TabBar />}

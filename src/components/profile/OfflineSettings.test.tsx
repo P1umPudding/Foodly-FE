@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearOfflineStore, offlineGet, offlinePut } from '../../api/offline'
+import { foodly } from '../../api'
 import { OfflineSettings, formatMb } from './OfflineSettings'
 
 const KEY = 'foodly.offline.settings'
@@ -81,6 +82,29 @@ describe('OfflineSettings', () => {
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
     expect(await offlineGet('recipes', '1')).toBeUndefined()
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})
+
+describe('Jetzt synchronisieren', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('runs the sync and shows when it last ran', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
+    const sync = vi.spyOn(foodly.offline, 'sync').mockResolvedValue('done')
+    vi.spyOn(foodly.offline, 'syncedAt').mockResolvedValue(undefined)
+    render(<OfflineSettings />)
+    await waitFor(() => expect(screen.getByTestId('offline-synced').textContent).toBe('Noch nie synchronisiert'))
+
+    vi.spyOn(foodly.offline, 'syncedAt').mockResolvedValue(new Date(2026, 10, 28, 17, 5).getTime())
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Jetzt synchronisieren' })))
+    expect(sync).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByTestId('offline-synced').textContent).toBe('Zuletzt: 28.11.26, 17:05'))
+  })
+
+  it('is disabled while offline mode is off', async () => {
+    render(<OfflineSettings />)
+    expect(screen.getByRole('button', { name: 'Jetzt synchronisieren' }).hasAttribute('disabled')).toBe(true)
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 })
 
