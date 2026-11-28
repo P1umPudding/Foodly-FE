@@ -189,3 +189,16 @@ describe('offline cache per user', () => {
     await expect(again.getRecipe(5)).rejects.toThrow('Offline nicht verfügbar')
   })
 })
+
+describe('without an offline store', () => {
+  it('reports nothing pinned and no sync instead of rejecting', async () => {
+    vi.stubGlobal('indexedDB', undefined)
+    try {
+      const foodly = await load()
+      await expect(foodly.offline.isPinned(5)).resolves.toBe(false)
+      await expect(foodly.offline.syncedAt()).resolves.toBeUndefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

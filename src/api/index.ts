@@ -193,9 +193,10 @@ const offline = {
   subscribe: subscribeOffline,
   enabled: offlineEnabled,
   imageUrl: offlineImageUrl,
+  // Never rejects: without a usable store (no IndexedDB, private mode) nothing is pinned.
   isPinned: (id: RecipeId): Promise<boolean> => {
     const userId = currentUserId()
-    return userId === null ? Promise.resolve(false) : isRecipePinned(userId, id)
+    return userId === null ? Promise.resolve(false) : isRecipePinned(userId, id).catch(() => false)
   },
   // Upserts: the recipe may have been opened before offline mode was switched on.
   setPinned: async (recipe: Recipe, pinned: boolean): Promise<void> => {
@@ -207,7 +208,7 @@ const offline = {
   },
   syncedAt: (): Promise<number | undefined> => {
     const userId = currentUserId()
-    return userId === null ? Promise.resolve(undefined) : readSyncedAt(userId)
+    return userId === null ? Promise.resolve(undefined) : readSyncedAt(userId).catch(() => undefined)
   },
   sync: () => {
     const userId = currentUserId()
