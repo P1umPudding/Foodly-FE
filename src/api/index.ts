@@ -10,7 +10,8 @@ import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import {
   cacheRecipe,
-  clearOfflineStore,
+  claimOfflineCache,
+  clearOfflineCache,
   enforceOfflineLimits,
   isOffline,
   isRecipePinned,
@@ -72,12 +73,13 @@ function resetSessionCaches(): void {
 }
 if (!USE_MOCKS) {
   let cachesFor = session.session()?.userId ?? null
+  // The offline copy outlives an expiry (the same user signs in again), not a sign-out or another user.
+  if (cachesFor !== null) void claimOfflineCache(cachesFor).catch(() => {})
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    // The offline copy outlives an expiry (same user signs in again), not another user or a sign-out.
-    if (event?.reason === 'signed-out' || (userId !== null && cachesFor !== null && userId !== cachesFor))
-      void clearOfflineStore().catch(() => {})
+    if (event?.reason === 'signed-out') void clearOfflineCache().catch(() => {})
+    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId).catch(() => {})
     cachesFor = userId
   })
 }
@@ -96,7 +98,7 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
-    void clearOfflineStore().catch(() => {})
+    void clearOfflineCache().catch(() => {})
     return session.signOut()
   },
 }
@@ -158,7 +160,11 @@ const limitBytes = () => loadOfflineSettings().limitMb * 1_000_000
 async function cacheOpenedRecipe(userId: number, recipe: Recipe): Promise<void> {
   await cacheRecipe(userId, recipe, { opened: true })
   await enforceOfflineLimits(limitBytes())
-  void cacheRecipeImages(recipe)
+  void storeImagesOf(userId, recipe)
+}
+
+function storeImagesOf(userId: number, recipe: Recipe): Promise<void> {
+  return cacheRecipeImages(recipe)
     .then(() => cacheRecipe(userId, recipe, { onlyIfCached: true }))
     .then(() => enforceOfflineLimits(limitBytes()))
     .catch(ignore)
@@ -197,6 +203,7 @@ const offline = {
     if (userId === null) return
     await cacheRecipe(userId, recipe, { pinned })
     await enforceOfflineLimits(limitBytes())
+    if (pinned) void storeImagesOf(userId, recipe)
   },
   syncedAt: (): Promise<number | undefined> => {
     const userId = currentUserId()

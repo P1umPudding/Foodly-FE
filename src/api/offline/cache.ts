@@ -1,7 +1,7 @@
 // Recipes kept for offline reading (O2): the recently opened ones plus pins, per user. Every write goes through one
 // chain, so a write-through and a pin toggle at the same moment can't overwrite each other.
 import type { Recipe, RecipeId } from '../protocol'
-import { offlineDelete, offlineEntries, offlineGet, offlinePut, sizeOf } from './db'
+import { clearOfflineStore, offlineDelete, offlineEntries, offlineGet, offlineKeys, offlinePut, sizeOf } from './db'
 
 export const MAX_UNPINNED = 50
 
@@ -32,6 +32,43 @@ function stamp(): number {
 
 const recipeKey = (userId: number, id: RecipeId) => `${userId}:${id}`
 const catalogKey = (userId: number, name: string) => `${userId}:catalog:${name}`
+
+// The user the stored copy belongs to, kept beside the store: after an expiry or a reload there is no session to
+// compare with, and the next one to sign in may be someone else.
+const OWNER_KEY = 'foodly.offline.owner'
+
+const readOwner = () => {
+  try {
+    return localStorage.getItem(OWNER_KEY)
+  } catch {
+    return null
+  }
+}
+const writeOwner = (userId: number | null) => {
+  try {
+    if (userId === null) localStorage.removeItem(OWNER_KEY)
+    else localStorage.setItem(OWNER_KEY, String(userId))
+  } catch {
+    // Without Web Storage the store can't be told apart; reads still filter by user.
+  }
+}
+
+// On the write chain, so a write still in flight can't put the previous user's entry back after the clear.
+export function clearOfflineCache(): Promise<void> {
+  return serial(async () => {
+    writeOwner(null)
+    await clearOfflineStore()
+  })
+}
+
+// A different user than the one the store holds: it is emptied first.
+export function claimOfflineCache(userId: number): Promise<void> {
+  return serial(async () => {
+    const owner = readOwner()
+    if (owner !== null && owner !== String(userId)) await clearOfflineStore()
+    writeOwner(userId)
+  })
+}
 
 export function imageHashes(recipe: Recipe): string[] {
   const all = recipe.mainImage ? [recipe.mainImage, ...recipe.images] : recipe.images
@@ -131,7 +168,7 @@ export function enforceOfflineLimits(limitBytes: number): Promise<void> {
     )
     await Promise.all([...evicted].map((key) => offlineDelete('recipes', key)))
     const used = new Set(entries.filter((e) => !evicted.has(e.key)).flatMap((e) => imageHashes(e.value.recipe)))
-    const images = await offlineEntries('images')
-    await Promise.all(images.filter((i) => !used.has(i.key)).map((i) => offlineDelete('images', i.key)))
+    const images = await offlineKeys('images')
+    await Promise.all(images.filter((hash) => !used.has(hash)).map((hash) => offlineDelete('images', hash)))
   })
 }

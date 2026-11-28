@@ -14,13 +14,13 @@ describe('OfflineBanner', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
     render(<OfflineBanner />)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByTestId('offline-banner').textContent).toBe('')
 
     online = false
     act(() => void window.dispatchEvent(new Event('offline')))
-    expect(screen.getByRole('status').textContent).toBe('Offline – zeigt gespeicherte Rezepte')
+    expect(screen.getByTestId('offline-banner').textContent).toBe('Offline – zeigt gespeicherte Rezepte')
 
     act(() => saveOfflineSettings(DEFAULT_OFFLINE_SETTINGS))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByTestId('offline-banner').textContent).toBe('')
   })
 })

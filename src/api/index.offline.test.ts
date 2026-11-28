@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
-import { clearOfflineStore } from './offline/db'
+import { clearOfflineStore, offlineKeys } from './offline/db'
 
 const ME = 1
 
@@ -143,5 +143,49 @@ describe('offline reading (mock)', () => {
     const first = await foodly.getRecipe(1)
     online = false
     expect((await foodly.getRecipe(1)).name).toBe(first.name)
+  })
+})
+
+describe('offline cache per user', () => {
+  it('is emptied when another user signs in after the session ended', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+
+    // A's session ends without a sign-out (expiry); B's session is there on the next start.
+    seedSession({ userId: 2 })
+    const next = await load()
+    online = false
+    // Let the claim on the write chain run first.
+    await next.offline.isPinned(5)
+    seedSession({ userId: ME })
+    const back = await load()
+    await back.offline.isPinned(5)
+    await expect(back.getRecipe(5)).rejects.toThrow('Offline nicht verfügbar')
+  })
+
+  it('keeps the copy for the same user across a reload', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+    const reloaded = await load()
+    await reloaded.offline.isPinned(5)
+    online = false
+    expect((await reloaded.getRecipe(5)).id).toBe(5)
+  })
+
+  it('is emptied on sign-out', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+    fetchSpy.mockResolvedValue(jsonResponse(204))
+    await foodly.auth.signOut()
+    // The clear runs in the background of the sign-out.
+    await vi.waitFor(async () => expect(await offlineKeys('recipes')).toEqual([]))
+    seedSession({ userId: ME })
+    const again = await load()
+    await again.offline.isPinned(5)
+    online = false
+    await expect(again.getRecipe(5)).rejects.toThrow('Offline nicht verfügbar')
   })
 })

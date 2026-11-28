@@ -59,6 +59,11 @@ export function offlineDelete(store: OfflineStoreName, key: string): Promise<voi
   })
 }
 
+// Keys only: the image store holds the bytes, which a getAll() would pull into memory.
+export function offlineKeys(store: OfflineStoreName): Promise<string[]> {
+  return withDb(async (db) => (await request(db.transaction(store).objectStore(store).getAllKeys())).map(String))
+}
+
 export function offlineEntries<T = unknown>(store: OfflineStoreName): Promise<{ key: string; value: T }[]> {
   return withDb(async (db) => {
     const os = db.transaction(store).objectStore(store)
