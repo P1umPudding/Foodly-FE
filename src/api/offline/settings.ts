@@ -54,10 +54,18 @@ export function loadOfflineSettings(): OfflineSettings {
   }
 }
 
+const settingsListeners = new Set<() => void>()
+
+export function subscribeOfflineSettings(notify: () => void): () => void {
+  settingsListeners.add(notify)
+  return () => settingsListeners.delete(notify)
+}
+
 export function saveOfflineSettings(settings: OfflineSettings): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...settings, limitMb: clampLimit(settings.limitMb) }))
   } catch {
     // Quota or a blocked storage: the choice still holds for this visit.
   }
+  settingsListeners.forEach((notify) => notify())
 }
