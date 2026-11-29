@@ -57,10 +57,6 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
   }
 
   useEffect(() => {
-    onEditingChange?.(editing)
-  }, [editing, onEditingChange])
-
-  useEffect(() => {
     return () => {
       stopMomentum()
       if (invalidTimer.current !== null) window.clearTimeout(invalidTimer.current)
@@ -111,6 +107,7 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
     setInvalid(false)
     closed.current = false
     setEditing(true)
+    onEditingChange?.(true)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -179,6 +176,7 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
     closed.current = true
     refocus.current = focusWheel
     setEditing(false)
+    onEditingChange?.(false)
   }
 
   const commit = (focusWheel: boolean) => {
