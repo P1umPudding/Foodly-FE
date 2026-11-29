@@ -79,7 +79,11 @@ function scale(values: Partial<Totals>, factor: number): Partial<Totals> {
 
 // Sum for the recipe at base size. `missing` names every line left out: free text, unknown ingredient, no amount
 // or a unit without a gram conversion.
-export function computeNutrition(recipe: Pick<Recipe, 'sections'>): { base: Totals; counted: number; missing: string[] } {
+export function computeNutrition(recipe: Pick<Recipe, 'sections'>): {
+  base: Totals
+  counted: number
+  missing: string[]
+} {
   const base = zero()
   const missing: string[] = []
   let counted = 0

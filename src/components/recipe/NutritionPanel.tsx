@@ -46,7 +46,9 @@ export function NutritionPanel({
       </p>
       {view.missing.length > 0 && (
         <p className="mt-1 text-xs text-muted-foreground">
-          {nothing ? 'Nicht berechenbar' : `Ohne ${view.missing.length} ${view.missing.length === 1 ? 'Zutat' : 'Zutaten'} berechnet`}
+          {nothing
+            ? 'Nicht berechenbar'
+            : `Ohne ${view.missing.length} ${view.missing.length === 1 ? 'Zutat' : 'Zutaten'} berechnet`}
           : {view.missing.join(', ')}
         </p>
       )}

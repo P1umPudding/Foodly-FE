@@ -54,7 +54,10 @@ describe('NutritionSection', () => {
   it('says when nothing can be computed', async () => {
     render(
       <NutritionSection
-        recipe={{ ...recipe, sections: [{ ...recipe.sections[0], ingredients: [ingredient(3, 'Gewürz X', '1', null)] }] }}
+        recipe={{
+          ...recipe,
+          sections: [{ ...recipe.sections[0], ingredients: [ingredient(3, 'Gewürz X', '1', null)] }],
+        }}
         factor={1}
       />,
     )
