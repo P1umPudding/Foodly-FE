@@ -1,10 +1,18 @@
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
+import { afterAll, afterEach, describe, it, expect, vi } from 'vitest'
 import { checkboxLabels } from '../../../test/checkboxes'
 import { TagFilter } from './TagFilter'
+import { resetTagIconCache } from '../../../api/assets'
 import type { ListState } from '../../../list/state'
 import type { Tag } from '../../../api/protocol'
+
+// The mode is read when the modules load, so pin mock mode before the imports run (vi.hoisted): there the icon
+// src is known at once, without a fetch.
+vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
+
+afterEach(() => resetTagIconCache())
+afterAll(() => vi.unstubAllEnvs())
 
 const tags: Tag[] = ['schnell', 'günstig', 'vegan', 'vegetarisch', 'scharf'].map((id) => ({ id, svg: null }) as Tag)
 
@@ -63,5 +71,23 @@ describe('TagFilter, order and hint', () => {
     const many = Array.from({ length: 45 }, (_, i) => ({ id: `t${i}`, svg: null }) as Tag)
     render(<TagFilter tags={many} selected={[]} set={() => {}} />)
     expect(checkboxLabels()).toHaveLength(40)
+  })
+})
+
+describe('TagFilter, icons', () => {
+  it('shows the icon of a tag in its row, decorative next to the name', () => {
+    const withIcon = [
+      { id: 'vegan', svg: 'vegan' },
+      { id: 'scharf', svg: null },
+    ] as Tag[]
+    render(<TagFilter tags={withIcon} selected={[]} set={() => {}} />)
+
+    expect(checkboxLabels()).toEqual(['vegan', 'scharf'])
+    const icon = (name: string) =>
+      Array.from(screen.getByRole<HTMLInputElement>('checkbox', { name }).labels ?? [])
+        .map((label) => label.querySelector('img'))
+        .find(Boolean)
+    expect(icon('vegan')?.getAttribute('alt')).toBe('')
+    expect(icon('scharf')).toBeUndefined()
   })
 })
