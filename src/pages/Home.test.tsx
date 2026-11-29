@@ -158,9 +158,9 @@ describe('Home', () => {
       await screen.findByText('Noch nichts zu sehen')
       await waitFor(() => expect(within(sideColumn()).queryByRole('region', { name: 'Geteilt mit dir' })).toBeNull())
       const regions = within(sideColumn()).getAllByRole('region')
-      expect(regions.map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading').textContent)).toEqual(
-        ['Gruppen'],
-      )
+      expect(
+        regions.map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading').textContent),
+      ).toEqual(['Gruppen'])
       within(sideColumn()).getByText('Gruppen kommen bald.')
     })
   })

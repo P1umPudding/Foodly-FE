@@ -84,11 +84,15 @@ function CategoryPageRoute() {
 function GroupPageRoute() {
   const { id } = useParams()
   return (
-    <LazyRoute title="Gruppe" exit={HOME} fallback={
+    <LazyRoute
+      title="Gruppe"
+      exit={HOME}
+      fallback={
         <Page className="pb-10 phone:pb-24">
           <Skeleton className="h-8 w-[40%] rounded-sm" />
         </Page>
-      }>
+      }
+    >
       <GroupPage key={id} />
     </LazyRoute>
   )

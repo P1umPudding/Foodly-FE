@@ -29,10 +29,12 @@ function MockGroupPage() {
   const { id: idParam } = useParams()
   const id = parseNumericId(idParam)
   const userId = useCurrentUserId()
-  const { status, data: group, error, reload } = useRequest(
-    () => (id === null ? Promise.resolve(null) : foodly.getGroup(id)),
-    [id, userId],
-  )
+  const {
+    status,
+    data: group,
+    error,
+    reload,
+  } = useRequest(() => (id === null ? Promise.resolve(null) : foodly.getGroup(id)), [id, userId])
 
   if (status === 'ready' && !group) return <NotFound />
   return (
