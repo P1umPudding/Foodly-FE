@@ -31,6 +31,7 @@ import { plainTagText } from '../components/tagTokens'
 import { Rating } from '../components/recipe/Rating'
 import { TagChips } from '../components/recipe/TagChips'
 import { SectionBlock } from '../components/recipe/SectionBlock'
+import { NutritionSection } from '../components/recipe/NutritionSection'
 import { PortionScaler } from '../components/recipe/PortionScaler'
 import { WakeLockToggle } from '../components/WakeLockToggle'
 import { CompactToggle } from '../components/CompactToggle'
@@ -418,6 +419,8 @@ export function RecipeDetail() {
               onToggle={toggleChecked}
             />
           ))}
+
+          <NutritionSection recipe={recipe} factor={factor} />
 
           {currentUserId !== null && (
             <Suspense fallback={null}>

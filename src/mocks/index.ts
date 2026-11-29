@@ -260,6 +260,8 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       updated.editors = existing.editors
       updated.viewers = existing.viewers
       updated.rating = existing.rating
+      // The editor doesn't carry imported nutrition (#351), so an autosave must not drop it.
+      updated.nutrition = existing.nutrition
       mockData.recipes[index] = updated
       return updated
     }

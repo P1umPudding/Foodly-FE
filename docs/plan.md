@@ -312,6 +312,9 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
     `phases/phase-0-datenaufbereitung.md` und `protocol.ts`). Offen: die Werte
     selbst im Modell + die **Aggregation pro Rezept** (Summe über Zutaten ×
     Menge — braucht verlässliche Mengen/Einheiten, vgl. Mengenverzeichnis).
+  - Platzhalter (#351): einklappbarer Abschnitt „Nährwerte“ auf der Detailseite (lazy), pro Portion und gesamt, aus
+    der statischen Tabelle `src/nutrition/` (Mock und REST gleich); optionales Rezeptfeld `nutrition` (Import, #358)
+    geht vor. Echte Daten/Dichten: #389.
 - (weiteres nach Bedarf)
 
 ---
