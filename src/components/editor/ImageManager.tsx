@@ -95,6 +95,7 @@ export function ImageManager({
         multiple
         accept="image/png,image/jpeg,image/webp"
         aria-label="Fotos hinzufügen"
+        aria-describedby={offline ? 'image-upload-offline' : undefined}
         disabled={uploading || disabled || offline}
         // sr-only, not hidden: the input stays reachable by Tab; the tiles below show its focus.
         className="sr-only"
@@ -105,7 +106,11 @@ export function ImageManager({
           if (files.length > 0) void upload(files)
         }}
       />
-      {offline && <p className="mb-2 text-sm text-muted-foreground">Fotos hinzufügen ist offline nicht möglich.</p>}
+      {offline && (
+        <p id="image-upload-offline" className="mb-2 text-sm text-muted-foreground">
+          Fotos hinzufügen ist offline nicht möglich.
+        </p>
+      )}
 
       {mainImage !== null ? (
         <ImageMenu

@@ -96,12 +96,12 @@ function resetSessionCaches(): void {
 if (!USE_MOCKS) {
   let cachesFor = session.session()?.userId ?? null
   // The offline copy outlives an expiry (the same user signs in again), not a sign-out or another user.
-  if (cachesFor !== null) void claimOfflineCache(cachesFor).catch(() => {})
+  if (cachesFor !== null) void claimOfflineCache(cachesFor, resetQueueState).catch(() => {})
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    if (event?.reason === 'signed-out') void clearOfflineCache().then(resetQueueState, () => {})
-    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId).catch(() => {})
+    if (event?.reason === 'signed-out') void clearOfflineCache(resetQueueState).catch(() => {})
+    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId, resetQueueState).catch(() => {})
     cachesFor = userId
   })
 }
@@ -120,7 +120,7 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
-    void clearOfflineCache().then(resetQueueState, () => {})
+    void clearOfflineCache(resetQueueState).catch(() => {})
     return session.signOut()
   },
 }
@@ -279,8 +279,15 @@ async function queueRecipeWrite(userId: number, id: RecipeId, input: CreateRecip
     readCachedRecipe(userId, id),
     readCatalog<Ingredient[]>(userId, 'ingredients'),
   ])
-  const recipe = toLocalRecipe(id, input, base, ingredients ?? [], userId)
-  await enqueue(userId, op)
+  // The op may land under the real id if the recipe's create finished uploading meanwhile; the copy follows it.
+  const queuedAs = (await enqueue(userId, op)) ?? id
+  const recipe = toLocalRecipe(
+    queuedAs,
+    input,
+    base ?? (await readCachedRecipe(userId, queuedAs)),
+    ingredients ?? [],
+    userId,
+  )
   await cacheRecipe(userId, recipe)
   return recipe
 }
@@ -353,7 +360,13 @@ const offline = {
   onQueueEvent,
   resolveId: resolveRecipeId,
   upload,
-  resetQueue: resetQueueState,
+  // Resolves once the waiting changes and the temp-id aliases of the signed-in user are known.
+  loadQueue: async (): Promise<void> => {
+    const userId = currentUserId()
+    if (userId !== null) await ensureQueueLoaded(userId)
+  },
+  // „Cache leeren“: recipes, images and waiting changes of this device.
+  clear: () => clearOfflineCache(resetQueueState),
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)

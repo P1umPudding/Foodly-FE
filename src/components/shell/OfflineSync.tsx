@@ -8,6 +8,7 @@ import { useRefreshCategories } from '../../catalog/CatalogProvider'
 
 // Detail and cook mode, not the editor: a new URL there would reload the recipe and replace the draft being typed.
 // The editor keeps writing through the temp id, which the API resolves.
+const ignore = () => {}
 const TEMP_RECIPE_PATH = /^\/recipes\/(-\d+)(\/cook.*)?$/
 
 export function OfflineSync() {
@@ -59,10 +60,16 @@ export function OfflineSync() {
       if (real !== Number(match[1]))
         void navigate(`/recipes/${real}${match[2] ?? ''}${location.search}`, { replace: true })
     }
-    replaceTempUrl()
-    return foodly.offline.onQueueEvent((event) => {
+    // After a reload the aliases load from the store first.
+    let live = true
+    void foodly.offline.loadQueue().then(() => live && replaceTempUrl(), ignore)
+    const unsubscribe = foodly.offline.onQueueEvent((event) => {
       if (event.type === 'idChanged') replaceTempUrl()
     })
+    return () => {
+      live = false
+      unsubscribe()
+    }
   }, [location.pathname, location.search, navigate])
 
   return null

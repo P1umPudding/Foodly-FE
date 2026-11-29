@@ -1,12 +1,13 @@
 // „Daten laden“: upload waiting changes first (O3), then refresh every cached recipe and the catalogs. Only in the
-// foreground, online, with offline mode on and the network the „Hochladen“ / „Laden“ settings allow. The fetchers are the live ones from index.ts (passed in, so this
-// file never imports it): a sync must neither count as opening a recipe nor fall back to the cache.
+// foreground, online, with offline mode on and the network the „Hochladen“ / „Laden“ settings allow. The fetchers
+// are the live ones from index.ts (passed in, so this file never imports it): a sync must neither count as opening
+// a recipe nor fall back to the cache.
 import { connectionType } from '../../native/network'
 import type { Recipe, RecipeId } from '../protocol'
 import { cacheRecipe, enforceOfflineLimits, listCachedRecipes, writeCatalog } from './cache'
 import { offlineGet, offlinePut } from './db'
 import { cacheRecipeImages } from './images'
-import { ensureQueueLoaded, isTempId, pendingRecipeIds } from './queue'
+import { ensureQueueLoaded, hasPendingCategoryOps, isTempId, pendingRecipeIds } from './queue'
 import { loadOfflineSettings, type Transfer } from './settings'
 
 export type SyncDeps = {
@@ -46,7 +47,10 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
   running = (async () => {
     // Joins the upload started above (one at a time): local edits must reach the server before the download.
     if (deps.upload && canUpload()) await deps.upload().catch(() => {})
+    await ensureQueueLoaded(userId)
     for (const [name, load] of Object.entries(deps.catalogs)) {
+      // The local category lists hold assignments still waiting for upload.
+      if (name === 'categories' && hasPendingCategoryOps()) continue
       try {
         await writeCatalog(userId, name, await load())
       } catch {

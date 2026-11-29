@@ -120,9 +120,10 @@ describe('flushQueue', () => {
     expect(await readCachedRecipe(ME, tempId)).toBeUndefined()
     expect((await readCachedRecipe(ME, 42))?.id).toBe(42)
     expect(events).toContainEqual({ type: 'idChanged', tempId: -1, realId: 42 })
-    // A later edit through the old id lands on the real recipe.
-    resetQueueState()
+    // Temp ids keep counting down, so a new offline recipe never reuses an uploaded one's id.
     expect(await nextTempId(ME)).toBe(-2)
+    // An op queued through the old id lands on the real recipe.
+    expect(await enqueue(ME, { kind: 'update', id: tempId, input: body('später') })).toBe(42)
   })
 
   it('an edit made while the create is on the wire is not lost', async () => {

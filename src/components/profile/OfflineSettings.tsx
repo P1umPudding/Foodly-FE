@@ -18,7 +18,6 @@ import {
   cn,
 } from '@postxl/ui-components'
 import {
-  clearOfflineStore,
   isOfflineStoreAvailable,
   LIMIT_MAX_MB,
   LIMIT_MIN_MB,
@@ -99,6 +98,10 @@ export function OfflineSettings() {
   }, [limitDraft])
   const [confirmOpen, setConfirmOpen] = useState(false)
   const off = !settings.enabled
+  // Switching off with changes still waiting would strand them: writes would go live, and the old queue would
+  // replace those edits once offline mode came back on.
+  const { pending } = useOfflineQueue()
+  const lockedOn = settings.enabled && pending > 0
 
   return (
     <section aria-labelledby="profile-offline">
@@ -112,10 +115,17 @@ export function OfflineSettings() {
           </span>
           <Switch
             aria-labelledby="offline-mode"
+            aria-describedby={lockedOn ? 'offline-mode-locked' : undefined}
             checked={settings.enabled}
+            disabled={lockedOn}
             onCheckedChange={(enabled) => update({ enabled })}
           />
         </div>
+        {lockedOn && (
+          <p id="offline-mode-locked" className="px-3 pb-3 text-sm text-muted-foreground">
+            {`Ausschalten erst nach dem Hochladen möglich (${pendingLabel(pending)}).`}
+          </p>
+        )}
         <div className={SEGMENT_ROW}>
           <span id="offline-download" className={LABEL}>
             Laden
@@ -286,8 +296,7 @@ function ClearCacheDialog({
     setPending(true)
     setError(null)
     try {
-      await clearOfflineStore()
-      foodly.offline.resetQueue()
+      await foodly.offline.clear()
       onCleared()
       onOpenChange(false)
     } catch (e) {

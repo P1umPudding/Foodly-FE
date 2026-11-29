@@ -85,7 +85,9 @@ export type QueueEvent =
   | { type: 'uploaded'; kinds: QueuedOp['kind'][] }
 
 let loadedFor: number | null = null
-let loading: Promise<void> | null = null
+let loading: { userId: number; done: Promise<void> } | null = null
+// Bumped by every reset: a load or an upload step that started before it must not bring cleared data back.
+let generation = 0
 let ops: QueuedOp[] = []
 let aliases = new Map<RecipeId, RecipeId>()
 let state: QueueState = { pending: 0, failed: null }
@@ -114,24 +116,29 @@ export function onQueueEvent(fn: (event: QueueEvent) => void): () => void {
 // Null when the mirror is already loaded, so callers can stay synchronous on the common path.
 export function ensureQueueLoaded(userId: number): Promise<void> | null {
   if (loadedFor === userId) return null
-  if (loading) return loading
-  loading = (async () => {
+  if (loading?.userId === userId) return loading.done
+  const startedIn = generation
+  const done = (async () => {
     const [stored, storedAliases] = await Promise.all([
       offlineGet<QueuedOp[]>('queue', queueKey(userId)),
       offlineGet<Record<string, RecipeId>>('meta', aliasKey(userId)),
     ])
+    if (startedIn !== generation) return
     ops = stored ?? []
     aliases = new Map(Object.entries(storedAliases ?? {}).map(([temp, real]) => [Number(temp), real]))
     loadedFor = userId
     setState({ pending: ops.length, failed: null })
   })().finally(() => {
-    loading = null
+    if (loading?.done === done) loading = null
   })
-  return loading
+  loading = { userId, done }
+  return done
 }
 
 // Sign-out, user switch or „Cache leeren“ emptied the store.
 export function resetQueueState(): void {
+  generation++
+  loading = null
   loadedFor = null
   ops = []
   aliases = new Map()
@@ -151,6 +158,8 @@ export function hasPendingOps(recipeIds: RecipeId[], categoryId?: UserCategoryId
   )
 }
 
+export const hasPendingCategoryOps = () => ops.some((o) => o.kind === 'categoryRecipes')
+
 export function pendingRecipeIds(): Set<RecipeId> {
   return new Set(ops.map(recipeOf).filter((id): id is RecipeId => id !== null))
 }
@@ -161,9 +170,22 @@ async function store(userId: number, next: QueuedOp[]) {
   setState({ pending: next.length })
 }
 
-export async function enqueue(userId: number, op: NewOp): Promise<void> {
+// Ids go through the alias map inside the write step: a create that finished uploading between the caller's
+// resolve and this step would otherwise leave a temp id behind, which the server rejects and which stops the queue.
+// Resolves the recipe id the op was queued under.
+function withAliases(op: NewOp): NewOp {
+  if (op.kind === 'create') return op
+  if (op.kind === 'categoryRecipes') return { ...op, recipeIds: op.recipeIds.map(resolveRecipeId) }
+  return { ...op, id: resolveRecipeId(op.id) }
+}
+
+export async function enqueue(userId: number, op: NewOp): Promise<RecipeId | null> {
   await ensureQueueLoaded(userId)
-  await serial(() => store(userId, enqueueOp(ops, op, inFlight)))
+  return serial(async () => {
+    const resolved = withAliases(op)
+    await store(userId, enqueueOp(ops, resolved, inFlight))
+    return recipeOf(resolved)
+  })
 }
 
 export function nextTempId(userId: number): Promise<RecipeId> {
@@ -212,6 +234,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
   }
   flushing = (async () => {
     await ensureQueueLoaded(userId)
+    const startedIn = generation
     const sent: QueuedOp['kind'][] = []
     do {
       dirty = false
@@ -221,7 +244,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
           inFlight = op?.seq ?? null
           return op
         })
-        if (!head || loadedFor !== userId) break
+        if (!head || startedIn !== generation) break
         let result: unknown
         try {
           result = await send(head, deps)
@@ -235,7 +258,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
         }
         markReachable(true)
         sent.push(head.kind)
-        await uploaded(userId, head, result)
+        await uploaded(userId, head, result, startedIn)
       }
     } while (dirty)
     setState({ failed: null })
@@ -247,10 +270,12 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
   return flushing
 }
 
-async function uploaded(userId: number, op: QueuedOp, result: unknown) {
+async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn: number) {
   const tempId = op.kind === 'create' ? op.tempId : null
   const created = tempId !== null ? (result as Recipe) : null
-  await serial(async () => {
+  const current = await serial(async () => {
+    // Cleared (sign-out, „Cache leeren“) while the request was out: nothing to write back.
+    if (startedIn !== generation) return false
     let next = ops.filter((o) => o.seq !== op.seq)
     if (created && tempId !== null) {
       next = rewriteTempId(next, tempId, created.id)
@@ -259,7 +284,9 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown) {
     }
     inFlight = null
     await store(userId, next)
+    return true
   })
+  if (!current) return
   if (created && tempId !== null) {
     await renameCachedRecipe(userId, tempId, created, hasPendingOps([created.id])).catch(() => {})
     emit({ type: 'idChanged', tempId, realId: created.id })

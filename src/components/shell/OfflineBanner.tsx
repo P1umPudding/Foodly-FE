@@ -1,4 +1,4 @@
-import { WifiOff } from 'lucide-react'
+import { CloudUpload, WifiOff } from 'lucide-react'
 import { pendingLabel, useOffline, useOfflineQueue } from '../../hooks/useOffline'
 
 // The live region stays mounted (empty when online), so screen readers announce the text when it appears. Not
@@ -14,7 +14,11 @@ export function OfflineBanner() {
     <div aria-live="polite" data-testid="offline-banner">
       {parts.length > 0 && (
         <div className="flex items-center gap-2 border-b bg-muted px-4 py-2 text-sm text-muted-foreground">
-          <WifiOff aria-hidden className="size-4 shrink-0" />
+          {offline ? (
+            <WifiOff aria-hidden className="size-4 shrink-0" />
+          ) : (
+            <CloudUpload aria-hidden className="size-4 shrink-0" />
+          )}
           {parts.join(' · ')}
         </div>
       )}

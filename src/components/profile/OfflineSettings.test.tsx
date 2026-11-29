@@ -28,6 +28,16 @@ describe('OfflineSettings', () => {
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 
+  it('cannot be switched off while changes wait for upload', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
+    vi.spyOn(foodly.offline, 'queueState').mockReturnValue({ pending: 2, failed: null })
+    render(<OfflineSettings />)
+    expect(modeSwitch().hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('Ausschalten erst nach dem Hochladen möglich (2 Änderungen warten).')).toBeTruthy()
+    await waitFor(() => expect(usage().textContent).not.toBe(''))
+    vi.restoreAllMocks()
+  })
+
   it('keeps the choices after a reload', async () => {
     render(<OfflineSettings />)
     fireEvent.click(modeSwitch())

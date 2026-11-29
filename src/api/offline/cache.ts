@@ -56,18 +56,23 @@ const writeOwner = (userId: number | null) => {
 }
 
 // On the write chain, so a write still in flight can't put the previous user's entry back after the clear.
-export function clearOfflineCache(): Promise<void> {
+// `onCleared` runs in the same step, so in-memory state (the queue mirror) can't be written back in between.
+export function clearOfflineCache(onCleared?: () => void): Promise<void> {
   return serial(async () => {
     writeOwner(null)
     await clearOfflineStore()
+    onCleared?.()
   })
 }
 
 // A different user than the one the store holds: it is emptied first.
-export function claimOfflineCache(userId: number): Promise<void> {
+export function claimOfflineCache(userId: number, onCleared?: () => void): Promise<void> {
   return serial(async () => {
     const owner = readOwner()
-    if (owner !== null && owner !== String(userId)) await clearOfflineStore()
+    if (owner !== null && owner !== String(userId)) {
+      await clearOfflineStore()
+      onCleared?.()
+    }
     writeOwner(userId)
   })
 }
