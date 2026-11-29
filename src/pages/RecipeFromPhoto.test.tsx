@@ -1,0 +1,141 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { foodly } from '../api'
+import type { Draft } from '../editor/draft'
+import type { ImportedDraft } from '../editor/imported'
+import { RecipeFromPhoto } from './RecipeFromPhoto'
+
+vi.mock('../catalog/CatalogProvider', () => ({
+  useIngredients: () => ({ byId: { 7: { id: 7, name: 'Rote Linsen' } }, status: 'ready' }),
+}))
+
+let handedOver: Draft | undefined
+function EditorProbe() {
+  handedOver = (useLocation().state as { imported?: ImportedDraft } | null)?.imported?.draft as Draft | undefined
+  return <p>Editor</p>
+}
+
+function renderPage() {
+  render(
+    <MemoryRouter initialEntries={['/recipes/new/photo']} useTransitions={false}>
+      <Routes>
+        <Route path="/recipes/new/photo" element={<RecipeFromPhoto />} />
+        <Route path="/recipes/new" element={<EditorProbe />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+const choosePhoto = () =>
+  fireEvent.change(screen.getByLabelText('Foto auswählen'), {
+    target: { files: [new File(['x'], 'rezept.jpg', { type: 'image/jpeg' })] },
+  })
+
+beforeEach(() => {
+  handedOver = undefined
+  URL.createObjectURL = vi.fn(() => 'blob:photo')
+  URL.revokeObjectURL = vi.fn()
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('RecipeFromPhoto', () => {
+  it('AC1: a chosen photo leads to the review with the recognised data, then to an editor draft', async () => {
+    let finish!: () => void
+    vi.spyOn(foodly, 'recognizeRecipe').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ name: 'Linsensuppe', ingredients: ['200 g rote Linsen', 'Salz'], steps: ['Kochen', 'Würzen'] })
+        }),
+    )
+    renderPage()
+    choosePhoto()
+    expect(await screen.findByText('Text wird erkannt …')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Rezeptfoto' }).getAttribute('src')).toBe('blob:photo')
+    finish()
+
+    const name = (await screen.findByLabelText('Titel')) as HTMLInputElement
+    expect(name.value).toBe('Linsensuppe')
+    expect((screen.getByLabelText('Zutaten (eine pro Zeile)') as HTMLTextAreaElement).value).toBe(
+      '200 g rote Linsen\nSalz',
+    )
+    // Everything stays editable.
+    fireEvent.change(screen.getByLabelText('Schritte (einer pro Zeile)'), { target: { value: 'Kochen\nServieren' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+
+    expect(await screen.findByText('Editor')).toBeTruthy()
+    expect(handedOver?.name).toBe('Linsensuppe')
+    const [section] = handedOver!.sections
+    expect(section.ingredients.map((i) => [i.ingredient, i.amount, i.unit, i.text])).toEqual([
+      [7, '200', 'g', ''],
+      [null, '', '', 'Salz'],
+    ])
+    expect(section.steps.map((s) => s.text)).toEqual(['Kochen', 'Servieren'])
+  })
+
+  it('AC2: the REST stub shows its hint and leaves the fields to fill in by hand', async () => {
+    // Tests run in REST mode, so this is the real stub.
+    renderPage()
+    choosePhoto()
+    const name = (await screen.findByLabelText('Titel')) as HTMLInputElement
+    expect(screen.getByText('Texterkennung kommt mit dem Backend – bitte selbst ausfüllen')).toBeTruthy()
+    expect(name.value).toBe('')
+    fireEvent.change(name, { target: { value: 'Omas Kuchen' } })
+    fireEvent.change(screen.getByLabelText('Zutaten (eine pro Zeile)'), { target: { value: '3 Eier' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    await waitFor(() => expect(handedOver?.name).toBe('Omas Kuchen'))
+    expect(handedOver?.sections[0].ingredients[0]).toMatchObject({ amount: '3', text: 'Eier' })
+  })
+
+  it('a failed recognition offers a retry and the manual form', async () => {
+    const recognize = vi.spyOn(foodly, 'recognizeRecipe').mockRejectedValueOnce(new Error('Server nicht erreichbar'))
+    renderPage()
+    choosePhoto()
+    expect(await screen.findByText('Text konnte nicht erkannt werden')).toBeTruthy()
+    expect(screen.getByText('Server nicht erreichbar')).toBeTruthy()
+    recognize.mockResolvedValueOnce({ name: 'Suppe', ingredients: [], steps: [] })
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    expect(((await screen.findByLabelText('Titel')) as HTMLInputElement).value).toBe('Suppe')
+  })
+
+  it('a photo chosen after typing keeps what was typed', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Ohne Foto selbst ausfüllen' }))
+    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Omas Kuchen' } })
+    choosePhoto()
+    await waitFor(() => expect(screen.getByLabelText('Titel')).toBeTruthy())
+    await waitFor(() => expect(screen.queryByText('Text wird erkannt …')).toBeNull())
+    expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Omas Kuchen')
+  })
+})
+
+describe('RecipeFromPhoto · native', () => {
+  it('takes the photo with the camera and reports a camera failure without leaving the page', async () => {
+    vi.resetModules()
+    const takeRecipePhoto = vi.fn().mockRejectedValueOnce(new Error('Kein Zugriff'))
+    vi.doMock('../native/platform', () => ({ isNative: () => true }))
+    vi.doMock('../native/camera', () => ({ takeRecipePhoto }))
+    const [{ RecipeFromPhoto: Page }, { toast }, api] = await Promise.all([
+      import('./RecipeFromPhoto'),
+      import('@postxl/ui-components'),
+      import('../api'),
+    ])
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
+    vi.spyOn(api.foodly, 'recognizeRecipe').mockResolvedValue({ name: 'Suppe', ingredients: [], steps: [] })
+    render(
+      <MemoryRouter useTransitions={false}>
+        <Page />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Foto aufnehmen' }))
+    await waitFor(() => expect(error).toHaveBeenCalledWith('Kamera nicht verfügbar: Kein Zugriff'))
+    expect(screen.getByRole('button', { name: 'Ohne Foto selbst ausfüllen' })).toBeTruthy()
+
+    takeRecipePhoto.mockResolvedValueOnce(new Blob(['x'], { type: 'image/jpeg' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Foto aufnehmen' }))
+    expect(((await screen.findByLabelText('Titel')) as HTMLInputElement).value).toBe('Suppe')
+    vi.doUnmock('../native/platform')
+    vi.doUnmock('../native/camera')
+  })
+})

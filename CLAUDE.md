@@ -101,7 +101,8 @@ There's no server code and no secrets in the repo.
   (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
-  the session in Preferences; `network.ts`: Wi-Fi vs. mobile from `navigator.connection`, unknown = mobile). Lint
+  the session in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“;
+  `network.ts`: Wi-Fi vs. mobile from `navigator.connection`, unknown = mobile). Lint
   forbids `@capacitor/*` imports elsewhere. See
   [`docs/decisions/0005-native-shell.md`](docs/decisions/0005-native-shell.md)
   and [`docs/native.md`](docs/native.md) (build, sync, device checklist);
@@ -127,7 +128,7 @@ There's no server code and no secrets in the repo.
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `recipe/`, `shell/`
   (app shell and navigation);
-  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `Categories`, `CategoryPage`, `Profile`, `NotFound`,
+  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Profile`, `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
   `RequireAuth`, see `docs/architecture.md` §5).
 - `src/styles/theme.css` holds the design-token VALUES (direction "Ruhig":

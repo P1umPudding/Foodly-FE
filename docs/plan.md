@@ -354,6 +354,7 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
   ins Editier-Formular (Phase 4) fließt.
 - **Schreib-Feature → backend-blockiert**; zusätzlich offen, wo die
   OCR/Extraktion läuft (Client vs. Backend/Service).
+- **Stand 2026-11-29 (#359):** „Neues Rezept aus … Foto“ → Prüf-Ansicht (`/recipes/new/photo`, Foto neben Titel/Zutaten/Schritten) → Editor-Entwurf per Router-State `{ imported }` (`ImportedDraft`, `src/editor/imported.ts`, gemeinsam mit #358); OCR als Platzhalter `foodly.recognizeRecipe` (Mock: Beispiel, REST: Stub mit leerem Ergebnis + Demo-Hinweis), nativ Kamera über `@capacitor/camera`.
 
 ---
 

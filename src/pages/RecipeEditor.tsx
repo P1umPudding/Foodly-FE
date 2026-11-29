@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle, Button, Spinner, toast } from '@po
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { ErrorState } from '../components/StateCard'
-import { AlertTriangle, Plus } from 'lucide-react'
+import { AlertTriangle, Camera, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
 import { trackPendingSave } from '../api/pendingSaves'
@@ -14,6 +14,7 @@ import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvid
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
+import { draftFromImported, readImported } from '../editor/imported'
 import { useAutosave } from '../editor/useAutosave'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { EditorSidebar } from '../components/editor/EditorSidebar'
@@ -42,7 +43,13 @@ export function RecipeEditor() {
     reload,
   } = useRequest(() => (isNew ? Promise.resolve(null) : foodly.getRecipe(Number(id))), [id])
 
-  const [draft, setDraft] = useState<Draft | null>(isNew ? emptyDraft() : null)
+  // A new recipe may start from an import handed over in router state (photo #359, URL #358). Read once: the options
+  // to start from elsewhere only show on an editor that started empty.
+  const [incoming] = useState(() => {
+    const imported = isNew ? readImported(location.state) : null
+    return imported ? draftFromImported(imported) : null
+  })
+  const [draft, setDraft] = useState<Draft | null>(isNew ? (incoming ?? emptyDraft()) : null)
   const loadedDraft = useRef<Draft | null>(null)
   // Focus target after a section's "Entfernen": its menu trigger is gone.
   const addSection = useRef<HTMLButtonElement>(null)
@@ -239,6 +246,7 @@ export function RecipeEditor() {
             by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side. */}
         <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:gap-5">
           <div className="flex flex-col gap-[18px] phone:contents">
+            {isNew && incoming === null && <StartFrom />}
             <BasicsCard draft={draft} onChange={patch} />
 
             {draft.sections.map((section, i) => (
@@ -329,5 +337,20 @@ export function RecipeEditor() {
         )}
       </HeaderActions>
     </Page>
+  )
+}
+
+// Ways to start a new recipe from something that already exists. The URL import (#358) goes next to the photo.
+function StartFrom() {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <span>Neues Rezept aus …</span>
+      <Button asChild variant="outline" size="sm">
+        <Link to="/recipes/new/photo">
+          <Camera aria-hidden />
+          Foto
+        </Link>
+      </Button>
+    </div>
   )
 }

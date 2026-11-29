@@ -50,7 +50,7 @@ export type Draft = {
 }
 
 let counter = 0
-const nextKey = () => ++counter
+export const nextKey = () => ++counter
 
 export function newIngredient(): DraftIngredient {
   return { key: nextKey(), ingredient: null, text: '', amount: '', unit: '' }

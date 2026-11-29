@@ -115,6 +115,14 @@ der Seite oder Ausschalten gibt den Bildschirm frei. Schlägt das Plugin fehl, s
 (Android: Custom Tabs, ohne passenden Browser der Standardbrowser; iOS: SFSafariViewController), damit die App-WebView
 erhalten bleibt (E7). Im Web bleibt er ein normaler Link in einem neuen Tab.
 
+## Kamera (Rezept aus Foto)
+
+`src/native/camera.ts` (`@capacitor/camera`, #359): „Foto aufnehmen“ in „Rezept aus Foto“ fragt nativ nach Kamera oder
+Fotomediathek (`getPhoto` mit `CameraSource.Prompt`, Ergebnis als DataUrl). Im Web gibt es nur die Dateiauswahl, die
+auf dem Handy ebenfalls Kamera oder Galerie anbietet; das Plugin wird dort nie geladen. iOS braucht die vorhandenen
+Texte `NSCameraUsageDescription` und `NSPhotoLibraryUsageDescription`, Android keine Berechtigung. Auf dem Gerät noch
+nicht geprüft (Folge-Issue).
+
 ## Anmeldung (Preferences)
 
 `src/native/storage.ts` (`@capacitor/preferences`): iOS kann den `localStorage` der WebView leeren, dann wäre man

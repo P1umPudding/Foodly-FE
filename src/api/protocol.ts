@@ -212,3 +212,7 @@ export type CreateRecipeIngredient = {
 }
 
 export type UploadedImage = ImageRef
+
+// Text recognised on a recipe photo (Backend #28, B17). Placeholder shape: the backend plans a CreateRecipe-like
+// draft plus the raw lines; the review view only needs these three for now.
+export type RecognizedRecipe = { name: string; ingredients: string[]; steps: string[] }

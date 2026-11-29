@@ -7,6 +7,7 @@ export type Origin = { label: string; href: string }
 
 const RECIPE_DETAIL = /^\/recipes\/(?!new$)[^/]+$/
 const RECIPE_EDIT = /^\/recipes\/([^/]+)\/edit$/
+const RECIPE_FROM_PHOTO = '/recipes/new/photo'
 const COOK_MODE = /^\/recipes\/[^/]+\/cook$/
 
 // Cook mode runs without the shell, so it is no subpage; the Toaster still needs to know it.
@@ -19,7 +20,7 @@ export type Subpage = 'detail' | 'category' | 'editor' | 'settings'
 export function subpageOf(pathname: string): Subpage | null {
   if (RECIPE_DETAIL.test(pathname)) return 'detail'
   if (isCategoryPage(pathname)) return 'category'
-  if (pathname === '/recipes/new' || RECIPE_EDIT.test(pathname)) return 'editor'
+  if (pathname === '/recipes/new' || pathname === RECIPE_FROM_PHOTO || RECIPE_EDIT.test(pathname)) return 'editor'
   if (pathname === '/categories') return 'settings'
   return null
 }
@@ -28,6 +29,7 @@ export function subpageOf(pathname: string): Subpage | null {
 export function parentHref(pathname: string): string {
   const edit = RECIPE_EDIT.exec(pathname)
   if (edit) return `/recipes/${edit[1]}`
+  if (pathname === RECIPE_FROM_PHOTO) return '/recipes/new'
   // Categories are a setting: the mockup leads back to the profile page.
   if (pathname === '/categories') return '/profile'
   return '/recipes'

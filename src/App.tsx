@@ -29,6 +29,7 @@ const CategoryPage = lazy(() => import('./pages/CategoryPage').then((m) => ({ de
 const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })))
 const Glossary = lazy(() => import('./pages/Glossary').then((m) => ({ default: m.Glossary })))
 const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
+const RecipeFromPhoto = lazy(() => import('./pages/RecipeFromPhoto').then((m) => ({ default: m.RecipeFromPhoto })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
 const HOME = { to: '/', label: 'Zur Startseite' }
@@ -131,6 +132,22 @@ export default function App() {
             <Route path="/recipes" element={<RecipeList />} />
             {/* before /recipes/:id — otherwise "new" is parsed as an id */}
             <Route path="/recipes/new" element={<RecipeEditorRoute />} />
+            <Route
+              path="/recipes/new/photo"
+              element={
+                <LazyRoute
+                  title="Rezept aus Foto"
+                  exit={HOME}
+                  fallback={
+                    <Page className={`pb-10 ${SAFE_BOTTOM}`}>
+                      <EditorSkeleton />
+                    </Page>
+                  }
+                >
+                  <RecipeFromPhoto />
+                </LazyRoute>
+              }
+            />
             <Route path="/recipes/:id" element={<RecipeDetail />} />
             <Route path="/recipes/:id/edit" element={<RecipeEditorRoute />} />
             {/* static segment: stays before /categories/:id */}
