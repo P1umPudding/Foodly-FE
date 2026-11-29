@@ -86,6 +86,25 @@ export function emptyDraft(): Draft {
   }
 }
 
+// A draft handed over in router state (from the photo review, later the URL import #358): history state survives a
+// reload, the key counter doesn't, so every row gets a fresh key. Anything not shaped like a draft is ignored.
+export function draftFromState(state: unknown): Draft | null {
+  const draft = (state as { draft?: unknown } | null)?.draft
+  if (typeof draft !== 'object' || draft === null || !Array.isArray((draft as Draft).sections)) return null
+  const d = draft as Draft
+  if (typeof d.name !== 'string' || !Array.isArray(d.notes)) return null
+  return {
+    ...d,
+    notes: d.notes.map((n) => ({ ...n, key: nextKey() })),
+    sections: d.sections.map((section) => ({
+      ...section,
+      key: nextKey(),
+      ingredients: section.ingredients.map((i) => ({ ...i, key: nextKey() })),
+      steps: section.steps.map((st) => ({ ...st, key: nextKey() })),
+    })),
+  }
+}
+
 export function toDraft(recipe: Recipe): Draft {
   return {
     name: recipe.name,
