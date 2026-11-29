@@ -2,7 +2,7 @@
 // protocol.ts. Pure functions turning DTOs into display-ready shapes; no React,
 // no I/O.
 
-import type { Recipe, RecipeIngredient, UserId } from './protocol'
+import type { Group, Recipe, RecipeIngredient, UserId } from './protocol'
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
 
@@ -207,4 +207,9 @@ export function ratingsByRole(recipe: Recipe): { user: UserId; rating: number; r
   return recipe.rating
     .map((rt) => ({ user: rt.user, rating: rt.rating, role: roleOf(recipe, rt.user) }))
     .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || b.rating - a.rating)
+}
+
+// Owner first; the owner may also appear in `members`, so it's counted once.
+export function groupMemberIds(group: Group): UserId[] {
+  return [...new Set([group.owner, ...group.members])]
 }

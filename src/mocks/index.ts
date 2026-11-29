@@ -4,6 +4,7 @@
 import type {
   CategoryInput,
   CreateRecipe,
+  Group,
   ImageId,
   Ingredient,
   Recipe,
@@ -27,6 +28,7 @@ import users from './data/users.json'
 import tags from './data/tags.json'
 import ingredients from './data/ingredients.json'
 import categories from './data/categories.json'
+import groups from './data/groups.json'
 
 type RawRecipe = Omit<Recipe, 'mainImage' | 'images'> & { mainImage: ImageId | null; images: ImageId[] }
 
@@ -36,6 +38,7 @@ export const mockData = {
   tags: tags as Tag[],
   ingredients: ingredients as Ingredient[],
   categories: categories as UserCategory[],
+  groups: groups as Group[],
 }
 
 export const CURRENT_USER_ID = 1
@@ -108,6 +111,10 @@ function findCategory(id: UserCategoryId | undefined): UserCategory {
   const category = mockData.categories.find((c) => c.id === id)
   if (!category) throw new Error('Category not found')
   return category
+}
+
+function isMyGroup(group: Group): boolean {
+  return group.owner === CURRENT_USER_ID || group.members.includes(CURRENT_USER_ID)
 }
 
 export async function mockRequest(type: string, payload?: unknown): Promise<unknown> {
@@ -184,6 +191,11 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'me':
       return mockData.users.find((u) => u.id === CURRENT_USER_ID) ?? null
+    // No groups backend yet (backend #13): the mock is their only source. Only groups the user belongs to.
+    case 'groups.list':
+      return mockData.groups.filter(isMyGroup)
+    case 'groups.get':
+      return mockData.groups.find((g) => g.id === id && isMyGroup(g)) ?? null
     case 'recipes.search': {
       const { query, page } = payload as { query: RecipeSearchQuery; page: number }
       // The backend filters by category; applyQuery can't, it doesn't know the categories. A recipe in any of them

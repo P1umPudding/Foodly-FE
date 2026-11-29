@@ -14,6 +14,8 @@ import type {
   CategoryOrderInput,
   CategoryRecipesInput,
   CreateRecipe,
+  Group,
+  GroupId,
   Ingredient,
   PaginatedRecipes,
   PaginatedResponse,
@@ -213,6 +215,14 @@ export const foodly = {
 
   updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.update', { id, input }) : rest.put<Recipe>(`/recipes/${id}`, input),
+
+  // Groups have no backend yet (backend #13, plan.md B12) and creating them is out of scope, so there's no stub:
+  // REST has none. The UI checks groupsSupported and shows a "coming soon" placeholder instead.
+  groupsSupported: USE_MOCKS,
+  listGroups: (): Promise<Group[]> => (USE_MOCKS ? socket.request<Group[]>('groups.list') : Promise.resolve([])),
+  // null for an unknown group or one the user isn't in.
+  getGroup: (id: GroupId): Promise<Group | null> =>
+    USE_MOCKS ? socket.request<Group | null>('groups.get', { id }) : Promise.resolve(null),
 
   uploadImage: (file: Blob): Promise<UploadedImage> =>
     USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file),
