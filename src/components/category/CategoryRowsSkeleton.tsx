@@ -12,6 +12,8 @@ export function CategoryRowsSkeleton({ rowTestId }: { rowTestId?: string }) {
     <Card className="gap-0 p-1">
       {[0, 1, 2].map((i) => (
         <div key={i} data-testid={rowTestId} className={CATEGORY_ROW}>
+          {/* The page's drag grip, so the rows don't shift when the list arrives. */}
+          <div className="w-4 shrink-0" />
           <Skeleton className="size-8 rounded-md" />
           <Skeleton className="h-4 flex-1" />
         </div>

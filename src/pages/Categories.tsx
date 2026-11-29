@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
   cn,
 } from '@postxl/ui-components'
-import { ArrowDown, ArrowUp, Folder, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Folder, GripVertical, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useCategories } from '../catalog/CatalogProvider'
 import { useCategoryActions } from '../catalog/useCategoryActions'
 import { CategoryEditorCard } from '../components/category/CategoryEditorCard'
@@ -26,6 +26,7 @@ import { FOCUS_RING } from '../components/focusRing'
 import { CATEGORY_ROW, CategoryRowsSkeleton } from '../components/category/CategoryRowsSkeleton'
 import { Page } from '../components/shell/Page'
 import { categoryPageHref } from '../components/shell/nav'
+import { useGripReorder } from '../hooks/useGripReorder'
 import { moveCategory } from '../lib/moveCategory'
 import type { UserCategory, UserCategoryId } from '../api/protocol'
 
@@ -65,20 +66,27 @@ export function Categories() {
     ;(trigger ?? newButton.current)?.focus()
   }
 
-  // Each move sends the whole current list; only the latest one decides (the catalog rolls back only for that one).
-  const move = (category: UserCategory, delta: -1 | 1) => {
-    const current = ordered.map((c) => c.id)
-    const ids = moveCategory(current, category.id, delta)
+  // Each move (menu or drag) sends the whole current list; only the latest one decides (the catalog rolls back only
+  // for that one).
+  const orderedIds = ordered.map((c) => c.id)
+  const commitOrder = (ids: UserCategoryId[], moved: UserCategoryId) => {
     // The list can change while the menu is open (e.g. another tab): a move that changes nothing sends nothing.
-    if (ids.every((id, k) => id === current[k])) return
+    if (ids.every((id, k) => id === orderedIds[k])) return
     const mine = ++moves.current
-    lastMoved.current = category.id
+    lastMoved.current = moved
     setMoveFailed(false)
     // A rollback moves the row back; React DOM re-focuses its ⋯ after the commit if the move blurred it.
     void reorder(ids).catch(() => {
       if (mine === moves.current) setMoveFailed(true)
     })
   }
+  const move = (category: UserCategory, delta: -1 | 1) =>
+    commitOrder(moveCategory(orderedIds, category.id, delta), category.id)
+  const drag = useGripReorder(orderedIds, commitOrder)
+  const byId = new Map(ordered.map((c) => [c.id, c]))
+  const position = new Map(orderedIds.map((id, k) => [id, k]))
+  const shown = drag.order.flatMap((id) => byId.get(id) ?? [])
+  const canDrag = ordered.length > 1
 
   // Opening another one replaces an open editor and drops its draft.
   const openEditor = (target: UserCategory | null) => {
@@ -202,9 +210,30 @@ export function Categories() {
 
         {ready && ordered.length > 0 && (
           <Card className="gap-0 p-1">
-            <ul aria-label="Meine Kategorien">
-              {ordered.map((c, i) => (
-                <li key={c.id} className={cn(CATEGORY_ROW, 'hover:bg-hover')}>
+            <ul
+              aria-label="Meine Kategorien"
+              className={cn(drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
+            >
+              {shown.map((c) => (
+                <li
+                  key={c.id}
+                  className={cn(
+                    CATEGORY_ROW,
+                    drag.draggingId === null && 'hover:bg-hover',
+                    drag.draggingId === c.id && 'relative z-10 bg-hover shadow-md',
+                  )}
+                >
+                  {canDrag && (
+                    // Pointer only, so not a button: keyboard sorting stays with „Nach oben/Nach unten“ in the ⋯ menu.
+                    <div
+                      aria-hidden
+                      data-testid="category-grip"
+                      className="flex shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground select-none [-webkit-touch-callout:none] touch:size-10 touch:-mx-3"
+                      {...drag.gripProps(c.id)}
+                    >
+                      <GripVertical className="size-4" />
+                    </div>
+                  )}
                   <CategoryMark category={c} size="md" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     {/* Touch: the padding grows the tap area to 40 px inside truncate's clip, the negative margins
@@ -262,13 +291,13 @@ export function Categories() {
                         <Pencil aria-hidden className="size-4" />
                         Bearbeiten
                       </DropdownMenuItem>
-                      {i > 0 && (
+                      {position.get(c.id)! > 0 && (
                         <DropdownMenuItem className="gap-2 touch:min-h-10" onSelect={() => move(c, -1)}>
                           <ArrowUp aria-hidden className="size-4" />
                           Nach oben
                         </DropdownMenuItem>
                       )}
-                      {i < ordered.length - 1 && (
+                      {position.get(c.id)! < ordered.length - 1 && (
                         <DropdownMenuItem className="gap-2 touch:min-h-10" onSelect={() => move(c, 1)}>
                           <ArrowDown aria-hidden className="size-4" />
                           Nach unten
