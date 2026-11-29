@@ -3,15 +3,18 @@
 // consecutive edits of one recipe collapse into one op. A recipe created offline gets a negative temp id until the
 // server assigns the real one, which an alias map then resolves everywhere.
 import { NetworkError } from '../http'
-import type { CreateRecipe, Recipe, RecipeId, UserCategoryId } from '../protocol'
-import { renameCachedRecipe, cacheRecipe, serial } from './cache'
+import type { CreateRecipe, Ingredient, Recipe, RecipeId, UserCategory, UserCategoryId } from '../protocol'
+import { renameCachedRecipe, cacheRecipe, readCachedRecipe, readCatalog, removeCachedRecipe, serial } from './cache'
+import { describeOp, isConflictError, isGoneError } from './conflicts'
+import type { Conflict } from './conflicts'
 import { offlineGet, offlinePut } from './db'
 import { markReachable } from './status'
 
 export type QueuedOp =
   | { seq: number; kind: 'create'; tempId: RecipeId; input: CreateRecipe }
   | { seq: number; kind: 'update'; id: RecipeId; input: CreateRecipe }
-  | { seq: number; kind: 'delete'; id: RecipeId }
+  // The name is kept for a conflict entry: the cached copy is gone by the time the delete is rejected.
+  | { seq: number; kind: 'delete'; id: RecipeId; name?: string }
   | { seq: number; kind: 'categoryRecipes'; categoryId: UserCategoryId; recipeIds: RecipeId[] }
   // Mock mode only: in REST mode ratings are a localStorage stub that works offline anyway.
   | { seq: number; kind: 'rating'; id: RecipeId; rating: number | null }
@@ -78,11 +81,13 @@ function rewriteTempId(ops: QueuedOp[], tempId: RecipeId, realId: RecipeId): Que
 const queueKey = (userId: number) => String(userId)
 const tempIdKey = (userId: number) => `${userId}:tempId`
 const aliasKey = (userId: number) => `${userId}:aliases`
+const conflictsKey = (userId: number) => `${userId}:conflicts`
 
 export type QueueState = { pending: number; failed: string | null }
 export type QueueEvent =
   | { type: 'idChanged'; tempId: RecipeId; realId: RecipeId }
   | { type: 'uploaded'; kinds: QueuedOp['kind'][] }
+  | { type: 'conflict'; conflict: Conflict; kind: QueuedOp['kind'] }
 
 let loadedFor: number | null = null
 let loading: { userId: number; done: Promise<void> } | null = null
@@ -92,6 +97,9 @@ let ops: QueuedOp[] = []
 let aliases = new Map<RecipeId, RecipeId>()
 let state: QueueState = { pending: 0, failed: null }
 let inFlight: number | null = null
+// Replaced, never mutated: the array itself is the useSyncExternalStore snapshot.
+let conflicts: Conflict[] = []
+const conflictListeners = new Set<() => void>()
 const stateListeners = new Set<() => void>()
 const eventListeners = new Set<(event: QueueEvent) => void>()
 
@@ -102,11 +110,21 @@ function setState(next: Partial<QueueState>) {
   stateListeners.forEach((fn) => fn())
 }
 const emit = (event: QueueEvent) => eventListeners.forEach((fn) => fn(event))
+function setConflicts(next: Conflict[]) {
+  if (next === conflicts) return
+  conflicts = next
+  conflictListeners.forEach((fn) => fn())
+}
 
 export const queueState = (): QueueState => state
 export function subscribeQueue(fn: () => void): () => void {
   stateListeners.add(fn)
   return () => stateListeners.delete(fn)
+}
+export const queueConflicts = (): Conflict[] => conflicts
+export function subscribeConflicts(fn: () => void): () => void {
+  conflictListeners.add(fn)
+  return () => conflictListeners.delete(fn)
 }
 export function onQueueEvent(fn: (event: QueueEvent) => void): () => void {
   eventListeners.add(fn)
@@ -119,12 +137,14 @@ export function ensureQueueLoaded(userId: number): Promise<void> | null {
   if (loading?.userId === userId) return loading.done
   const startedIn = generation
   const done = (async () => {
-    const [stored, storedAliases] = await Promise.all([
+    const [stored, storedAliases, storedConflicts] = await Promise.all([
       offlineGet<QueuedOp[]>('queue', queueKey(userId)),
       offlineGet<Record<string, RecipeId>>('meta', aliasKey(userId)),
+      offlineGet<Conflict[]>('meta', conflictsKey(userId)),
     ])
     if (startedIn !== generation) return
     ops = stored ?? []
+    setConflicts(storedConflicts ?? [])
     aliases = new Map(Object.entries(storedAliases ?? {}).map(([temp, real]) => [Number(temp), real]))
     loadedFor = userId
     setState({ pending: ops.length, failed: null })
@@ -144,6 +164,7 @@ export function resetQueueState(): void {
   aliases = new Map()
   inFlight = null
   setState({ pending: 0, failed: null })
+  setConflicts([])
 }
 
 export const resolveRecipeId = (id: RecipeId): RecipeId => aliases.get(id) ?? id
@@ -183,6 +204,11 @@ export async function enqueue(userId: number, op: NewOp): Promise<RecipeId | nul
   await ensureQueueLoaded(userId)
   return serial(async () => {
     const resolved = withAliases(op)
+    const recipeId = recipeOf(resolved)
+    // The server rejected this recipe's create: every further write would be rejected too (the editor still holds
+    // the temp id).
+    if (recipeId !== null && isTempId(recipeId) && op.kind !== 'create' && !ops.some((o) => o.kind === 'create' && o.tempId === recipeId))
+      throw new Error('Rezept wurde nicht übernommen')
     await store(userId, enqueueOp(ops, resolved, inFlight))
     return recipeOf(resolved)
   })
@@ -204,6 +230,10 @@ export type UploadDeps = {
   deleteRecipe: (id: RecipeId) => Promise<void>
   setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]) => Promise<unknown>
   setRating?: (id: RecipeId, rating: number | null) => Promise<unknown>
+  // Rejected for good, so the op becomes a conflict entry and the upload moves on. Default: an ApiError 4xx.
+  isConflict?: (e: unknown) => boolean
+  // A delete whose recipe is already gone did what it should.
+  isGone?: (e: unknown) => boolean
 }
 
 function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
@@ -224,8 +254,9 @@ function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
 let flushing: Promise<boolean> | null = null
 let dirty = false
 
-// Strictly in order. The first failure stops the run and keeps that op and all after it: a network error counts as
-// still waiting, anything else is shown as failed until a later run gets through (conflicts are O4, #357).
+// Strictly in order. A rejection (4xx, see isConflictError) turns the op into a conflict entry and the run goes on.
+// Any other failure stops the run and keeps that op and all after it: a network error counts as still waiting,
+// anything else (5xx, an expired session) is shown as failed until a later run gets through.
 // Resolves whether anything was uploaded. A call during a run asks for one more pass instead of being dropped.
 export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
   if (flushing) {
@@ -249,6 +280,19 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
         try {
           result = await send(head, deps)
         } catch (e) {
+          if (!(e instanceof NetworkError)) {
+            if (head.kind === 'delete' && (deps.isGone ?? isGoneError)(e)) {
+              markReachable(true)
+              sent.push(head.kind)
+              await uploaded(userId, head, undefined, startedIn)
+              continue
+            }
+            if ((deps.isConflict ?? isConflictError)(e)) {
+              markReachable(true)
+              await rejected(userId, head, e, startedIn)
+              continue
+            }
+          }
           inFlight = null
           const network = e instanceof NetworkError
           markReachable(!network)
@@ -294,4 +338,59 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
     // The server's answer is the truth unless newer local edits are already waiting.
     await cacheRecipe(userId, result as Recipe, { onlyIfCached: true }).catch(() => {})
   }
+}
+
+// inFlight stays set until the op leaves the queue in the serial step: cleared earlier, a fresh edit could merge into
+// the rejected op and vanish with it.
+async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn: number) {
+  const tempId = op.kind === 'create' ? op.tempId : null
+  const recipeId = op.kind === 'create' ? op.tempId : op.kind === 'categoryRecipes' ? null : op.id
+  const conflict = await serial(async () => {
+    if (startedIn !== generation) return null
+    const [recipe, categories, ingredients] = await Promise.all([
+      recipeId !== null ? readCachedRecipe(userId, recipeId) : undefined,
+      op.kind === 'categoryRecipes' ? readCatalog<UserCategory[]>(userId, 'categories') : undefined,
+      op.kind === 'create' || op.kind === 'update' ? readCatalog<Ingredient[]>(userId, 'ingredients') : undefined,
+    ])
+    const names = new Map((ingredients ?? []).map((i) => [i.id, i.name]))
+    const entry: Conflict = {
+      ...describeOp(op, {
+        recipeName: recipe?.name,
+        categoryName: op.kind === 'categoryRecipes' ? categories?.find((c) => c.id === op.categoryId)?.name : undefined,
+        ingredientName: (id) => names.get(id),
+      }),
+      id: `${Date.now()}-${op.seq}`,
+      recipeId: tempId !== null ? null : recipeId,
+      message: error instanceof Error ? error.message : String(error),
+      at: Date.now(),
+    }
+    let next = ops.filter((o) => o.seq !== op.seq)
+    if (tempId !== null) {
+      // The recipe never came to exist: nothing queued for it can succeed.
+      next = next
+        .filter((o) => o.kind === 'categoryRecipes' || recipeOf(o) !== tempId)
+        .map((o) => (o.kind === 'categoryRecipes' ? { ...o, recipeIds: o.recipeIds.filter((id) => id !== tempId) } : o))
+    }
+    const nextConflicts = [...conflicts, entry]
+    await offlinePut('meta', conflictsKey(userId), nextConflicts)
+    inFlight = null
+    await store(userId, next)
+    setConflicts(nextConflicts)
+    return entry
+  })
+  if (!conflict) return
+  // The local copy shows a change the server refused; the next open fetches the server's version. Later edits of the
+  // same recipe still waiting keep it, they upload (or fail) on their own.
+  if (recipeId !== null && (tempId !== null || !hasPendingOps([recipeId])))
+    await removeCachedRecipe(userId, recipeId).catch(() => {})
+  emit({ type: 'conflict', conflict, kind: op.kind })
+}
+
+export function dismissConflict(userId: number, id: string): Promise<void> {
+  return serial(async () => {
+    if (loadedFor !== userId) return
+    const next = conflicts.filter((c) => c.id !== id)
+    await offlinePut('meta', conflictsKey(userId), next)
+    setConflicts(next)
+  })
 }

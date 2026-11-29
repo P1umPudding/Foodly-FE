@@ -1,15 +1,18 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { NetworkError } from '../http'
+import { ApiError, NetworkError } from '../http'
 import type { CreateRecipe, Recipe } from '../protocol'
-import { cacheRecipe, readCachedRecipe } from './cache'
+import { cacheRecipe, readCachedRecipe, writeCatalog } from './cache'
 import { clearOfflineStore } from './db'
 import {
+  dismissConflict,
   enqueue,
   enqueueOp,
+  ensureQueueLoaded,
   flushQueue,
   nextTempId,
   onQueueEvent,
+  queueConflicts,
   queueState,
   resetQueueState,
   resolveRecipeId,
@@ -18,7 +21,7 @@ import {
 } from './queue'
 
 const ME = 3
-const body = (name: string) => ({ name, sections: [], images: [], mainImage: null }) as unknown as CreateRecipe
+const body = (name: string) => ({ name, sections: [], images: [], mainImage: null, notes: [] }) as unknown as CreateRecipe
 const recipe = (id: number, name: string) =>
   ({ id, name, mainImage: null, images: [], sections: [] }) as unknown as Recipe
 
@@ -66,7 +69,7 @@ describe('enqueueOp', () => {
 })
 
 describe('flushQueue', () => {
-  let deps: { [K in keyof UploadDeps]-?: Mock<NonNullable<UploadDeps[K]>> }
+  let deps: { [K in Exclude<keyof UploadDeps, 'isConflict' | 'isGone'>]-?: Mock<NonNullable<UploadDeps[K]>> }
   let calls: string[]
 
   beforeEach(async () => {
@@ -183,5 +186,129 @@ describe('flushQueue', () => {
     release()
     await run
     expect(calls).toEqual(['DELETE 1', 'DELETE 2'])
+  })
+
+  describe('conflicts (O4)', () => {
+    const conflict = (status = 409, message = 'Rezept wurde geändert') => new ApiError(message, status)
+
+    it('AC1: a rejected edit becomes a conflict entry and the queue goes on', async () => {
+      await cacheRecipe(ME, recipe(1, 'Linsensuppe'))
+      await enqueue(ME, { kind: 'update', id: 1, input: body('Linsensuppe scharf') })
+      await enqueue(ME, { kind: 'delete', id: 2 })
+      deps.updateRecipe.mockRejectedValueOnce(conflict())
+      const events: unknown[] = []
+      onQueueEvent((e) => events.push(e))
+
+      expect(await flushQueue(ME, deps)).toBe(true)
+      expect(deps.deleteRecipe).toHaveBeenCalledWith(2)
+      expect(queueState()).toEqual({ pending: 0, failed: null })
+      expect(queueConflicts()).toEqual([
+        expect.objectContaining({
+          recipeId: 1,
+          name: 'Linsensuppe scharf',
+          action: 'Rezept bearbeiten',
+          message: 'Rezept wurde geändert',
+          text: expect.stringContaining('Linsensuppe scharf'),
+        }),
+      ])
+      expect(events).toContainEqual(expect.objectContaining({ type: 'conflict', kind: 'update' }))
+      // The refused local version is dropped, so the next open shows the server's.
+      expect(await readCachedRecipe(ME, 1)).toBeUndefined()
+    })
+
+    it('5xx and an expired session stop the queue without an entry', async () => {
+      await enqueue(ME, { kind: 'delete', id: 2 })
+      deps.deleteRecipe.mockRejectedValueOnce(new ApiError('Serverfehler', 500))
+      await flushQueue(ME, deps)
+      deps.deleteRecipe.mockRejectedValueOnce(new ApiError('Unauthorized', 401))
+      await flushQueue(ME, deps)
+      expect(queueState()).toEqual({ pending: 1, failed: 'Unauthorized' })
+      expect(queueConflicts()).toEqual([])
+    })
+
+    it('a delete of a recipe that is already gone counts as uploaded', async () => {
+      await enqueue(ME, { kind: 'delete', id: 2, name: 'Alt' })
+      deps.deleteRecipe.mockRejectedValueOnce(new ApiError('not found', 404))
+      expect(await flushQueue(ME, deps)).toBe(true)
+      expect(queueState()).toEqual({ pending: 0, failed: null })
+      expect(queueConflicts()).toEqual([])
+    })
+
+    it('a rejected create takes everything queued for its recipe with it', async () => {
+      await writeCatalog(ME, 'categories', [{ id: 5, name: 'Suppen' }])
+      await cacheRecipe(ME, recipe(-1, 'neu'))
+      await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
+      await enqueue(ME, { kind: 'rating', id: -1, rating: 4 })
+      await enqueue(ME, { kind: 'categoryRecipes', categoryId: 5, recipeIds: [1, -1] })
+      deps.createRecipe.mockRejectedValueOnce(conflict(422, 'Name zu lang'))
+
+      await flushQueue(ME, deps)
+      expect(deps.setRating).not.toHaveBeenCalled()
+      expect(calls).toEqual(['PUT cat 5 1'])
+      expect(queueConflicts()).toHaveLength(1)
+      expect(queueConflicts()[0]).toMatchObject({ recipeId: null, action: 'Neues Rezept anlegen' })
+      expect(await readCachedRecipe(ME, -1)).toBeUndefined()
+      // The editor still on the temp id gets an error instead of a new conflict on every autosave.
+      await expect(enqueue(ME, { kind: 'update', id: -1, input: body('neu 2') })).rejects.toThrow(
+        'Rezept wurde nicht übernommen',
+      )
+    })
+
+    it('keeps the local copy while newer edits of the recipe wait', async () => {
+      await cacheRecipe(ME, recipe(1, 'a'))
+      await enqueue(ME, { kind: 'update', id: 1, input: body('a') })
+      let reject!: (e: unknown) => void
+      deps.updateRecipe.mockImplementationOnce(
+        () =>
+          new Promise((_, r) => {
+            reject = r
+          }),
+      )
+      const run = flushQueue(ME, deps)
+      await vi.waitFor(() => expect(deps.updateRecipe).toHaveBeenCalled())
+      // Made while the rejected PUT is on the wire: its own op, not merged into the refused one.
+      await enqueue(ME, { kind: 'update', id: 1, input: body('b') })
+      reject(conflict())
+      await run
+      expect(calls).toEqual(['PUT 1 b'])
+      expect(queueConflicts()).toHaveLength(1)
+      expect(await readCachedRecipe(ME, 1)).toBeDefined()
+    })
+
+    it('entries survive a reload until dismissed, and go with a reset', async () => {
+      await enqueue(ME, { kind: 'delete', id: 2, name: 'Alt' })
+      deps.deleteRecipe.mockRejectedValueOnce(conflict(403, 'Kein Zugriff'))
+      await flushQueue(ME, deps)
+      const [entry] = queueConflicts()
+      expect(entry).toMatchObject({ name: 'Alt', action: 'Rezept löschen' })
+
+      resetQueueState()
+      expect(queueConflicts()).toEqual([])
+      await ensureQueueLoaded(ME)
+      expect(queueConflicts()).toEqual([entry])
+
+      await dismissConflict(ME, entry.id)
+      expect(queueConflicts()).toEqual([])
+      resetQueueState()
+      await ensureQueueLoaded(ME)
+      expect(queueConflicts()).toEqual([])
+    })
+
+    it('a reset while the rejection is handled leaves no entry behind', async () => {
+      await enqueue(ME, { kind: 'delete', id: 2 })
+      let reject!: (e: unknown) => void
+      deps.deleteRecipe.mockImplementationOnce(
+        () =>
+          new Promise((_, r) => {
+            reject = r
+          }),
+      )
+      const run = flushQueue(ME, deps)
+      await vi.waitFor(() => expect(deps.deleteRecipe).toHaveBeenCalled())
+      resetQueueState()
+      reject(conflict())
+      await run
+      expect(queueConflicts()).toEqual([])
+    })
   })
 })

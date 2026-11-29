@@ -33,20 +33,24 @@ import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
 import {
   enqueue,
   ensureQueueLoaded,
+  dismissConflict,
   flushQueue,
   hasPendingOps,
   isTempId,
   nextTempId,
   onQueueEvent,
+  queueConflicts,
   queueState,
   resetQueueState,
   resolveRecipeId,
+  subscribeConflicts,
   subscribeQueue,
   tempIdFor,
   type NewOp,
   type UploadDeps,
 } from './offline/queue'
 import { toLocalRecipe } from './offline/localRecipe'
+import { isConflictError, isGoneError } from './offline/conflicts'
 import type {
   CategoryInput,
   CategoryOrderInput,
@@ -175,6 +179,13 @@ const uploadDeps: UploadDeps = {
     ? (id, rating) =>
         rating === null ? socket.request('ratings.clear', { id }) : socket.request('ratings.set', { id, rating })
     : undefined,
+  // The mock responder rejects with a plain Error and no status; „… not found“ is its 404.
+  isConflict: USE_MOCKS ? (e) => isConflictError(e) || isMockNotFound(e) : isConflictError,
+  isGone: USE_MOCKS ? (e) => isGoneError(e) || isMockNotFound(e) : isGoneError,
+}
+
+function isMockNotFound(e: unknown): boolean {
+  return e instanceof Error && /not found/i.test(e.message)
 }
 
 const currentUserId = () => auth.session()?.userId ?? null
@@ -365,6 +376,13 @@ const offline = {
   queueState,
   subscribeQueue,
   onQueueEvent,
+  // Changes the server rejected during the upload (O4), until the user dismisses them.
+  conflicts: queueConflicts,
+  subscribeConflicts,
+  dismissConflict: async (id: string): Promise<void> => {
+    const userId = currentUserId()
+    if (userId !== null) await dismissConflict(userId, id)
+  },
   resolveId: resolveRecipeId,
   upload,
   // Resolves once the waiting changes and the temp-id aliases of the signed-in user are known.
@@ -562,7 +580,8 @@ export const foodly = {
       { recipeIds: [resolved] },
       () => liveWrite.deleteRecipe(resolved).then(dropCopy),
       async (userId) => {
-        await enqueue(userId, { kind: 'delete', id: resolved })
+        const name = (await readCachedRecipe(userId, resolved))?.name
+        await enqueue(userId, { kind: 'delete', id: resolved, name })
         await removeCachedRecipe(userId, resolved)
         if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(resolved)).catch(ignore)
       },
