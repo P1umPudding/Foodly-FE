@@ -9,6 +9,10 @@ import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
 import { redTokens } from '../test/redTokens'
 
+// The unit is its own element (UnitHint), so a quantity like "300 g" spans two nodes: match the whole cell.
+const quantityCell = (text: string) => (_: string, el: Element | null) =>
+  el?.tagName === 'TD' && el.textContent?.trim() === text
+
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 
@@ -269,11 +273,18 @@ describe('RecipeDetail „Kochen“', () => {
     expect(screen.getByRole('link', { name: /Kochen/ }).getAttribute('href')).toBe('/recipes/5/cook?servings=5')
   })
 
+  it('shows the long form of an ingredient unit on tap', async () => {
+    renderDetail('/recipes/5', { 5: recipe() })
+    await heading()
+    fireEvent.click(screen.getByRole('button', { name: 'g: Gramm' }))
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Gramm')
+  })
+
   it('carries the factor of a fixed-size recipe', async () => {
     renderDetail('/recipes/5?factor=1.5', { 5: recipe({ sizeNumber: null, sizeText: '26 cm Springform' }) })
     await heading()
     expect(screen.getByRole('link', { name: /Kochen/ }).getAttribute('href')).toBe('/recipes/5/cook?factor=1.5')
-    expect(screen.getByText('300 g')).toBeTruthy()
+    expect(screen.getByText(quantityCell('300 g'))).toBeTruthy()
   })
 })
 
@@ -285,7 +296,7 @@ describe('RecipeDetail size in the URL', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
 
     expect(location()).toBe('/recipes/5?q=x&servings=5 REPLACE')
-    expect(screen.getByText('250 g')).toBeTruthy()
+    expect(screen.getByText(quantityCell('250 g'))).toBeTruthy()
   })
 
   it('the stepper writes ?factor for a fixed-size recipe and drops it again at ×1', async () => {
@@ -304,7 +315,7 @@ describe('RecipeDetail size in the URL', () => {
     renderDetail('/recipes/5?servings=8', { 5: recipe() })
     await heading()
     expect((screen.getByLabelText('Portionen') as HTMLInputElement).value).toBe('8')
-    expect(screen.getByText('400 g')).toBeTruthy()
+    expect(screen.getByText(quantityCell('400 g'))).toBeTruthy()
   })
 
   it.each(['servings=abc', 'servings=0', 'servings=-2', 'servings=2.5', 'factor=2'])(
@@ -313,7 +324,7 @@ describe('RecipeDetail size in the URL', () => {
       renderDetail(`/recipes/5?${query}`, { 5: recipe() })
       await heading()
       expect((screen.getByLabelText('Portionen') as HTMLInputElement).value).toBe('4')
-      expect(screen.getByText('200 g')).toBeTruthy()
+      expect(screen.getByText(quantityCell('200 g'))).toBeTruthy()
     },
   )
 })

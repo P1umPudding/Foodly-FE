@@ -1,6 +1,6 @@
 // „Profil & Einstellungen“ (mockup `#/profile`): who is signed in, the theme, the offline settings, the way to the
-// categories and Abmelden. Mockup entries with nothing behind them in the app are left out: the recipe count (B19:
-// none without an extra request, #304), the group count (B5), Timer-Ton, wake-lock (#245).
+// categories and the glossary, and Abmelden. Mockup entries with nothing behind them in the app are left out: the
+// recipe count (B19: none without an extra request, #304), the group count (B5), Timer-Ton, wake-lock (#245).
 import { Link } from 'react-router'
 import { Avatar, AvatarFallback, Button, Card, cn } from '@postxl/ui-components'
 import { ChevronRight } from 'lucide-react'
@@ -63,6 +63,10 @@ export function Profile() {
               className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}
             >
               <span className="flex-1">Kategorien</span>
+              <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+            </Link>
+            <Link to="/glossary" className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}>
+              <span className="flex-1">Abkürzungen & Mengen</span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>
             {foodly.auth.canSignOut && (

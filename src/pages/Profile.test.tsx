@@ -64,9 +64,10 @@ describe('Profile', () => {
     expect(localStorage.getItem('foodly-theme')).toBe('dark')
   })
 
-  it('links to the categories', () => {
+  it('links to the categories and the glossary', () => {
     renderProfile()
     expect(screen.getByRole('link', { name: 'Kategorien' }).getAttribute('href')).toBe('/categories')
+    expect(screen.getByRole('link', { name: 'Abkürzungen & Mengen' }).getAttribute('href')).toBe('/glossary')
   })
 
   it('signs out with Abmelden', () => {

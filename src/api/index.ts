@@ -125,7 +125,14 @@ const live = {
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS
       ? socket.request<Recipe>('recipes.get', { id })
-      : rest.get<Recipe>(`/recipes/${id}`).then((r) => (isStubbed('ratings') ? mergeMyRating(r) : r)),
+      : rest
+          .get<Recipe>(`/recipes/${id}`)
+          .then((r) => (isStubbed('ratings') ? mergeMyRating(r) : r))
+          .then((r) => {
+            // Feeds the glossary's "only my recipes" filter (myUnits.ts); never delays or breaks the read.
+            void import('./myUnits').then((m) => m.recordMyUnits(r)).catch(ignore)
+            return r
+          }),
 }
 
 const currentUserId = () => auth.session()?.userId ?? null
@@ -333,6 +340,9 @@ export const foodly = {
     USE_MOCKS
       ? socket.request<void>('myNote.set', { id, text })
       : import('./myNotes').then((m) => m.writeMyNote(id, text)),
+  // Units of the user's own recipes, for the glossary. No backend source yet (#379): REST is a stub (myUnits.ts).
+  listMyUnits: (): Promise<string[]> =>
+    USE_MOCKS ? socket.request<string[]>('units.mine') : import('./myUnits').then((m) => m.readMyUnits()),
   // Public comments. No backend endpoint yet (#371): the REST branch is a localStorage stub (comments.ts).
   listComments: (id: RecipeId): Promise<RecipeComment[]> =>
     USE_MOCKS
@@ -362,6 +372,7 @@ export const foodly = {
     (USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`)).then(() => {
       const userId = currentUserId()
       if (userId !== null) void removeCachedRecipe(userId, id).catch(ignore)
+      if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(id)).catch(ignore)
     }),
 
   listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags),

@@ -1,5 +1,6 @@
 import { Checkbox, cn } from '@postxl/ui-components'
 import { TagText } from '../TagText'
+import { UnitHint } from './UnitHint'
 import { ingredientParts, isScalableAmount, scaleAmount } from '../../api/views'
 import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
 
@@ -18,7 +19,7 @@ export function IngredientLine({
   checked?: boolean
   onToggle?: (id: RecipeIngredientId) => void
 }) {
-  const { quantity, name } = ingredientParts({ ...line, amount: scaleAmount(line.amount, factor) })
+  const { amountText, unit, name } = ingredientParts({ ...line, amount: scaleAmount(line.amount, factor) })
   // Without the hint an amount like "etwas" looks scaled next to the scaled rows.
   const unscaled = factor !== 1 && Boolean(line.amount?.trim()) && !isScalableAmount(line.amount)
 
@@ -38,7 +39,9 @@ export function IngredientLine({
         </td>
       )}
       <td className={cn('py-[7px] pr-3 text-right align-baseline text-muted-foreground', dim)}>
-        <TagText value={quantity} />
+        <TagText value={amountText} />
+        {amountText && unit && ' '}
+        {unit && <UnitHint unit={unit} />}
       </td>
       <td className={cn('py-[7px] align-baseline', dim)}>
         {line.ingredient && line.text?.trim() ? (

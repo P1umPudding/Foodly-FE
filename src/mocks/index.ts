@@ -21,6 +21,7 @@ import { readNote, writeNote } from '../api/myNotes'
 import { addCommentAs, deleteCommentAs, hasCommentEntry, readComments, writeComments } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
 import { imageRef, withImageRefs } from './images'
+import { unitsOf } from '../glossary/units'
 import type { PaginatedRecipes, RecipeSearchQuery } from '../api/protocol'
 
 import recipes from './data/recipes.json'
@@ -279,6 +280,8 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       deleteCommentAs(CURRENT_USER_ID, recipe.id, (payload as { commentId: string }).commentId, recipe.owner)
       return
     }
+    case 'units.mine':
+      return [...new Set(mockData.recipes.filter((r) => r.owner === CURRENT_USER_ID).flatMap(unitsOf))]
     case 'myNote.get':
       return readNote(CURRENT_USER_ID, id as RecipeId)
     case 'myNote.set':
