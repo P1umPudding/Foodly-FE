@@ -51,5 +51,6 @@ describe('draftFromState', () => {
     expect(draftFromState(null)).toBeNull()
     expect(draftFromState({ fromDetail: true })).toBeNull()
     expect(draftFromState({ draft: { name: 1 } })).toBeNull()
+    expect(draftFromState({ draft: { name: 'x', notes: [], sections: [{}] } })).toBeNull()
   })
 })

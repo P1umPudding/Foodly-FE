@@ -13,6 +13,7 @@ import {
   Label,
   Spinner,
   Textarea,
+  toast,
 } from '@postxl/ui-components'
 import { Camera, ImagePlus } from 'lucide-react'
 import { foodly } from '../api'
@@ -43,7 +44,12 @@ export function RecipeFromPhoto() {
     setError(null)
     try {
       const result = await foodly.recognizeRecipe(image)
-      setFields({ name: result.name, ingredients: result.ingredients.join('\n'), steps: result.steps.join('\n') })
+      // What the user already typed wins: a new photo (or the REST stub's empty result) must not wipe it.
+      setFields((f) => ({
+        name: f.name || result.name,
+        ingredients: f.ingredients || result.ingredients.join('\n'),
+        steps: f.steps || result.steps.join('\n'),
+      }))
       setPhase('review')
     } catch (e) {
       setError(errorMessage(e, 'unbekannter Fehler'))
@@ -64,8 +70,8 @@ export function RecipeFromPhoto() {
       const image = await takeRecipePhoto()
       if (image) void recognize(image)
     } catch (e) {
-      setError(errorMessage(e, 'Kamera nicht verfügbar'))
-      setPhase('error')
+      // A camera problem is no recognition error: the page stays as it is, the camera can simply be tried again.
+      toast.error(`Kamera nicht verfügbar: ${errorMessage(e, 'unbekannter Fehler')}`)
     }
   }
 
@@ -102,12 +108,15 @@ export function RecipeFromPhoto() {
               Ohne Foto selbst ausfüllen
             </Button>
           )}
-          {phase === 'recognizing' && (
-            <p role="status" className="flex items-center gap-2 text-muted-foreground">
-              <Spinner className="size-4" />
-              Text wird erkannt …
-            </p>
-          )}
+          {/* Always mounted, so screen readers announce the text when it appears. */}
+          <div role="status" className="flex items-center gap-2 text-muted-foreground empty:hidden">
+            {phase === 'recognizing' && (
+              <>
+                <Spinner className="size-4" />
+                Text wird erkannt …
+              </>
+            )}
+          </div>
           {phase === 'error' && (
             <Alert variant="destructive">
               <AlertTitle>Text konnte nicht erkannt werden</AlertTitle>
@@ -187,11 +196,17 @@ function PhotoSource({
         id="recipe-photo"
         type="file"
         accept="image/png,image/jpeg,image/webp"
-        className="sr-only"
+        className="peer sr-only"
         disabled={disabled}
         onChange={onFile}
       />
-      <Button asChild variant={isNative() ? 'ghost' : 'outline'} size="sm" aria-disabled={disabled || undefined}>
+      {/* The input is the focus and disabled target: the label shows both for it. */}
+      <Button
+        asChild
+        variant={isNative() ? 'ghost' : 'outline'}
+        size="sm"
+        className="peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50"
+      >
         <label htmlFor="recipe-photo">
           <ImagePlus aria-hidden />
           {hasPhoto ? 'Anderes Foto' : 'Foto auswählen'}
@@ -201,14 +216,15 @@ function PhotoSource({
   )
 }
 
-// Created and revoked per photo in one effect, so StrictMode's second run gets a URL of its own.
+// Created and revoked per photo in one effect, so StrictMode's second run gets a URL of its own. The URL is only
+// returned for the photo it belongs to: right after a change the old one is already revoked.
 function usePreviewUrl(photo: Blob | null): string | null {
-  const [url, setUrl] = useState<string | null>(null)
+  const [preview, setPreview] = useState<{ photo: Blob; url: string } | null>(null)
   useEffect(() => {
     if (!photo) return
-    const next = URL.createObjectURL(photo)
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
+    const url = URL.createObjectURL(photo)
+    setPreview({ photo, url })
+    return () => URL.revokeObjectURL(url)
   }, [photo])
-  return photo ? url : null
+  return preview && preview.photo === photo ? preview.url : null
 }

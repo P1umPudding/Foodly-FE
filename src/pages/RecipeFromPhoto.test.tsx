@@ -98,9 +98,43 @@ describe('RecipeFromPhoto', () => {
     expect(((await screen.findByLabelText('Titel')) as HTMLInputElement).value).toBe('Suppe')
   })
 
-  it('can be filled in without a photo', () => {
+  it('a photo chosen after typing keeps what was typed', async () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Ohne Foto selbst ausfüllen' }))
-    expect(screen.getByLabelText('Titel')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Omas Kuchen' } })
+    choosePhoto()
+    await waitFor(() => expect(screen.getByLabelText('Titel')).toBeTruthy())
+    await waitFor(() => expect(screen.queryByText('Text wird erkannt …')).toBeNull())
+    expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Omas Kuchen')
+  })
+})
+
+describe('RecipeFromPhoto · native', () => {
+  it('takes the photo with the camera and reports a camera failure without leaving the page', async () => {
+    vi.resetModules()
+    const takeRecipePhoto = vi.fn().mockRejectedValueOnce(new Error('Kein Zugriff'))
+    vi.doMock('../native/platform', () => ({ isNative: () => true }))
+    vi.doMock('../native/camera', () => ({ takeRecipePhoto }))
+    const [{ RecipeFromPhoto: Page }, { toast }, api] = await Promise.all([
+      import('./RecipeFromPhoto'),
+      import('@postxl/ui-components'),
+      import('../api'),
+    ])
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
+    vi.spyOn(api.foodly, 'recognizeRecipe').mockResolvedValue({ name: 'Suppe', ingredients: [], steps: [] })
+    render(
+      <MemoryRouter useTransitions={false}>
+        <Page />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Foto aufnehmen' }))
+    await waitFor(() => expect(error).toHaveBeenCalledWith('Kamera nicht verfügbar: Kein Zugriff'))
+    expect(screen.getByRole('button', { name: 'Ohne Foto selbst ausfüllen' })).toBeTruthy()
+
+    takeRecipePhoto.mockResolvedValueOnce(new Blob(['x'], { type: 'image/jpeg' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Foto aufnehmen' }))
+    expect(((await screen.findByLabelText('Titel')) as HTMLInputElement).value).toBe('Suppe')
+    vi.doUnmock('../native/platform')
+    vi.doUnmock('../native/camera')
   })
 })
