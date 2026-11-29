@@ -1,37 +1,34 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Play } from 'lucide-react'
 import { Button, Input } from '@postxl/ui-components'
 import { useTimers } from './TimerProvider'
-import { formatDurationInput, parseDurationInput } from './parseDurationInput'
+import { WheelPicker } from './WheelPicker'
 
 const QUICK_MINUTES = [5, 10, 15, 30]
-const DEFAULT = formatDurationInput(5 * 60)
+type Duration = { h: number; m: number; s: number }
+const DEFAULT: Duration = { h: 0, m: 5, s: 0 }
 
+// Three wheels instead of a free text field (#387): every value they can hold is a valid duration up to 99:59:59,
+// so the only invalid one left is 00:00:00.
 export function TimerForm() {
   const { add } = useTimers()
   const [label, setLabel] = useState('')
-  const [duration, setDuration] = useState(DEFAULT)
-  const [invalid, setInvalid] = useState(false)
-  const durationRef = useRef<HTMLInputElement>(null)
+  const [duration, setDuration] = useState<Duration>(DEFAULT)
+  // Open text fields per wheel. While one is open, "Starten" stays enabled: the click blurs the field first, which
+  // commits the typed value, and a disabled button would swallow that click.
+  const [editing, setEditing] = useState<Record<string, boolean>>({})
   const headingId = useId()
-  const errorId = useId()
 
-  const changeDuration = (text: string) => {
-    setDuration(text)
-    setInvalid(false)
-  }
+  const totalSeconds = duration.h * 3600 + duration.m * 60 + duration.s
+  const anyEditing = Object.values(editing).some(Boolean)
+  const editingOf = (key: keyof Duration) => (on: boolean) => setEditing((prev) => ({ ...prev, [key]: on }))
 
   const start = (e: FormEvent) => {
     e.preventDefault()
-    const seconds = parseDurationInput(duration)
-    if (seconds === null) {
-      setInvalid(true)
-      // Focus plus aria-describedby reads the error once; a role="alert" on top would read it twice.
-      durationRef.current?.focus()
-      return
-    }
-    add({ label: label.trim(), durationMs: seconds * 1000 })
+    // Also guards a submit by Enter in the name field.
+    if (totalSeconds <= 0) return
+    add({ label: label.trim(), durationMs: totalSeconds * 1000 })
     setLabel('')
     setDuration(DEFAULT)
   }
@@ -57,7 +54,7 @@ export function TimerForm() {
             type="button"
             variant="outline"
             size="smLow"
-            onClick={() => changeDuration(formatDurationInput(min * 60))}
+            onClick={() => setDuration({ h: 0, m: min, s: 0 })}
             className="phone:h-10 touch:h-10"
           >
             {min} min
@@ -65,28 +62,43 @@ export function TimerForm() {
         ))}
       </div>
 
-      <div className="flex gap-2">
-        <Input
-          ref={durationRef}
-          value={duration}
-          onChange={(e) => changeDuration(e.target.value)}
-          placeholder="0:12:00"
-          autoComplete="off"
-          aria-label="Dauer"
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? errorId : undefined}
-          className="flex-1 tabular-nums phone:h-10 touch:h-10"
+      <div className="mb-2 flex items-center justify-center gap-1 tabular-nums" aria-label="Dauer" role="group">
+        <WheelPicker
+          label="Stunden"
+          value={duration.h}
+          onChange={(h) => setDuration((d) => ({ ...d, h }))}
+          max={99}
+          wrap={false}
+          onEditingChange={editingOf('h')}
         />
-        <Button type="submit" className="phone:h-10 touch:h-10">
-          <Play />
-          Starten
-        </Button>
+        <span aria-hidden className="text-muted-foreground">
+          :
+        </span>
+        <WheelPicker
+          label="Minuten"
+          value={duration.m}
+          onChange={(m) => setDuration((d) => ({ ...d, m }))}
+          max={59}
+          wrap
+          onEditingChange={editingOf('m')}
+        />
+        <span aria-hidden className="text-muted-foreground">
+          :
+        </span>
+        <WheelPicker
+          label="Sekunden"
+          value={duration.s}
+          onChange={(s) => setDuration((d) => ({ ...d, s }))}
+          max={59}
+          wrap
+          onEditingChange={editingOf('s')}
+        />
       </div>
-      {invalid && (
-        <p id={errorId} className="mt-1 text-xs text-destructive">
-          Ungültige Dauer, z. B. 12 oder 0:12:00
-        </p>
-      )}
+
+      <Button type="submit" disabled={totalSeconds <= 0 && !anyEditing} className="w-full phone:h-10 touch:h-10">
+        <Play />
+        Starten
+      </Button>
     </form>
   )
 }

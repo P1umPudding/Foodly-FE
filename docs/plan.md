@@ -212,6 +212,8 @@ Freigegeben von Kolja am 2026-10-29. Reihenfolge:
 
 Parallel nach Token und Shell: ✅ Timer-Knopf + Zeit-Chips **#29** (PR #48),
 ✅ Editor-Zusatz-Spalte **#28** (PR #44). Trefferzahlen im Filter erst mit Backend #17 (B16).
+Timer-Dauer über drei Rollen Std/Min/Sek (bis 99:59:59) mit Text-Eingabe statt freiem Textfeld: **#387**
+(`src/timers/WheelPicker.tsx`, Logik in `wheel.ts`).
 
 ## Phase 5 — Dashboard / Startseite  (braucht Backend)
 
