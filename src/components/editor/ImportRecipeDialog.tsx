@@ -94,16 +94,21 @@ export function ImportRecipeDialog({
     }
   }
 
+  // Only a web address becomes the source; anything else in the field leaves the page's own url.
+  const typedUrl = /^https?:\/\/\S+$/i.test(url.trim()) ? url.trim() : null
+
   const fromSource = () => {
     setError(null)
     try {
-      finish(source, url.trim() === '' ? null : url.trim())
+      finish(source, typedUrl)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Import fehlgeschlagen.')
     }
   }
 
   const empty = pasting ? source.trim() === '' : url.trim() === ''
+  // The forms are noValidate: the browser's check of the url field would block pasting a page source, and the url
+  // path validates itself (fetchRecipePage).
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (empty || busy) return
@@ -199,7 +204,7 @@ export function ImportRecipeDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
         <DialogContent showCloseButton={false} onInteractOutside={onInteractOutside}>
-          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
               <DialogDescription>{HINT}</DialogDescription>
@@ -218,7 +223,7 @@ export function ImportRecipeDialog({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <BottomSheet title={TITLE} description={HINT} onInteractOutside={onInteractOutside}>
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           {/* Visible copy of the sheet's sr-only description, hidden from screen readers so it isn't read twice. */}
           <p aria-hidden className="text-sm text-muted-foreground">
             {HINT}

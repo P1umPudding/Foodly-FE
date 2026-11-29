@@ -136,6 +136,35 @@ describe('RecipeEditor · Aus URL importieren', () => {
     )
   })
 
+  it('drops the imported nutrition when the recipe has no portion count at Anlegen', async () => {
+    vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
+    vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 43 } as Recipe)
+    const save = vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
+    view()
+
+    openImport()
+    typeUrl('https://www.example.org/linsen')
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
+    await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
+    fireEvent.change(screen.getByLabelText('Anzahl'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/43/edit', { replace: true }))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('takes only a web address from the field as the source of a pasted page', async () => {
+    view()
+    openImport()
+    typeUrl('kein link')
+    fireEvent.click(screen.getByRole('button', { name: 'Stattdessen Seitenquelltext einfügen' }))
+    fireEvent.change(screen.getByLabelText('Seitenquelltext einfügen'), { target: { value: chefkoch } })
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(screen.getByDisplayValue('https://www.example.org/rezepte/carbonara')).toBeTruthy()
+  })
+
   it('starts from an import handed over in the router state, and clears it', () => {
     locationState = { imported: importedFromRecipe(extractRecipe(chefkoch), null, []) }
     view()

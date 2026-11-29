@@ -102,9 +102,13 @@ export function isoMinutes(value: unknown): number | null {
   return minutes > 0 ? Math.round(minutes) : null
 }
 
+// "12,5 g" and "4.6" are decimals; "1.200 kcal" / "1,200 kcal" (groups of exactly three) are thousands.
 const firstNumber = (value: unknown): number | null => {
-  const m = /\d+(?:[.,]\d+)?/.exec(plainText(value))
-  return m ? Number(m[0].replace(',', '.')) : null
+  const m = /\d+(?:[.,]\d+)*/.exec(plainText(value))
+  if (!m) return null
+  const raw = m[0]
+  if (/^\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/.test(raw) && !/^0[.,]/.test(raw)) return Number(raw.replace(/[.,]/g, ''))
+  return Number(raw.replace(',', '.'))
 }
 
 function readYield(value: unknown): { yieldText: string | null; portions: number | null } {
@@ -137,17 +141,25 @@ function readSteps(value: unknown): string[] {
   })
 }
 
+// In source order; consecutive loose steps form one unnamed section.
 function readSections(value: unknown): ImportedSection[] {
-  const loose: string[] = []
   const sections: ImportedSection[] = []
+  let loose: ImportedSection | null = null
   for (const item of asArray(value)) {
     if (isObject(item) && hasType(item, 'HowToSection')) {
       sections.push({ name: plainText(item.name), steps: readSteps(item.itemListElement) })
+      loose = null
     } else {
-      loose.push(...readSteps(item))
+      const steps = readSteps(item)
+      if (steps.length === 0) continue
+      if (loose === null) {
+        loose = { name: '', steps: [] }
+        sections.push(loose)
+      }
+      loose.steps.push(...steps)
     }
   }
-  return loose.length > 0 ? [{ name: '', steps: loose }, ...sections] : sections
+  return sections
 }
 
 const namesOf = (value: unknown): string[] =>

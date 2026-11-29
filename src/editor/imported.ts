@@ -68,7 +68,8 @@ export function importedFromRecipe(
       notes: note === null ? [] : [note],
       sections,
     },
-    nutrition: recipe.nutrition,
+    // schema.org gives nutrition per serving; without a portion count Foodly would read it as the whole recipe.
+    nutrition: portions === null ? null : recipe.nutrition,
   }
 }
 

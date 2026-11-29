@@ -42,8 +42,15 @@ describe('importedFromRecipe', () => {
   })
 
   it("falls back to the page's own url and to a size text", () => {
-    const { draft } = importedFromRecipe({ ...recipe, portions: null, yieldText: '1 Kastenform' }, null, tags)
-    expect(draft).toMatchObject({ source: recipe.url, sizeMode: 'text', sizeNumber: null, sizeText: '1 Kastenform' })
+    const imported = importedFromRecipe({ ...recipe, portions: null, yieldText: '1 Kastenform' }, null, tags)
+    expect(imported.draft).toMatchObject({
+      source: recipe.url,
+      sizeMode: 'text',
+      sizeNumber: null,
+      sizeText: '1 Kastenform',
+    })
+    // Per-serving values would read as the whole recipe without a portion count.
+    expect(imported.nutrition).toBeNull()
   })
 })
 

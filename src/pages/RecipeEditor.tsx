@@ -195,7 +195,8 @@ export function RecipeEditor() {
     try {
       const created = await foodly.createRecipe(toCreateRecipe(draft))
       // Before navigating: the editor remounts per id and would lose the values.
-      if (importedNutrition !== null) {
+      // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's.
+      if (importedNutrition !== null && draft.sizeMode === 'portions' && draft.sizeNumber !== null) {
         try {
           const saved = await foodly.saveImportedNutrition(created.id, importedNutrition)
           if (saved === 'skipped') toast.info('Offline angelegt: Die Nährwerte der Quelle werden nicht übernommen.')

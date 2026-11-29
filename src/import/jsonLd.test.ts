@@ -73,6 +73,41 @@ describe('extractRecipe', () => {
     expect(recipe.rating).toBeNull()
   })
 
+  it('reads thousands separators as such, decimals as decimals', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({
+        '@type': 'Recipe',
+        name: 'X',
+        nutrition: {
+          calories: '1.200 kcal',
+          fatContent: '12,5 g',
+          carbohydrateContent: '0,5 g',
+          proteinContent: '1,250 g',
+        },
+      }),
+    )
+    expect(recipe.nutrition).toEqual({ kcal: 1200, fat: 12.5, carbs: 0.5, protein: 1250 })
+  })
+
+  it('keeps loose steps and sections in source order', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({
+        '@type': 'Recipe',
+        name: 'X',
+        recipeInstructions: [
+          { '@type': 'HowToSection', name: 'Teig', itemListElement: [{ '@type': 'HowToStep', text: 'Rühren.' }] },
+          { '@type': 'HowToStep', text: 'Ruhen lassen.' },
+          { '@type': 'HowToSection', name: 'Backen', itemListElement: [{ '@type': 'HowToStep', text: 'Backen.' }] },
+        ],
+      }),
+    )
+    expect(recipe.sections).toEqual([
+      { name: 'Teig', steps: ['Rühren.'] },
+      { name: '', steps: ['Ruhen lassen.'] },
+      { name: 'Backen', steps: ['Backen.'] },
+    ])
+  })
+
   it('skips nutrition without the four required values', () => {
     const recipe = extractRecipe(
       JSON.stringify({ '@type': 'Recipe', name: 'X', nutrition: { calories: '100 kcal', fatContent: '1 g' } }),
