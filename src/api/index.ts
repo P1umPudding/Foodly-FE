@@ -2,12 +2,13 @@ import { SocketClient } from './socket'
 import { rest, collectPages } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
+import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
 import { previewToRecipe } from './adapters'
 import { isStubbed, mergeMyRating, setStubUser, sortByRating, writeMyRating } from './stubs'
 import { assertRating } from './views'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
-import { applyQuery, PAGE_SIZE } from '../list/query'
+import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
   cacheRecipe,
   claimOfflineCache,
@@ -284,12 +285,16 @@ export const foodly = {
           USE_MOCKS
             ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
             : rest
-                .post<PaginatedResponse<RecipePreview>>(`/recipes/search?page=${page}&limit=${PAGE_SIZE}`, query)
+                .post<PaginatedResponse<RecipePreview>>(
+                  `/recipes/search?page=${page}&limit=${PAGE_SIZE}`,
+                  serverQuery(query),
+                )
                 .then((res) => ({
                   items: res.data.map(previewToRecipe),
                   cursor: res.cursor ? Number(res.cursor) : null,
                 }))
-                .then((page) => (isStubbed('ratings') ? withStubRatings(page, query) : page)),
+                .then((page) => (isStubbed('ratings') ? withStubRatings(page, query) : page))
+                .then((page) => (query.sort?.field === 'updatedAt' ? sortPage(page, query) : page)),
         (userId) => cachedSearch(userId, query, page),
         // Search results are previews, not full recipes: nothing to cache.
         () => Promise.resolve(),
@@ -323,6 +328,20 @@ export const foodly = {
     USE_MOCKS
       ? socket.request<void>('myNote.set', { id, text })
       : import('./myNotes').then((m) => m.writeMyNote(id, text)),
+  // Public comments. No backend endpoint yet (#371): the REST branch is a localStorage stub (comments.ts).
+  listComments: (id: RecipeId): Promise<RecipeComment[]> =>
+    USE_MOCKS
+      ? socket.request<RecipeComment[]>('comments.list', { id })
+      : import('./comments').then((m) => m.readComments(id)),
+  addComment: (id: RecipeId, text: string): Promise<RecipeComment> =>
+    USE_MOCKS
+      ? socket.request<RecipeComment>('comments.add', { id, text })
+      : import('./comments').then((m) => m.addMyComment(id, text)),
+  // `recipeOwner` only feeds the REST stub's permission check; the mock looks the owner up itself.
+  deleteComment: (id: RecipeId, commentId: string, recipeOwner: UserId): Promise<void> =>
+    USE_MOCKS
+      ? socket.request<void>('comments.delete', { id, commentId })
+      : import('./comments').then((m) => m.deleteMyComment(id, commentId, recipeOwner)),
   clearMyRating: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS
       ? socket.request<Recipe>('ratings.clear', { id }).then(updateCached)
@@ -377,6 +396,19 @@ function refetchAfterStubWrite(id: RecipeId): Promise<Recipe> {
   return foodly.getRecipe(id).catch(() => {
     throw new Error('Gespeichert – die Anzeige aktualisiert sich nach dem Neuladen')
   })
+}
+
+// Placeholder until backend #16: the server can't sort by updatedAt, so it gets the query without the sort and the
+// page is sorted here. Only within that page, so it's "the newest of page 1", not of all recipes (and later pages
+// aren't ordered across pages; only the start page asks, for page 1). Drop once #16 lands.
+function serverQuery(query: RecipeSearchQuery): RecipeSearchQuery {
+  if (query.sort?.field !== 'updatedAt') return query
+  const { sort: _sort, ...rest } = query
+  return rest
+}
+
+function sortPage(page: PaginatedRecipes, query: RecipeSearchQuery): PaginatedRecipes {
+  return { ...page, items: applyQuery(page.items, { sort: query.sort }, null) }
 }
 
 function withStubRatings(page: PaginatedRecipes, query: RecipeSearchQuery): PaginatedRecipes {

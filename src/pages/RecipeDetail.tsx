@@ -45,7 +45,6 @@ import type { Recipe, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
 import { formatRecipeTimes } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
-import { pushRecentlyViewed, removeRecentlyViewed } from '../home/recentlyViewed'
 import { isNative } from '../native/platform'
 import { openExternal } from '../native/openExternal'
 
@@ -53,8 +52,11 @@ import { openExternal } from '../native/openExternal'
 const HEAD_GRID = 'grid items-start gap-5 min-[1100px]:grid-cols-2 min-[1100px]:gap-8'
 const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 
-// Lazy: its autosave and textarea would otherwise push the entry chunk over its limit (vite.config.ts).
+// Lazy: they would otherwise push the entry chunk over its limit (vite.config.ts).
 const MyNote = lazy(() => import('../components/recipe/MyNote').then((m) => ({ default: m.MyNote })))
+const RecipeComments = lazy(() =>
+  import('../components/recipe/RecipeComments').then((m) => ({ default: m.RecipeComments })),
+)
 
 function isUrl(s: string): boolean {
   return /^https?:\/\//i.test(s.trim())
@@ -126,13 +128,6 @@ export function RecipeDetail() {
     // The lock used to end with the toggle's unmount on a recipe switch; keep it that way.
     setWakeLock(false)
   }, [recipeId, setWakeLock])
-
-  // Keyed on the loaded id only, so portion or rating changes don't push again; a repeat push just moves it to
-  // the front, so StrictMode's double run is harmless.
-  const loadedId = status === 'ready' && recipe ? recipe.id : null
-  useEffect(() => {
-    if (loadedId !== null && currentUserId !== null) pushRecentlyViewed(currentUserId, loadedId)
-  }, [loadedId, currentUserId])
 
   // Timer labels are plain text, so tag tokens in the name become the tag's name.
   const plainName = recipe ? plainTagText(recipe.name, tags) : ''
@@ -284,9 +279,6 @@ export function RecipeDetail() {
               name={plainName}
               // replace: Back must not lead to the deleted recipe's "not found" page.
               onDeleted={() => {
-                // Otherwise six deleted recipes in front would keep "Zuletzt angesehen" empty for good (failed
-                // loads are only forgotten when another one loaded).
-                if (currentUserId !== null) removeRecentlyViewed(currentUserId, [recipe.id])
                 refreshCategories()
                 void navigate('/recipes', { replace: true })
               }}
@@ -459,6 +451,12 @@ export function RecipeDetail() {
                 <TagText value={recipe.source} />
               )}
             </footer>
+          )}
+
+          {currentUserId !== null && (
+            <Suspense fallback={null}>
+              <RecipeComments key={recipe.id} recipe={recipe} />
+            </Suspense>
           )}
 
           {lightboxIndex !== null && allImages.length > 0 && (
