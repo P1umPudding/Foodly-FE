@@ -8,6 +8,10 @@ import { TimerProvider } from '../timers/TimerProvider'
 import { setViewport } from '../test/viewport'
 import type { Recipe, RecipeIngredient, Section } from '../api/protocol'
 
+// The unit is its own element (UnitHint), so a quantity like "300 g" spans two nodes: match the whole cell.
+const quantityCell = (text: string) => (_: string, el: Element | null) =>
+  el?.tagName === 'TD' && el.textContent?.trim() === text
+
 vi.mock('../catalog/CatalogProvider', () => ({
   useTags: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,
@@ -138,7 +142,7 @@ describe('CookMode ingredients', () => {
   it('scales column and „Dafür“ by ?servings, and the stepper writes the URL with replace', async () => {
     renderCook('/recipes/5/cook?servings=8')
     await ready()
-    expect(within(column()).getByText('400 g')).toBeTruthy()
+    expect(within(column()).getByText(quantityCell('400 g'))).toBeTruthy()
     expect(need()!.textContent).toBe('400 g Tomaten')
 
     fireEvent.click(within(column()).getByRole('button', { name: 'Mehr' }))
@@ -191,7 +195,7 @@ describe('CookMode ingredients', () => {
   it('scales a fixed-size recipe by ?factor, and the stepper writes ?factor', async () => {
     renderCook('/recipes/5/cook?factor=2', [], recipe(SECTIONS, { sizeNumber: null, sizeText: 'Blech' }))
     await ready()
-    expect(within(column()).getByText('400 g')).toBeTruthy()
+    expect(within(column()).getByText(quantityCell('400 g'))).toBeTruthy()
     expect(need()!.textContent).toBe('400 g Tomaten')
     fireEvent.click(within(column()).getByRole('button', { name: 'Weniger' }))
     expect(location().textContent).toBe('/recipes/5/cook?factor=1.5')

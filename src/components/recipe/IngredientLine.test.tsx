@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { TooltipProvider } from '@postxl/ui-components'
 import { describe, it, expect, vi } from 'vitest'
 import { IngredientLine } from './IngredientLine'
 import type { RecipeIngredient } from '../../api/protocol'
@@ -70,5 +71,40 @@ describe('IngredientLine — extra text', () => {
   it('keeps free text in the normal colour', () => {
     renderWith({ text: 'Saft einer halben Zitrone' })
     expect(screen.getByText('Saft einer halben Zitrone').closest('.text-muted-foreground')).toBeNull()
+  })
+})
+
+describe('IngredientLine — unit tooltip', () => {
+  function renderUnit(unit: string | null) {
+    const line = { id: 1, ingredient: null, text: 'Zucker', amount: '2', amountPrefix: null, unit } as RecipeIngredient
+    render(
+      <TooltipProvider delayDuration={0}>
+        <table>
+          <tbody>
+            <IngredientLine line={line} />
+          </tbody>
+        </table>
+      </TooltipProvider>,
+    )
+  }
+
+  it('shows the long form of a known unit on tap', async () => {
+    renderUnit('EL')
+    const trigger = screen.getByRole('button', { name: 'EL: Esslöffel' })
+    // fireEvent, not userEvent: userEvent hovers first, which would open the tooltip without the tap.
+    fireEvent.click(trigger)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Esslöffel')
+    expect(trigger.closest('td')?.textContent).toBe('2 EL')
+  })
+
+  it('matches the unit however it is written', () => {
+    renderUnit('El.')
+    expect(screen.getByRole('button', { name: 'El.: Esslöffel' })).toBeTruthy()
+  })
+
+  it('leaves an unknown unit as plain text', () => {
+    renderUnit('Handvoll')
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('2 Handvoll')).toBeTruthy()
   })
 })
