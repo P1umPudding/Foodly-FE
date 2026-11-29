@@ -5,7 +5,15 @@ import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
 import { previewToRecipe } from './adapters'
-import { isStubbed, mergeMyRating, setStubUser, sortByRating, writeMyRating } from './stubs'
+import {
+  isStubbed,
+  mergeMyRating,
+  mergeStubNutrition,
+  setStubUser,
+  sortByRating,
+  writeMyRating,
+  writeStubNutrition,
+} from './stubs'
 import { assertRating } from './views'
 import { NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
@@ -59,6 +67,7 @@ import type {
   Group,
   GroupId,
   Ingredient,
+  Nutrition,
   PaginatedRecipes,
   PaginatedResponse,
   Recipe,
@@ -150,7 +159,7 @@ const live = {
       ? socket.request<Recipe>('recipes.get', { id })
       : rest
           .get<Recipe>(`/recipes/${id}`)
-          .then((r) => (isStubbed('ratings') ? mergeMyRating(r) : r))
+          .then(withStubData)
           .then((r) => {
             // Feeds the glossary's "only my recipes" filter (myUnits.ts); never delays or breaks the read.
             void import('./myUnits').then((m) => m.recordMyUnits(r)).catch(ignore)
@@ -217,8 +226,13 @@ const catalogRead = <T>(name: string, read: () => Promise<T>) =>
     (userId, value) => writeCatalog(userId, name, value),
   )
 
-// The stub rating lives in localStorage, newer than any cached copy.
-const withLocalRating = (recipe: Recipe) => (!USE_MOCKS && isStubbed('ratings') ? mergeMyRating(recipe) : recipe)
+// REST only: stub data (own rating, imported nutrition) lives in localStorage, newer than any cached copy.
+function withStubData(recipe: Recipe): Recipe {
+  if (USE_MOCKS) return recipe
+  const rated = isStubbed('ratings') ? mergeMyRating(recipe) : recipe
+  return isStubbed('nutrition') ? mergeStubNutrition(rated) : rated
+}
+const withLocalRating = withStubData
 
 const limitBytes = () => loadOfflineSettings().limitMb * 1_000_000
 
@@ -248,7 +262,9 @@ async function cachedSearch(userId: number, query: RecipeSearchQuery, page: numb
 }
 
 // Writes keep an existing offline copy current; they never add one.
-function updateCached(recipe: Recipe): Recipe {
+function updateCached(fromServer: Recipe): Recipe {
+  // A PUT response has no stub data; caching it bare would drop the imported nutrition offline.
+  const recipe = withStubData(fromServer)
   const userId = currentUserId()
   if (userId !== null && offlineEnabled()) void cacheRecipe(userId, recipe, { onlyIfCached: true }).catch(ignore)
   return recipe
@@ -526,6 +542,19 @@ export const foodly = {
         }),
 
   // Private note per user and recipe. No backend endpoint yet: the REST branch is a localStorage stub.
+  // URL import (#358): the page as text, from the device until the backend can fetch it (#28). Lazy, not in the entry chunk.
+  fetchRecipePage: (url: string, signal?: AbortSignal): Promise<string> =>
+    import('./importPage').then((m) => m.fetchRecipePage(url, signal)),
+
+  // Nutrition from an import, saved once right after Anlegen (the backend doesn't take it yet: REST stub). A recipe
+  // created offline has only a temp id until the upload: skipped then.
+  saveImportedNutrition: async (id: RecipeId, nutrition: Nutrition): Promise<'saved' | 'skipped'> => {
+    if (isTempId(id)) return 'skipped'
+    if (USE_MOCKS) await socket.request<void>('recipes.setNutrition', { id, nutrition })
+    else writeStubNutrition(id, nutrition)
+    return 'saved'
+  },
+
   getMyNote: (id: RecipeId): Promise<string> =>
     USE_MOCKS ? socket.request<string>('myNote.get', { id }) : import('./myNotes').then((m) => m.readMyNote(id)),
   setMyNote: (id: RecipeId, text: string): Promise<void> =>
