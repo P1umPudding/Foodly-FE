@@ -30,7 +30,7 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
   }, [])
 
   const start = (id: T, e: ReactPointerEvent<HTMLElement>) => {
-    if (stopRef.current || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return
+    if (stopRef.current || !e.isPrimary || e.button !== 0) return
     const list = e.currentTarget.closest('ul')
     const from = ids.indexOf(id)
     if (!list || from < 0) return
@@ -61,8 +61,11 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     const onCancel = (ev: PointerEvent) => {
       if (ev.pointerId === pointerId) stop()
     }
+    // Captured and claimed, so the Escape that cancels the drag doesn't also close the inline editor or a menu.
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') stop()
+      if (ev.key !== 'Escape') return
+      ev.preventDefault()
+      stop()
     }
     // A release outside the window (alt-tab mid-drag) may never arrive.
     const onBlur = () => stop()
@@ -70,7 +73,7 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('blur', onBlur)
       stopRef.current = null
       startKey.current = null
@@ -79,7 +82,7 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
     window.addEventListener('blur', onBlur)
     stopRef.current = stop
     startKey.current = key

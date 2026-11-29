@@ -479,5 +479,41 @@ describe('Categories page (mock mode)', () => {
       },
       SLOW,
     )
+
+    it(
+      'drops the drag when the list changes under it (an earlier move rolled back)',
+      async () => {
+        const list = await renderPage()
+        const call = pendingFailure()
+        const reorder = vi.spyOn(api.foodly, 'reorderCategories').mockReturnValueOnce(call.promise)
+        await moveDown('Favoriten')
+        stubRowRects()
+        // Favoriten is second now; drag it to the end while the first save is still out.
+        fireEvent.pointerDown(grip(list, 'Favoriten'), { pointerId: 1, isPrimary: true, button: 0, clientY: 75 })
+        fireEvent.pointerMove(window, { pointerId: 1, clientY: 190 })
+
+        await act(async () => call.reject(new Error('boom')))
+        await waitFor(() => expect(rowNames(list)).toEqual(ORIGINAL))
+        release(190)
+        expect(rowNames(list)).toEqual(ORIGINAL)
+        expect(reorder).toHaveBeenCalledTimes(1)
+      },
+      SLOW,
+    )
+
+    it(
+      'cancels the drag with Escape without closing the open editor',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        fireEvent.click(within(main()).getByRole('button', { name: 'Neue Kategorie' }))
+        await editor('Neue Kategorie')
+        dragFavoritenTo(list, 140)
+        fireEvent.keyDown(within(main()).getByRole('textbox', { name: /Name/ }), { key: 'Escape' })
+        expect(rowNames(list)).toEqual(ORIGINAL)
+        expect(screen.getByRole('form', { name: 'Neue Kategorie' })).toBeTruthy()
+      },
+      SLOW,
+    )
   })
 })

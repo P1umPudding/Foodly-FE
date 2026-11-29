@@ -84,6 +84,7 @@ export function Categories() {
     commitOrder(moveCategory(orderedIds, category.id, delta), category.id)
   const drag = useGripReorder(orderedIds, commitOrder)
   const byId = new Map(ordered.map((c) => [c.id, c]))
+  const position = new Map(orderedIds.map((id, k) => [id, k]))
   const shown = drag.order.flatMap((id) => byId.get(id) ?? [])
   const canDrag = ordered.length > 1
 
@@ -209,7 +210,10 @@ export function Categories() {
 
         {ready && ordered.length > 0 && (
           <Card className="gap-0 p-1">
-            <ul aria-label="Meine Kategorien" className={cn(drag.draggingId !== null && 'cursor-grabbing select-none')}>
+            <ul
+              aria-label="Meine Kategorien"
+              className={cn(drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
+            >
               {shown.map((c) => (
                 <li
                   key={c.id}
@@ -287,13 +291,13 @@ export function Categories() {
                         <Pencil aria-hidden className="size-4" />
                         Bearbeiten
                       </DropdownMenuItem>
-                      {orderedIds.indexOf(c.id) > 0 && (
+                      {position.get(c.id)! > 0 && (
                         <DropdownMenuItem className="gap-2 touch:min-h-10" onSelect={() => move(c, -1)}>
                           <ArrowUp aria-hidden className="size-4" />
                           Nach oben
                         </DropdownMenuItem>
                       )}
-                      {orderedIds.indexOf(c.id) < ordered.length - 1 && (
+                      {position.get(c.id)! < ordered.length - 1 && (
                         <DropdownMenuItem className="gap-2 touch:min-h-10" onSelect={() => move(c, 1)}>
                           <ArrowDown aria-hidden className="size-4" />
                           Nach unten
