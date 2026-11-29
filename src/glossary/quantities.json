@@ -1,0 +1,23 @@
+[
+  { "unit": "EL", "ingredient": "Zucker", "grams": 12 },
+  { "unit": "TL", "ingredient": "Zucker", "grams": 4 },
+  { "unit": "EL", "ingredient": "Puderzucker", "grams": 8 },
+  { "unit": "EL", "ingredient": "Mehl", "grams": 10 },
+  { "unit": "TL", "ingredient": "Mehl", "grams": 3 },
+  { "unit": "Tasse", "ingredient": "Mehl", "grams": 90 },
+  { "unit": "EL", "ingredient": "Butter", "grams": 12 },
+  { "unit": "TL", "ingredient": "Butter", "grams": 4 },
+  { "unit": "EL", "ingredient": "Salz", "grams": 15 },
+  { "unit": "TL", "ingredient": "Salz", "grams": 5 },
+  { "unit": "Pr.", "ingredient": "Salz", "grams": 0.5 },
+  { "unit": "EL", "ingredient": "Öl", "grams": 10 },
+  { "unit": "TL", "ingredient": "Öl", "grams": 3 },
+  { "unit": "EL", "ingredient": "Reis", "grams": 15 },
+  { "unit": "Tasse", "ingredient": "Reis", "grams": 140 },
+  { "unit": "EL", "ingredient": "Honig", "grams": 20 },
+  { "unit": "EL", "ingredient": "Kakao", "grams": 7 },
+  { "unit": "EL", "ingredient": "Speisestärke", "grams": 9 },
+  { "unit": "TL", "ingredient": "Backpulver", "grams": 3 },
+  { "unit": "EL", "ingredient": "Haferflocken", "grams": 8 },
+  { "unit": "EL", "ingredient": "Milch", "grams": 15 }
+]
