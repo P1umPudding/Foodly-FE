@@ -1,6 +1,6 @@
 // "Geteilt mit dir": the side column of the start page (mockup `#/home` aside). Recipes others shared with me, the
 // newest share first: for an editor or viewer, accessSince is when the access was granted (backend #22), so the server
-// does the ordering.
+// does the ordering. Up to 6 (#347); the skeleton keeps 3 rows, as most users have fewer shares.
 import { Link } from 'react-router'
 import { Card } from '@postxl/ui-components'
 import { foodly } from '../../api'
@@ -14,7 +14,8 @@ import { Skeleton } from '../Skeleton'
 import { TagText } from '../TagText'
 import { HomeSection } from './HomeSection'
 
-const SHOWN = 3
+const SHOWN = 6
+const SKELETON_ROWS = 3
 
 const SHARED_NEWEST_FIRST: RecipeSearchQuery = {
   filters: { accessRights: ['editor', 'viewer'] },
@@ -41,7 +42,7 @@ export function SharedWithYou() {
       errorMessage={error?.message}
       skeleton={
         <Card data-testid="shared-skeleton" className="p-1">
-          {Array.from({ length: SHOWN }, (_, i) => (
+          {Array.from({ length: SKELETON_ROWS }, (_, i) => (
             // Built like a real row (padding, a body line and a text-sm meta line, each h-lh of its text size), so
             // nothing jumps; no thumbnail, photos are known only after loading.
             <div key={i} className={`${ROW_DIVIDER} px-3 py-2.5`}>

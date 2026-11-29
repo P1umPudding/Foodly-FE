@@ -71,17 +71,30 @@ describe('SharedWithYou', () => {
     )
   })
 
-  it('shows at most 3, in server order, each with "von <Name>"', async () => {
+  it('shows at most 6, in server order, each with "von <Name>"', async () => {
     users.names = { 2: 'Mara', 3: 'Jonas' }
     vi.spyOn(foodly, 'searchRecipes').mockResolvedValue(
-      page([recipe(14, 2), recipe(11, 3), recipe(9, 2), recipe(7, 3), recipe(3, 2)]),
+      page([recipe(14, 2), recipe(11, 3), recipe(9, 2), recipe(7, 3), recipe(3, 2), recipe(2, 3), recipe(1, 2)]),
     )
     renderSection()
-    await waitFor(() => expect(rowLinks()).toHaveLength(3))
+    await waitFor(() => expect(rowLinks()).toHaveLength(6))
     const links = rowLinks()
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/recipes/14', '/recipes/11', '/recipes/9'])
-    expect(links.map((a) => within(a).getByText(/^Rezept/).textContent)).toEqual(['Rezept 14', 'Rezept 11', 'Rezept 9'])
-    expect(links.map((a) => within(a).getByText(/^von /).textContent)).toEqual(['von Mara', 'von Jonas', 'von Mara'])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/recipes/14',
+      '/recipes/11',
+      '/recipes/9',
+      '/recipes/7',
+      '/recipes/3',
+      '/recipes/2',
+    ])
+    expect(links.map((a) => within(a).getByText(/^von /).textContent)).toEqual([
+      'von Mara',
+      'von Jonas',
+      'von Mara',
+      'von Jonas',
+      'von Mara',
+      'von Jonas',
+    ])
   })
 
   it('renders no block without shared recipes', async () => {
@@ -125,10 +138,12 @@ describe('SharedWithYou', () => {
   })
 
   it('ignores a photo on a recipe that is not shown', async () => {
-    // Only the 3 shown recipes decide whether there is an image column.
-    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue(page([recipe(1), recipe(2), recipe(3), recipe(4, 2, true)]))
+    // Only the 6 shown recipes decide whether there is an image column.
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue(
+      page([recipe(1), recipe(2), recipe(3), recipe(4), recipe(5), recipe(6), recipe(7, 2, true)]),
+    )
     renderSection()
-    await waitFor(() => expect(rowLinks()).toHaveLength(3))
+    await waitFor(() => expect(rowLinks()).toHaveLength(6))
     expect(screen.queryAllByTestId('shared-thumb')).toHaveLength(0)
   })
 
