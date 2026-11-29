@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('../../catalog/CatalogProvider', () => ({
   CatalogProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  useRefreshCategories: () => () => {},
 }))
 
 let renderAuthRoutes: typeof import('../../test/authRoutes').renderAuthRoutes

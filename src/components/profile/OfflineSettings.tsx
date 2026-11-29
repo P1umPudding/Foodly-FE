@@ -18,7 +18,6 @@ import {
   cn,
 } from '@postxl/ui-components'
 import {
-  clearOfflineStore,
   isOfflineStoreAvailable,
   LIMIT_MAX_MB,
   LIMIT_MIN_MB,
@@ -27,6 +26,7 @@ import {
 } from '../../api/offline'
 import type { ImageMode, Transfer } from '../../api/offline'
 import { foodly } from '../../api'
+import { pendingLabel, useOfflineQueue } from '../../hooks/useOffline'
 import { useOfflineSettings } from '../../hooks/useOfflineSettings'
 import { errorMessage } from '../../lib/errorMessage'
 import { ROW_DIVIDER } from '../rowDivider'
@@ -98,6 +98,10 @@ export function OfflineSettings() {
   }, [limitDraft])
   const [confirmOpen, setConfirmOpen] = useState(false)
   const off = !settings.enabled
+  // Switching off with changes still waiting would strand them: writes would go live, and the old queue would
+  // replace those edits once offline mode came back on.
+  const { pending } = useOfflineQueue()
+  const lockedOn = settings.enabled && pending > 0
 
   return (
     <section aria-labelledby="profile-offline">
@@ -111,10 +115,17 @@ export function OfflineSettings() {
           </span>
           <Switch
             aria-labelledby="offline-mode"
+            aria-describedby={lockedOn ? 'offline-mode-locked' : undefined}
             checked={settings.enabled}
+            disabled={lockedOn}
             onCheckedChange={(enabled) => update({ enabled })}
           />
         </div>
+        {lockedOn && (
+          <p id="offline-mode-locked" className="px-3 pb-3 text-sm text-muted-foreground">
+            {`Ausschalten erst nach dem Hochladen möglich (${pendingLabel(pending)}).`}
+          </p>
+        )}
         <div className={SEGMENT_ROW}>
           <span id="offline-download" className={LABEL}>
             Laden
@@ -205,6 +216,7 @@ const syncedFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', time
 // „Jetzt synchronisieren“: the same sync as at start and reconnect; it skips itself in the background or on a
 // connection the „Laden“ setting excludes, which the row then says.
 function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => void }) {
+  const queue = useOfflineQueue()
   const [syncedAt, setSyncedAt] = useState<number | undefined>(undefined)
   const [state, setState] = useState<'idle' | 'running' | 'skipped' | 'failed'>('idle')
   useEffect(() => {
@@ -246,6 +258,17 @@ function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => vo
         <span className="block text-sm text-muted-foreground" data-testid="offline-synced">
           {note}
         </span>
+        {queue.failed ? (
+          <span className="block text-sm text-destructive" data-testid="offline-queue">
+            {`Hochladen fehlgeschlagen: ${queue.failed} (${pendingLabel(queue.pending)})`}
+          </span>
+        ) : (
+          queue.pending > 0 && (
+            <span className="block text-sm text-muted-foreground" data-testid="offline-queue">
+              {pendingLabel(queue.pending)}
+            </span>
+          )
+        )}
       </span>
       <Button variant="outline" size="sm" disabled={disabled || state === 'running'} onClick={() => void onSync()}>
         {state === 'running' && <Spinner className="size-4" />}
@@ -266,13 +289,14 @@ function ClearCacheDialog({
 }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const waiting = useOfflineQueue().pending
 
   const onConfirm = async () => {
     if (pending) return
     setPending(true)
     setError(null)
     try {
-      await clearOfflineStore()
+      await foodly.offline.clear()
       onCleared()
       onOpenChange(false)
     } catch (e) {
@@ -296,6 +320,8 @@ function ClearCacheDialog({
           <AlertDialogTitle>Cache leeren?</AlertDialogTitle>
           <AlertDialogDescription>
             Alle offline gespeicherten Rezepte und Bilder werden von diesem Gerät gelöscht. Die Einstellungen bleiben.
+            {waiting > 0 &&
+              ` ${waiting === 1 ? '1 Änderung wurde' : `${waiting} Änderungen wurden`} noch nicht hochgeladen und ${waiting === 1 ? 'geht' : 'gehen'} verloren.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (

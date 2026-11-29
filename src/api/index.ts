@@ -7,6 +7,7 @@ import { resetTagIconCache } from './assets'
 import { previewToRecipe } from './adapters'
 import { isStubbed, mergeMyRating, setStubUser, sortByRating, writeMyRating } from './stubs'
 import { assertRating } from './views'
+import { NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
@@ -18,6 +19,7 @@ import {
   isRecipePinned,
   listCachedRecipes,
   loadOfflineSettings,
+  markReachable,
   offlineEnabled,
   readCachedRecipe,
   readCatalog,
@@ -27,7 +29,24 @@ import {
   writeCatalog,
 } from './offline'
 import { cacheRecipeImages, offlineImageUrl } from './offline/images'
-import { readSyncedAt, syncOffline } from './offline/sync'
+import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
+import {
+  enqueue,
+  ensureQueueLoaded,
+  flushQueue,
+  hasPendingOps,
+  isTempId,
+  nextTempId,
+  onQueueEvent,
+  queueState,
+  resetQueueState,
+  resolveRecipeId,
+  subscribeQueue,
+  tempIdFor,
+  type NewOp,
+  type UploadDeps,
+} from './offline/queue'
+import { toLocalRecipe } from './offline/localRecipe'
 import type {
   CategoryInput,
   CategoryOrderInput,
@@ -77,12 +96,12 @@ function resetSessionCaches(): void {
 if (!USE_MOCKS) {
   let cachesFor = session.session()?.userId ?? null
   // The offline copy outlives an expiry (the same user signs in again), not a sign-out or another user.
-  if (cachesFor !== null) void claimOfflineCache(cachesFor).catch(() => {})
+  if (cachesFor !== null) void claimOfflineCache(cachesFor, resetQueueState).catch(() => {})
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    if (event?.reason === 'signed-out') void clearOfflineCache().catch(() => {})
-    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId).catch(() => {})
+    if (event?.reason === 'signed-out') void clearOfflineCache(resetQueueState).catch(() => {})
+    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId, resetQueueState).catch(() => {})
     cachesFor = userId
   })
 }
@@ -101,7 +120,7 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
-    void clearOfflineCache().catch(() => {})
+    void clearOfflineCache(resetQueueState).catch(() => {})
     return session.signOut()
   },
 }
@@ -133,6 +152,29 @@ const live = {
             void import('./myUnits').then((m) => m.recordMyUnits(r)).catch(ignore)
             return r
           }),
+}
+
+// The plain writes; the upload replays queued changes through them.
+const liveWrite = {
+  createRecipe: (input: CreateRecipe): Promise<Recipe> =>
+    USE_MOCKS ? socket.request<Recipe>('recipes.create', { input }) : rest.post<Recipe>('/recipes', input),
+  updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> =>
+    USE_MOCKS ? socket.request<Recipe>('recipes.update', { id, input }) : rest.put<Recipe>(`/recipes/${id}`, input),
+  deleteRecipe: (id: RecipeId): Promise<void> =>
+    USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`),
+  setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
+    USE_MOCKS
+      ? socket.request<UserCategory>('categories.setRecipes', { id, recipeIds })
+      : rest.put<UserCategory>(`/categories/${id}/recipes`, { recipeIds } satisfies CategoryRecipesInput),
+}
+
+const uploadDeps: UploadDeps = {
+  ...liveWrite,
+  // REST ratings are a localStorage stub and never queued.
+  setRating: USE_MOCKS
+    ? (id, rating) =>
+        rating === null ? socket.request('ratings.clear', { id }) : socket.request('ratings.set', { id, rating })
+    : undefined,
 }
 
 const currentUserId = () => auth.session()?.userId ?? null
@@ -201,6 +243,103 @@ function updateCached(recipe: Recipe): Recipe {
   return recipe
 }
 
+function upload(): Promise<boolean> {
+  const userId = currentUserId()
+  if (userId === null || !canUpload()) return Promise.resolve(false)
+  return flushQueue(userId, uploadDeps)
+}
+
+// Image upload, copy and category changes aren't queued (#356): offline they fail with a clear message.
+function requireOnline(): void {
+  if (isOffline()) throw new Error('Offline nicht möglich')
+}
+
+// With offline mode on, a write goes to the queue when there's no network, when the live call fails at the network
+// level, or when the recipe (or category) already has changes waiting, so a live call can't overtake them. The
+// queued path answers with the local result at once; the upload follows when the settings allow.
+async function writeOrQueue<T>(
+  { recipeIds, categoryId }: { recipeIds: RecipeId[]; categoryId?: UserCategoryId },
+  live: () => Promise<T>,
+  queued: (userId: number) => Promise<T>,
+): Promise<T> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return live()
+  await ensureQueueLoaded(userId)
+  const mustQueue = isOffline() || recipeIds.some(isTempId) || hasPendingOps(recipeIds, categoryId)
+  if (!mustQueue) {
+    try {
+      const value = await live()
+      markReachable(true)
+      return value
+    } catch (e) {
+      if (!(e instanceof NetworkError)) throw e
+      markReachable(false)
+    }
+  }
+  const value = await queued(userId)
+  void upload().catch(ignore)
+  return value
+}
+
+async function queueRecipeWrite(userId: number, id: RecipeId, input: CreateRecipe, op: NewOp): Promise<Recipe> {
+  const [base, ingredients] = await Promise.all([
+    readCachedRecipe(userId, id),
+    readCatalog<Ingredient[]>(userId, 'ingredients'),
+  ])
+  // The op may land under the real id if the recipe's create finished uploading meanwhile; the copy follows it.
+  const queuedAs = (await enqueue(userId, op)) ?? id
+  const recipe = toLocalRecipe(
+    queuedAs,
+    input,
+    base ?? (await readCachedRecipe(userId, queuedAs)),
+    ingredients ?? [],
+    userId,
+  )
+  await cacheRecipe(userId, recipe)
+  return recipe
+}
+
+async function queueRating(userId: number, id: RecipeId, rating: number | null): Promise<Recipe> {
+  const base = await readCachedRecipe(userId, id)
+  if (!base) throw new Error('Offline nicht verfügbar')
+  const others = base.rating.filter((r) => r.user !== userId)
+  const recipe = { ...base, rating: rating === null ? others : [...others, { user: userId, rating }] }
+  await enqueue(userId, { kind: 'rating', id, rating })
+  await cacheRecipe(userId, recipe)
+  return recipe
+}
+
+// An editor save registered under the temp id must still hold back a read of the real id, and the other way round.
+function pendingSaveForEither(id: RecipeId): Promise<void> | null {
+  const other = isTempId(id) ? resolveRecipeId(id) : tempIdFor(id)
+  const waits = [pendingSaveFor(id), other === null || other === id ? null : pendingSaveFor(other)].filter(
+    (w): w is Promise<void> => w !== null,
+  )
+  return waits.length === 0 ? null : waits.length === 1 ? waits[0] : Promise.all(waits).then(ignore)
+}
+
+// A temp id, or a recipe whose changes are still waiting, is read from the device even online: the server copy is
+// older (or doesn't exist yet) and would replace the local edits.
+async function readRecipe(id: RecipeId): Promise<Recipe> {
+  const userId = currentUserId()
+  if (userId !== null && offlineEnabled()) {
+    const loading = ensureQueueLoaded(userId)
+    if (loading) await loading
+    const resolved = resolveRecipeId(id)
+    if (isTempId(resolved) || hasPendingOps([resolved])) {
+      const cached = await readCachedRecipe(userId, resolved)
+      if (!cached) throw new Error('Offline nicht verfügbar')
+      return withLocalRating(cached)
+    }
+    id = resolved
+  }
+  return offlineRead(
+    () => live.getRecipe(id),
+    (userId) => readCachedRecipe(userId, id).then((r) => r && withLocalRating(r)),
+    cacheOpenedRecipe,
+  )
+}
+
 const offline = {
   isOffline,
   subscribe: subscribeOffline,
@@ -223,10 +362,23 @@ const offline = {
     const userId = currentUserId()
     return userId === null ? Promise.resolve(undefined) : readSyncedAt(userId).catch(() => undefined)
   },
+  queueState,
+  subscribeQueue,
+  onQueueEvent,
+  resolveId: resolveRecipeId,
+  upload,
+  // Resolves once the waiting changes and the temp-id aliases of the signed-in user are known.
+  loadQueue: async (): Promise<void> => {
+    const userId = currentUserId()
+    if (userId !== null) await ensureQueueLoaded(userId)
+  },
+  // „Cache leeren“: recipes, images and waiting changes of this device.
+  clear: () => clearOfflineCache(resetQueueState),
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)
     return syncOffline(userId, {
+      upload,
       getRecipe: live.getRecipe,
       catalogs: {
         me: live.me,
@@ -265,29 +417,54 @@ export const foodly = {
   },
   listCategories: (): Promise<UserCategory[]> => catalogRead('categories', live.listCategories),
 
-  createCategory: (input: CategoryInput): Promise<UserCategory> =>
-    USE_MOCKS
+  createCategory: async (input: CategoryInput): Promise<UserCategory> => {
+    requireOnline()
+    return USE_MOCKS
       ? socket.request<UserCategory>('categories.create', { input })
-      : rest.post<UserCategory>('/categories', input),
+      : rest.post<UserCategory>('/categories', input)
+  },
 
-  updateCategory: (id: UserCategoryId, input: CategoryInput): Promise<UserCategory> =>
-    USE_MOCKS
+  updateCategory: async (id: UserCategoryId, input: CategoryInput): Promise<UserCategory> => {
+    requireOnline()
+    return USE_MOCKS
       ? socket.request<UserCategory>('categories.update', { id, input })
-      : rest.put<UserCategory>(`/categories/${id}`, input),
+      : rest.put<UserCategory>(`/categories/${id}`, input)
+  },
 
-  deleteCategory: (id: UserCategoryId): Promise<void> =>
-    USE_MOCKS ? socket.request<void>('categories.delete', { id }) : rest.del(`/categories/${id}`),
+  deleteCategory: async (id: UserCategoryId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('categories.delete', { id }) : rest.del(`/categories/${id}`)
+  },
 
-  setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
-    USE_MOCKS
-      ? socket.request<UserCategory>('categories.setRecipes', { id, recipeIds })
-      : rest.put<UserCategory>(`/categories/${id}/recipes`, { recipeIds } satisfies CategoryRecipesInput),
+  // Queued offline; the cached categories catalog takes the new list at once.
+  setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> => {
+    const ids = recipeIds.map(resolveRecipeId)
+    return writeOrQueue(
+      { recipeIds: ids, categoryId: id },
+      () => liveWrite.setCategoryRecipes(id, ids),
+      async (userId) => {
+        const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
+        const current = categories.find((c) => c.id === id)
+        if (!current) throw new Error('Offline nicht verfügbar')
+        const updated = { ...current, recipes: ids }
+        await enqueue(userId, { kind: 'categoryRecipes', categoryId: id, recipeIds: ids })
+        await writeCatalog(
+          userId,
+          'categories',
+          categories.map((c) => (c.id === id ? updated : c)),
+        )
+        return updated
+      },
+    )
+  },
 
   // The backend answers the new orders ({ data: [{ id, order }] }); the caller already knows them.
-  reorderCategories: (ids: UserCategoryId[]): Promise<void> =>
-    USE_MOCKS
+  reorderCategories: async (ids: UserCategoryId[]): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
       ? socket.request<void>('categories.reorder', { categoryIds: ids })
-      : rest.put('/categories/order', { categoryIds: ids } satisfies CategoryOrderInput).then(() => undefined),
+      : rest.put('/categories/order', { categoryIds: ids } satisfies CategoryOrderInput).then(() => undefined)
+  },
 
   // Reads wait for an editor save still in flight (see pendingSaves.ts).
   searchRecipes: (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> =>
@@ -313,20 +490,17 @@ export const foodly = {
       ),
     ),
 
-  getRecipe: (id: RecipeId): Promise<Recipe> =>
-    afterSave(pendingSaveFor(id), () =>
-      offlineRead(
-        () => live.getRecipe(id),
-        (userId) => readCachedRecipe(userId, id).then((r) => r && withLocalRating(r)),
-        cacheOpenedRecipe,
-      ),
-    ),
+  getRecipe: (id: RecipeId): Promise<Recipe> => afterSave(pendingSaveForEither(id), () => readRecipe(id)),
 
   // REST branch is a localStorage stub until Backend #11 routes ratings
   // (PUT|DELETE /recipes/{id}/ratings/me); it resolves to the re-merged recipe.
   setMyRating: (id: RecipeId, rating: number): Promise<Recipe> =>
     USE_MOCKS
-      ? socket.request<Recipe>('ratings.set', { id, rating }).then(updateCached)
+      ? writeOrQueue(
+          { recipeIds: [resolveRecipeId(id)] },
+          () => socket.request<Recipe>('ratings.set', { id: resolveRecipeId(id), rating }).then(updateCached),
+          (userId) => queueRating(userId, resolveRecipeId(id), rating),
+        )
       : Promise.resolve().then(() => {
           assertRating(rating)
           writeMyRating(id, rating)
@@ -359,34 +533,65 @@ export const foodly = {
       : import('./comments').then((m) => m.deleteMyComment(id, commentId, recipeOwner)),
   clearMyRating: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS
-      ? socket.request<Recipe>('ratings.clear', { id }).then(updateCached)
+      ? writeOrQueue(
+          { recipeIds: [resolveRecipeId(id)] },
+          () => socket.request<Recipe>('ratings.clear', { id: resolveRecipeId(id) }).then(updateCached),
+          (userId) => queueRating(userId, resolveRecipeId(id), null),
+        )
       : Promise.resolve().then(() => {
           writeMyRating(id, null)
           return refetchAfterStubWrite(id)
         }),
 
-  copyRecipe: (id: RecipeId): Promise<Recipe> =>
-    USE_MOCKS ? socket.request<Recipe>('recipes.copy', { id }) : rest.post<Recipe>(`/recipes/${id}/copy`),
+  copyRecipe: async (id: RecipeId): Promise<Recipe> => {
+    requireOnline()
+    const source = resolveRecipeId(id)
+    return USE_MOCKS
+      ? socket.request<Recipe>('recipes.copy', { id: source })
+      : rest.post<Recipe>(`/recipes/${source}/copy`)
+  },
 
-  deleteRecipe: (id: RecipeId): Promise<void> =>
-    (USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`)).then(() => {
+  deleteRecipe: (id: RecipeId): Promise<void> => {
+    const resolved = resolveRecipeId(id)
+    const dropCopy = () => {
       const userId = currentUserId()
-      if (userId !== null) void removeCachedRecipe(userId, id).catch(ignore)
-      if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(id)).catch(ignore)
-    }),
+      if (userId !== null) void removeCachedRecipe(userId, resolved).catch(ignore)
+      if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(resolved)).catch(ignore)
+    }
+    return writeOrQueue(
+      { recipeIds: [resolved] },
+      () => liveWrite.deleteRecipe(resolved).then(dropCopy),
+      async (userId) => {
+        await enqueue(userId, { kind: 'delete', id: resolved })
+        await removeCachedRecipe(userId, resolved)
+        if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(resolved)).catch(ignore)
+      },
+    )
+  },
 
   listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags),
 
   listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
 
+  // Offline: a temp id (negative) until the upload; the upload's idChanged event and resolveId carry the real one.
   createRecipe: (input: CreateRecipe): Promise<Recipe> =>
-    USE_MOCKS ? socket.request<Recipe>('recipes.create', { input }) : rest.post<Recipe>('/recipes', input),
+    writeOrQueue(
+      { recipeIds: [] },
+      () => liveWrite.createRecipe(input),
+      async (userId) => {
+        const tempId = await nextTempId(userId)
+        return queueRecipeWrite(userId, tempId, input, { kind: 'create', tempId, input })
+      },
+    ),
 
-  updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> =>
-    (USE_MOCKS
-      ? socket.request<Recipe>('recipes.update', { id, input })
-      : rest.put<Recipe>(`/recipes/${id}`, input)
-    ).then(updateCached),
+  updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> => {
+    const resolved = resolveRecipeId(id)
+    return writeOrQueue(
+      { recipeIds: [resolved] },
+      () => liveWrite.updateRecipe(resolved, input).then(updateCached),
+      (userId) => queueRecipeWrite(userId, resolved, input, { kind: 'update', id: resolved, input }),
+    )
+  },
 
   // Groups have no backend yet (backend #13, plan.md B12) and creating them is out of scope, so there's no stub:
   // REST has none. The UI checks groupsSupported and shows a "coming soon" placeholder instead.
@@ -395,8 +600,10 @@ export const foodly = {
   getGroup: (id: GroupId): Promise<Group | null> =>
     USE_MOCKS ? socket.request<Group | null>('groups.get', { id }) : Promise.resolve(null),
 
-  uploadImage: (file: Blob): Promise<UploadedImage> =>
-    USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file),
+  uploadImage: async (file: Blob): Promise<UploadedImage> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file)
+  },
 }
 
 // The backend answers 422 beyond 100 ids or a 2 KB query (100 ids of up to 19 digits stay just under).

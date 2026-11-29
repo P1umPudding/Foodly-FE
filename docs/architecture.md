@@ -38,6 +38,12 @@ werden hier nicht wiederholt.
   `NetworkError` aus `rest.ts`; HTTP-Fehler werfen wie bisher). Komponenten
   nutzen `foodly.offline.*`; nur die Profil-Einstellungen importieren
   Einstellungen und Speicher direkt.
+  Schreibzugriffe (#356) gehen ohne Netz in die Warteschlange (`offline/queue.ts`,
+  Store `queue`): sie wirken sofort lokal, Bearbeitungen eines Rezepts werden zu
+  einem Request zusammengefasst, offline angelegte Rezepte haben bis zum Hochladen
+  eine negative temporäre id (Alias-Map → echte id). Hochgeladen wird strikt in
+  Reihenfolge vor jedem Download; ein Fehler hält die Warteschlange an. Fotos,
+  Kopieren und Kategorien anlegen/ändern/sortieren sind offline gesperrt.
 
 ## 2. Typen: `protocol.ts` vs. View-Modelle
 

@@ -1,6 +1,7 @@
 // Recipes kept for offline reading (O2): the recently opened ones plus pins, per user. Every write goes through one
 // chain, so a write-through and a pin toggle at the same moment can't overwrite each other.
 import type { Recipe, RecipeId } from '../protocol'
+import type { QueuedOp } from './queue'
 import { clearOfflineStore, offlineDelete, offlineEntries, offlineGet, offlineKeys, offlinePut, sizeOf } from './db'
 
 export const MAX_UNPINNED = 50
@@ -17,7 +18,8 @@ export type CachedRecipe = {
 export type CachedImage = { type: string; data: ArrayBuffer }
 
 let chain: Promise<unknown> = Promise.resolve()
-function serial<T>(run: () => Promise<T>): Promise<T> {
+// Shared with queue.ts. Never call serial() from inside a serial step: it would wait for itself.
+export function serial<T>(run: () => Promise<T>): Promise<T> {
   const next = chain.then(run)
   chain = next.catch(() => {})
   return next
@@ -54,18 +56,23 @@ const writeOwner = (userId: number | null) => {
 }
 
 // On the write chain, so a write still in flight can't put the previous user's entry back after the clear.
-export function clearOfflineCache(): Promise<void> {
+// `onCleared` runs in the same step, so in-memory state (the queue mirror) can't be written back in between.
+export function clearOfflineCache(onCleared?: () => void): Promise<void> {
   return serial(async () => {
     writeOwner(null)
     await clearOfflineStore()
+    onCleared?.()
   })
 }
 
 // A different user than the one the store holds: it is emptied first.
-export function claimOfflineCache(userId: number): Promise<void> {
+export function claimOfflineCache(userId: number, onCleared?: () => void): Promise<void> {
   return serial(async () => {
     const owner = readOwner()
-    if (owner !== null && owner !== String(userId)) await clearOfflineStore()
+    if (owner !== null && owner !== String(userId)) {
+      await clearOfflineStore()
+      onCleared?.()
+    }
     writeOwner(userId)
   })
 }
@@ -115,6 +122,29 @@ export function removeCachedRecipe(userId: number, id: RecipeId): Promise<void> 
   return serial(() => offlineDelete('recipes', recipeKey(userId, id)))
 }
 
+// After the upload of an offline-created recipe: the temp entry moves to the server id, keeping its LRU place.
+// `keepLocal`: edits made while the create was on the wire are still waiting, so the local copy stays newer.
+export function renameCachedRecipe(
+  userId: number,
+  tempId: RecipeId,
+  created: Recipe,
+  keepLocal = false,
+): Promise<void> {
+  return serial(async () => {
+    const existing = await offlineGet<CachedRecipe>('recipes', recipeKey(userId, tempId))
+    await offlineDelete('recipes', recipeKey(userId, tempId))
+    const recipe = keepLocal && existing ? { ...existing.recipe, id: created.id } : created
+    const entry: CachedRecipe = {
+      userId,
+      recipe,
+      lastOpened: existing?.lastOpened ?? stamp(),
+      pinned: existing?.pinned ?? false,
+      bytes: await measure(recipe),
+    }
+    await offlinePut('recipes', recipeKey(userId, recipe.id), entry)
+  })
+}
+
 export async function isRecipePinned(userId: number, id: RecipeId): Promise<boolean> {
   return (await offlineGet<CachedRecipe>('recipes', recipeKey(userId, id)))?.pinned ?? false
 }
@@ -151,15 +181,26 @@ export function pickEvictions(entries: EvictionCandidate[], limitBytes: number, 
   return evicted
 }
 
+// Recipes with changes waiting for upload count as pinned: evicting them would lose the local state.
+async function keysWithPendingOps(): Promise<Set<string>> {
+  const queues = await offlineEntries<QueuedOp[]>('queue')
+  const keys = new Set<string>()
+  for (const { key, value } of queues)
+    for (const op of value)
+      if (op.kind !== 'categoryRecipes') keys.add(recipeKey(Number(key), op.kind === 'create' ? op.tempId : op.id))
+  return keys
+}
+
 // Per device, across users: the limit is about this device's storage. Images no remaining recipe uses go too.
 export function enforceOfflineLimits(limitBytes: number): Promise<void> {
   return serial(async () => {
     const entries = await offlineEntries<CachedRecipe>('recipes')
+    const pending = await keysWithPendingOps()
     const evicted = new Set(
       pickEvictions(
         entries.map((e) => ({
           key: e.key,
-          pinned: e.value.pinned,
+          pinned: e.value.pinned || pending.has(e.key),
           lastOpened: e.value.lastOpened,
           bytes: e.value.bytes,
         })),
