@@ -12,6 +12,7 @@ import {
   formatMinutes,
   formatRecipeTimes,
   groupMemberIds,
+  amountValue,
 } from './views'
 import type { Recipe } from './protocol'
 
@@ -310,5 +311,19 @@ describe('formatRecipeTimes', () => {
 describe('groupMemberIds', () => {
   it('puts the owner first and counts an owner listed as member once', () => {
     expect(groupMemberIds({ id: 1, name: 'G', owner: 2, members: [1, 2, 3] })).toEqual([2, 1, 3])
+  })
+})
+
+describe('amountValue', () => {
+  it('reads numbers, fractions and ranges (midpoint)', () => {
+    expect(amountValue('250')).toBe(250)
+    expect(amountValue('1,5')).toBe(1.5)
+    expect(amountValue('1 1/2')).toBe(1.5)
+    expect(amountValue('½')).toBe(0.5)
+    expect(amountValue('2-4')).toBe(3)
+  })
+  it('returns null for text and missing amounts', () => {
+    expect(amountValue('etwas')).toBeNull()
+    expect(amountValue(null)).toBeNull()
   })
 })

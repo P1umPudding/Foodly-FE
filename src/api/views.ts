@@ -168,6 +168,13 @@ export function isScalableAmount(amount: string | null): boolean {
   return amount !== null && parseAmount(amount) !== null
 }
 
+// The amount as one number for calculations (nutrition, #351): a range counts as its midpoint.
+export function amountValue(amount: string | null): number | null {
+  const parsed = amount === null ? null : parseAmount(amount)
+  if (!parsed) return null
+  return parsed.values.reduce((a, b) => a + b, 0) / parsed.values.length
+}
+
 // Scale an ingredient `amount` (number, fraction, mixed number or range) by
 // `factor` for portion scaling; prefix and unit live in other fields. The parser
 // is strict on purpose: anything it does not recognise comes back unchanged, and

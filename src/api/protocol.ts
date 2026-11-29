@@ -53,6 +53,20 @@ export type Recipe = {
   images: ImageRef[] // weitere Bilder (Galerie), ohne das Hauptbild
 
   sections: Section[]
+  // Per portion; without a portion count for the whole recipe at base size. Only imports bring it (#358), the
+  // backend doesn't send it yet, so it stays optional.
+  nutrition?: Nutrition | null
+}
+
+// kcal and grams.
+export type Nutrition = {
+  kcal: number
+  fat: number
+  carbs: number
+  protein: number
+  sugar?: number
+  fiber?: number
+  salt?: number
 }
 
 export type SectionId = number
