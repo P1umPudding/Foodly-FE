@@ -81,3 +81,18 @@ describe('Start page, Geteilt mit dir (mock mode)', () => {
     SLOW,
   )
 })
+
+describe('Start page, Gruppen (mock mode)', () => {
+  it(
+    'lists my groups by name with their member count, each linking to its page',
+    async () => {
+      await renderHome()
+      const section = await screen.findByRole('region', { name: 'Gruppen' }, WAIT)
+      const links = await within(section).findAllByRole('link', {}, WAIT)
+      // "Laufgruppe" (id 3) doesn't include user 1.
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['/groups/2', '/groups/1'])
+      expect(links.map((a) => a.textContent)).toEqual(['Familie2 Mitglieder', 'WG Küche3 Mitglieder'])
+    },
+    SLOW,
+  )
+})
