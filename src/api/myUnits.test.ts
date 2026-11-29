@@ -14,7 +14,14 @@ function recipe(id: number, owner: number, units: string[]): Recipe {
         id: 1,
         name: null,
         steps: [],
-        ingredients: units.map((unit, i) => ({ id: i, ingredient: null, text: 'x', amount: '1', amountPrefix: null, unit })),
+        ingredients: units.map((unit, i) => ({
+          id: i,
+          ingredient: null,
+          text: 'x',
+          amount: '1',
+          amountPrefix: null,
+          unit,
+        })),
       },
     ],
   } as unknown as Recipe
