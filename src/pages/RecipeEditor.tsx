@@ -4,16 +4,17 @@ import { Alert, AlertDescription, AlertTitle, Button, Spinner, toast } from '@po
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { ErrorState } from '../components/StateCard'
-import { AlertTriangle, Plus } from 'lucide-react'
+import { AlertTriangle, Link2, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
-import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvider'
+import { useCurrentUserId, useIngredients, useRefreshCategories } from '../catalog/CatalogProvider'
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
+import { applyImported, type ImportedDraft } from '../editor/imported'
 import { useAutosave } from '../editor/useAutosave'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { EditorSidebar } from '../components/editor/EditorSidebar'
@@ -22,7 +23,8 @@ import { SaveStatusIndicator } from '../components/editor/SaveStatus'
 import { HeaderActions } from '../components/shell/PageHeader'
 import { Page } from '../components/shell/Page'
 import { TriggerButton } from '../components/TriggerButton'
-import type { RecipeId } from '../api/protocol'
+import { ImportRecipeDialog } from '../components/editor/ImportRecipeDialog'
+import type { Nutrition, RecipeId } from '../api/protocol'
 
 export function RecipeEditor() {
   const { id } = useParams()
@@ -42,7 +44,34 @@ export function RecipeEditor() {
     reload,
   } = useRequest(() => (isNew ? Promise.resolve(null) : foodly.getRecipe(Number(id))), [id])
 
-  const [draft, setDraft] = useState<Draft | null>(isNew ? emptyDraft() : null)
+  const { byId: ingredientsById } = useIngredients()
+  const ingredientList = () => Object.values(ingredientsById).filter((i) => i !== undefined)
+
+  // An import handed over in the router state (/recipes/new from outside, e.g. the photo import #359) seeds the first
+  // draft; read once, in the initializer, so the empty draft never renders first.
+  const [initialImport] = useState(() =>
+    isNew ? ((location.state as { imported?: ImportedDraft } | null)?.imported ?? null) : null,
+  )
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    isNew ? (initialImport ? applyImported(emptyDraft(), initialImport, ingredientList()) : emptyDraft()) : null,
+  )
+  // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
+  const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(initialImport?.nutrition ?? null)
+  const [importOpen, setImportOpen] = useState(0)
+  // Reload or Back must not import again.
+  useEffect(() => {
+    if (initialImport)
+      void navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: null },
+      )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the state found at mount is cleared, once
+  }, [])
+  const onImported = (imported: ImportedDraft) => {
+    setDraft(applyImported(emptyDraft(), imported, ingredientList()))
+    setImportedNutrition(imported.nutrition)
+    toast.success('Rezept importiert – bitte prüfen.')
+  }
   const loadedDraft = useRef<Draft | null>(null)
   // Focus target after a section's "Entfernen": its menu trigger is gone.
   const addSection = useRef<HTMLButtonElement>(null)
@@ -165,6 +194,15 @@ export function RecipeEditor() {
     setCreating(true)
     try {
       const created = await foodly.createRecipe(toCreateRecipe(draft))
+      // Before navigating: the editor remounts per id and would lose the values.
+      if (importedNutrition !== null) {
+        try {
+          const saved = await foodly.saveImportedNutrition(created.id, importedNutrition)
+          if (saved === 'skipped') toast.info('Offline angelegt: Die Nährwerte der Quelle werden nicht übernommen.')
+        } catch {
+          toast.error('Nährwerte der Quelle konnten nicht gespeichert werden.')
+        }
+      }
       // A new recipe can't be given a category yet, so this changes nothing today; keeps the sidebar right once it can.
       refreshCategories()
       setRecipeId(created.id)
@@ -288,15 +326,26 @@ export function RecipeEditor() {
 
       <HeaderActions>
         {isNew ? (
-          <Button
-            onClick={() => void create()}
-            aria-disabled={creating || cannotCreate}
-            aria-busy={creating}
-            className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10"
-          >
-            {creating && <Spinner className="size-4" />}
-            Anlegen
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setImportOpen((n) => n + 1)}
+              disabled={creating}
+              className="gap-1.5 touch:h-10"
+            >
+              <Link2 className="size-4" />
+              <span className="phone:sr-only">Aus URL importieren</span>
+            </Button>
+            <Button
+              onClick={() => void create()}
+              aria-disabled={creating || cannotCreate}
+              aria-busy={creating}
+              className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10"
+            >
+              {creating && <Spinner className="size-4" />}
+              Anlegen
+            </Button>
+          </>
         ) : (
           <>
             {/* A save of the last valid draft still running, or failed with its retry, stays visible next to the hint. */}
@@ -328,6 +377,10 @@ export function RecipeEditor() {
           </>
         )}
       </HeaderActions>
+
+      {importOpen > 0 && (
+        <ImportRecipeDialog key={importOpen} open onClose={() => setImportOpen(0)} onImported={onImported} />
+      )}
     </Page>
   )
 }
