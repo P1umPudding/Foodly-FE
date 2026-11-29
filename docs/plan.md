@@ -353,7 +353,7 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 ## Offene Punkte (später)
 
-- Tag-SVGs (`tag.svg` Hash) rendern.
+- Tag-SVGs (`tag.svg` Hash) rendern: erledigt (#54, #352; Mock-SVGs in `public/tags/`).
 
 ### Daten-/Protokoll-Fragen (mit Backend klären)
 
