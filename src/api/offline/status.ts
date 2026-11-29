@@ -25,6 +25,9 @@ export function isOffline(): boolean {
   return offlineEnabled() && (browserOffline() || unreachable)
 }
 
+// The upload talks to the live fetchers directly, so it reports reachability itself.
+export const markReachable = (ok: boolean) => setUnreachable(!ok)
+
 function setUnreachable(next: boolean) {
   if (unreachable === next) return
   unreachable = next

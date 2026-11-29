@@ -1,8 +1,8 @@
-// The device-local offline store (Phase 8): one IndexedDB database for native app and PWA alike, no plugin. O1 only
-// lays the ground (put/get, size, clear); filling it and enforcing the limit come with the sync (#355 ff.).
+// The device-local offline store (Phase 8): one IndexedDB database for native app and PWA alike, no plugin.
+// Version 2 adds `queue`, the offline changes waiting for upload (O3).
 // No cached connection: every call opens and closes its own, so `clear` and tests never wait on a stale handle.
 export const OFFLINE_DB = 'foodly-offline'
-export const OFFLINE_STORES = ['recipes', 'images', 'meta'] as const
+export const OFFLINE_STORES = ['recipes', 'images', 'meta', 'queue'] as const
 export type OfflineStoreName = (typeof OFFLINE_STORES)[number]
 
 export function isOfflineStoreAvailable(): boolean {
@@ -26,7 +26,7 @@ function done(tx: IDBTransaction): Promise<void> {
 
 function openOfflineDb(): Promise<IDBDatabase> {
   if (!isOfflineStoreAvailable()) return Promise.reject(new Error('Offline-Speicher nicht verfügbar'))
-  const req = indexedDB.open(OFFLINE_DB, 1)
+  const req = indexedDB.open(OFFLINE_DB, 2)
   req.onupgradeneeded = () => {
     for (const name of OFFLINE_STORES)
       if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name)
