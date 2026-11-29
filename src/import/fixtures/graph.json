@@ -1,0 +1,34 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "name": "Beispielblog", "url": "https://blog.example.com/" },
+    {
+      "@type": "WebPage",
+      "name": "Rührkuchen",
+      "mainEntity": { "@id": "https://blog.example.com/ruehrkuchen#recipe" }
+    },
+    {
+      "@type": "Recipe",
+      "@id": "https://blog.example.com/ruehrkuchen#recipe",
+      "name": "Marmorkuchen",
+      "recipeYield": "1 Kastenform",
+      "totalTime": "PT1H15M",
+      "recipeIngredient": ["250 g Butter", "250 g Zucker", "4 Eier", "2 EL Kakao"],
+      "recipeInstructions": [
+        {
+          "@type": "HowToSection",
+          "name": "Teig",
+          "itemListElement": [
+            { "@type": "HowToStep", "text": "Butter und Zucker schaumig rühren." },
+            { "@type": "HowToStep", "text": "Eier einzeln unterrühren." }
+          ]
+        },
+        {
+          "@type": "HowToSection",
+          "name": "Backen",
+          "itemListElement": [{ "@type": "HowToStep", "text": "Bei 175 °C 50 Minuten backen." }]
+        }
+      ]
+    }
+  ]
+}
