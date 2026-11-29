@@ -31,6 +31,8 @@ Namen kommen seitdem über `foodly.getUsers` → `GET /users?ids=`.)
    `isStubbed(feature)`. Im Mock-Modus ist nichts „gestubbt“ (alles ist Mock).
    `'myUnits'` (#350, Folge #379): Einheiten der eigenen Rezepte fürs Glossar, im REST-Modus beim Öffnen
    eigener Rezepte gemerkt plus Offline-Cache, also unvollständig.
+   `'recognizeRecipe'` (#359, Backend #28): Texterkennung auf Rezeptfotos; im REST-Modus ein leeres Ergebnis,
+   die Prüf-Ansicht wird damit zum Formular für die manuelle Eingabe.
 4. **Sichtbar mit Hinweis:** Gestubbte Funktionen sind in der UI bedienbar und
    tragen einen kleinen Hinweis „Demo“ (eine gemeinsame Komponente, z. B.
    `<DemoHint feature="ratings" />`, rendert nur bei `isStubbed`). Text: „Demo:
