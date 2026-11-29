@@ -3,6 +3,7 @@ import { rest, collectPages } from './rest'
 import type { PaginatedResponse } from './protocol'
 import { jsonResponse, jwt, seedSession, storedSession } from '../test/auth'
 import * as auth from './auth'
+import { ApiError } from './http'
 
 function mockFetch(response: Partial<Response> & { jsonBody?: unknown }) {
   const res = {
@@ -45,6 +46,13 @@ describe('rest', () => {
   it('throws the backend error.message on non-2xx', async () => {
     mockFetch({ ok: false, status: 403, jsonBody: { error: { code: 'FORBIDDEN', message: 'nope' } } })
     await expect(rest.get('/recipes/1')).rejects.toThrow('nope')
+  })
+
+  it('keeps the HTTP status on the error, for the offline queue', async () => {
+    mockFetch({ ok: false, status: 409, jsonBody: { error: { code: 'CONFLICT', message: 'changed' } } })
+    const error = await rest.put('/recipes/1', { name: 'x' }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 409, message: 'changed' })
   })
 
   it('returns undefined for 204', async () => {

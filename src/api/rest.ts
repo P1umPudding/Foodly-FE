@@ -2,10 +2,11 @@
 // VITE_API_URL. The bearer comes from the session (auth.ts); a 401 triggers one
 // refresh and one retry.
 // Mirrors SocketClient.request's contract: resolves the parsed body, throws Error
-// on failure, so useRequest/useRecipeSearch error handling is transport-agnostic.
+// on failure (an ApiError with the status, which the offline queue needs to tell conflicts from outages), so
+// useRequest/useRecipeSearch error handling is transport-agnostic.
 
 import { currentAccessToken, expireIfCurrent, refreshAfterUnauthorized, session, tokenForRequest } from './auth'
-import { apiUrl, errorMessage, NetworkError } from './http'
+import { apiError, apiUrl, NetworkError } from './http'
 import type { PaginatedResponse } from './protocol'
 
 export { apiUrl }
@@ -45,7 +46,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
-  if (!res.ok) throw new Error(await errorMessage(res))
+  if (!res.ok) throw await apiError(res)
 
   // DELETE bodies are never parsed: whether the backend answers 204 or an empty 200
   // is unconfirmed, and a parse error would report a delete that already happened as failed.
@@ -58,14 +59,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 // can't reuse it.
 async function requestBinary<T>(path: string, blob: Blob): Promise<T> {
   const res = await send(path, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob })
-  if (!res.ok) throw new Error(await errorMessage(res))
+  if (!res.ok) throw await apiError(res)
   return (await res.json()) as T
 }
 
 // Binary GETs (tag icons): the routes need the bearer, which an <img src> can't send.
 async function requestBlob(path: string): Promise<Blob> {
   const res = await send(path, {})
-  if (!res.ok) throw new Error(await errorMessage(res))
+  if (!res.ok) throw await apiError(res)
   return res.blob()
 }
 
