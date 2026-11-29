@@ -25,7 +25,8 @@ export function Home() {
         {/* Sections, each a HomeSection. */}
         <CategoryTiles />
         {/* An empty section renders nothing, so `:empty` means "this column has nothing to show": an empty column is
-            hidden (no stray gap), the grid with no section at all too, and two columns only when both have content. */}
+            hidden (no stray gap), the grid with no section at all too, and two columns only when both have content. On REST
+            the groups placeholder always fills the side column. */}
         <div className="grid gap-8 not-has-[section]:hidden min-[1100px]:not-has-[>:empty]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:not-has-[>:empty]:gap-x-10">
           <div data-slot="home-main" className="flex min-w-0 flex-col gap-8 empty:hidden">
             <RecentlyEdited />

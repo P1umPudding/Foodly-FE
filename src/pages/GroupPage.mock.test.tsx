@@ -40,7 +40,7 @@ describe('Group page (mock mode)', () => {
       renderAt('/groups/1')
       await lazyPageLoaded()
       await screen.findByRole('heading', { level: 1, name: 'WG Küche' }, WAIT)
-      const members = screen.getByRole('list', { name: 'Mitglieder' })
+      const members = await screen.findByRole('list', { name: 'Mitglieder' }, WAIT)
       await within(members).findByText('Jonas', {}, WAIT)
       const rows = within(members).getAllByRole('listitem')
       expect(rows.map((r) => r.textContent)).toEqual(['KoljaGründer:in', 'Mara', 'Jonas'])

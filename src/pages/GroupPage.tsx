@@ -9,8 +9,9 @@ import { groupMemberIds } from '../api/views'
 import { useCurrentUserId, useUserLookup } from '../catalog/CatalogProvider'
 import { PageTitle } from '../components/PageTitle'
 import { ROW_DIVIDER } from '../components/rowDivider'
+import { SectionHeader } from '../components/SectionHeader'
 import { Page } from '../components/shell/Page'
-import { parseCategoryId as parseNumericId } from '../components/shell/nav'
+import { parseNumericId } from '../components/shell/nav'
 import { Skeleton } from '../components/Skeleton'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { useRequest } from '../hooks/useRequest'
@@ -41,17 +42,18 @@ function MockGroupPage() {
     <Page className="flex flex-col gap-6 pb-10 phone:pb-24">
       {status === 'loading' && <GroupPageSkeleton />}
       {status === 'error' && (
-        <ErrorState title="Gruppe konnte nicht geladen werden" description={error?.message} onRetry={reload} />
+        <>
+          <PageTitle>Gruppe</PageTitle>
+          <ErrorState title="Gruppe konnte nicht geladen werden" description={error?.message} onRetry={reload} />
+        </>
       )}
       {status === 'ready' && group && (
         <>
           <PageTitle>{group.name}</PageTitle>
           <section aria-labelledby="group-members" className="flex flex-col gap-3">
-            <h2 id="group-members" className="text-lg font-semibold tracking-[-0.01em]">
-              Mitglieder
-            </h2>
+            <SectionHeader id="group-members" title="Mitglieder" />
             <Card className="p-1">
-              <ul aria-label="Mitglieder">
+              <ul aria-labelledby="group-members">
                 {groupMemberIds(group).map((member) => (
                   <MemberRow key={member} id={member} isOwner={member === group.owner} />
                 ))}
@@ -69,7 +71,14 @@ function MemberRow({ id, isOwner }: { id: UserId; isOwner: boolean }) {
   const { user, unknown } = useUserLookup(id)
   return (
     <li className={`${ROW_DIVIDER} flex items-center justify-between gap-3 px-3 py-2.5`}>
-      <span className="truncate">{user?.name ?? (unknown ? 'Unbekannt' : '')}</span>
+      {/* While the name loads the line is reserved, so the row doesn't grow when it arrives. */}
+      {user || unknown ? (
+        <span className="truncate">{user?.name ?? 'Unbekannt'}</span>
+      ) : (
+        <span data-testid="member-loading" className="flex h-lh flex-1 items-center">
+          <Skeleton className="h-3 w-[40%] rounded-sm" />
+        </span>
+      )}
       {isOwner && <span className="text-sm text-muted-foreground">Gründer:in</span>}
     </li>
   )
