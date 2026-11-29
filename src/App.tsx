@@ -27,6 +27,7 @@ const RecipeEditor = lazy(() => import('./pages/RecipeEditor').then((m) => ({ de
 const Categories = lazy(() => import('./pages/Categories').then((m) => ({ default: m.Categories })))
 const CategoryPage = lazy(() => import('./pages/CategoryPage').then((m) => ({ default: m.CategoryPage })))
 const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })))
+const Glossary = lazy(() => import('./pages/Glossary').then((m) => ({ default: m.Glossary })))
 const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
@@ -164,6 +165,22 @@ export default function App() {
                   }
                 >
                   <Profile />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="/glossary"
+              element={
+                <LazyRoute
+                  title="Abkürzungen & Mengen"
+                  exit={HOME}
+                  fallback={
+                    <Page className="pb-10">
+                      <CategoriesSkeleton />
+                    </Page>
+                  }
+                >
+                  <Glossary />
                 </LazyRoute>
               }
             />
