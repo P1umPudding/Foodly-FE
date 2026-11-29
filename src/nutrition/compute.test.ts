@@ -28,7 +28,8 @@ const fixture: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'> = {
         line('Eier', '2', null),
         line('Salz', '1', 'Prise'),
         line('Vanillezucker', '1', 'Päckchen'),
-        line(null, null, null, 'etwas Liebe'),
+        line(null, null, null, 'etwas {Vegan} Liebe'),
+        line('Vanillezucker', '1', 'Päckchen'),
       ],
     },
   ],
@@ -43,8 +44,8 @@ describe('computeNutrition', () => {
     expect(base.salt).toBeCloseTo(0.5 + 0.385, 5)
   })
 
-  it('lists the lines it left out (AC3)', () => {
-    expect(computeNutrition(fixture).missing).toEqual(['Vanillezucker', 'etwas Liebe'])
+  it('lists the lines it left out once, without tag braces (AC3)', () => {
+    expect(computeNutrition(fixture).missing).toEqual(['Vanillezucker', 'etwas Vegan Liebe'])
   })
 })
 
@@ -56,6 +57,9 @@ describe('gramsOf', () => {
     expect(gramsOf(line('Tomatenmark', '2', 'EL'), findNutrients('Tomatenmark')!)).toBe(30)
     expect(gramsOf(line('Milch', '0,5', 'l'), findNutrients('Milch')!)).toBe(500)
     expect(gramsOf(line('Knoblauchzehe', '2', 'Zehen'), findNutrients('Knoblauchzehe')!)).toBe(8)
+  })
+  it('uses piece weights for packets', () => {
+    expect(gramsOf(line('Backpulver', '1', 'Päckchen'), findNutrients('Backpulver')!)).toBe(15)
   })
   it('gives up on units without a conversion and on missing amounts', () => {
     expect(gramsOf(line('Mehl', '1', 'Bund'), findNutrients('Mehl')!)).toBeNull()

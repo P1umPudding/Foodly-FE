@@ -3,7 +3,8 @@
 import NUTRIENTS from './nutrients.json'
 import { ALL_QUANTITIES } from '../glossary/quantities'
 import { findAbbreviation, normalizeUnit } from '../glossary/units'
-import { amountValue, hasPortions, ingredientParts } from '../api/views'
+import { amountValue, hasPortions } from '../api/views'
+import { TAG_TOKEN } from '../components/tagTokens'
 import type { Nutrition, Recipe, RecipeIngredient } from '../api/protocol'
 
 export type NutrientKey = keyof Nutrition
@@ -48,7 +49,7 @@ function unitKey(unit: string): string {
 
 const METRIC: Record<string, number> = { g: 1, kg: 1000, mg: 0.001, ml: 1, cl: 10, l: 1000 }
 // General guide values when the quantity table has no row for this ingredient.
-const SPOON_FALLBACK: Record<string, number> = { EL: 15, TL: 5, 'Pr.': 0.5 }
+const SPOON_FALLBACK: Record<string, number> = { EL: 15, TL: 5, 'Pr.': 0.5, 'Msp.': 0.5, Tasse: 150 }
 
 function quantityGrams(unit: string, entry: NutrientEntry): number | undefined {
   const names = new Set([entry.name, ...entry.aliases].map(nameKey))
@@ -59,7 +60,8 @@ export function gramsOf(line: RecipeIngredient, entry: NutrientEntry): number | 
   const amount = amountValue(line.amount)
   if (amount === null) return null
   const unit = line.unit?.trim() ? unitKey(line.unit) : null
-  if (unit === null || unit === 'St.' || unit === 'Zehe') return entry.pieceGrams ? amount * entry.pieceGrams : null
+  if (unit === null || unit === 'St.' || unit === 'Zehe' || unit === 'Pck.')
+    return entry.pieceGrams ? amount * entry.pieceGrams : null
   if (unit in METRIC) return amount * METRIC[unit]
   const perUnit = quantityGrams(unit, entry) ?? SPOON_FALLBACK[unit]
   return perUnit === undefined ? null : amount * perUnit
@@ -91,8 +93,9 @@ export function computeNutrition(recipe: Pick<Recipe, 'sections'>): {
     const entry = line.ingredient ? findNutrients(line.ingredient.name) : undefined
     const grams = entry ? gramsOf(line, entry) : null
     if (!entry || grams === null) {
-      const name = ingredientParts(line).name
-      if (name) missing.push(name)
+      // The catalog name only ("Salz", not "Salz nach Geschmack"); free text without its tag braces.
+      const name = (line.ingredient?.name ?? line.text ?? '').replace(TAG_TOKEN, '$2').trim()
+      if (name && !missing.includes(name)) missing.push(name)
       continue
     }
     counted++

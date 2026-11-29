@@ -34,7 +34,7 @@ describe('NutritionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
 
     expect(await screen.findByText('pro Portion')).toBeTruthy()
-    // 200 g Mehl = 696 kcal for 2 portions.
+    // 200 g Mehl = 696 kcal for 2 portions, from the real src/nutrition/nutrients.json (348 kcal per 100 g).
     expect(screen.getByText('348 kcal')).toBeTruthy()
     expect(screen.getByText('696 kcal')).toBeTruthy()
     expect(screen.getByText(/Ohne 1 Zutat berechnet: Vanillezucker/)).toBeTruthy()
