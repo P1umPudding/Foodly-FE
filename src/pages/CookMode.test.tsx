@@ -61,7 +61,7 @@ function Probe() {
 
 function TimerLabels() {
   const { timers } = useTimers()
-  return <p data-testid="timers">{timers.map((t) => t.label).join('|')}</p>
+  return <p data-testid="timers">{timers.map((t) => `${t.label}=${t.durationMs}`).join('|')}</p>
 }
 
 // `entries`: the history before cook mode, if any; the last entry is the cook page.
@@ -270,7 +270,7 @@ describe('CookMode', () => {
     )
   })
 
-  it('starts a timer labelled with the recipe and step from a time chip, next to a visible timer button', async () => {
+  it('starts a timer labelled with the recipe and step with the chip duration, next to a visible timer button', async () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(TWO_SECTIONS))
     renderCook()
     await screen.findByText('Zwiebeln hacken')
@@ -278,7 +278,7 @@ describe('CookMode', () => {
     fireEvent.click(next())
     fireEvent.click(next())
     fireEvent.click(screen.getByRole('button', { name: /^Timer starten/ }))
-    expect(screen.getByTestId('timers').textContent).toBe('Lasagne · Schritt 3')
+    expect(screen.getByTestId('timers').textContent).toBe('Lasagne · Schritt 3=1200000')
   })
 
   it('shows "x / y" instead of dots above 12 steps', async () => {

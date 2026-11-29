@@ -380,4 +380,6 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
   heute aber ein flaches `string[]` (`Section.steps`) **ohne** Zeit-/Dauer-Daten;
   das bräuchte ein Schema mit strukturierten Schritten (z. B. `duration` pro
   Schritt). Mit dem Backend klären, ob/wie diese Zeiten in den Daten stecken
-  sollen. (Siehe Phase 3 / `phases/phase-3-koch-modus.md`, „Bewusst nicht …".)
+  sollen. **Platzhalter** bis Backend-`Step.duration` (B10): Dauer aus dem
+  Schritt-Text (`parseDurations`, Chips seit #29, Formen abgesichert in #353).
+  (Siehe Phase 3 / `phases/phase-3-koch-modus.md`, „Bewusst nicht …".)

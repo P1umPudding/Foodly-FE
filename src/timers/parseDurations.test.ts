@@ -57,6 +57,13 @@ const POSITIVE: Array<[string, string, number]> = [
   ['Dreiviertelstunde schmoren', 'Dreiviertelstunde', 45 * MIN],
   ['eine Dreiviertelstunde schmoren', 'eine Dreiviertelstunde', 45 * MIN],
   ['nach einer Dreiviertelstunde wenden', 'einer Dreiviertelstunde', 45 * MIN],
+  // The forms named in #353.
+  ['10 Minuten ruhen', '10 Minuten', 10 * MIN],
+  ['1 Std. ziehen', '1 Std.', HOUR],
+  ['1,5 Stunden schmoren', '1,5 Stunden', 90 * MIN],
+  ['30 Sek. mixen', '30 Sek.', 30_000],
+  ['10–15 Minuten backen', '10–15 Minuten', 15 * MIN],
+  ['1 Std. 20 Min. garen', '1 Std. 20 Min.', 80 * MIN],
 ]
 
 const NEGATIVE = [
@@ -79,6 +86,8 @@ const NEGATIVE = [
   '1:30 Std.',
   '½ TL Salz',
   '½ Zitrone auspressen',
+  '2 Eier aufschlagen',
+  'Bei 180 Grad backen',
 ]
 
 describe('parseDurations', () => {
