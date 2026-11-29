@@ -27,7 +27,7 @@ import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
 import type { ImportErrorKind } from '../../api/importPage'
 
 const TITLE = 'Aus URL importieren'
-const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Der Entwurf wird ersetzt; bitte danach prüfen.'
+const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
 
 // Lives in the lazily loaded importPage module, so it is recognised by name rather than by instanceof.
 const importErrorKind = (e: unknown): ImportErrorKind | null =>

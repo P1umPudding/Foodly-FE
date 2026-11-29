@@ -55,6 +55,8 @@ export function RecipeEditor() {
   const [draft, setDraft] = useState<Draft | null>(() =>
     isNew ? (initialImport ? applyImported(emptyDraft(), initialImport, ingredientList()) : emptyDraft()) : null,
   )
+  // The import options show only on the untouched empty draft of a new recipe.
+  const [untouchedDraft] = useState(() => (isNew && !initialImport ? draft : null))
   // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
   const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(initialImport?.nutrition ?? null)
   const [importOpen, setImportOpen] = useState(0)
@@ -278,6 +280,16 @@ export function RecipeEditor() {
             by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side. */}
         <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:gap-5">
           <div className="flex flex-col gap-[18px] phone:contents">
+            {/* One row of ways to start a new recipe; the photo import (#359) joins "Aus URL" here. */}
+            {untouchedDraft !== null && draft === untouchedDraft && (
+              <div data-testid="new-recipe-options" className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-muted-foreground">Übernehmen:</span>
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen((n) => n + 1)}>
+                  <Link2 className="size-4" />
+                  Aus URL
+                </Button>
+              </div>
+            )}
             <BasicsCard draft={draft} onChange={patch} />
 
             {draft.sections.map((section, i) => (
@@ -328,15 +340,6 @@ export function RecipeEditor() {
       <HeaderActions>
         {isNew ? (
           <>
-            <Button
-              variant="outline"
-              onClick={() => setImportOpen((n) => n + 1)}
-              disabled={creating}
-              className="gap-1.5 touch:h-10"
-            >
-              <Link2 className="size-4" />
-              <span className="phone:sr-only">Aus URL importieren</span>
-            </Button>
             <Button
               onClick={() => void create()}
               aria-disabled={creating || cannotCreate}

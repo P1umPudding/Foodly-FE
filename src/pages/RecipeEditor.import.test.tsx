@@ -43,7 +43,7 @@ const view = () =>
     </TooltipProvider>,
   )
 
-const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'Aus URL importieren' }))
+const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'Aus URL' }))
 const typeUrl = (url: string) =>
   fireEvent.change(screen.getByLabelText('Webadresse des Rezepts'), { target: { value: url } })
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
@@ -95,10 +95,16 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(screen.getByDisplayValue('https://www.example.org/r')).toBeTruthy()
   })
 
-  it('says so when the page has no recipe, and keeps the draft', async () => {
+  it('offers the import only on the untouched empty draft', () => {
+    view()
+    expect(screen.getByTestId('new-recipe-options')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Mein Entwurf' } })
+    expect(screen.queryByTestId('new-recipe-options')).toBeNull()
+  })
+
+  it('says so when the page has no recipe, and keeps the dialog open', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(none)
     view()
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Mein Entwurf' } })
 
     openImport()
     typeUrl('https://www.example.org/ueber-uns')
@@ -106,7 +112,7 @@ describe('RecipeEditor · Aus URL importieren', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('Kein Rezept gefunden.')
     expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(value('Titel')).toBe('Mein Entwurf')
+    expect(value('Titel')).toBe('')
   })
 
   it('saves the imported nutrition right after Anlegen, before leaving', async () => {
@@ -170,6 +176,7 @@ describe('RecipeEditor · Aus URL importieren', () => {
     view()
 
     expect(value('Titel')).toBe('Spaghetti Carbonara')
+    expect(screen.queryByTestId('new-recipe-options')).toBeNull()
     expect(navigate).toHaveBeenCalledWith(
       { pathname: '/recipes/new', search: '', hash: '' },
       { replace: true, state: null },
