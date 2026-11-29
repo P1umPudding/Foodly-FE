@@ -577,9 +577,7 @@ export const foodly = {
 
   uploadImage: async (file: Blob): Promise<UploadedImage> => {
     requireOnline()
-    return USE_MOCKS
-      ? socket.request<UploadedImage>('images.upload')
-      : rest.postBinary<UploadedImage>('/images', file)
+    return USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file)
   },
 }
 

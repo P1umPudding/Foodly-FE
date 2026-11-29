@@ -120,9 +120,7 @@ function SignOut() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction onClick={signOut}>
-              Trotzdem abmelden
-            </AlertDialogAction>
+            <AlertDialogAction onClick={signOut}>Trotzdem abmelden</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

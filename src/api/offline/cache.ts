@@ -119,7 +119,12 @@ export function removeCachedRecipe(userId: number, id: RecipeId): Promise<void> 
 
 // After the upload of an offline-created recipe: the temp entry moves to the server id, keeping its LRU place.
 // `keepLocal`: edits made while the create was on the wire are still waiting, so the local copy stays newer.
-export function renameCachedRecipe(userId: number, tempId: RecipeId, created: Recipe, keepLocal = false): Promise<void> {
+export function renameCachedRecipe(
+  userId: number,
+  tempId: RecipeId,
+  created: Recipe,
+  keepLocal = false,
+): Promise<void> {
   return serial(async () => {
     const existing = await offlineGet<CachedRecipe>('recipes', recipeKey(userId, tempId))
     await offlineDelete('recipes', recipeKey(userId, tempId))

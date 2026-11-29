@@ -62,7 +62,8 @@ beforeEach(async () => {
     const url = String(input)
     const method = init?.method ?? 'GET'
     const sent = init?.body ? (JSON.parse(String(init.body)) as { name?: string }) : undefined
-    if (method !== 'GET') writes.push(`${method} ${url.replace(/^.*\/api\/v1/, '')}${sent?.name ? ` ${sent.name}` : ''}`)
+    if (method !== 'GET')
+      writes.push(`${method} ${url.replace(/^.*\/api\/v1/, '')}${sent?.name ? ` ${sent.name}` : ''}`)
     if (method === 'POST' && url.endsWith('/recipes')) return jsonResponse(201, recipe(42, sent?.name))
     const match = url.match(/\/recipes\/(\d+)$/)
     if (match && method === 'PUT') return jsonResponse(200, recipe(Number(match[1]), sent?.name))

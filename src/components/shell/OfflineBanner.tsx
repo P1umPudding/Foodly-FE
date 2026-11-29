@@ -7,7 +7,9 @@ import { pendingLabel, useOffline, useOfflineQueue } from '../../hooks/useOfflin
 export function OfflineBanner() {
   const offline = useOffline()
   const { pending } = useOfflineQueue()
-  const parts = [offline && 'Offline – zeigt gespeicherte Rezepte', pending > 0 && pendingLabel(pending)].filter(Boolean)
+  const parts = [offline && 'Offline – zeigt gespeicherte Rezepte', pending > 0 && pendingLabel(pending)].filter(
+    Boolean,
+  )
   return (
     <div aria-live="polite" data-testid="offline-banner">
       {parts.length > 0 && (

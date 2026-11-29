@@ -19,7 +19,8 @@ import {
 
 const ME = 3
 const body = (name: string) => ({ name, sections: [], images: [], mainImage: null }) as unknown as CreateRecipe
-const recipe = (id: number, name: string) => ({ id, name, mainImage: null, images: [], sections: [] }) as unknown as Recipe
+const recipe = (id: number, name: string) =>
+  ({ id, name, mainImage: null, images: [], sections: [] }) as unknown as Recipe
 
 describe('enqueueOp', () => {
   it('collapses edits of one recipe into one update, in its place', () => {
