@@ -75,12 +75,13 @@ describe('RecipeEditor · new', () => {
   it('starts from a handed-over draft and creates it from there', async () => {
     const { draftFromFields } = await import('../editor/recognized')
     locationState = {
-      draft: JSON.parse(
-        JSON.stringify(
-          draftFromFields({ name: 'Linsensuppe', ingredients: '1 Zwiebel', steps: 'Kochen' }, [
+      imported: JSON.parse(
+        JSON.stringify({
+          draft: draftFromFields({ name: 'Linsensuppe', ingredients: '1 Zwiebel', steps: 'Kochen' }, [
             { id: 1, name: 'Zwiebel' },
           ]),
-        ),
+          info: { kind: 'photo' },
+        }),
       ),
     }
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: 9, name: 'Linsensuppe' }))

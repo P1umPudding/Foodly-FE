@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftFromState } from './draft'
+import { draftFromImported, readImported } from './imported'
 import { draftFromFields } from './recognized'
 
 const catalog = [
@@ -38,19 +38,32 @@ describe('draftFromFields', () => {
   })
 })
 
-describe('draftFromState', () => {
-  it('re-keys a handed-over draft', () => {
+describe('readImported / draftFromImported', () => {
+  it('re-keys a handed-over import', () => {
     const draft = draftFromFields({ name: 'A', ingredients: 'Salz', steps: 'x' }, catalog)
-    const read = draftFromState({ draft: JSON.parse(JSON.stringify(draft)) })
-    expect(read?.name).toBe('A')
-    expect(read?.sections[0].key).not.toBe(draft.sections[0].key)
-    expect(read?.sections[0].ingredients[0].text).toBe('Salz')
+    const state = JSON.parse(JSON.stringify({ imported: { draft, info: { kind: 'photo' } } }))
+    const imported = readImported(state)
+    expect(imported?.info.kind).toBe('photo')
+    const read = draftFromImported(imported!)
+    expect(read.name).toBe('A')
+    expect(read.sections[0].key).not.toBe(draft.sections[0].key)
+    expect(read.sections[0].ingredients[0].text).toBe('Salz')
+  })
+
+  it('fills what a partial draft leaves out from an empty one', () => {
+    const read = draftFromImported({
+      draft: { name: 'Nur Titel', source: 'https://example.org' },
+      info: { kind: 'url' },
+    })
+    expect(read).toMatchObject({ name: 'Nur Titel', source: 'https://example.org', notes: [], sizeMode: 'portions' })
+    expect(read.sections).toHaveLength(1)
   })
 
   it('ignores anything else', () => {
-    expect(draftFromState(null)).toBeNull()
-    expect(draftFromState({ fromDetail: true })).toBeNull()
-    expect(draftFromState({ draft: { name: 1 } })).toBeNull()
-    expect(draftFromState({ draft: { name: 'x', notes: [], sections: [{}] } })).toBeNull()
+    expect(readImported(null)).toBeNull()
+    expect(readImported({ fromDetail: true })).toBeNull()
+    expect(readImported({ imported: { draft: { name: 1 }, info: {} } })).toBeNull()
+    expect(readImported({ imported: { draft: { sections: [{}] }, info: {} } })).toBeNull()
+    expect(readImported({ imported: { draft: {} } })).toBeNull()
   })
 })

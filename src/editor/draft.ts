@@ -50,7 +50,7 @@ export type Draft = {
 }
 
 let counter = 0
-const nextKey = () => ++counter
+export const nextKey = () => ++counter
 
 export function newIngredient(): DraftIngredient {
   return { key: nextKey(), ingredient: null, text: '', amount: '', unit: '' }
@@ -83,30 +83,6 @@ export function emptyDraft(): Draft {
     images: [],
     sections: [newSection()],
     time: null,
-  }
-}
-
-// A draft handed over in router state (from the photo review, later the URL import #358): history state survives a
-// reload, the key counter doesn't, so every row gets a fresh key. Anything not shaped like a draft is ignored.
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-export function draftFromState(state: unknown): Draft | null {
-  const draft = isObject(state) ? state.draft : undefined
-  if (!isObject(draft) || typeof draft.name !== 'string' || !Array.isArray(draft.notes)) return null
-  const sections = draft.sections
-  const wellFormed = (s: unknown) => isObject(s) && Array.isArray(s.ingredients) && Array.isArray(s.steps)
-  if (!Array.isArray(sections) || !sections.every(wellFormed)) return null
-  const d = draft as unknown as Draft
-  return {
-    ...d,
-    notes: d.notes.map((n) => ({ ...n, key: nextKey() })),
-    sections: d.sections.map((section) => ({
-      ...section,
-      key: nextKey(),
-      ingredients: section.ingredients.map((i) => ({ ...i, key: nextKey() })),
-      steps: section.steps.map((st) => ({ ...st, key: nextKey() })),
-    })),
   }
 }
 

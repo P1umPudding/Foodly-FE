@@ -12,17 +12,9 @@ import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
 import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvider'
 import { canEdit } from '../editor/access'
-import {
-  addImage,
-  draftFromState,
-  emptyDraft,
-  move,
-  newSection,
-  sizeNumberError,
-  toCreateRecipe,
-  toDraft,
-} from '../editor/draft'
+import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
+import { draftFromImported, readImported } from '../editor/imported'
 import { useAutosave } from '../editor/useAutosave'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { EditorSidebar } from '../components/editor/EditorSidebar'
@@ -51,9 +43,12 @@ export function RecipeEditor() {
     reload,
   } = useRequest(() => (isNew ? Promise.resolve(null) : foodly.getRecipe(Number(id))), [id])
 
-  // A new recipe may start from a draft handed over in router state (photo review, #359). Read once: the options to
-  // start from elsewhere only show on an editor that started empty.
-  const [incoming] = useState(() => (isNew ? draftFromState(location.state) : null))
+  // A new recipe may start from an import handed over in router state (photo #359, URL #358). Read once: the options
+  // to start from elsewhere only show on an editor that started empty.
+  const [incoming] = useState(() => {
+    const imported = isNew ? readImported(location.state) : null
+    return imported ? draftFromImported(imported) : null
+  })
   const [draft, setDraft] = useState<Draft | null>(isNew ? (incoming ?? emptyDraft()) : null)
   const loadedDraft = useRef<Draft | null>(null)
   // Focus target after a section's "Entfernen": its menu trigger is gone.

@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import type { Draft } from '../editor/draft'
+import type { ImportedDraft } from '../editor/imported'
 import { RecipeFromPhoto } from './RecipeFromPhoto'
 
 vi.mock('../catalog/CatalogProvider', () => ({
@@ -11,7 +12,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
 
 let handedOver: Draft | undefined
 function EditorProbe() {
-  handedOver = (useLocation().state as { draft?: Draft } | null)?.draft
+  handedOver = (useLocation().state as { imported?: ImportedDraft } | null)?.imported?.draft as Draft | undefined
   return <p>Editor</p>
 }
 

@@ -21,6 +21,7 @@ import { useIngredients } from '../catalog/CatalogProvider'
 import { DemoHint } from '../components/DemoHint'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { Page } from '../components/shell/Page'
+import { importedState } from '../editor/imported'
 import { draftFromFields, type RecognizedFields } from '../editor/recognized'
 import { errorMessage } from '../lib/errorMessage'
 import { isNative } from '../native/platform'
@@ -77,7 +78,10 @@ export function RecipeFromPhoto() {
 
   // replace: Back from the editor leads to the empty new recipe, not to this page reset to its start.
   const accept = () =>
-    void navigate('/recipes/new', { replace: true, state: { draft: draftFromFields(fields, Object.values(byId)) } })
+    void navigate('/recipes/new', {
+      replace: true,
+      state: importedState({ draft: draftFromFields(fields, Object.values(byId)), info: { kind: 'photo' } }),
+    })
 
   const patch = (p: Partial<RecognizedFields>) => setFields((f) => ({ ...f, ...p }))
 
