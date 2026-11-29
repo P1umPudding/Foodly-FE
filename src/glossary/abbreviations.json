@@ -1,0 +1,18 @@
+[
+  { "abbr": "EL", "long": "Esslöffel", "aliases": ["Essl"] },
+  { "abbr": "TL", "long": "Teelöffel", "aliases": ["Teel"] },
+  { "abbr": "Msp.", "long": "Messerspitze", "aliases": [] },
+  { "abbr": "Pr.", "long": "Prise", "aliases": ["Prisen"] },
+  { "abbr": "g", "long": "Gramm", "aliases": ["gr"] },
+  { "abbr": "kg", "long": "Kilogramm", "aliases": [] },
+  { "abbr": "mg", "long": "Milligramm", "aliases": [] },
+  { "abbr": "ml", "long": "Milliliter", "aliases": [] },
+  { "abbr": "cl", "long": "Zentiliter", "aliases": [] },
+  { "abbr": "l", "long": "Liter", "aliases": ["ltr"] },
+  { "abbr": "St.", "long": "Stück", "aliases": ["Stk"] },
+  { "abbr": "Pck.", "long": "Päckchen", "aliases": ["Pkg", "Pack", "Packung"] },
+  { "abbr": "Bd.", "long": "Bund", "aliases": [] },
+  { "abbr": "Zehe", "long": "Knoblauchzehe", "aliases": ["Zehen"] },
+  { "abbr": "Ds.", "long": "Dose", "aliases": ["Dosen"] },
+  { "abbr": "Tasse", "long": "Tasse (ca. 150 ml)", "aliases": ["Tassen"] }
+]

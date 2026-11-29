@@ -299,6 +299,9 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
   - *Weitergedacht:* Abkürzungen automatisch aus den eigenen Rezepten
     erkennen, sodass jeder im Verzeichnis nur die Abkürzungen sieht, die in
     seinen Rezepten tatsächlich vorkommen.
+  - Platzhalter (#350): Seite `/glossary` (Link im Profil) mit statischen Listen aus `src/glossary/`, Filter „Nur aus
+    meinen Rezepten“ (REST: nur auf diesem Gerät geöffnete eigene Rezepte, #379) und Einheiten-Tooltip in der
+    Zutatenzeile (Chips/Schritt-Text: #378). Umrechnen folgt mit den Nährwerten.
 - **Nährwerte pro Rezept:** **Kalorien + Makronährstoffe** (Fett, Kohlenhydrate,
   Protein) werden **immer** angezeigt, dazu **beliebige weitere** Werte (z. B.
   Zucker, Ballaststoffe, Salz). Alle Werte **skalieren mit der Portionsangabe**

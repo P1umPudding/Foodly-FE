@@ -75,6 +75,26 @@ describe('Categories page states', () => {
     expect(screen.getByText('1 Rezept')).toBeTruthy()
   })
 
+  // #184: with one category there is nothing to sort.
+  it('shows no drag grip for a single category', () => {
+    catalog.categories.list = [
+      { id: 3, user: 1, name: 'Suppen', recipes: [7], order: 0, color: '#16a34a', colorLight: null, colorDark: null },
+    ]
+    renderPage()
+    expect(screen.queryByTestId('category-grip')).toBeNull()
+  })
+
+  it('shows a drag grip on every row from two categories on', () => {
+    catalog.categories.list = [
+      { id: 3, user: 1, name: 'Suppen', recipes: [], order: 0, color: '#16a34a', colorLight: null, colorDark: null },
+      { id: 4, user: 1, name: 'Salate', recipes: [], order: 1, color: '#16a34a', colorLight: null, colorDark: null },
+    ]
+    renderPage()
+    const grips = screen.getAllByTestId('category-grip')
+    expect(grips).toHaveLength(2)
+    expect(grips.every((g) => g.getAttribute('aria-hidden') === 'true')).toBe(true)
+  })
+
   // #243: the mockup's `btn sm` — outline, small. Every own token of that variant, so a wrong size fails too (gap-*
   // is merged away by the button's gap-1.5).
   it('makes „Neue Kategorie“ a small outline button', () => {

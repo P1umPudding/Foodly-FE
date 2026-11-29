@@ -8,12 +8,12 @@ import { averageRating } from './views'
 import type { Recipe, RecipeId, SortOrder, UserId } from './protocol'
 
 // Mirrors the ADR §3 list; extend as further gaps get stubbed.
-export type StubFeature = 'ratings' | 'sharing' | 'groups' | 'addedAt' | 'myNotes' | 'comments'
+export type StubFeature = 'ratings' | 'sharing' | 'groups' | 'addedAt' | 'myNotes' | 'comments' | 'myUnits'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
 export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(
-  USE_MOCKS ? [] : ['ratings', 'myNotes', 'comments'],
+  USE_MOCKS ? [] : ['ratings', 'myNotes', 'comments', 'myUnits'],
 )
 
 export function isStubbed(feature: StubFeature): boolean {

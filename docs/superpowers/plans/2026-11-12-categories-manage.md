@@ -366,3 +366,6 @@ Merkposten aus der Freigabe (Daniel, 2026-11-12): Auf dem Desktop sollen Kategor
 Ziehen am Griff (`grip-vertical`, Mockup `S.categories`) sortierbar sein, zusätzlich zu „Nach oben/Nach unten“ (K4).
 Offen vor dem Schnitt: welche Bibliothek (z. B. `@dnd-kit`, neue Abhängigkeit) oder native Drag-Events,
 Tastaturbedienung, und ob der Editor (Zutaten/Schritte, README §3.3) dieselbe Lösung bekommt. Keine Dringlichkeit.
+
+**Umgesetzt (#184, 2026-11-29):** native Pointer Events ohne Bibliothek (`src/hooks/useGripReorder.ts`), Griff auf allen
+Geräten, Tastatur weiter über K4, Speichern/Zurücksetzen wie K4, nur `/categories`. Folge-Issues #380–#382.

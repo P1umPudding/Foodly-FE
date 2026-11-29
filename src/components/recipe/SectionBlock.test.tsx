@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@postxl/ui-components'
 import { SectionBlock } from './SectionBlock'
 import { TimerProvider, useTimers } from '../../timers/TimerProvider'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
@@ -25,20 +26,23 @@ function TimerLabels() {
 
 function renderBlock(props: Partial<Parameters<typeof SectionBlock>[0]> = {}) {
   const onToggle = vi.fn()
+  // The unit tooltip (UnitHint) needs the app root's provider.
   render(
-    <TimerProvider userId={1}>
-      <TimerPanelProvider>
-        <SectionBlock
-          section={section()}
-          showTitle
-          recipeName="Gulasch"
-          stepOffset={0}
-          onToggle={onToggle}
-          {...props}
-        />
-        <TimerLabels />
-      </TimerPanelProvider>
-    </TimerProvider>,
+    <TooltipProvider>
+      <TimerProvider userId={1}>
+        <TimerPanelProvider>
+          <SectionBlock
+            section={section()}
+            showTitle
+            recipeName="Gulasch"
+            stepOffset={0}
+            onToggle={onToggle}
+            {...props}
+          />
+          <TimerLabels />
+        </TimerPanelProvider>
+      </TimerProvider>
+    </TooltipProvider>,
   )
   return { onToggle }
 }

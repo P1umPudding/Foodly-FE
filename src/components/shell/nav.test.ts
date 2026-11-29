@@ -125,6 +125,7 @@ describe('routeTitle', () => {
     expect(routeTitle('/recipes/7/edit')).toBe('Rezept bearbeiten')
     expect(routeTitle('/categories')).toBe('Kategorien')
     expect(routeTitle('/profile')).toBe('Profil & Einstellungen')
+    expect(routeTitle('/glossary')).toBe('Abkürzungen & Mengen')
     expect(routeTitle('/nope')).toBe('')
   })
 })

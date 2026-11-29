@@ -80,10 +80,18 @@ export function formatIngredient(line: RecipeIngredient): string {
 // Split an ingredient into its two display columns: quantity (amountPrefix +
 // amount + unit) and name (ingredient name + suffix, or free text). Same pieces
 // as formatIngredient, kept separate for the two-column layout.
-export function ingredientParts(line: RecipeIngredient): { quantity: string; name: string } {
-  const quantity = [line.amountPrefix, line.amount, line.unit].filter((part): part is string => Boolean(part)).join(' ')
+// `amountText` and `unit` are the quantity's two halves, for a unit rendered on its own (the glossary tooltip).
+export function ingredientParts(line: RecipeIngredient): {
+  quantity: string
+  amountText: string
+  unit: string
+  name: string
+} {
+  const amountText = [line.amountPrefix, line.amount].filter((part): part is string => Boolean(part)).join(' ')
+  const unit = line.unit ?? ''
+  const quantity = [amountText, unit].filter(Boolean).join(' ')
   const name = line.ingredient ? [line.ingredient.name, line.text].filter(Boolean).join(' ') : (line.text ?? '')
-  return { quantity, name }
+  return { quantity, amountText, unit, name }
 }
 
 const UNICODE_FRACTIONS: Record<string, number> = {
