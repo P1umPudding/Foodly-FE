@@ -372,6 +372,7 @@ export const foodly = {
     (USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`)).then(() => {
       const userId = currentUserId()
       if (userId !== null) void removeCachedRecipe(userId, id).catch(ignore)
+      if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(id)).catch(ignore)
     }),
 
   listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags),

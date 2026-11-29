@@ -1,15 +1,19 @@
 // An ingredient unit that has a glossary entry (#350): dotted underline, the long form in a tooltip. Radix tooltips
-// only open on hover and focus, so a tap opens it too (touch has neither); it closes on an outside tap, Escape or blur.
-import { useState } from 'react'
+// only open on hover and focus, so a tap toggles it too (touch has neither); it also closes on an outside tap, Escape
+// or blur.
+import { useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
 import { TagText } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
-import { findAbbreviation } from '../../glossary/units'
+import { findAbbreviation, normalizeUnit } from '../../glossary/units'
 
 export function UnitHint({ unit }: { unit: string }) {
   const [open, setOpen] = useState(false)
+  // Radix closes an open tooltip on pointerdown, before the click: remember the state the tap started from.
+  const openAtPress = useRef(false)
   const entry = findAbbreviation(unit)
-  if (!entry) return <TagText value={unit} />
+  // Already written out ("Prise"): a tooltip would only repeat it.
+  if (!entry || normalizeUnit(unit) === normalizeUnit(entry.long)) return <TagText value={unit} />
 
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
@@ -17,11 +21,17 @@ export function UnitHint({ unit }: { unit: string }) {
         <TriggerButton
           variant="bare"
           aria-label={`${unit}: ${entry.long}`}
-          // Open only: Radix already closes an open tooltip on pointerdown, so toggling here would reopen it.
-          // preventDefault keeps the trigger's own click handler from closing it right away.
+          onPointerDown={() => {
+            openAtPress.current = open
+          }}
+          onKeyDown={() => {
+            openAtPress.current = open
+          }}
+          // preventDefault keeps the trigger's own click handler from closing the tooltip right away.
           onClick={(e) => {
             e.preventDefault()
-            setOpen(true)
+            setOpen(!openAtPress.current)
+            openAtPress.current = false
           }}
           className="cursor-help rounded-sm underline decoration-dotted underline-offset-2"
         >

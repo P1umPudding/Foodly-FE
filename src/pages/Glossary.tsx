@@ -29,17 +29,20 @@ export function Glossary() {
 
 function Abbreviations() {
   const mine = useRequest(() => foodly.listMyUnits())
-  // null: not chosen yet. Defaults to on, except when there are no units to filter by (REST before any own recipe
-  // was opened), where "on" would only show an empty list.
+  // null: not chosen yet. Defaults to on, except when there is nothing to filter by: no units (REST before any own
+  // recipe was opened) or a failed request, where "on" would only show an empty list.
   const [chosen, setChosen] = useState<boolean | null>(null)
   const own = useMemo(() => (mine.data ? abbreviationsFor(mine.data) : []), [mine.data])
-  const onlyMine = chosen ?? !(mine.status === 'ready' && own.length === 0)
+  const onlyMine = chosen ?? !(mine.status === 'error' || (mine.status === 'ready' && own.length === 0))
 
+  const failed = mine.status === 'error' && (
+    <p className={NOTE}>Deine Rezepte konnten nicht geladen werden, daher alle Abkürzungen.</p>
+  )
   let body
   if (!onlyMine || mine.status === 'error') {
     body = (
       <>
-        {onlyMine && <p className={NOTE}>Deine Rezepte konnten nicht geladen werden, daher alle Abkürzungen.</p>}
+        {failed}
         <AbbreviationList entries={ALL_ABBREVIATIONS} />
       </>
     )
@@ -114,7 +117,9 @@ function Quantities() {
               <tr>
                 <th scope="col">Menge</th>
                 <th scope="col">Zutat</th>
-                <th scope="col">Gewicht</th>
+                <th scope="col" className="text-right">
+                  Gewicht
+                </th>
               </tr>
             </thead>
             <tbody>

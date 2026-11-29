@@ -47,6 +47,7 @@ describe('Glossary', () => {
   it('falls back to all abbreviations when my recipes fail to load', async () => {
     renderGlossary(Promise.reject(new Error('offline')))
     await screen.findByText(/konnten nicht geladen werden/)
+    expect(onlyMine().getAttribute('aria-checked')).toBe('false')
     expect(shownAbbr()).toHaveLength(ALL_ABBREVIATIONS.length)
   })
 
@@ -61,6 +62,9 @@ describe('Glossary', () => {
       '1 TLZucker≈ 4 g',
       '1 ELPuderzucker≈ 8 g',
     ])
+
+    fireEvent.change(search, { target: { value: '1 EL Zucker' } })
+    expect(quantityRows()).toHaveLength(1)
 
     fireEvent.change(search, { target: { value: 'tasse' } })
     expect(quantityRows()).toHaveLength(2)

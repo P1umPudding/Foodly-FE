@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readMyUnits, recordMyUnits } from './myUnits'
+import { forgetMyUnits, readMyUnits, recordMyUnits } from './myUnits'
 import { setStubUser } from './stubs'
 import type { Recipe } from './protocol'
 
@@ -45,6 +45,13 @@ describe('myUnits stub', () => {
     recordMyUnits(recipe(10, 1, ['EL']))
     recordMyUnits(recipe(10, 1, ['ml']))
     expect(await readMyUnits()).toEqual(['ml'])
+  })
+
+  it('forgets a deleted recipe', async () => {
+    recordMyUnits(recipe(10, 1, ['EL']))
+    recordMyUnits(recipe(12, 1, ['TL']))
+    forgetMyUnits(10)
+    expect(await readMyUnits()).toEqual(['TL'])
   })
 
   it('is empty without a user, and tolerates recipes without sections', async () => {

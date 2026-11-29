@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { describe, it, expect, vi } from 'vitest'
 import { IngredientLine } from './IngredientLine'
@@ -95,6 +95,22 @@ describe('IngredientLine — unit tooltip', () => {
     fireEvent.click(trigger)
     expect((await screen.findByRole('tooltip')).textContent).toBe('Esslöffel')
     expect(trigger.closest('td')?.textContent).toBe('2 EL')
+  })
+
+  it('closes the tooltip on a second tap', async () => {
+    renderUnit('TL')
+    const trigger = screen.getByRole('button', { name: 'TL: Teelöffel' })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    await screen.findByRole('tooltip')
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+  })
+
+  it('leaves a unit that is already written out as plain text', () => {
+    renderUnit('Prise')
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('matches the unit however it is written', () => {

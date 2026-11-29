@@ -6,7 +6,7 @@
 import { isRecord, stubStore, stubUserId } from './stubs'
 import { listCachedRecipes } from './offline'
 import { unitsOf } from '../glossary/units'
-import type { Recipe } from './protocol'
+import type { Recipe, RecipeId } from './protocol'
 
 // { [userId]: { [recipeId]: string[] } }; a recipe's entry is replaced on every open, so removed units drop out.
 const MY_UNITS_KEY = 'myUnits'
@@ -18,6 +18,17 @@ export function recordMyUnits(recipe: Recipe): void {
   const stored = store[user]
   const mine = isRecord(stored) ? { ...stored } : {}
   mine[recipe.id] = [...new Set(unitsOf(recipe))]
+  stubStore.write(MY_UNITS_KEY, { ...store, [user]: mine })
+}
+
+export function forgetMyUnits(recipeId: RecipeId): void {
+  const user = stubUserId()
+  if (user === null) return
+  const store = stubStore.read<Record<string, unknown>>(MY_UNITS_KEY, {})
+  const stored = store[user]
+  if (!isRecord(stored) || !(recipeId in stored)) return
+  const mine = { ...stored }
+  delete mine[recipeId]
   stubStore.write(MY_UNITS_KEY, { ...store, [user]: mine })
 }
 

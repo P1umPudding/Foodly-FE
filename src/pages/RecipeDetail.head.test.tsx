@@ -273,6 +273,13 @@ describe('RecipeDetail „Kochen“', () => {
     expect(screen.getByRole('link', { name: /Kochen/ }).getAttribute('href')).toBe('/recipes/5/cook?servings=5')
   })
 
+  it('shows the long form of an ingredient unit on tap', async () => {
+    renderDetail('/recipes/5', { 5: recipe() })
+    await heading()
+    fireEvent.click(screen.getByRole('button', { name: 'g: Gramm' }))
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Gramm')
+  })
+
   it('carries the factor of a fixed-size recipe', async () => {
     renderDetail('/recipes/5?factor=1.5', { 5: recipe({ sizeNumber: null, sizeText: '26 cm Springform' }) })
     await heading()
