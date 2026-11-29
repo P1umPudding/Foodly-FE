@@ -41,11 +41,11 @@ afterEach(() => {
 })
 
 describe('STUBBED register', () => {
-  it('stubs ratings, personal notes, comments and my units in REST mode', async () => {
+  it('stubs ratings, personal notes, comments, my units and imported nutrition in REST mode', async () => {
     vi.stubEnv('VITE_MOCK', '')
     vi.resetModules()
     const { STUBBED, isStubbed } = await import('./stubs')
-    expect([...STUBBED].sort()).toEqual(['comments', 'myNotes', 'myUnits', 'ratings'])
+    expect([...STUBBED].sort()).toEqual(['comments', 'myNotes', 'myUnits', 'nutrition', 'ratings'])
     expect(isStubbed('ratings')).toBe(true)
     expect(isStubbed('sharing')).toBe(false)
   })

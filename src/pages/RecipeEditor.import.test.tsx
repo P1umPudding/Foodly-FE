@@ -131,7 +131,9 @@ describe('RecipeEditor · Aus URL importieren', () => {
       }),
     )
     expect(save).toHaveBeenCalledWith(42, { kcal: 380, fat: 4, carbs: 55, protein: 22, sugar: 6, fiber: 12, salt: 2 })
-    expect(save.mock.invocationCallOrder[0]).toBeLessThan(navigate.mock.invocationCallOrder.at(-1)!)
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(
+      navigate.mock.invocationCallOrder[navigate.mock.invocationCallOrder.length - 1],
+    )
   })
 
   it('starts from an import handed over in the router state, and clears it', () => {
