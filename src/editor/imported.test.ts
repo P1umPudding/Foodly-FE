@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import { applyImported, importedFromRecipe } from './imported'
+import { emptyDraft } from './draft'
+import type { ImportedRecipe } from '../import/jsonLd'
+import type { Tag } from '../api/protocol'
+
+const recipe: ImportedRecipe = {
+  name: 'Spaghetti Carbonara',
+  url: 'https://www.example.org/rezepte/carbonara',
+  yieldText: '4 Portionen',
+  portions: 4,
+  prepMinutes: 15,
+  cookMinutes: 10,
+  totalMinutes: null,
+  ingredients: ['400 g Spaghetti', '3 Eier'],
+  sections: [{ name: '', steps: ['Kochen.', 'Vermengen.'] }],
+  imageUrl: 'https://img.example.org/c.jpg',
+  author: 'Kochfan42',
+  keywords: ['hauptgericht', 'Nudeln', 'Schnell'],
+  rating: { value: 4.6, count: 1234 },
+  nutrition: { kcal: 650, fat: 28, carbs: 70, protein: 27 },
+}
+
+const tags = ['Hauptgericht', 'Schnell', 'Vegan'].map((id) => ({ id, svg: null })) as Tag[]
+
+describe('importedFromRecipe', () => {
+  it('maps the fields, matches known tags case-insensitively and notes the rest', () => {
+    const { draft, nutrition } = importedFromRecipe(recipe, 'https://eingegeben.example/x', tags)
+    expect(draft).toMatchObject({
+      name: 'Spaghetti Carbonara',
+      source: 'https://eingegeben.example/x',
+      workMinutes: 15,
+      overallMinutes: 25,
+      sizeMode: 'portions',
+      sizeNumber: 4,
+      tags: ['Hauptgericht', 'Schnell'],
+      notes: [
+        'Importiert. Autor: Kochfan42 · Bewertung der Quelle: 4,6 (1234) · Bild: https://img.example.org/c.jpg · Weitere Stichworte: Nudeln',
+      ],
+    })
+    expect(nutrition).toEqual(recipe.nutrition)
+  })
+
+  it("falls back to the page's own url and to a size text", () => {
+    const { draft } = importedFromRecipe({ ...recipe, portions: null, yieldText: '1 Kastenform' }, null, tags)
+    expect(draft).toMatchObject({ source: recipe.url, sizeMode: 'text', sizeNumber: null, sizeText: '1 Kastenform' })
+  })
+})
+
+describe('applyImported', () => {
+  it('fills an empty draft with parsed ingredient rows and steps', () => {
+    const draft = applyImported(emptyDraft(), importedFromRecipe(recipe, null, tags), [{ id: 9, name: 'Eier' }])
+    expect(draft.name).toBe('Spaghetti Carbonara')
+    expect(draft.sections).toHaveLength(1)
+    expect(
+      draft.sections[0].ingredients.map(({ ingredient, text, amount, unit }) => ({ ingredient, text, amount, unit })),
+    ).toEqual([
+      { ingredient: null, text: 'Spaghetti', amount: '400', unit: 'g' },
+      { ingredient: 9, text: '', amount: '3', unit: '' },
+    ])
+    expect(draft.sections[0].steps.map((s) => s.text)).toEqual(['Kochen.', 'Vermengen.'])
+    expect(new Set([...draft.sections[0].ingredients, ...draft.sections[0].steps].map((r) => r.key)).size).toBe(4)
+  })
+
+  it('keeps one empty row where the source has none', () => {
+    const draft = applyImported(
+      emptyDraft(),
+      importedFromRecipe({ ...recipe, ingredients: [], sections: [] }, null, []),
+      [],
+    )
+    expect(draft.sections[0].ingredients).toHaveLength(1)
+    expect(draft.sections[0].steps).toHaveLength(1)
+  })
+})
