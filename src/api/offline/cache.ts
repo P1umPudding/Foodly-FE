@@ -119,7 +119,12 @@ export async function listCachedRecipes(userId: number): Promise<Recipe[]> {
 }
 
 export function removeCachedRecipe(userId: number, id: RecipeId): Promise<void> {
-  return serial(() => offlineDelete('recipes', recipeKey(userId, id)))
+  return serial(() => removeCachedRecipeInStep(userId, id))
+}
+
+// For a caller already inside a serial step (queue.ts), so the check and the removal can't be split by another write.
+export function removeCachedRecipeInStep(userId: number, id: RecipeId): Promise<void> {
+  return offlineDelete('recipes', recipeKey(userId, id))
 }
 
 // After the upload of an offline-created recipe: the temp entry moves to the server id, keeping its LRU place.

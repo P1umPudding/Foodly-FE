@@ -31,6 +31,7 @@ import { useOfflineSettings } from '../../hooks/useOfflineSettings'
 import { errorMessage } from '../../lib/errorMessage'
 import { ROW_DIVIDER } from '../rowDivider'
 import { Segment } from '../list/Segment'
+import { OfflineConflicts } from './OfflineConflicts'
 
 const CARD = 'mb-5 gap-0 px-1 py-0.5'
 const ROW = cn('flex items-center gap-3.5 rounded-md p-3', ROW_DIVIDER)
@@ -206,6 +207,7 @@ export function OfflineSettings() {
           </Button>
         </div>
       </Card>
+      <OfflineConflicts />
       <ClearCacheDialog open={confirmOpen} onOpenChange={setConfirmOpen} onCleared={refreshUsage} />
     </section>
   )

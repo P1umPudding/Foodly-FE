@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@postxl/ui-components'
 import { foodly } from '../../api'
 import type { QueueEvent } from '../../api/offline/queue'
 import { OfflineSync } from './OfflineSync'
@@ -57,5 +58,28 @@ describe('OfflineSync', () => {
     renderAt('/recipes/-1/edit')
     await act(async () => {})
     expect(screen.getByTestId('where').textContent).toBe('/recipes/-1/edit')
+  })
+
+  it('reports a conflict with a toast that leads to the profile', async () => {
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
+    renderAt('/recipes')
+    await act(async () => {})
+    const conflict = {
+      id: '1',
+      recipeId: 1,
+      name: 'Linsensuppe',
+      action: 'Rezept bearbeiten',
+      message: 'geändert',
+      text: '',
+      at: 0,
+    }
+    act(() => listeners.forEach((fn) => fn({ type: 'conflict', conflict, kind: 'update' })))
+    expect(error).toHaveBeenCalledWith(
+      '„Linsensuppe“ wurde nicht übernommen',
+      expect.objectContaining({ description: 'geändert' }),
+    )
+    const { action } = error.mock.calls[0][1] as unknown as { action: { onClick: () => void } }
+    act(() => action.onClick())
+    expect(screen.getByTestId('where').textContent).toBe('/profile')
   })
 })

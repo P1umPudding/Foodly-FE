@@ -17,3 +17,8 @@ export function useOfflineQueue() {
 }
 
 export const pendingLabel = (n: number) => (n === 1 ? '1 Änderung wartet' : `${n} Änderungen warten`)
+
+// Offline changes the server rejected (O4), newest last.
+export function useOfflineConflicts() {
+  return useSyncExternalStore(foodly.offline.subscribeConflicts, foodly.offline.conflicts)
+}

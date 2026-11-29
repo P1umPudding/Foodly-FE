@@ -42,8 +42,12 @@ werden hier nicht wiederholt.
   Store `queue`): sie wirken sofort lokal, Bearbeitungen eines Rezepts werden zu
   einem Request zusammengefasst, offline angelegte Rezepte haben bis zum Hochladen
   eine negative temporäre id (Alias-Map → echte id). Hochgeladen wird strikt in
-  Reihenfolge vor jedem Download; ein Fehler hält die Warteschlange an. Fotos,
-  Kopieren und Kategorien anlegen/ändern/sortieren sind offline gesperrt.
+  Reihenfolge vor jedem Download. Lehnt der Server eine Änderung ab (4xx außer
+  401/408/429, `ApiError.status` aus `rest.ts`; #357), wird sie verworfen und als
+  Konflikt-Eintrag (`offline/conflicts.ts`, Store `meta`) im Profil gezeigt
+  (kopieren/verwerfen, kein Merge); die Warteschlange läuft weiter. Jeder andere
+  Fehler (5xx, abgelaufene Sitzung) hält sie an. Fotos, Kopieren und Kategorien
+  anlegen/ändern/sortieren sind offline gesperrt.
 
 ## 2. Typen: `protocol.ts` vs. View-Modelle
 

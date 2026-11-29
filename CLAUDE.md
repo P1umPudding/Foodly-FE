@@ -88,7 +88,8 @@ There's no server code and no secrets in the repo.
     reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
     from `rest.ts`, never on HTTP errors); `cache.ts` keeps the 50 most recently opened recipes plus pins within
     the limit, `sync.ts` refreshes them; offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
-    order before every download). Components use `foodly.offline.*` (`docs/architecture.md` §1).
+    order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
+    on). Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response
     correlation, events), **reserved for future live editing** and never
     connected today. Its `{ id, type, payload }` envelope is unused today; the
