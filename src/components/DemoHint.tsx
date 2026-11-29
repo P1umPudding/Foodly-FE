@@ -7,6 +7,7 @@ const TEXT: Partial<Record<StubFeature, string>> = {
   ratings: 'Demo: nur in diesem Browser gespeichert',
   myNotes: 'Demo: nur in diesem Browser gespeichert, noch nicht synchronisiert',
   comments: 'Kommentare sind noch nur auf diesem Gerät gespeichert',
+  myUnits: 'Nur aus Rezepten, die du auf diesem Gerät geöffnet hast, noch nicht synchronisiert',
 }
 
 export function DemoHint({ feature }: { feature: StubFeature }) {
