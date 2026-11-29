@@ -10,3 +10,10 @@ export function useOffline(): boolean {
 export function useOfflineEnabled(): boolean {
   return useSyncExternalStore(foodly.offline.subscribe, foodly.offline.enabled)
 }
+
+// Changes made offline that wait for upload, and the last upload error (O3).
+export function useOfflineQueue() {
+  return useSyncExternalStore(foodly.offline.subscribeQueue, foodly.offline.queueState)
+}
+
+export const pendingLabel = (n: number) => (n === 1 ? '1 Änderung wartet' : `${n} Änderungen warten`)

@@ -17,6 +17,7 @@ vi.mock('./components/shell/AppShell', () => ({
 }))
 vi.mock('./catalog/CatalogProvider', () => ({
   CatalogProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  useRefreshCategories: () => () => {},
 }))
 vi.mock('./pages/Login', () => ({ Login: () => <Page name="login" /> }))
 vi.mock('./pages/Register', () => ({ Register: () => <Page name="register" /> }))

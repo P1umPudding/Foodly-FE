@@ -1,6 +1,8 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveOfflineSettings, DEFAULT_OFFLINE_SETTINGS } from '../../api/offline'
+import { foodly } from '../../api'
+import type { QueueState } from '../../api/offline/queue'
 import { OfflineBanner } from './OfflineBanner'
 
 afterEach(() => {
@@ -22,5 +24,25 @@ describe('OfflineBanner', () => {
 
     act(() => saveOfflineSettings(DEFAULT_OFFLINE_SETTINGS))
     expect(screen.getByTestId('offline-banner').textContent).toBe('')
+  })
+
+  it('counts the changes waiting for upload, online too', () => {
+    let state: QueueState = { pending: 0, failed: null }
+    let notify = () => {}
+    vi.spyOn(foodly.offline, 'queueState').mockImplementation(() => state)
+    vi.spyOn(foodly.offline, 'subscribeQueue').mockImplementation((fn) => {
+      notify = fn
+      return () => {}
+    })
+    render(<OfflineBanner />)
+    expect(screen.getByTestId('offline-banner').textContent).toBe('')
+
+    state = { pending: 1, failed: null }
+    act(() => notify())
+    expect(screen.getByTestId('offline-banner').textContent).toBe('1 Änderung wartet')
+
+    state = { pending: 3, failed: null }
+    act(() => notify())
+    expect(screen.getByTestId('offline-banner').textContent).toBe('3 Änderungen warten')
   })
 })

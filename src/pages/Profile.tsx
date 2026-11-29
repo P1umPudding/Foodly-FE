@@ -2,7 +2,22 @@
 // categories and Abmelden. Mockup entries with nothing behind them in the app are left out: the recipe count (B19:
 // none without an extra request, #304), the group count (B5), Timer-Ton, wake-lock (#245).
 import { Link } from 'react-router'
-import { Avatar, AvatarFallback, Button, Card, cn } from '@postxl/ui-components'
+import { useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Avatar,
+  AvatarFallback,
+  Button,
+  Card,
+  cn,
+} from '@postxl/ui-components'
 import { ChevronRight } from 'lucide-react'
 import { foodly } from '../api'
 import { useMe } from '../catalog/CatalogProvider'
@@ -12,6 +27,7 @@ import { ROW_DIVIDER } from '../components/rowDivider'
 import { Page } from '../components/shell/Page'
 import { profileName } from '../components/shell/profileName'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
+import { useOfflineQueue } from '../hooks/useOffline'
 
 // Mockup `.card.set-card` and `.row.set`.
 const CARD = 'mb-5 gap-0 px-1 py-0.5'
@@ -65,23 +81,51 @@ export function Profile() {
               <span className="flex-1">Kategorien</span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>
-            {foodly.auth.canSignOut && (
-              // No confirm, no toast: the guard takes over to /login at once (design spec „Abmelden“). text-base: the
-              // Button's own text-sm would sit smaller than the link row above it.
-              <Button
-                variant="ghost"
-                className={cn(
-                  ROW,
-                  'h-auto w-full justify-start text-base font-medium text-destructive hover:bg-transparent hover:text-destructive dark:hover:bg-transparent',
-                )}
-                onClick={() => void foodly.auth.signOut()}
-              >
-                Abmelden
-              </Button>
-            )}
+            {foodly.auth.canSignOut && <SignOut />}
           </Card>
         </section>
       </div>
     </Page>
+  )
+}
+
+// No confirm, no toast: the guard takes over to /login at once (design spec „Abmelden“). The one exception: offline
+// changes still waiting for upload, which signing out deletes from this device. text-base: the Button's own text-sm
+// would sit smaller than the link row above it.
+function SignOut() {
+  const { pending } = useOfflineQueue()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const signOut = () => void foodly.auth.signOut()
+  return (
+    <>
+      <Button
+        variant="ghost"
+        className={cn(
+          ROW,
+          'h-auto w-full justify-start text-base font-medium text-destructive hover:bg-transparent hover:text-destructive dark:hover:bg-transparent',
+        )}
+        onClick={() => (pending > 0 ? setConfirmOpen(true) : signOut())}
+      >
+        Abmelden
+      </Button>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Abmelden?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pending === 1
+                ? '1 Änderung wurde noch nicht hochgeladen und geht beim Abmelden verloren.'
+                : `${pending} Änderungen wurden noch nicht hochgeladen und gehen beim Abmelden verloren.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction onClick={signOut}>
+              Trotzdem abmelden
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

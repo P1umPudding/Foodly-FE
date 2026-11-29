@@ -1,14 +1,69 @@
 // Starts the offline sync at app start (sign-in) and on every reconnect; foodly.offline.sync skips itself when
-// offline mode is off, in the background or on a connection the settings exclude.
+// offline mode is off, in the background or on a connection the settings exclude. Waiting changes (O3) also upload
+// when the backend becomes reachable again without an `online` event, and when the app comes back to the foreground.
 import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { foodly } from '../../api'
+import { useRefreshCategories } from '../../catalog/CatalogProvider'
+
+// Detail and cook mode, not the editor: a new URL there would reload the recipe and replace the draft being typed.
+// The editor keeps writing through the temp id, which the API resolves.
+const TEMP_RECIPE_PATH = /^\/recipes\/(-\d+)(\/cook.*)?$/
 
 export function OfflineSync() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const refreshCategories = useRefreshCategories()
+
   useEffect(() => {
     const sync = () => void foodly.offline.sync().catch(() => {})
     sync()
     window.addEventListener('online', sync)
     return () => window.removeEventListener('online', sync)
   }, [])
+
+  useEffect(() => {
+    const upload = () => {
+      if (foodly.offline.queueState().pending > 0) void foodly.offline.upload().catch(() => {})
+    }
+    let wasOffline = foodly.offline.isOffline()
+    const unsubscribe = foodly.offline.subscribe(() => {
+      const offline = foodly.offline.isOffline()
+      if (wasOffline && !offline) upload()
+      wasOffline = offline
+    })
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') upload()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      unsubscribe()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+
+  // Offline-created recipes get their real ids on upload; the category lists still hold the temp ones.
+  useEffect(() => {
+    return foodly.offline.onQueueEvent((event) => {
+      if (event.type === 'uploaded' && event.kinds.some((k) => k === 'create' || k === 'categoryRecipes'))
+        refreshCategories()
+    })
+  }, [refreshCategories])
+
+  // On the upload event and on any later visit of an old temp URL (history, links).
+  useEffect(() => {
+    const replaceTempUrl = () => {
+      const match = TEMP_RECIPE_PATH.exec(location.pathname)
+      if (!match) return
+      const real = foodly.offline.resolveId(Number(match[1]))
+      if (real !== Number(match[1]))
+        void navigate(`/recipes/${real}${match[2] ?? ''}${location.search}`, { replace: true })
+    }
+    replaceTempUrl()
+    return foodly.offline.onQueueEvent((event) => {
+      if (event.type === 'idChanged') replaceTempUrl()
+    })
+  }, [location.pathname, location.search, navigate])
+
   return null
 }

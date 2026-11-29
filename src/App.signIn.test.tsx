@@ -14,6 +14,7 @@ function Detail() {
 vi.mock('./components/shell/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('./catalog/CatalogProvider', () => ({
   CatalogProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  useRefreshCategories: () => () => {},
 }))
 vi.mock('./pages/RecipeDetail', () => ({ RecipeDetail: Detail }))
 

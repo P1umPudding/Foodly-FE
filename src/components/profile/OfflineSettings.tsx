@@ -27,6 +27,7 @@ import {
 } from '../../api/offline'
 import type { ImageMode, Transfer } from '../../api/offline'
 import { foodly } from '../../api'
+import { pendingLabel, useOfflineQueue } from '../../hooks/useOffline'
 import { useOfflineSettings } from '../../hooks/useOfflineSettings'
 import { errorMessage } from '../../lib/errorMessage'
 import { ROW_DIVIDER } from '../rowDivider'
@@ -205,6 +206,7 @@ const syncedFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', time
 // „Jetzt synchronisieren“: the same sync as at start and reconnect; it skips itself in the background or on a
 // connection the „Laden“ setting excludes, which the row then says.
 function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => void }) {
+  const queue = useOfflineQueue()
   const [syncedAt, setSyncedAt] = useState<number | undefined>(undefined)
   const [state, setState] = useState<'idle' | 'running' | 'skipped' | 'failed'>('idle')
   useEffect(() => {
@@ -246,6 +248,17 @@ function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => vo
         <span className="block text-sm text-muted-foreground" data-testid="offline-synced">
           {note}
         </span>
+        {queue.failed ? (
+          <span className="block text-sm text-destructive" data-testid="offline-queue">
+            {`Hochladen fehlgeschlagen: ${queue.failed} (${pendingLabel(queue.pending)})`}
+          </span>
+        ) : (
+          queue.pending > 0 && (
+            <span className="block text-sm text-muted-foreground" data-testid="offline-queue">
+              {pendingLabel(queue.pending)}
+            </span>
+          )
+        )}
       </span>
       <Button variant="outline" size="sm" disabled={disabled || state === 'running'} onClick={() => void onSync()}>
         {state === 'running' && <Spinner className="size-4" />}
@@ -266,6 +279,7 @@ function ClearCacheDialog({
 }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const waiting = useOfflineQueue().pending
 
   const onConfirm = async () => {
     if (pending) return
@@ -273,6 +287,7 @@ function ClearCacheDialog({
     setError(null)
     try {
       await clearOfflineStore()
+      foodly.offline.resetQueue()
       onCleared()
       onOpenChange(false)
     } catch (e) {
@@ -296,6 +311,8 @@ function ClearCacheDialog({
           <AlertDialogTitle>Cache leeren?</AlertDialogTitle>
           <AlertDialogDescription>
             Alle offline gespeicherten Rezepte und Bilder werden von diesem Gerät gelöscht. Die Einstellungen bleiben.
+            {waiting > 0 &&
+              ` ${waiting === 1 ? '1 Änderung wurde' : `${waiting} Änderungen wurden`} noch nicht hochgeladen und ${waiting === 1 ? 'geht' : 'gehen'} verloren.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (

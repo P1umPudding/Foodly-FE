@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { NetworkError } from '../http'
 import type { CreateRecipe, Recipe } from '../protocol'
 import { cacheRecipe, readCachedRecipe } from './cache'
@@ -65,7 +65,7 @@ describe('enqueueOp', () => {
 })
 
 describe('flushQueue', () => {
-  let deps: UploadDeps & { [K in keyof UploadDeps]-?: ReturnType<typeof vi.fn> }
+  let deps: { [K in keyof UploadDeps]-?: Mock<NonNullable<UploadDeps[K]>> }
   let calls: string[]
 
   beforeEach(async () => {
@@ -88,7 +88,7 @@ describe('flushQueue', () => {
         calls.push(`PUT cat ${id} ${ids.join(',')}`)
       }),
       setRating: vi.fn(async () => {}),
-    } as never
+    }
   })
 
   it('AC1: several offline edits upload as exactly one PUT, in order', async () => {
@@ -128,7 +128,9 @@ describe('flushQueue', () => {
     await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
     let release!: () => void
     deps.createRecipe.mockImplementation(async (input: CreateRecipe) => {
-      await new Promise<void>((r) => (release = r))
+      await new Promise<void>((r) => {
+        release = r
+      })
       calls.push(`POST ${input.name}`)
       return recipe(42, input.name)
     })
@@ -167,7 +169,9 @@ describe('flushQueue', () => {
     await enqueue(ME, { kind: 'delete', id: 1 })
     let release!: () => void
     deps.deleteRecipe.mockImplementationOnce(async (id: number) => {
-      await new Promise<void>((r) => (release = r))
+      await new Promise<void>((r) => {
+        release = r
+      })
       calls.push(`DELETE ${id}`)
     })
     const run = flushQueue(ME, deps)

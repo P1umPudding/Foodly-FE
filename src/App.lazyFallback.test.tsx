@@ -20,6 +20,7 @@ vi.mock('./components/shell/AppShell', () => ({
 }))
 vi.mock('./catalog/CatalogProvider', () => ({
   CatalogProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  useRefreshCategories: () => () => {},
 }))
 
 const at = (path: string) =>

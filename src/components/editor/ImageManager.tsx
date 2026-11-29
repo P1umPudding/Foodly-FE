@@ -11,6 +11,7 @@ import {
 } from '@postxl/ui-components'
 import { ImageIcon, Plus, Star, Trash2 } from 'lucide-react'
 import { foodly } from '../../api'
+import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
 import { RecipeImage } from '../recipe/RecipeImage'
 import { TriggerButton } from '../TriggerButton'
@@ -81,6 +82,8 @@ export function ImageManager({
   }
 
   const hasImages = mainImage !== null || images.length > 0
+  // The server assigns image ids, so an upload can't be queued (#356); the tiles dim with the disabled input.
+  const offline = useOffline()
 
   return (
     <div ref={block} tabIndex={-1} className="group/images flex flex-col outline-none">
@@ -92,7 +95,7 @@ export function ImageManager({
         multiple
         accept="image/png,image/jpeg,image/webp"
         aria-label="Fotos hinzufügen"
-        disabled={uploading || disabled}
+        disabled={uploading || disabled || offline}
         // sr-only, not hidden: the input stays reachable by Tab; the tiles below show its focus.
         className="sr-only"
         onChange={(e) => {
@@ -102,6 +105,7 @@ export function ImageManager({
           if (files.length > 0) void upload(files)
         }}
       />
+      {offline && <p className="mb-2 text-sm text-muted-foreground">Fotos hinzufügen ist offline nicht möglich.</p>}
 
       {mainImage !== null ? (
         <ImageMenu
