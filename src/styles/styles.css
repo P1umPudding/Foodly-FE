@@ -159,6 +159,22 @@
   }
 }
 
+/* Duration wheels (timer form, #387): the new value slides in from the side it came from, then sits. */
+@theme {
+  --animate-wheel-from-below: wheel-from-below 120ms ease-out;
+  --animate-wheel-from-above: wheel-from-above 120ms ease-out;
+  @keyframes wheel-from-below {
+    from {
+      transform: translateY(40px);
+    }
+  }
+  @keyframes wheel-from-above {
+    from {
+      transform: translateY(-40px);
+    }
+  }
+}
+
 /* Themed document defaults. Preflight already reset margins. */
 @layer base {
   :root {
