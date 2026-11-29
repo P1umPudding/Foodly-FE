@@ -376,5 +376,108 @@ describe('Categories page (mock mode)', () => {
       },
       SLOW,
     )
+
+    // #184: dragging the grip. jsdom has no layout: the rows of „Meine Kategorien“ get 50 px each, everything else
+    // an empty box.
+    function stubRowRects() {
+      const box = (top: number, height: number) =>
+        ({
+          top,
+          height,
+          bottom: top + height,
+          left: 0,
+          right: 600,
+          width: 600,
+          x: 0,
+          y: top,
+          toJSON: () => ({}),
+        }) as DOMRect
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const list = this.parentElement
+        if (this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Meine Kategorien') {
+          return box([...list.children].indexOf(this) * 50, 50)
+        }
+        return box(0, 0)
+      })
+    }
+    const grip = (list: HTMLElement, name: string) =>
+      within(within(list).getByRole('link', { name }).closest('li')!).getByTestId('category-grip')
+    // Rows sit at 0–50, 50–100, …: y 140 is past the midpoints of rows 2 and 3, so the first row lands third.
+    const dragFavoritenTo = (list: HTMLElement, ...ys: number[]) => {
+      fireEvent.pointerDown(grip(list, 'Favoriten'), { pointerId: 1, isPrimary: true, button: 0, clientY: 25 })
+      for (const y of ys) fireEvent.pointerMove(window, { pointerId: 1, clientY: y })
+    }
+    const release = (y: number) => fireEvent.pointerUp(window, { pointerId: 1, clientY: y })
+    const DRAGGED = ['Schnelle Küche', 'Backen & Süßes', 'Favoriten', 'Meal Prep']
+
+    it(
+      'drags the first category to the third place by its grip and saves once',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        const reorder = vi.spyOn(api.foodly, 'reorderCategories')
+        dragFavoritenTo(list, 80, 140)
+        // A live preview, nothing saved yet.
+        expect(rowNames(list)).toEqual(DRAGGED)
+        expect(reorder).not.toHaveBeenCalled()
+        release(140)
+        expect(rowNames(list)).toEqual(DRAGGED)
+        expect(sidebarNames()).toEqual(DRAGGED)
+        await waitFor(() => expect(reorder).toHaveBeenCalledTimes(1))
+        const idOf = (name: string) =>
+          Number(within(list).getByRole('link', { name }).getAttribute('href')?.split('/').pop())
+        expect(reorder).toHaveBeenCalledWith(DRAGGED.map(idOf))
+        await act(() => reorder.mock.results[0].value as Promise<void>)
+        expect(rowNames(list)).toEqual(DRAGGED)
+        expect(reorder).toHaveBeenCalledTimes(1)
+      },
+      SLOW,
+    )
+
+    it(
+      'jumps back and says so when saving a dragged order fails',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        const call = pendingFailure()
+        vi.spyOn(api.foodly, 'reorderCategories').mockReturnValue(call.promise)
+        dragFavoritenTo(list, 140)
+        release(140)
+        expect(rowNames(list)).toEqual(DRAGGED)
+
+        await act(async () => call.reject(new Error('boom')))
+        await waitFor(() => expect(rowNames(list)).toEqual(ORIGINAL))
+        expect(sidebarNames()).toEqual(ORIGINAL)
+        expect(await screen.findByText('Reihenfolge nicht gespeichert')).toBeTruthy()
+      },
+      SLOW,
+    )
+
+    it.each([
+      [
+        'dropped back on its own place',
+        () => {
+          fireEvent.pointerMove(window, { pointerId: 1, clientY: 20 })
+          release(20)
+        },
+      ],
+      ['cancelled with Escape', () => fireEvent.keyDown(window, { key: 'Escape' })],
+      ['cancelled by the browser', () => fireEvent.pointerCancel(window, { pointerId: 1 })],
+    ])(
+      'saves nothing when %s',
+      async (_, end) => {
+        const list = await renderPage()
+        stubRowRects()
+        const reorder = vi.spyOn(api.foodly, 'reorderCategories')
+        dragFavoritenTo(list, 140)
+        expect(rowNames(list)).toEqual(DRAGGED)
+        end()
+        // A later release must not save either.
+        release(140)
+        expect(rowNames(list)).toEqual(ORIGINAL)
+        expect(reorder).not.toHaveBeenCalled()
+      },
+      SLOW,
+    )
   })
 })
