@@ -1,15 +1,26 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { TagPicker } from './TagPicker'
+import { resetTagIconCache } from '../../api/assets'
 import type { TagId } from '../../api/protocol'
 
+// The mode is read when the modules load, so pin mock mode before the imports run (vi.hoisted): there the icon
+// src is known at once, without a fetch.
+vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => ({
-    byId: { Vegan: { id: 'Vegan' }, Vegetarisch: { id: 'Vegetarisch' }, Scharf: { id: 'Scharf' } },
+    byId: {
+      Vegan: { id: 'Vegan', svg: 'vegan' },
+      Vegetarisch: { id: 'Vegetarisch', svg: 'vegetarisch' },
+      Scharf: { id: 'Scharf', svg: null },
+    },
     status: 'ready',
   }),
 }))
+
+afterEach(() => resetTagIconCache())
+afterAll(() => vi.unstubAllEnvs())
 
 function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
   const [tags, setTags] = useState(initial)
@@ -26,6 +37,7 @@ function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
 }
 
 const input = () => screen.getByRole('combobox')
+const chip = (name: string) => screen.getByRole('button', { name: `${name} entfernen` }).parentElement!
 const chips = () => screen.queryAllByRole('button', { name: / entfernen$/ }).map((b) => b.getAttribute('aria-label'))
 
 describe('TagPicker', () => {
@@ -138,5 +150,30 @@ describe('TagPicker', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Scharf' }))
 
     expect(chips()).toEqual(['Scharf entfernen'])
+  })
+
+  it('shows the icon of a tag in its chip and in its suggestion, decorative next to the name', () => {
+    render(<Stateful initial={['Vegan', 'Scharf']} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'veg' } })
+
+    const icon = chip('Vegan').querySelector('img')!
+    expect(icon.getAttribute('alt')).toBe('')
+    expect(icon.getAttribute('src')).toMatch(/tags\/vegan\.svg$/)
+    expect(chip('Scharf').querySelector('img')).toBeNull()
+    expect(screen.getByRole('option', { name: 'Vegetarisch' }).querySelector('img')).not.toBeNull()
+  })
+
+  it('drops an icon that fails to load and keeps the name, other icons stay', () => {
+    render(<Stateful initial={['Vegan']} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'veg' } })
+    fireEvent.error(chip('Vegan').querySelector('img')!)
+
+    expect(chip('Vegan').querySelector('img')).toBeNull()
+    expect(chip('Vegan').textContent).toContain('Vegan')
+    expect(screen.getByRole('option', { name: 'Vegetarisch' }).querySelector('img')).not.toBeNull()
   })
 })
