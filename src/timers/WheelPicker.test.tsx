@@ -8,7 +8,10 @@ beforeAll(() => {
   Element.prototype.setPointerCapture ??= () => {}
   Element.prototype.releasePointerCapture ??= () => {}
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 function Harness({ initial = 5, max = 59, wrap = true }: { initial?: number; max?: number; wrap?: boolean }) {
   const [value, setValue] = useState(initial)
@@ -72,13 +75,12 @@ describe('WheelPicker', () => {
   it('snaps a drag to whole rows, upward = larger', () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
     render(<Harness />)
-    fireEvent.pointerDown(wheel(), { pointerId: 1, button: 0, clientY: 100, timeStamp: 0 })
-    fireEvent.pointerMove(wheel(), { pointerId: 1, clientY: 50, timeStamp: 500 })
+    fireEvent.pointerDown(wheel(), { pointerId: 1, button: 0, clientY: 100 })
+    fireEvent.pointerMove(wheel(), { pointerId: 1, clientY: 50 })
     expect(now()).toBe('6')
-    fireEvent.pointerMove(wheel(), { pointerId: 1, clientY: 15, timeStamp: 1000 })
-    fireEvent.pointerUp(wheel(), { pointerId: 1, clientY: 15, timeStamp: 1000 })
+    fireEvent.pointerMove(wheel(), { pointerId: 1, clientY: 15 })
+    fireEvent.pointerUp(wheel(), { pointerId: 1, clientY: 15 })
     expect(now()).toBe('7')
-    vi.restoreAllMocks()
   })
 
   it('opens a text field on a tap on the value; Enter takes a valid value', () => {
@@ -140,5 +142,67 @@ describe('WheelPicker', () => {
     fireEvent.pointerDown(screen.getByText('06'), { pointerId: 1, button: 0, clientY: 100 })
     fireEvent.pointerUp(wheel(), { pointerId: 1, clientY: 100 })
     expect(now()).toBe('6')
+  })
+
+  it('marks an invalid value on blur and goes back without taking the focus', () => {
+    vi.useFakeTimers()
+    render(<Harness />)
+    fireEvent.keyDown(wheel(), { key: 'Enter' })
+    const input = screen.getByRole('textbox', { name: 'Minuten eingeben' })
+    fireEvent.change(input, { target: { value: '75' } })
+    fireEvent.blur(input)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(now()).toBe('5')
+    expect(document.activeElement).not.toBe(wheel())
+  })
+
+  it('lets the page scroll when hours are at their limit', () => {
+    render(<Harness initial={0} max={99} wrap={false} />)
+    const event = new WheelEvent('wheel', { deltaY: -100, cancelable: true })
+    wheel().dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(now()).toBe('0')
+  })
+
+  it('opens the text field on a click without pointer events (assistive tech)', () => {
+    render(<Harness />)
+    fireEvent.click(wheel(), { detail: 0 })
+    expect(screen.getByRole('textbox', { name: 'Minuten eingeben' })).toBeTruthy()
+  })
+
+  it('stops a flick once the value is set from outside', () => {
+    vi.useFakeTimers()
+    let setOutside: (v: number) => void = () => {}
+    function Outer() {
+      const [value, setValue] = useState(5)
+      setOutside = setValue
+      return <WheelPicker label="Minuten" value={value} onChange={setValue} max={59} wrap />
+    }
+    render(<Outer />)
+    // 100 px in 50 ms: a flick. Fake timers also drive Date.now().
+    fireEvent.pointerDown(wheel(), { pointerId: 1, button: 0, clientY: 200 })
+    vi.advanceTimersByTime(25)
+    fireEvent.pointerMove(wheel(), { pointerId: 1, clientY: 150 })
+    vi.advanceTimersByTime(25)
+    fireEvent.pointerUp(wheel(), { pointerId: 1, clientY: 100 })
+    act(() => {
+      vi.advanceTimersByTime(80)
+    })
+    // One dragged row (5 → 6), then the flick keeps going: two ticks of 40 ms ...
+    expect(now()).toBe('8')
+    act(() => setOutside(10))
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    // ... and stopped at the preset.
+    expect(now()).toBe('10')
+  })
+
+  it('reads a singular unit for 1', () => {
+    render(<Harness initial={1} />)
+    expect(wheel().getAttribute('aria-valuetext')).toBe('1 Minute')
   })
 })

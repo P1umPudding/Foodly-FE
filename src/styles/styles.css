@@ -165,12 +165,12 @@
   --animate-wheel-from-above: wheel-from-above 120ms ease-out;
   @keyframes wheel-from-below {
     from {
-      transform: translateY(40px);
+      transform: translateY(calc(var(--spacing) * 10));
     }
   }
   @keyframes wheel-from-above {
     from {
-      transform: translateY(-40px);
+      transform: translateY(calc(var(--spacing) * -10));
     }
   }
 }

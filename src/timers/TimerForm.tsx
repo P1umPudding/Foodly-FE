@@ -71,7 +71,7 @@ export function TimerForm() {
           wrap={false}
           onEditingChange={editingOf('h')}
         />
-        <span aria-hidden className="text-lg text-muted-foreground">
+        <span aria-hidden className="text-muted-foreground">
           :
         </span>
         <WheelPicker
@@ -82,7 +82,7 @@ export function TimerForm() {
           wrap
           onEditingChange={editingOf('m')}
         />
-        <span aria-hidden className="text-lg text-muted-foreground">
+        <span aria-hidden className="text-muted-foreground">
           :
         </span>
         <WheelPicker

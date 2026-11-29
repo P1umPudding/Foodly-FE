@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { Input, cn } from '@postxl/ui-components'
 import { ROW_PX, dragSteps, momentumSteps, pad2, parseWheelText, stepValue } from './wheel'
@@ -24,6 +24,7 @@ type Drag = {
   startValue: number
   moved: boolean
   row: string | null
+  lastSteps: number
   samples: { y: number; t: number }[]
 }
 
@@ -36,26 +37,34 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [invalid, setInvalid] = useState(false)
-  // Which side the current value slid in from; drives the snap animation, restarted per value via `key`.
-  const [from, setFrom] = useState<'below' | 'above' | null>(null)
+  // Which side a value the wheel set itself slid in from; drives the snap animation, restarted per value via
+  // `key`. Tied to that value, so a preset or reset from outside shows no (stale) direction.
+  const [from, setFrom] = useState<{ value: number; side: 'below' | 'above' } | null>(null)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const momentum = useRef<number | null>(null)
   const invalidTimer = useRef<number | null>(null)
   const refocus = useRef(false)
+  // Set on close, so a blur while the field unmounts can't commit a second time.
+  const closed = useRef(false)
+  // The value this wheel set last: the momentum chain stops once the value changed from outside (preset, reset).
+  const lastSet = useRef(value)
   // Native listeners and the momentum chain outlive a render, so they read the latest props through refs.
   const latest = useRef({ value, onChange, range })
-  latest.current = { value, onChange, range }
+  useLayoutEffect(() => {
+    latest.current = { value, onChange, range }
+  })
 
-  const set = (next: number) => {
-    const current = latest.current.value
-    if (next === current) return
-    setFrom(next > current ? 'below' : 'above')
+  // `dir` is the step direction, not the value difference, so 59 → 00 still slides in from below.
+  const set = (next: number, dir: number) => {
+    if (next === latest.current.value) return
+    setFrom({ value: next, side: dir > 0 ? 'below' : 'above' })
     latest.current.value = next
+    lastSet.current = next
     latest.current.onChange(next)
   }
-  const step = (delta: number) => set(stepValue(latest.current.value, delta, latest.current.range))
+  const step = (delta: number) => set(stepValue(latest.current.value, delta, latest.current.range), delta)
 
   const stopMomentum = () => {
     if (momentum.current !== null) window.clearInterval(momentum.current)
@@ -137,8 +146,9 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
       startY: e.clientY,
       startValue: latest.current.value,
       moved: false,
+      lastSteps: 0,
       row,
-      samples: [{ y: e.clientY, t: e.timeStamp }],
+      samples: [{ y: e.clientY, t: Date.now() }],
     }
   }
 
@@ -147,8 +157,12 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
     if (!d) return
     const dy = e.clientY - d.startY
     if (Math.abs(dy) > TAP_SLOP_PX) d.moved = true
-    d.samples = [...d.samples, { y: e.clientY, t: e.timeStamp }].filter((s) => e.timeStamp - s.t <= 100)
-    if (d.moved) set(stepValue(d.startValue, dragSteps(dy), latest.current.range))
+    const t = Date.now()
+    d.samples = [...d.samples, { y: e.clientY, t }].filter((s) => t - s.t <= 100)
+    if (!d.moved) return
+    const steps = dragSteps(dy)
+    if (steps !== d.lastSteps) set(stepValue(d.startValue, steps, latest.current.range), steps - d.lastSteps)
+    d.lastSteps = steps
   }
 
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
@@ -162,12 +176,17 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
       else openEdit()
       return
     }
-    const first = d.samples[0]
-    const dt = e.timeStamp - first.t
-    if (dt <= 0 || reducedMotion()) return
+    // Speed over the last 100 ms before release, so holding still before letting go gives no flick.
+    const t = Date.now()
+    const recent = [...d.samples, { y: e.clientY, t }].filter((s) => t - s.t <= 100)
+    if (recent.length < 2 || reducedMotion()) return
+    const first = recent[0]
+    const dt = t - first.t
+    if (dt <= 0) return
     let left = momentumSteps((e.clientY - first.y) / dt)
     if (left === 0) return
     momentum.current = window.setInterval(() => {
+      if (latest.current.value !== lastSet.current) return stopMomentum()
       const before = latest.current.value
       step(Math.sign(left))
       left -= Math.sign(left)
@@ -176,8 +195,6 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
     }, MOMENTUM_TICK_MS)
   }
 
-  // Set on close, so a blur while the field unmounts can't commit a second time.
-  const closed = useRef(false)
   const close = (focusWheel: boolean) => {
     closed.current = true
     refocus.current = focusWheel
@@ -194,11 +211,12 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
       invalidTimer.current = window.setTimeout(() => {
         invalidTimer.current = null
         setInvalid(false)
-        close(focusWheel)
+        // Only if the user is still in the field; after a Tab away the focus stays where it went.
+        close(focusWheel && document.activeElement?.closest('[data-wheel-edit]') != null)
       }, INVALID_FLASH_MS)
       return
     }
-    set(parsed)
+    set(parsed, parsed - latest.current.value)
     close(focusWheel)
   }
 
@@ -251,12 +269,17 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={value}
-      aria-valuetext={`${value} ${label}`}
+      // "1 Minute", not "1 Minuten": the labels are plural forms ending in -n.
+      aria-valuetext={`${value} ${value === 1 ? label.slice(0, -1) : label}`}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => (drag.current = null)}
+      // Assistive tech clicks without pointer events (detail 0); a real tap was handled in onPointerUp already.
+      onClick={(e) => {
+        if (e.detail === 0) openEdit()
+      }}
       className="relative h-30 w-14 cursor-grab touch-none overflow-hidden rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
     >
       <div aria-hidden className="absolute inset-x-0 top-10 h-10 rounded-md bg-muted" />
@@ -265,15 +288,15 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
         aria-hidden
         className={cn(
           'relative tabular-nums',
-          from === 'below' && 'animate-wheel-from-below',
-          from === 'above' && 'animate-wheel-from-above',
+          from?.value === value && from.side === 'below' && 'animate-wheel-from-below',
+          from?.value === value && from.side === 'above' && 'animate-wheel-from-above',
           'motion-reduce:animate-none',
         )}
       >
         <div data-row="prev" className="flex h-10 items-center justify-center text-muted-foreground">
           {prev}
         </div>
-        <div data-row="value" className="flex h-10 items-center justify-center text-lg font-semibold text-foreground">
+        <div data-row="value" className="flex h-10 items-center justify-center font-semibold text-foreground">
           {pad2(value)}
         </div>
         <div data-row="next" className="flex h-10 items-center justify-center text-muted-foreground">
