@@ -37,8 +37,8 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 | Namen von Owner/Editoren | Mock-Liste wie heute | #10 (B2) |
 | Rating abgeben | localStorage | #11 (B3) |
 | Teilen (Editoren/Viewer) | localStorage | #12 (B4) |
-| Gruppen-Kachel | localStorage | #13 (B5, Entscheidung B12) |
-| „Kürzlich hinzugefügt“ | ausgeblendet bis #14 | #14 (B6) |
+| Gruppen-Kachel + `/groups/:id` (#347) | nur Mock; REST zeigt „Gruppen kommen bald“, Seite → NotFound | #13 (B5, Entscheidung B12) |
+| „Kürzlich hinzugefügt“ | als „Geteilt mit dir“ (bis zu 6, nach `accessSince`, #347) | #14 (B6) / #22 |
 | Persönliche Notiz (#348) | localStorage, auch im Mock | – (kein Endpoint, Folge-Issue #360) |
 | Kommentare (#349) | localStorage pro Browser, auch im Mock (mit Beispielen) | – (kein Endpoint, Folge-Issue #371) |
 
