@@ -15,6 +15,11 @@ describe('offline store', () => {
     expect(await offlineUsageBytes()).toBeGreaterThanOrEqual(1000)
   })
 
+  it('counts cached image records by their bytes', async () => {
+    await offlinePut('images', 'h', { type: 'image/png', data: new ArrayBuffer(5000) })
+    expect(await offlineUsageBytes()).toBeGreaterThanOrEqual(5000)
+  })
+
   it('„Cache leeren“ empties every store but keeps the settings', async () => {
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
     await offlinePut('recipes', '1', { id: 1 })

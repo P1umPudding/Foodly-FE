@@ -251,6 +251,7 @@ Standard, Timer-Benachrichtigung im Hintergrund). Nur Test-Builds, Store als eig
 ## Phase 8 — Offline-Modus (native App)
 
 **Stand 2026-11-28:** O1 (#354): Offline-Einstellungen im Profil + IndexedDB-Speicher (`src/api/offline`), noch ohne Sync.
+O2 (#355): Rezepte offline lesen (50 zuletzt geöffnete + „Offline behalten“, Limit-Eviction, Katalog, Bilder, Sync bei Start/Reconnect/Button, Banner).
 
 - Daten **cachen**, solange online; offline bereitstellen (vermutlich lokale
   **SQLite**-DB).
@@ -379,4 +380,6 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
   heute aber ein flaches `string[]` (`Section.steps`) **ohne** Zeit-/Dauer-Daten;
   das bräuchte ein Schema mit strukturierten Schritten (z. B. `duration` pro
   Schritt). Mit dem Backend klären, ob/wie diese Zeiten in den Daten stecken
-  sollen. (Siehe Phase 3 / `phases/phase-3-koch-modus.md`, „Bewusst nicht …".)
+  sollen. **Platzhalter** bis Backend-`Step.duration` (B10): Dauer aus dem
+  Schritt-Text (`parseDurations`, Chips seit #29, Formen abgesichert in #353).
+  (Siehe Phase 3 / `phases/phase-3-koch-modus.md`, „Bewusst nicht …".)

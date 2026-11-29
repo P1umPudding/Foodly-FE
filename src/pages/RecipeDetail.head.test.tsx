@@ -344,7 +344,10 @@ describe('RecipeDetail ticks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
     fireEvent.click(screen.getByRole('button', { name: 'Weniger' }))
     expect(ticked()).toBe(true)
-    for (const spy of storage) expect(spy).not.toHaveBeenCalled()
+    // Reading the offline settings (offline mode on?) is fine; the ticks themselves are never stored.
+    const ownCalls = (spy: (typeof storage)[number]) =>
+      spy.mock.calls.filter(([key]) => key !== 'foodly.offline.settings')
+    for (const spy of storage) expect(ownCalls(spy)).toEqual([])
 
     fireEvent.click(screen.getByText('test-open-6'))
     await screen.findByRole('heading', { name: 'Waffeln' })

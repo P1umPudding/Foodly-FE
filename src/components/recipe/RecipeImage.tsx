@@ -1,9 +1,9 @@
 import { forwardRef, type ReactNode } from 'react'
 import { ImageOff } from 'lucide-react'
 import { cn } from '@postxl/ui-components'
-import { recipeImageSrc } from '../../api/assets'
 import type { ImageRef } from '../../api/protocol'
 import { useImageFailed } from './failedImages'
+import { useRecipeImageSrc } from './useRecipeImageSrc'
 
 // A recipe image that turns into a placeholder when it can't be loaded, instead of a broken image.
 // `className` styles the <img>; `fallbackClassName` sizes the default placeholder (the image's own size
@@ -20,7 +20,7 @@ export const RecipeImage = forwardRef<
     onLoad?: () => void
   }
 >(function RecipeImage({ image, alt, className, fallbackClassName, fallback, onClick, onLoad }, ref) {
-  const src = recipeImageSrc(image)
+  const src = useRecipeImageSrc(image)!
   const { failed, onError } = useImageFailed(src)
 
   if (!failed) {

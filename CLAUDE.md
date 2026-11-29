@@ -84,8 +84,10 @@ There's no server code and no secrets in the repo.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
-    (`localStorage["foodly.offline.settings"]`); no backend and no `foodly.*` branch, imported only by the lazy
-    profile page (`docs/architecture.md` §1).
+    (`localStorage["foodly.offline.settings"]`). With offline mode on, `getRecipe`, `searchRecipes` and the catalog
+    reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
+    from `rest.ts`, never on HTTP errors); `cache.ts` keeps the 50 most recently opened recipes plus pins within
+    the limit, `sync.ts` refreshes them. Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response
     correlation, events), **reserved for future live editing** and never
     connected today. Its `{ id, type, payload }` envelope is unused today; the

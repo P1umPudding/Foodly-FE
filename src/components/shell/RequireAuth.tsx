@@ -11,6 +11,7 @@ import { TimerProvider } from '../../timers/TimerProvider'
 import type { LoginState } from '../auth/loginState'
 import { AppShell } from './AppShell'
 import { AppToaster } from './AppToaster'
+import { OfflineSync } from './OfflineSync'
 
 export function RequireAuth() {
   const session = useAuthSession()
@@ -32,6 +33,7 @@ export function RequireAuth() {
       <CatalogProvider key={session.userId}>
         <Outlet />
         <AppToaster />
+        <OfflineSync />
       </CatalogProvider>
     </TimerProvider>
   )

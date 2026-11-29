@@ -31,9 +31,13 @@ werden hier nicht wiederholt.
 - Response-Hüllen (`{ data }`, `{ data, cursor }`) werden **in `foodly.*`** ausgepackt;
   Seiten sehen nur Domain-Typen. Cursor-Pagination: `collectPages` (`rest.ts`) für
   kleine Listen, `useRecipeSearch` für Infinite Scroll.
-- Ausnahme Offline-Speicher (`src/api/offline`, #354): gerätelokal (IndexedDB +
-  Einstellungen in `localStorage`), ohne Backend und ohne `foodly.*`-Zweig; wird
-  direkt und nur aus dem lazy geladenen Profil-Chunk importiert.
+- Offline-Speicher (`src/api/offline`, #354/#355): gerätelokal (IndexedDB +
+  Einstellungen in `localStorage`). Bei aktivem Offline-Modus schreiben
+  `getRecipe`, `searchRecipes` und die Katalog-Reads in `foodly.*` durch und
+  antworten ohne Netz aus dem Cache (`navigator.onLine === false` oder
+  `NetworkError` aus `rest.ts`; HTTP-Fehler werfen wie bisher). Komponenten
+  nutzen `foodly.offline.*`; nur die Profil-Einstellungen importieren
+  Einstellungen und Speicher direkt.
 
 ## 2. Typen: `protocol.ts` vs. View-Modelle
 
