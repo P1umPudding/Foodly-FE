@@ -11,6 +11,7 @@ import {
   hasPortions,
   formatMinutes,
   formatRecipeTimes,
+  groupMemberIds,
 } from './views'
 import type { Recipe } from './protocol'
 
@@ -303,5 +304,11 @@ describe('formatRecipeTimes', () => {
   it('shows nothing without minutes', () => {
     expect(formatRecipeTimes(null, null)).toBeNull()
     expect(formatRecipeTimes(0, 0)).toBeNull()
+  })
+})
+
+describe('groupMemberIds', () => {
+  it('puts the owner first and counts an owner listed as member once', () => {
+    expect(groupMemberIds({ id: 1, name: 'G', owner: 2, members: [1, 2, 3] })).toEqual([2, 1, 3])
   })
 })

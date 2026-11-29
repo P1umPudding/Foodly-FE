@@ -33,6 +33,8 @@ import type {
   CategoryOrderInput,
   CategoryRecipesInput,
   CreateRecipe,
+  Group,
+  GroupId,
   Ingredient,
   PaginatedRecipes,
   PaginatedResponse,
@@ -103,6 +105,9 @@ const auth = {
     return session.signOut()
   },
 }
+
+// Outside `foodly`, which holds only requests (tests spy on all of them).
+export const groupsSupported = USE_MOCKS
 
 // The plain fetchers without the offline cache; the sync uses them directly.
 const live = {
@@ -371,6 +376,13 @@ export const foodly = {
       ? socket.request<Recipe>('recipes.update', { id, input })
       : rest.put<Recipe>(`/recipes/${id}`, input)
     ).then(updateCached),
+
+  // Groups have no backend yet (backend #13, plan.md B12) and creating them is out of scope, so there's no stub:
+  // REST has none. The UI checks groupsSupported and shows a "coming soon" placeholder instead.
+  listGroups: (): Promise<Group[]> => (USE_MOCKS ? socket.request<Group[]>('groups.list') : Promise.resolve([])),
+  // null for an unknown group or one the user isn't in.
+  getGroup: (id: GroupId): Promise<Group | null> =>
+    USE_MOCKS ? socket.request<Group | null>('groups.get', { id }) : Promise.resolve(null),
 
   uploadImage: (file: Blob): Promise<UploadedImage> =>
     USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file),

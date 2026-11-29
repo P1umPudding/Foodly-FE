@@ -57,16 +57,41 @@ describe('Start page, Zuletzt bearbeitet (mock mode)', () => {
 
 describe('Start page, Geteilt mit dir (mock mode)', () => {
   it(
-    'shows the 3 newest shares with their owners, newest first',
+    'shows the newest shares (all 5 of the mock) with their owners, newest first',
     async () => {
       await renderHome()
       const section = await screen.findByRole('region', { name: 'Geteilt mit dir' }, WAIT)
-      // By myAccessSince: 14 (Jonas, Sept.), 11 (Mara, June 18), 9 (Jonas, June 4); 7 and 3 are older.
+      // By myAccessSince: 14 (Jonas, Sept.), 11 (Mara, June 18), 9 (Jonas, June 4), then 7 and 3.
       await within(section).findAllByText('von Jonas', {}, WAIT)
       const links = within(section).getAllByRole('link')
-      expect(links.map((a) => a.getAttribute('href'))).toEqual(['/recipes/14', '/recipes/11', '/recipes/9'])
-      expect(links.map((a) => within(a).getByText(/^von /).textContent)).toEqual(['von Jonas', 'von Mara', 'von Jonas'])
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        '/recipes/14',
+        '/recipes/11',
+        '/recipes/9',
+        '/recipes/7',
+        '/recipes/3',
+      ])
+      expect(links.slice(0, 3).map((a) => within(a).getByText(/^von /).textContent)).toEqual([
+        'von Jonas',
+        'von Mara',
+        'von Jonas',
+      ])
       within(links[0]).getByText('Asiatische Gemüsepfanne mit Reis')
+    },
+    SLOW,
+  )
+})
+
+describe('Start page, Gruppen (mock mode)', () => {
+  it(
+    'lists my groups by name with their member count, each linking to its page',
+    async () => {
+      await renderHome()
+      const section = await screen.findByRole('region', { name: 'Gruppen' }, WAIT)
+      const links = await within(section).findAllByRole('link', {}, WAIT)
+      // "Laufgruppe" (id 3) doesn't include user 1.
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['/groups/2', '/groups/1'])
+      expect(links.map((a) => a.textContent)).toEqual(['Familie2 Mitglieder', 'WG Küche3 Mitglieder'])
     },
     SLOW,
   )

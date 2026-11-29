@@ -153,10 +153,12 @@ describe('Home', () => {
       expect(screen.queryByText('Noch nichts zu sehen')).toBeNull()
     })
 
-    it('leaves the side column empty without shared recipes', async () => {
+    it('shows only the groups placeholder in the side column without shared recipes (REST)', async () => {
       renderHome()
       await screen.findByText('Noch nichts zu sehen')
-      await waitFor(() => expect(sideColumn().innerHTML).toBe(''))
+      await waitFor(() => expect(within(sideColumn()).queryByRole('region', { name: 'Geteilt mit dir' })).toBeNull())
+      within(sideColumn()).getByRole('region', { name: 'Gruppen' })
+      within(sideColumn()).getByText('Gruppen kommen bald.')
     })
   })
 })

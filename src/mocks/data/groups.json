@@ -1,0 +1,5 @@
+[
+  { "id": 1, "name": "WG Küche", "owner": 1, "members": [2, 3] },
+  { "id": 2, "name": "Familie", "owner": 2, "members": [1] },
+  { "id": 3, "name": "Laufgruppe", "owner": 3, "members": [2] }
+]

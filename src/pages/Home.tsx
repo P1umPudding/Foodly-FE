@@ -1,9 +1,10 @@
-// The start page: greeting plus the sections (D2–D4), from 1100 px with "Geteilt mit dir" in a side column as in the
-// mockup. While no section has content it shows the "nothing to show" card instead.
+// The start page: greeting plus the sections (D2–D4), from 1100 px with "Geteilt mit dir" and "Gruppen" in a side
+// column as in the mockup. While no section has content it shows the "nothing to show" card instead.
 import { useMe } from '../catalog/CatalogProvider'
 import { PageTitle } from '../components/PageTitle'
 import { Page } from '../components/shell/Page'
 import { CategoryTiles } from '../components/home/CategoryTiles'
+import { Groups } from '../components/home/Groups'
 import { HomeSectionsProvider, NothingToShow } from '../components/home/HomeSections'
 import { formatHomeDate, greeting } from '../components/home/greeting'
 import { RecentlyEdited } from '../components/home/RecentlyEdited'
@@ -24,13 +25,15 @@ export function Home() {
         {/* Sections, each a HomeSection. */}
         <CategoryTiles />
         {/* An empty section renders nothing, so `:empty` means "this column has nothing to show": an empty column is
-            hidden (no stray gap), the grid with no section at all too, and two columns only when both have content. */}
+            hidden (no stray gap), the grid with no section at all too, and two columns only when both have content. On REST
+            the groups placeholder always fills the side column. */}
         <div className="grid gap-8 not-has-[section]:hidden min-[1100px]:not-has-[>:empty]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:not-has-[>:empty]:gap-x-10">
           <div data-slot="home-main" className="flex min-w-0 flex-col gap-8 empty:hidden">
             <RecentlyEdited />
           </div>
-          <div data-slot="home-side" className="min-w-0 empty:hidden">
+          <div data-slot="home-side" className="flex min-w-0 flex-col gap-8 empty:hidden">
             <SharedWithYou />
+            <Groups />
           </div>
         </div>
         <NothingToShow />

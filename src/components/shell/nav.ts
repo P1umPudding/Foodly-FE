@@ -52,9 +52,11 @@ export function inRecipesSection(pathname: string): boolean {
 }
 
 // A route id as a category id; anything but a plain positive integer is no category.
-export function parseCategoryId(param: string | undefined): number | null {
+export function parseNumericId(param: string | undefined): number | null {
   return param !== undefined && /^\d+$/.test(param) ? Number(param) : null
 }
+
+export const parseCategoryId = parseNumericId
 
 export function categoryPageHref(id: number): string {
   return `/categories/${id}`

@@ -4,6 +4,7 @@ import { TooltipProvider } from '@postxl/ui-components'
 import { RedirectIfSignedIn, RequireAuth, ShellLayout } from './components/shell/RequireAuth'
 import { BareLayout } from './components/shell/BareLayout'
 import { Page } from './components/shell/Page'
+import { Skeleton } from './components/Skeleton'
 import { LazyRoute } from './components/RouteErrorBoundary'
 import { AuthCardSkeleton } from './components/auth/AuthCard'
 import { CategoryPageSkeleton } from './components/category/CategoryPageSkeleton'
@@ -26,6 +27,7 @@ const RecipeEditor = lazy(() => import('./pages/RecipeEditor').then((m) => ({ de
 const Categories = lazy(() => import('./pages/Categories').then((m) => ({ default: m.Categories })))
 const CategoryPage = lazy(() => import('./pages/CategoryPage').then((m) => ({ default: m.CategoryPage })))
 const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })))
+const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
 const HOME = { to: '/', label: 'Zur Startseite' }
@@ -75,6 +77,23 @@ function CategoryPageRoute() {
       }
     >
       <CategoryPage key={id} />
+    </LazyRoute>
+  )
+}
+
+function GroupPageRoute() {
+  const { id } = useParams()
+  return (
+    <LazyRoute
+      title="Gruppe"
+      exit={HOME}
+      fallback={
+        <Page className="pb-10 phone:pb-24">
+          <Skeleton className="h-8 w-[40%] rounded-sm" />
+        </Page>
+      }
+    >
+      <GroupPage key={id} />
     </LazyRoute>
   )
 }
@@ -131,6 +150,7 @@ export default function App() {
               }
             />
             <Route path="/categories/:id" element={<CategoryPageRoute />} />
+            <Route path="/groups/:id" element={<GroupPageRoute />} />
             <Route
               path="/profile"
               element={
