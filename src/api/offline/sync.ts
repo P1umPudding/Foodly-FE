@@ -1,29 +1,34 @@
-// „Daten laden“: refresh every cached recipe and the catalogs. Only in the foreground, online, with offline mode on
-// and the network the „Laden“ setting allows. The fetchers are the live ones from index.ts (passed in, so this
+// „Daten laden“: upload waiting changes first (O3), then refresh every cached recipe and the catalogs. Only in the
+// foreground, online, with offline mode on and the network the „Hochladen“ / „Laden“ settings allow. The fetchers are the live ones from index.ts (passed in, so this
 // file never imports it): a sync must neither count as opening a recipe nor fall back to the cache.
 import { connectionType } from '../../native/network'
 import type { Recipe, RecipeId } from '../protocol'
 import { cacheRecipe, enforceOfflineLimits, listCachedRecipes, writeCatalog } from './cache'
 import { offlineGet, offlinePut } from './db'
 import { cacheRecipeImages } from './images'
-import { loadOfflineSettings } from './settings'
+import { ensureQueueLoaded, isTempId, pendingRecipeIds } from './queue'
+import { loadOfflineSettings, type Transfer } from './settings'
 
 export type SyncDeps = {
   getRecipe: (id: RecipeId) => Promise<Recipe>
   catalogs: Record<string, () => Promise<unknown>>
+  upload?: () => Promise<unknown>
 }
 
 export type SyncResult = 'done' | 'skipped'
 
-export function canSync(): boolean {
+function allowed(transfer: (settings: ReturnType<typeof loadOfflineSettings>) => Transfer): boolean {
   const settings = loadOfflineSettings()
   return (
     settings.enabled &&
     navigator.onLine !== false &&
     document.visibilityState === 'visible' &&
-    (settings.download === 'mobile' || connectionType() === 'wifi')
+    (transfer(settings) === 'mobile' || connectionType() === 'wifi')
   )
 }
+
+export const canSync = () => allowed((s) => s.download)
+export const canUpload = () => allowed((s) => s.upload)
 
 const syncedAtKey = (userId: number) => `${userId}:syncedAt`
 
@@ -34,9 +39,13 @@ export function readSyncedAt(userId: number): Promise<number | undefined> {
 let running: Promise<SyncResult> | null = null
 
 export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult> {
+  // Before the guard: a sync already running must not swallow the upload (flushQueue joins or adds a pass).
+  if (deps.upload && canUpload()) void deps.upload().catch(() => {})
   if (running) return running
   if (!canSync()) return Promise.resolve('skipped')
   running = (async () => {
+    // Joins the upload started above (one at a time): local edits must reach the server before the download.
+    if (deps.upload && canUpload()) await deps.upload().catch(() => {})
     for (const [name, load] of Object.entries(deps.catalogs)) {
       try {
         await writeCatalog(userId, name, await load())
@@ -44,7 +53,11 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
         // Keep the old copy.
       }
     }
+    // Recipes with changes still waiting keep their local state; temp ids don't exist on the server.
+    await ensureQueueLoaded(userId)
+    const pending = pendingRecipeIds()
     for (const cached of await listCachedRecipes(userId)) {
+      if (isTempId(cached.id) || pending.has(cached.id)) continue
       try {
         const recipe = await deps.getRecipe(cached.id)
         await cacheRecipeImages(recipe)
