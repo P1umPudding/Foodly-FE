@@ -43,13 +43,25 @@ function ConflictRow({ conflict }: { conflict: Conflict }) {
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{conflict.name}</span>
         <span className="block text-sm text-destructive">{`${conflict.action}: ${conflict.message}`}</span>
-        <span className="block text-sm text-muted-foreground">{at.format(conflict.at)}</span>
+        <time dateTime={new Date(conflict.at).toISOString()} className="block text-sm text-muted-foreground">
+          {at.format(conflict.at)}
+        </time>
       </span>
       <span className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => void copy()}>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Meine Änderung kopieren: ${conflict.name}`}
+          onClick={() => void copy()}
+        >
           Meine Änderung kopieren
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => void foodly.offline.dismissConflict(conflict.id)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Verwerfen: ${conflict.name}`}
+          onClick={() => void foodly.offline.dismissConflict(conflict.id)}
+        >
           Verwerfen
         </Button>
       </span>

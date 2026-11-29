@@ -57,7 +57,9 @@ export function OfflineSync() {
   useEffect(() => {
     return foodly.offline.onQueueEvent((event) => {
       if (event.type !== 'conflict') return
+      // One toast for the whole upload: a later conflict replaces it instead of stacking up.
       toast.error(`„${event.conflict.name}“ wurde nicht übernommen`, {
+        id: 'offline-conflict',
         description: event.conflict.message,
         action: { label: 'Ansehen', onClick: () => void navigate('/profile') },
       })

@@ -4,7 +4,14 @@
 // server assigns the real one, which an alias map then resolves everywhere.
 import { NetworkError } from '../http'
 import type { CreateRecipe, Ingredient, Recipe, RecipeId, UserCategory, UserCategoryId } from '../protocol'
-import { renameCachedRecipe, cacheRecipe, readCachedRecipe, readCatalog, removeCachedRecipe, serial } from './cache'
+import {
+  renameCachedRecipe,
+  cacheRecipe,
+  readCachedRecipe,
+  readCatalog,
+  removeCachedRecipeInStep,
+  serial,
+} from './cache'
 import { describeOp, isConflictError, isGoneError } from './conflicts'
 import type { Conflict } from './conflicts'
 import { offlineGet, offlinePut } from './db'
@@ -203,17 +210,14 @@ function withAliases(op: NewOp): NewOp {
 export async function enqueue(userId: number, op: NewOp): Promise<RecipeId | null> {
   await ensureQueueLoaded(userId)
   return serial(async () => {
-    const resolved = withAliases(op)
+    let resolved = withAliases(op)
     const recipeId = recipeOf(resolved)
-    // The server rejected this recipe's create: every further write would be rejected too (the editor still holds
-    // the temp id).
-    if (
-      recipeId !== null &&
-      isTempId(recipeId) &&
-      op.kind !== 'create' &&
-      !ops.some((o) => o.kind === 'create' && o.tempId === recipeId)
-    )
-      throw new Error('Rezept wurde nicht übernommen')
+    // A temp id without its create: the server rejected the create, so every further write would be rejected too
+    // (the editor and the category lists may still hold the temp id).
+    const orphan = (id: RecipeId) => isTempId(id) && !ops.some((o) => o.kind === 'create' && o.tempId === id)
+    if (recipeId !== null && op.kind !== 'create' && orphan(recipeId)) throw new Error('Rezept wurde nicht übernommen')
+    if (resolved.kind === 'categoryRecipes')
+      resolved = { ...resolved, recipeIds: resolved.recipeIds.filter((id) => !orphan(id)) }
     await store(userId, enqueueOp(ops, resolved, inFlight))
     return recipeOf(resolved)
   })
@@ -358,16 +362,17 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
       op.kind === 'create' || op.kind === 'update' ? readCatalog<Ingredient[]>(userId, 'ingredients') : undefined,
     ])
     const names = new Map((ingredients ?? []).map((i) => [i.id, i.name]))
+    const now = Date.now()
     const entry: Conflict = {
       ...describeOp(op, {
         recipeName: recipe?.name,
         categoryName: op.kind === 'categoryRecipes' ? categories?.find((c) => c.id === op.categoryId)?.name : undefined,
         ingredientName: (id) => names.get(id),
       }),
-      id: `${Date.now()}-${op.seq}`,
+      id: `${now}-${op.seq}`,
       recipeId: tempId !== null ? null : recipeId,
       message: error instanceof Error ? error.message : String(error),
-      at: Date.now(),
+      at: now,
     }
     let next = ops.filter((o) => o.seq !== op.seq)
     if (tempId !== null) {
@@ -381,13 +386,13 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
     inFlight = null
     await store(userId, next)
     setConflicts(nextConflicts)
+    // The local copy shows a change the server refused; the next open fetches the server's version. Later edits of
+    // the same recipe still waiting keep it, they upload (or fail) on their own.
+    if (recipeId !== null && (tempId !== null || !hasPendingOps([recipeId])))
+      await removeCachedRecipeInStep(userId, recipeId).catch(() => {})
     return entry
   })
   if (!conflict) return
-  // The local copy shows a change the server refused; the next open fetches the server's version. Later edits of the
-  // same recipe still waiting keep it, they upload (or fail) on their own.
-  if (recipeId !== null && (tempId !== null || !hasPendingOps([recipeId])))
-    await removeCachedRecipe(userId, recipeId).catch(() => {})
   emit({ type: 'conflict', conflict, kind: op.kind })
 }
 

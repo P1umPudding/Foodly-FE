@@ -221,6 +221,8 @@ describe('flushQueue', () => {
       await enqueue(ME, { kind: 'delete', id: 2 })
       deps.deleteRecipe.mockRejectedValueOnce(new ApiError('Serverfehler', 500))
       await flushQueue(ME, deps)
+      expect(queueState()).toEqual({ pending: 1, failed: 'Serverfehler' })
+      expect(queueConflicts()).toEqual([])
       deps.deleteRecipe.mockRejectedValueOnce(new ApiError('Unauthorized', 401))
       await flushQueue(ME, deps)
       expect(queueState()).toEqual({ pending: 1, failed: 'Unauthorized' })
@@ -253,6 +255,10 @@ describe('flushQueue', () => {
       await expect(enqueue(ME, { kind: 'update', id: -1, input: body('neu 2') })).rejects.toThrow(
         'Rezept wurde nicht übernommen',
       )
+      // A category list that still holds the temp id saves without it.
+      await enqueue(ME, { kind: 'categoryRecipes', categoryId: 5, recipeIds: [1, -1] })
+      await flushQueue(ME, deps)
+      expect(calls).toEqual(['PUT cat 5 1', 'PUT cat 5 1'])
     })
 
     it('keeps the local copy while newer edits of the recipe wait', async () => {

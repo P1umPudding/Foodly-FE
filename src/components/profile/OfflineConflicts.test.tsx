@@ -41,7 +41,7 @@ describe('OfflineConflicts', () => {
     writeText.mockResolvedValue()
     const success = vi.spyOn(toast, 'success').mockImplementation(() => 0)
     render(<OfflineConflicts />)
-    fireEvent.click(screen.getByRole('button', { name: 'Meine Änderung kopieren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Meine Änderung kopieren: Linsensuppe' }))
     await waitFor(() => expect(success).toHaveBeenCalledWith('In die Zwischenablage kopiert'))
     expect(writeText).toHaveBeenCalledWith(conflict.text)
   })
@@ -50,14 +50,14 @@ describe('OfflineConflicts', () => {
     writeText.mockRejectedValue(new Error('denied'))
     const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
     render(<OfflineConflicts />)
-    fireEvent.click(screen.getByRole('button', { name: 'Meine Änderung kopieren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Meine Änderung kopieren: Linsensuppe' }))
     await waitFor(() => expect(error).toHaveBeenCalledWith('Kopieren nicht möglich'))
   })
 
   it('„Verwerfen“ dismisses the entry', () => {
     const dismiss = vi.spyOn(foodly.offline, 'dismissConflict').mockResolvedValue()
     render(<OfflineConflicts />)
-    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen: Linsensuppe' }))
     expect(dismiss).toHaveBeenCalledWith('1-1')
   })
 
