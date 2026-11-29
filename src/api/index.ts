@@ -82,6 +82,9 @@ const auth = {
   },
 }
 
+// Outside `foodly`, which holds only requests (tests spy on all of them).
+export const groupsSupported = USE_MOCKS
+
 // Reads and writes go over REST; with VITE_MOCK=1 (opt-in; Skaile preview default)
 // everything goes through the socket's mock responder instead.
 export const foodly = {
@@ -218,7 +221,6 @@ export const foodly = {
 
   // Groups have no backend yet (backend #13, plan.md B12) and creating them is out of scope, so there's no stub:
   // REST has none. The UI checks groupsSupported and shows a "coming soon" placeholder instead.
-  groupsSupported: USE_MOCKS,
   listGroups: (): Promise<Group[]> => (USE_MOCKS ? socket.request<Group[]>('groups.list') : Promise.resolve([])),
   // null for an unknown group or one the user isn't in.
   getGroup: (id: GroupId): Promise<Group | null> =>
