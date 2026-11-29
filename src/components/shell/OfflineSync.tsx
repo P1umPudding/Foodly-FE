@@ -3,6 +3,7 @@
 // when the backend becomes reachable again without an `online` event, and when the app comes back to the foreground.
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { toast } from '@postxl/ui-components'
 import { foodly } from '../../api'
 import { useRefreshCategories } from '../../catalog/CatalogProvider'
 
@@ -43,13 +44,25 @@ export function OfflineSync() {
     }
   }, [])
 
-  // Offline-created recipes get their real ids on upload; the category lists still hold the temp ones.
+  // Offline-created recipes get their real ids on upload; the category lists still hold the temp ones. A rejected
+  // create or category change leaves them holding ids that will never exist.
   useEffect(() => {
     return foodly.offline.onQueueEvent((event) => {
-      if (event.type === 'uploaded' && event.kinds.some((k) => k === 'create' || k === 'categoryRecipes'))
-        refreshCategories()
+      const touchesCategories = (k: string) => k === 'create' || k === 'categoryRecipes'
+      if (event.type === 'uploaded' && event.kinds.some(touchesCategories)) refreshCategories()
+      if (event.type === 'conflict' && touchesCategories(event.kind)) refreshCategories()
     })
   }, [refreshCategories])
+
+  useEffect(() => {
+    return foodly.offline.onQueueEvent((event) => {
+      if (event.type !== 'conflict') return
+      toast.error(`„${event.conflict.name}“ wurde nicht übernommen`, {
+        description: event.conflict.message,
+        action: { label: 'Ansehen', onClick: () => void navigate('/profile') },
+      })
+    })
+  }, [navigate])
 
   // On the upload event and on any later visit of an old temp URL (history, links).
   useEffect(() => {
