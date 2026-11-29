@@ -20,6 +20,14 @@ export class ApiError extends Error {
   }
 }
 
+// fetch itself rejected (no network, DNS, CORS): the only failure the offline cache answers for.
+export class NetworkError extends Error {
+  constructor(readonly reason: unknown) {
+    super('Keine Verbindung zum Server')
+    this.name = 'NetworkError'
+  }
+}
+
 export async function apiError(res: Response): Promise<ApiError> {
   try {
     const parsed = (await res.json()) as { error?: { code?: string; message?: string } }

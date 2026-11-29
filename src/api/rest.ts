@@ -5,7 +5,7 @@
 // on failure, so useRequest/useRecipeSearch error handling is transport-agnostic.
 
 import { currentAccessToken, expireIfCurrent, refreshAfterUnauthorized, session, tokenForRequest } from './auth'
-import { apiUrl, errorMessage } from './http'
+import { apiUrl, errorMessage, NetworkError } from './http'
 import type { PaginatedResponse } from './protocol'
 
 export { apiUrl }
@@ -15,6 +15,11 @@ type SendInit = { method?: string; headers?: Record<string, string>; body?: Body
 const withBearer = (init: SendInit, token: string | null): RequestInit =>
   token === null ? init : { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } }
 
+const fetchOrNetworkError = (input: string, init: RequestInit) =>
+  fetch(input, init).catch((e: unknown) => {
+    throw new NetworkError(e)
+  })
+
 // The one path for all request kinds. /auth/* never refreshes or retries, so a rejected refresh can't loop.
 async function send(path: string, init: SendInit): Promise<Response> {
   if (path.startsWith('/auth/')) return fetch(apiUrl(path), init)
@@ -22,12 +27,12 @@ async function send(path: string, init: SendInit): Promise<Response> {
   const known = currentAccessToken()
   const { token, refreshError } =
     known !== undefined ? { token: known, refreshError: undefined } : await tokenForRequest()
-  const res = await fetch(apiUrl(path), withBearer(init, token))
+  const res = await fetchOrNetworkError(apiUrl(path), withBearer(init, token))
   if (res.status !== 401 || token === null || sentFor === undefined) return res
 
   const fresh = await refreshAfterUnauthorized(token, sentFor, refreshError)
   if (fresh === null) return res
-  const retried = await fetch(apiUrl(path), withBearer(init, fresh))
+  const retried = await fetchOrNetworkError(apiUrl(path), withBearer(init, fresh))
   // A fresh token that still gets 401 means the session is gone server-side.
   if (retried.status === 401) expireIfCurrent(fresh)
   return retried

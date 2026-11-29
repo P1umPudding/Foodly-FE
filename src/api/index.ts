@@ -9,6 +9,25 @@ import { isStubbed, mergeMyRating, setStubUser, sortByRating, writeMyRating } fr
 import { assertRating } from './views'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
+import {
+  cacheRecipe,
+  claimOfflineCache,
+  clearOfflineCache,
+  enforceOfflineLimits,
+  isOffline,
+  isRecipePinned,
+  listCachedRecipes,
+  loadOfflineSettings,
+  offlineEnabled,
+  readCachedRecipe,
+  readCatalog,
+  removeCachedRecipe,
+  subscribeOffline,
+  withOfflineFallback,
+  writeCatalog,
+} from './offline'
+import { cacheRecipeImages, offlineImageUrl } from './offline/images'
+import { readSyncedAt, syncOffline } from './offline/sync'
 import type {
   CategoryInput,
   CategoryOrderInput,
@@ -55,9 +74,13 @@ function resetSessionCaches(): void {
 }
 if (!USE_MOCKS) {
   let cachesFor = session.session()?.userId ?? null
+  // The offline copy outlives an expiry (the same user signs in again), not a sign-out or another user.
+  if (cachesFor !== null) void claimOfflineCache(cachesFor).catch(() => {})
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
+    if (event?.reason === 'signed-out') void clearOfflineCache().catch(() => {})
+    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId).catch(() => {})
     cachesFor = userId
   })
 }
@@ -76,7 +99,130 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
+    void clearOfflineCache().catch(() => {})
     return session.signOut()
+  },
+}
+
+// The plain fetchers without the offline cache; the sync uses them directly.
+const live = {
+  me: (): Promise<User> => (USE_MOCKS ? socket.request<User>('me') : rest.get<User>('/users/me')),
+  listTags: (): Promise<Tag[]> =>
+    USE_MOCKS ? socket.request<Tag[]>('tags.list') : rest.get<PaginatedResponse<Tag>>('/tags').then((r) => r.data),
+  listIngredients: (): Promise<Ingredient[]> =>
+    USE_MOCKS
+      ? socket.request<Ingredient[]>('ingredients.list')
+      : rest.get<PaginatedResponse<Ingredient>>('/ingredients').then((r) => r.data),
+  listCategories: (): Promise<UserCategory[]> =>
+    USE_MOCKS
+      ? socket.request<UserCategory[]>('categories.list')
+      : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
+  getRecipe: (id: RecipeId): Promise<Recipe> =>
+    USE_MOCKS
+      ? socket.request<Recipe>('recipes.get', { id })
+      : rest.get<Recipe>(`/recipes/${id}`).then((r) => (isStubbed('ratings') ? mergeMyRating(r) : r)),
+}
+
+const currentUserId = () => auth.session()?.userId ?? null
+const ignore = () => {}
+
+// With offline mode on, a successful read is written through (awaited, so an immediate offline reopen finds it) and
+// a read without network is answered from the cache. Cache failures never break the live answer.
+function offlineRead<T>(
+  read: () => Promise<T>,
+  fromCache: (userId: number) => Promise<T | undefined>,
+  toCache: (userId: number, value: T) => Promise<unknown>,
+): Promise<T> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return read()
+  return withOfflineFallback(
+    () =>
+      read().then(async (value) => {
+        await toCache(userId, value).catch(ignore)
+        return value
+      }),
+    () => fromCache(userId),
+  )
+}
+
+const catalogRead = <T>(name: string, read: () => Promise<T>) =>
+  offlineRead(
+    read,
+    (userId) => readCatalog<T>(userId, name),
+    (userId, value) => writeCatalog(userId, name, value),
+  )
+
+// The stub rating lives in localStorage, newer than any cached copy.
+const withLocalRating = (recipe: Recipe) => (!USE_MOCKS && isStubbed('ratings') ? mergeMyRating(recipe) : recipe)
+
+const limitBytes = () => loadOfflineSettings().limitMb * 1_000_000
+
+// Opening a recipe caches it; images follow in the background and re-measure the entry when they're stored.
+async function cacheOpenedRecipe(userId: number, recipe: Recipe): Promise<void> {
+  await cacheRecipe(userId, recipe, { opened: true })
+  await enforceOfflineLimits(limitBytes())
+  void storeImagesOf(userId, recipe)
+}
+
+function storeImagesOf(userId: number, recipe: Recipe): Promise<void> {
+  return cacheRecipeImages(recipe)
+    .then(() => cacheRecipe(userId, recipe, { onlyIfCached: true }))
+    .then(() => enforceOfflineLimits(limitBytes()))
+    .catch(ignore)
+}
+
+async function cachedSearch(userId: number, query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> {
+  if (page > 1) return { items: [], cursor: null }
+  let recipes = await listCachedRecipes(userId)
+  const wanted = query.filters?.categories ?? []
+  if (wanted.length) {
+    const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
+    recipes = recipes.filter((r) => categories.some((c) => wanted.includes(c.id) && c.recipes.includes(r.id)))
+  }
+  return { items: applyQuery(recipes.map(withLocalRating), query, userId), cursor: null }
+}
+
+// Writes keep an existing offline copy current; they never add one.
+function updateCached(recipe: Recipe): Recipe {
+  const userId = currentUserId()
+  if (userId !== null && offlineEnabled()) void cacheRecipe(userId, recipe, { onlyIfCached: true }).catch(ignore)
+  return recipe
+}
+
+const offline = {
+  isOffline,
+  subscribe: subscribeOffline,
+  enabled: offlineEnabled,
+  imageUrl: offlineImageUrl,
+  // Never rejects: without a usable store (no IndexedDB, private mode) nothing is pinned.
+  isPinned: (id: RecipeId): Promise<boolean> => {
+    const userId = currentUserId()
+    return userId === null ? Promise.resolve(false) : isRecipePinned(userId, id).catch(() => false)
+  },
+  // Upserts: the recipe may have been opened before offline mode was switched on.
+  setPinned: async (recipe: Recipe, pinned: boolean): Promise<void> => {
+    const userId = currentUserId()
+    if (userId === null) return
+    await cacheRecipe(userId, recipe, { pinned })
+    await enforceOfflineLimits(limitBytes())
+    if (pinned) void storeImagesOf(userId, recipe)
+  },
+  syncedAt: (): Promise<number | undefined> => {
+    const userId = currentUserId()
+    return userId === null ? Promise.resolve(undefined) : readSyncedAt(userId).catch(() => undefined)
+  },
+  sync: () => {
+    const userId = currentUserId()
+    if (userId === null) return Promise.resolve('skipped' as const)
+    return syncOffline(userId, {
+      getRecipe: live.getRecipe,
+      catalogs: {
+        me: live.me,
+        tags: live.listTags,
+        ingredients: live.listIngredients,
+        categories: live.listCategories,
+      },
+    })
   },
 }
 
@@ -84,10 +230,12 @@ const auth = {
 // everything goes through the socket's mock responder instead.
 export const foodly = {
   auth,
+  offline,
+  // An offline `me` still sets the stub user, so the rating stub keeps merging.
   me: (): Promise<User> =>
     USE_MOCKS
-      ? socket.request<User>('me')
-      : rest.get<User>('/users/me').then(
+      ? catalogRead('me', live.me)
+      : catalogRead('me', live.me).then(
           (user) => {
             setStubUser(user?.id ?? null)
             return user
@@ -103,10 +251,7 @@ export const foodly = {
     if (unique.length === 0) return Promise.resolve([])
     return USE_MOCKS ? socket.request<User[]>('users.get', { ids: unique }) : getUsersInChunks(unique)
   },
-  listCategories: (): Promise<UserCategory[]> =>
-    USE_MOCKS
-      ? socket.request<UserCategory[]>('categories.list')
-      : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
+  listCategories: (): Promise<UserCategory[]> => catalogRead('categories', live.listCategories),
 
   createCategory: (input: CategoryInput): Promise<UserCategory> =>
     USE_MOCKS
@@ -135,30 +280,41 @@ export const foodly = {
   // Reads wait for an editor save still in flight (see pendingSaves.ts).
   searchRecipes: (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> =>
     afterSave(allPendingSaves(), () =>
-      USE_MOCKS
-        ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
-        : rest
-            .post<PaginatedResponse<RecipePreview>>(
-              `/recipes/search?page=${page}&limit=${PAGE_SIZE}`,
-              serverQuery(query),
-            )
-            .then((res) => ({ items: res.data.map(previewToRecipe), cursor: res.cursor ? Number(res.cursor) : null }))
-            .then((page) => (isStubbed('ratings') ? withStubRatings(page, query) : page))
-            .then((page) => (query.sort?.field === 'updatedAt' ? sortPage(page, query) : page)),
+      offlineRead(
+        () =>
+          USE_MOCKS
+            ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
+            : rest
+                .post<PaginatedResponse<RecipePreview>>(
+                  `/recipes/search?page=${page}&limit=${PAGE_SIZE}`,
+                  serverQuery(query),
+                )
+                .then((res) => ({
+                  items: res.data.map(previewToRecipe),
+                  cursor: res.cursor ? Number(res.cursor) : null,
+                }))
+                .then((page) => (isStubbed('ratings') ? withStubRatings(page, query) : page))
+                .then((page) => (query.sort?.field === 'updatedAt' ? sortPage(page, query) : page)),
+        (userId) => cachedSearch(userId, query, page),
+        // Search results are previews, not full recipes: nothing to cache.
+        () => Promise.resolve(),
+      ),
     ),
 
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     afterSave(pendingSaveFor(id), () =>
-      USE_MOCKS
-        ? socket.request<Recipe>('recipes.get', { id })
-        : rest.get<Recipe>(`/recipes/${id}`).then((r) => (isStubbed('ratings') ? mergeMyRating(r) : r)),
+      offlineRead(
+        () => live.getRecipe(id),
+        (userId) => readCachedRecipe(userId, id).then((r) => r && withLocalRating(r)),
+        cacheOpenedRecipe,
+      ),
     ),
 
   // REST branch is a localStorage stub until Backend #11 routes ratings
   // (PUT|DELETE /recipes/{id}/ratings/me); it resolves to the re-merged recipe.
   setMyRating: (id: RecipeId, rating: number): Promise<Recipe> =>
     USE_MOCKS
-      ? socket.request<Recipe>('ratings.set', { id, rating })
+      ? socket.request<Recipe>('ratings.set', { id, rating }).then(updateCached)
       : Promise.resolve().then(() => {
           assertRating(rating)
           writeMyRating(id, rating)
@@ -188,7 +344,7 @@ export const foodly = {
       : import('./comments').then((m) => m.deleteMyComment(id, commentId, recipeOwner)),
   clearMyRating: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS
-      ? socket.request<Recipe>('ratings.clear', { id })
+      ? socket.request<Recipe>('ratings.clear', { id }).then(updateCached)
       : Promise.resolve().then(() => {
           writeMyRating(id, null)
           return refetchAfterStubWrite(id)
@@ -198,21 +354,23 @@ export const foodly = {
     USE_MOCKS ? socket.request<Recipe>('recipes.copy', { id }) : rest.post<Recipe>(`/recipes/${id}/copy`),
 
   deleteRecipe: (id: RecipeId): Promise<void> =>
-    USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`),
+    (USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`)).then(() => {
+      const userId = currentUserId()
+      if (userId !== null) void removeCachedRecipe(userId, id).catch(ignore)
+    }),
 
-  listTags: (): Promise<Tag[]> =>
-    USE_MOCKS ? socket.request<Tag[]>('tags.list') : rest.get<PaginatedResponse<Tag>>('/tags').then((r) => r.data),
+  listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags),
 
-  listIngredients: (): Promise<Ingredient[]> =>
-    USE_MOCKS
-      ? socket.request<Ingredient[]>('ingredients.list')
-      : rest.get<PaginatedResponse<Ingredient>>('/ingredients').then((r) => r.data),
+  listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
 
   createRecipe: (input: CreateRecipe): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.create', { input }) : rest.post<Recipe>('/recipes', input),
 
   updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> =>
-    USE_MOCKS ? socket.request<Recipe>('recipes.update', { id, input }) : rest.put<Recipe>(`/recipes/${id}`, input),
+    (USE_MOCKS
+      ? socket.request<Recipe>('recipes.update', { id, input })
+      : rest.put<Recipe>(`/recipes/${id}`, input)
+    ).then(updateCached),
 
   uploadImage: (file: Blob): Promise<UploadedImage> =>
     USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file),

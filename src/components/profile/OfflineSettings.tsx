@@ -26,6 +26,7 @@ import {
   offlineUsageBytes,
 } from '../../api/offline'
 import type { ImageMode, Transfer } from '../../api/offline'
+import { foodly } from '../../api'
 import { useOfflineSettings } from '../../hooks/useOfflineSettings'
 import { errorMessage } from '../../lib/errorMessage'
 import { ROW_DIVIDER } from '../rowDivider'
@@ -178,6 +179,7 @@ export function OfflineSettings() {
             />
           </div>
         </div>
+        <SyncRow disabled={off || !isOfflineStoreAvailable()} onSynced={refreshUsage} />
         <div className={cn(ROW, 'flex-wrap gap-y-2')}>
           <span className={LABEL}>Belegter Speicher</span>
           <span className="text-muted-foreground tabular-nums" data-testid="offline-usage">
@@ -195,6 +197,61 @@ export function OfflineSettings() {
       </Card>
       <ClearCacheDialog open={confirmOpen} onOpenChange={setConfirmOpen} onCleared={refreshUsage} />
     </section>
+  )
+}
+
+const syncedFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+
+// „Jetzt synchronisieren“: the same sync as at start and reconnect; it skips itself in the background or on a
+// connection the „Laden“ setting excludes, which the row then says.
+function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => void }) {
+  const [syncedAt, setSyncedAt] = useState<number | undefined>(undefined)
+  const [state, setState] = useState<'idle' | 'running' | 'skipped' | 'failed'>('idle')
+  useEffect(() => {
+    let live = true
+    void foodly.offline
+      .syncedAt()
+      .then((at) => live && setSyncedAt(at))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const onSync = async () => {
+    setState('running')
+    try {
+      const result = await foodly.offline.sync()
+      setState(result === 'done' ? 'idle' : 'skipped')
+      setSyncedAt(await foodly.offline.syncedAt())
+      onSynced()
+    } catch {
+      setState('failed')
+    }
+  }
+
+  const note =
+    state === 'skipped'
+      ? 'Nicht möglich: offline oder Verbindung laut „Laden“ nicht erlaubt'
+      : state === 'failed'
+        ? 'Synchronisieren fehlgeschlagen'
+        : syncedAt
+          ? `Zuletzt: ${syncedFormat.format(syncedAt)}`
+          : 'Noch nie synchronisiert'
+
+  return (
+    <div className={cn(ROW, 'flex-wrap gap-y-2')}>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">Daten laden</span>
+        <span className="block text-sm text-muted-foreground" data-testid="offline-synced">
+          {note}
+        </span>
+      </span>
+      <Button variant="outline" size="sm" disabled={disabled || state === 'running'} onClick={() => void onSync()}>
+        {state === 'running' && <Spinner className="size-4" />}
+        Jetzt synchronisieren
+      </Button>
+    </div>
   )
 }
 

@@ -9,7 +9,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
 }))
 
-type RequestMethod = Exclude<keyof typeof foodly, 'auth'>
+type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline'>
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
@@ -40,7 +40,9 @@ describe('Profile', () => {
   // #304: the mockup's „42 Rezepte“ needs a count no loaded data holds (B19), so the head shows none and the page
   // must not fetch one. The catalog is mocked here, so this covers the page itself.
   it('shows no recipe count and sends no request', async () => {
-    const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter((k): k is RequestMethod => k !== 'auth')
+    const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter(
+      (k): k is RequestMethod => k !== 'auth' && k !== 'offline',
+    )
     const spies = [
       ...methods.map((k) => vi.spyOn(foodly, k)),
       vi.spyOn(foodly.auth, 'signIn'),
