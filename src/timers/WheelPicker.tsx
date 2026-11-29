@@ -19,7 +19,13 @@ type Props = {
   onEditingChange?: (editing: boolean) => void
 }
 
-type Drag = { startY: number; startValue: number; moved: boolean; row: string | null; samples: { y: number; t: number }[] }
+type Drag = {
+  startY: number
+  startValue: number
+  moved: boolean
+  row: string | null
+  samples: { y: number; t: number }[]
+}
 
 function reducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
