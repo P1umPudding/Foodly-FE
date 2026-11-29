@@ -8,6 +8,7 @@ const TEXT: Partial<Record<StubFeature, string>> = {
   myNotes: 'Demo: nur in diesem Browser gespeichert, noch nicht synchronisiert',
   comments: 'Kommentare sind noch nur auf diesem Gerät gespeichert',
   myUnits: 'Nur aus Rezepten, die du auf diesem Gerät geöffnet hast, noch nicht synchronisiert',
+  nutrition: 'Demo: nur in diesem Browser gespeichert',
   recognizeRecipe: 'Texterkennung kommt mit dem Backend – bitte selbst ausfüllen',
 }
 

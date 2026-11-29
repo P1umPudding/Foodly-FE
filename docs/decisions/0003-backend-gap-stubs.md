@@ -31,6 +31,9 @@ Namen kommen seitdem über `foodly.getUsers` → `GET /users?ids=`.)
    `isStubbed(feature)`. Im Mock-Modus ist nichts „gestubbt“ (alles ist Mock).
    `'myUnits'` (#350, Folge #379): Einheiten der eigenen Rezepte fürs Glossar, im REST-Modus beim Öffnen
    eigener Rezepte gemerkt plus Offline-Cache, also unvollständig.
+   `'nutrition'` (#358): Nährwerte aus einem URL-Import (`Recipe.nutrition`), einmal nach dem Anlegen unter
+   `foodly.stub.nutrition` nach Rezept-ID gespeichert und beim Lesen eingemischt (Server-Werte haben Vorrang); sie
+   landen auch im Offline-Cache und gehen mit dem lokalen Speicher verloren.
    `'recognizeRecipe'` (#359, Backend #28): Texterkennung auf Rezeptfotos; im REST-Modus ein leeres Ergebnis,
    die Prüf-Ansicht wird damit zum Formular für die manuelle Eingabe.
 4. **Sichtbar mit Hinweis:** Gestubbte Funktionen sind in der UI bedienbar und

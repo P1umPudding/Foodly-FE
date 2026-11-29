@@ -1,16 +1,19 @@
 // A new recipe started from something outside the editor: the photo review (#359) or the URL import (#358). It
-// reaches /recipes/new as router state `{ imported }` and the editor reads it once as its starting draft; nothing is
-// saved before „Anlegen“.
-import type { Nutrition } from '../api/protocol'
-import { emptyDraft, nextKey } from './draft'
+// reaches /recipes/new as router state `{ imported }` and the editor reads it once as its starting draft (the URL
+// dialog hands it over directly); nothing is saved before „Anlegen“.
+import type { ImportedRecipe } from '../import/jsonLd'
+import type { Ingredient, Nutrition, Tag } from '../api/protocol'
+import { emptyDraft, newIngredient, newNote, newSection, newStep, nextKey } from './draft'
 import type { Draft } from './draft'
+import { parseIngredientLine } from './ingredientLine'
 
 export type ImportInfo = { kind: 'photo' | 'url'; source?: string }
 
 export type ImportedDraft = {
   // Only what the import found; the rest comes from an empty draft.
   draft: Partial<Draft>
-  // URL imports may bring it (schema.org); the editor has no field for it yet.
+  // URL imports may bring it (schema.org), per portion; the editor has no field for it and saves it once after
+  // Anlegen (foodly.saveImportedNutrition).
   nutrition?: Nutrition | null
   info: ImportInfo
 }
@@ -51,5 +54,75 @@ export function draftFromImported(imported: ImportedDraft): Draft {
             steps: section.steps.map((st) => ({ ...st, key: nextKey() })),
           }))
         : base.sections,
+  }
+}
+
+const formatNumber = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 })
+
+// Author, rating, image and unmatched keywords have no field of their own: one note the user can keep or delete.
+function importNote(recipe: ImportedRecipe, unmatched: string[]): string | null {
+  const parts = [
+    recipe.author && `Autor: ${recipe.author}`,
+    recipe.rating &&
+      `Bewertung der Quelle: ${formatNumber(recipe.rating.value)}${recipe.rating.count === null ? '' : ` (${recipe.rating.count})`}`,
+    recipe.imageUrl && `Bild: ${recipe.imageUrl}`,
+    unmatched.length > 0 && `Weitere Stichworte: ${unmatched.join(', ')}`,
+  ].filter((part): part is string => typeof part === 'string')
+  return parts.length === 0 ? null : `Importiert. ${parts.join(' · ')}`
+}
+
+// URL import (#358): a parsed schema.org/Recipe as an import. Keywords match existing tags case-insensitively (no new
+// tags); ingredient lines go through the "Mehrere einfügen" parser against the catalog.
+export function importedFromRecipe(
+  recipe: ImportedRecipe,
+  sourceUrl: string | null,
+  catalog: { tags: readonly Tag[]; ingredients: readonly Pick<Ingredient, 'id' | 'name'>[] },
+): ImportedDraft {
+  const byLowerId = new Map(catalog.tags.map((tag) => [tag.id.toLowerCase(), tag.id]))
+  const matched: string[] = []
+  const unmatched: string[] = []
+  for (const word of recipe.keywords) {
+    const id = byLowerId.get(word.toLowerCase())
+    if (id === undefined) unmatched.push(word)
+    else if (!matched.includes(id)) matched.push(id)
+  }
+
+  const steps = recipe.sections.length > 0 ? recipe.sections : [{ name: '', steps: [] }]
+  const sections = steps.map((section, i) => {
+    const lines = i === 0 ? recipe.ingredients : []
+    return {
+      ...newSection(),
+      name: section.name,
+      ingredients:
+        lines.length > 0
+          ? lines.map((line) => ({ ...newIngredient(), ...parseIngredientLine(line, catalog.ingredients) }))
+          : [newIngredient()],
+      steps: section.steps.length > 0 ? section.steps.map((text) => ({ ...newStep(), text })) : [newStep()],
+    }
+  })
+  const note = importNote(recipe, unmatched)
+  const portions = recipe.portions
+  const source = sourceUrl ?? recipe.url ?? ''
+
+  return {
+    draft: {
+      name: recipe.name,
+      source,
+      workMinutes: recipe.prepMinutes,
+      overallMinutes:
+        recipe.totalMinutes ??
+        (recipe.prepMinutes !== null && recipe.cookMinutes !== null ? recipe.prepMinutes + recipe.cookMinutes : null),
+      ...(portions !== null
+        ? { sizeMode: 'portions' as const, sizeNumber: portions, sizeText: '' }
+        : recipe.yieldText !== null
+          ? { sizeMode: 'text' as const, sizeNumber: null, sizeText: recipe.yieldText }
+          : {}),
+      tags: matched,
+      notes: note === null ? [] : [{ ...newNote(), text: note }],
+      sections,
+    },
+    // schema.org gives nutrition per serving; without a portion count Foodly would read it as the whole recipe.
+    nutrition: portions === null ? null : recipe.nutrition,
+    info: { kind: 'url', ...(source === '' ? {} : { source }) },
   }
 }

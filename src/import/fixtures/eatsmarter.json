@@ -1,0 +1,29 @@
+{
+  "@context": "https://schema.org",
+  "@type": ["Recipe", "NewsArticle"],
+  "name": "Linsensuppe <em>mit Möhren</em>",
+  "image": [{ "@type": "ImageObject", "url": "https://img.example.net/linsen.jpg" }],
+  "author": [{ "@type": "Organization", "name": "Beispielredaktion" }],
+  "recipeYield": ["2", "2 Portionen"],
+  "prepTime": "P0DT0H20M",
+  "cookTime": "PT1H",
+  "recipeCuisine": "Deutsch",
+  "recipeCategory": "Suppe",
+  "keywords": ["vegan", "Eintopf"],
+  "recipeIngredient": ["200 g Linsen", "2 Möhren", "1 l Gemüsebrühe"],
+  "recipeInstructions": [
+    { "@type": "HowToStep", "text": "Möhren schälen und würfeln." },
+    { "@type": "HowToStep", "text": "Mit Linsen und Brühe 30 Minuten kochen." }
+  ],
+  "aggregateRating": { "@type": "AggregateRating", "ratingValue": 4, "reviewCount": "12" },
+  "nutrition": {
+    "@type": "NutritionInformation",
+    "calories": "380 kcal",
+    "fatContent": "4 g",
+    "carbohydrateContent": "55 g",
+    "proteinContent": "22 g",
+    "sugarContent": "6 g",
+    "fiberContent": "12 g",
+    "sodiumContent": "800 mg"
+  }
+}

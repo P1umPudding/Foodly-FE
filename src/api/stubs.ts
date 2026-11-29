@@ -5,7 +5,7 @@
 // comments.ts; they survive a reload in both modes).
 
 import { averageRating } from './views'
-import type { Recipe, RecipeId, SortOrder, UserId } from './protocol'
+import type { Nutrition, Recipe, RecipeId, SortOrder, UserId } from './protocol'
 
 // Mirrors the ADR §3 list; extend as further gaps get stubbed.
 export type StubFeature =
@@ -16,12 +16,13 @@ export type StubFeature =
   | 'myNotes'
   | 'comments'
   | 'myUnits'
+  | 'nutrition'
   | 'recognizeRecipe'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
 export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(
-  USE_MOCKS ? [] : ['ratings', 'myNotes', 'comments', 'myUnits', 'recognizeRecipe'],
+  USE_MOCKS ? [] : ['ratings', 'myNotes', 'comments', 'myUnits', 'nutrition', 'recognizeRecipe'],
 )
 
 export function isStubbed(feature: StubFeature): boolean {
@@ -121,4 +122,37 @@ export function sortByRating(recipes: Recipe[], order: SortOrder): Recipe[] {
     if (vb === null) return -1
     return (va - vb) * dir
   })
+}
+
+// --- Imported nutrition (#358; the backend doesn't know `Recipe.nutrition` yet). Stored as { [recipeId]: Nutrition },
+// not per user: it belongs to the recipe. Lost with the browser's storage until the backend takes it.
+
+const NUTRITION_KEY = 'nutrition'
+const NUTRITION_FIELDS = ['kcal', 'fat', 'carbs', 'protein', 'sugar', 'fiber', 'salt'] as const
+const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+
+function asNutrition(value: unknown): Nutrition | null {
+  if (!isRecord(value)) return null
+  if (!isAmount(value.kcal) || !isAmount(value.fat) || !isAmount(value.carbs) || !isAmount(value.protein)) return null
+  const nutrition: Record<string, number> = {}
+  for (const field of NUTRITION_FIELDS) if (isAmount(value[field])) nutrition[field] = value[field]
+  return nutrition as Nutrition
+}
+
+export function readStubNutrition(recipeId: RecipeId): Nutrition | null {
+  return asNutrition(stubStore.read<Record<string, unknown>>(NUTRITION_KEY, {})[recipeId])
+}
+
+export function writeStubNutrition(recipeId: RecipeId, nutrition: Nutrition): void {
+  stubStore.write(NUTRITION_KEY, {
+    ...stubStore.read<Record<string, unknown>>(NUTRITION_KEY, {}),
+    [recipeId]: nutrition,
+  })
+}
+
+// Values from the server win once it sends them.
+export function mergeStubNutrition<R extends Pick<Recipe, 'id' | 'nutrition'>>(recipe: R): R {
+  if (recipe.nutrition != null) return recipe
+  const stored = readStubNutrition(recipe.id)
+  return stored === null ? recipe : { ...recipe, nutrition: stored }
 }

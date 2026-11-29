@@ -341,6 +341,9 @@ ein Import erzeugt einen Rezept-Entwurf, den man im Editier-Formular nachbessert
   Chefkoch und EatSmarter. Foto-Import per OCR mit **PaddleOCR** im Backend (keine KI-API, keine laufenden Kosten),
   Prüf-Ansicht im FE. Beides liefert nur einen Entwurf für den Editor. Backend-Issue
   [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28), Details: `backend-questions.md` (B17).
+- **Umgesetzt als Platzhalter (FE #358):** „Aus URL importieren“ im Editor für neue Rezepte; Abruf vom Gerät (nativ
+  `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen), Parser `src/import/jsonLd.ts`, Nährwerte als
+  Stub (ADR 0003). Server-Import (#28) folgt.
 
 ### Rezepte abfotografieren (analog → digital)
 

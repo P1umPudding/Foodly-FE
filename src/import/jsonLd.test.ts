@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import { extractRecipe, isoMinutes, NoRecipeError } from './jsonLd'
+import chefkoch from './fixtures/chefkoch.html?raw'
+import eatsmarter from './fixtures/eatsmarter.json?raw'
+import graph from './fixtures/graph.json?raw'
+import none from './fixtures/none.html?raw'
+
+describe('isoMinutes', () => {
+  it.each([
+    ['PT15M', 15],
+    ['PT1H30M', 90],
+    ['P0DT0H20M', 20],
+    ['PT90M', 90],
+    ['P1D', 1440],
+    ['PT30S', 1],
+  ])('%s → %i', (value, minutes) => expect(isoMinutes(value)).toBe(minutes))
+
+  it.each(['', 'P', 'PT', '15 Minuten', 'PT0M', null, 15])('%s → null', (value) => expect(isoMinutes(value)).toBeNull())
+})
+
+describe('extractRecipe', () => {
+  it('reads a Chefkoch-like page: JSON-LD in HTML next to other blocks, instructions as one string', () => {
+    expect(extractRecipe(chefkoch)).toEqual({
+      name: 'Spaghetti Carbonara',
+      url: 'https://www.example.org/rezepte/carbonara',
+      yieldText: '4 Portionen',
+      portions: 4,
+      prepMinutes: 15,
+      cookMinutes: 10,
+      totalMinutes: 25,
+      ingredients: ['400 g Spaghetti', '150 g Speck', '3 Eier', 'Salz & Pfeffer'],
+      sections: [
+        {
+          name: '',
+          steps: ['Spaghetti in Salzwasser kochen.', 'Speck anbraten.', 'Alles mit den Eiern vermengen.'],
+        },
+      ],
+      imageUrl: 'https://img.example.org/carbonara.jpg',
+      author: 'Kochfan42',
+      keywords: ['Hauptgericht', 'Italienisch', 'Nudeln', 'Schnell', 'Ei'],
+      rating: { value: 4.6, count: 1234 },
+      nutrition: { kcal: 650, fat: 28, carbs: 70.5, protein: 27 },
+    })
+  })
+
+  it('reads an EatSmarter-like block: @type array, HowToSteps, image objects, salt from sodium', () => {
+    const recipe = extractRecipe(eatsmarter)
+    expect(recipe.name).toBe('Linsensuppe mit Möhren')
+    expect(recipe.portions).toBe(2)
+    expect(recipe.yieldText).toBe('2 Portionen')
+    expect([recipe.prepMinutes, recipe.cookMinutes, recipe.totalMinutes]).toEqual([20, 60, null])
+    expect(recipe.sections).toEqual([
+      { name: '', steps: ['Möhren schälen und würfeln.', 'Mit Linsen und Brühe 30 Minuten kochen.'] },
+    ])
+    expect(recipe.imageUrl).toBe('https://img.example.net/linsen.jpg')
+    expect(recipe.author).toBe('Beispielredaktion')
+    expect(recipe.keywords).toEqual(['Suppe', 'Deutsch', 'vegan', 'Eintopf'])
+    expect(recipe.rating).toEqual({ value: 4, count: 12 })
+    expect(recipe.nutrition).toEqual({ kcal: 380, fat: 4, carbs: 55, protein: 22, sugar: 6, fiber: 12, salt: 2 })
+  })
+
+  it('finds the Recipe in @graph and keeps HowToSections as sections', () => {
+    const recipe = extractRecipe(graph)
+    expect(recipe.name).toBe('Marmorkuchen')
+    expect(recipe.portions).toBeNull()
+    expect(recipe.yieldText).toBe('1 Kastenform')
+    expect(recipe.totalMinutes).toBe(75)
+    expect(recipe.sections).toEqual([
+      { name: 'Teig', steps: ['Butter und Zucker schaumig rühren.', 'Eier einzeln unterrühren.'] },
+      { name: 'Backen', steps: ['Bei 175 °C 50 Minuten backen.'] },
+    ])
+    expect(recipe.nutrition).toBeNull()
+    expect(recipe.rating).toBeNull()
+  })
+
+  it('reads thousands separators as such, decimals as decimals', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({
+        '@type': 'Recipe',
+        name: 'X',
+        nutrition: {
+          calories: '1.200 kcal',
+          fatContent: '12,5 g',
+          carbohydrateContent: '0,5 g',
+          proteinContent: '1,250 g',
+        },
+      }),
+    )
+    expect(recipe.nutrition).toEqual({ kcal: 1200, fat: 12.5, carbs: 0.5, protein: 1250 })
+  })
+
+  it('keeps loose steps and sections in source order', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({
+        '@type': 'Recipe',
+        name: 'X',
+        recipeInstructions: [
+          { '@type': 'HowToSection', name: 'Teig', itemListElement: [{ '@type': 'HowToStep', text: 'Rühren.' }] },
+          { '@type': 'HowToStep', text: 'Ruhen lassen.' },
+          { '@type': 'HowToSection', name: 'Backen', itemListElement: [{ '@type': 'HowToStep', text: 'Backen.' }] },
+        ],
+      }),
+    )
+    expect(recipe.sections).toEqual([
+      { name: 'Teig', steps: ['Rühren.'] },
+      { name: '', steps: ['Ruhen lassen.'] },
+      { name: 'Backen', steps: ['Backen.'] },
+    ])
+  })
+
+  it('skips nutrition without the four required values', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({ '@type': 'Recipe', name: 'X', nutrition: { calories: '100 kcal', fatContent: '1 g' } }),
+    )
+    expect(recipe.nutrition).toBeNull()
+  })
+
+  it.each([
+    ['a page without a Recipe block (and a broken one)', none],
+    ['plain text', 'Spaghetti kochen'],
+    ['broken JSON', '{ "@type": "Recipe", '],
+    ['a Recipe without a name', JSON.stringify({ '@type': 'Recipe', recipeIngredient: ['1 Ei'] })],
+  ])('throws NoRecipeError for %s', (_, source) => {
+    expect(() => extractRecipe(source)).toThrow(NoRecipeError)
+    expect(() => extractRecipe(source)).toThrow('Kein Rezept gefunden.')
+  })
+
+  it('never takes a non-http image or url', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({ '@type': 'Recipe', name: 'X', image: 'javascript:alert(1)', url: 'data:text/html,x' }),
+    )
+    expect(recipe.imageUrl).toBeNull()
+    expect(recipe.url).toBeNull()
+  })
+})

@@ -7,6 +7,7 @@ import type {
   Group,
   ImageId,
   Ingredient,
+  Nutrition,
   Recipe,
   RecipeId,
   RecognizedRecipe,
@@ -278,6 +279,13 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       updated.nutrition = existing.nutrition
       mockData.recipes[index] = updated
       return updated
+    }
+    case 'recipes.setNutrition': {
+      const { nutrition } = payload as { nutrition: Nutrition }
+      const recipe = mockData.recipes.find((r) => r.id === id)
+      if (!recipe) throw new Error(`recipe ${id} not found`)
+      recipe.nutrition = nutrition
+      return undefined
     }
     case 'comments.list': {
       const recipeId = id as RecipeId
