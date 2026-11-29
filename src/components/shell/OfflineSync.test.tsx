@@ -78,7 +78,7 @@ describe('OfflineSync', () => {
       '„Linsensuppe“ wurde nicht übernommen',
       expect.objectContaining({ description: 'geändert' }),
     )
-    const { action } = error.mock.calls[0][1] as { action: { onClick: () => void } }
+    const { action } = error.mock.calls[0][1] as unknown as { action: { onClick: () => void } }
     act(() => action.onClick())
     expect(screen.getByTestId('where').textContent).toBe('/profile')
   })

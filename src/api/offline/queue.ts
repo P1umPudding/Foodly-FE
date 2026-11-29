@@ -207,7 +207,12 @@ export async function enqueue(userId: number, op: NewOp): Promise<RecipeId | nul
     const recipeId = recipeOf(resolved)
     // The server rejected this recipe's create: every further write would be rejected too (the editor still holds
     // the temp id).
-    if (recipeId !== null && isTempId(recipeId) && op.kind !== 'create' && !ops.some((o) => o.kind === 'create' && o.tempId === recipeId))
+    if (
+      recipeId !== null &&
+      isTempId(recipeId) &&
+      op.kind !== 'create' &&
+      !ops.some((o) => o.kind === 'create' && o.tempId === recipeId)
+    )
       throw new Error('Rezept wurde nicht übernommen')
     await store(userId, enqueueOp(ops, resolved, inFlight))
     return recipeOf(resolved)

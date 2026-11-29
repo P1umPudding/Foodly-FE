@@ -21,7 +21,8 @@ import {
 } from './queue'
 
 const ME = 3
-const body = (name: string) => ({ name, sections: [], images: [], mainImage: null, notes: [] }) as unknown as CreateRecipe
+const body = (name: string) =>
+  ({ name, sections: [], images: [], mainImage: null, notes: [] }) as unknown as CreateRecipe
 const recipe = (id: number, name: string) =>
   ({ id, name, mainImage: null, images: [], sections: [] }) as unknown as Recipe
 
