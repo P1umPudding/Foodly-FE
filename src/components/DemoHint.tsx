@@ -9,6 +9,7 @@ const TEXT: Partial<Record<StubFeature, string>> = {
   comments: 'Kommentare sind noch nur auf diesem Gerät gespeichert',
   myUnits: 'Nur aus Rezepten, die du auf diesem Gerät geöffnet hast, noch nicht synchronisiert',
   nutrition: 'Demo: nur in diesem Browser gespeichert',
+  recognizeRecipe: 'Texterkennung kommt mit dem Backend – bitte selbst ausfüllen',
 }
 
 export function DemoHint({ feature }: { feature: StubFeature }) {

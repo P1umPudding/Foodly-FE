@@ -43,7 +43,7 @@ const view = () =>
     </TooltipProvider>,
   )
 
-const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'Aus URL' }))
+const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'URL' }))
 const typeUrl = (url: string) =>
   fireEvent.change(screen.getByLabelText('Webadresse des Rezepts'), { target: { value: url } })
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
@@ -95,11 +95,13 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(screen.getByDisplayValue('https://www.example.org/r')).toBeTruthy()
   })
 
-  it('offers the import only on the untouched empty draft', () => {
+  it('offers URL and photo in one row on an editor that started empty', () => {
     view()
-    expect(screen.getByTestId('new-recipe-options')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Mein Entwurf' } })
-    expect(screen.queryByTestId('new-recipe-options')).toBeNull()
+    const row = screen.getByTestId('new-recipe-options')
+    expect(row.textContent).toContain('Neues Rezept aus …')
+    expect(screen.getAllByTestId('new-recipe-options')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'URL' })).toBeTruthy()
+    expect(screen.getByText('Foto')).toBeTruthy()
   })
 
   it('says so when the page has no recipe, and keeps the dialog open', async () => {
@@ -171,15 +173,13 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(screen.getByDisplayValue('https://www.example.org/rezepte/carbonara')).toBeTruthy()
   })
 
-  it('starts from an import handed over in the router state, and clears it', () => {
-    locationState = { imported: importedFromRecipe(extractRecipe(chefkoch), null, []) }
+  it('starts from a URL import handed over in the router state, without the options row', () => {
+    locationState = {
+      imported: structuredClone(importedFromRecipe(extractRecipe(chefkoch), null, { tags: [], ingredients: [] })),
+    }
     view()
 
     expect(value('Titel')).toBe('Spaghetti Carbonara')
     expect(screen.queryByTestId('new-recipe-options')).toBeNull()
-    expect(navigate).toHaveBeenCalledWith(
-      { pathname: '/recipes/new', search: '', hash: '' },
-      { replace: true, state: null },
-    )
   })
 })

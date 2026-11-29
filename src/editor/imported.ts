@@ -1,17 +1,60 @@
-// A recipe brought in from outside (URL import #358, later the photo import #359) as the start of a new draft. The
-// editor takes it from the router state of /recipes/new or from its own import dialog; nutrition rides beside the
-// draft because the editor never edits it (it is saved once after Anlegen, see foodly.saveImportedNutrition).
-import { newIngredient, newNote, newSection, newStep, type Draft } from './draft'
-import { parseIngredientLine } from './ingredientLine'
+// A new recipe started from something outside the editor: the photo review (#359) or the URL import (#358). It
+// reaches /recipes/new as router state `{ imported }` and the editor reads it once as its starting draft (the URL
+// dialog hands it over directly); nothing is saved before „Anlegen“.
 import type { ImportedRecipe } from '../import/jsonLd'
 import type { Ingredient, Nutrition, Tag } from '../api/protocol'
+import { emptyDraft, newIngredient, newNote, newSection, newStep, nextKey } from './draft'
+import type { Draft } from './draft'
+import { parseIngredientLine } from './ingredientLine'
+
+export type ImportInfo = { kind: 'photo' | 'url'; source?: string }
 
 export type ImportedDraft = {
-  draft: Partial<Omit<Draft, 'sections' | 'notes'>> & {
-    sections?: { name: string; ingredients: string[]; steps: string[] }[]
-    notes?: string[]
+  // Only what the import found; the rest comes from an empty draft.
+  draft: Partial<Draft>
+  // URL imports may bring it (schema.org), per portion; the editor has no field for it and saves it once after
+  // Anlegen (foodly.saveImportedNutrition).
+  nutrition?: Nutrition | null
+  info: ImportInfo
+}
+
+export const importedState = (imported: ImportedDraft) => ({ imported })
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const wellFormedSection = (s: unknown) => isObject(s) && Array.isArray(s.ingredients) && Array.isArray(s.steps)
+
+// History state survives a reload, the key counter doesn't, so every row gets a fresh key. Anything not shaped like
+// an import is ignored (null): an old or foreign state must not crash the editor.
+export function readImported(state: unknown): ImportedDraft | null {
+  const imported = isObject(state) ? state.imported : undefined
+  if (!isObject(imported) || !isObject(imported.draft) || !isObject(imported.info)) return null
+  const { draft } = imported
+  if (draft.name !== undefined && typeof draft.name !== 'string') return null
+  if (draft.notes !== undefined && !Array.isArray(draft.notes)) return null
+  if (draft.sections !== undefined && !(Array.isArray(draft.sections) && draft.sections.every(wellFormedSection)))
+    return null
+  return imported as unknown as ImportedDraft
+}
+
+export function draftFromImported(imported: ImportedDraft): Draft {
+  const base = emptyDraft()
+  const { notes, sections, ...rest } = imported.draft
+  return {
+    ...base,
+    ...rest,
+    notes: notes?.map((n) => ({ ...n, key: nextKey() })) ?? base.notes,
+    sections:
+      sections && sections.length > 0
+        ? sections.map((section) => ({
+            ...section,
+            key: nextKey(),
+            ingredients: section.ingredients.map((i) => ({ ...i, key: nextKey() })),
+            steps: section.steps.map((st) => ({ ...st, key: nextKey() })),
+          }))
+        : base.sections,
   }
-  nutrition: Nutrition | null
 }
 
 const formatNumber = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 })
@@ -28,12 +71,14 @@ function importNote(recipe: ImportedRecipe, unmatched: string[]): string | null 
   return parts.length === 0 ? null : `Importiert. ${parts.join(' · ')}`
 }
 
+// URL import (#358): a parsed schema.org/Recipe as an import. Keywords match existing tags case-insensitively (no new
+// tags); ingredient lines go through the "Mehrere einfügen" parser against the catalog.
 export function importedFromRecipe(
   recipe: ImportedRecipe,
   sourceUrl: string | null,
-  tags: readonly Tag[],
+  catalog: { tags: readonly Tag[]; ingredients: readonly Pick<Ingredient, 'id' | 'name'>[] },
 ): ImportedDraft {
-  const byLowerId = new Map(tags.map((tag) => [tag.id.toLowerCase(), tag.id]))
+  const byLowerId = new Map(catalog.tags.map((tag) => [tag.id.toLowerCase(), tag.id]))
   const matched: string[] = []
   const unmatched: string[] = []
   for (const word of recipe.keywords) {
@@ -43,18 +88,26 @@ export function importedFromRecipe(
   }
 
   const steps = recipe.sections.length > 0 ? recipe.sections : [{ name: '', steps: [] }]
-  const sections = steps.map((section, i) => ({
-    name: section.name,
-    ingredients: i === 0 ? recipe.ingredients : [],
-    steps: section.steps,
-  }))
+  const sections = steps.map((section, i) => {
+    const lines = i === 0 ? recipe.ingredients : []
+    return {
+      ...newSection(),
+      name: section.name,
+      ingredients:
+        lines.length > 0
+          ? lines.map((line) => ({ ...newIngredient(), ...parseIngredientLine(line, catalog.ingredients) }))
+          : [newIngredient()],
+      steps: section.steps.length > 0 ? section.steps.map((text) => ({ ...newStep(), text })) : [newStep()],
+    }
+  })
   const note = importNote(recipe, unmatched)
   const portions = recipe.portions
+  const source = sourceUrl ?? recipe.url ?? ''
 
   return {
     draft: {
       name: recipe.name,
-      source: sourceUrl ?? recipe.url ?? '',
+      source,
       workMinutes: recipe.prepMinutes,
       overallMinutes:
         recipe.totalMinutes ??
@@ -65,38 +118,11 @@ export function importedFromRecipe(
           ? { sizeMode: 'text' as const, sizeNumber: null, sizeText: recipe.yieldText }
           : {}),
       tags: matched,
-      notes: note === null ? [] : [note],
+      notes: note === null ? [] : [{ ...newNote(), text: note }],
       sections,
     },
     // schema.org gives nutrition per serving; without a portion count Foodly would read it as the whole recipe.
     nutrition: portions === null ? null : recipe.nutrition,
-  }
-}
-
-// Fresh row keys per application; ingredient lines go through the "Mehrere einfügen" parser against the catalog.
-export function applyImported(
-  base: Draft,
-  { draft }: ImportedDraft,
-  ingredients: readonly Pick<Ingredient, 'id' | 'name'>[],
-): Draft {
-  const { sections, notes, ...fields } = draft
-  return {
-    ...base,
-    ...fields,
-    notes: notes ? notes.map((text) => ({ ...newNote(), text })) : base.notes,
-    sections: sections
-      ? sections.map((section) => {
-          const parsed = section.ingredients.map((line) => ({
-            ...newIngredient(),
-            ...parseIngredientLine(line, ingredients),
-          }))
-          return {
-            ...newSection(),
-            name: section.name,
-            ingredients: parsed.length > 0 ? parsed : [newIngredient()],
-            steps: section.steps.length > 0 ? section.steps.map((text) => ({ ...newStep(), text })) : [newStep()],
-          }
-        })
-      : base.sections,
+    info: { kind: 'url', ...(source === '' ? {} : { source }) },
   }
 }

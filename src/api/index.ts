@@ -75,6 +75,7 @@ import type {
   RecipePreview,
   RecipeSearchQuery,
   Tag,
+  RecognizedRecipe,
   UploadedImage,
   User,
   UserCategory,
@@ -647,6 +648,13 @@ export const foodly = {
   // null for an unknown group or one the user isn't in.
   getGroup: (id: GroupId): Promise<Group | null> =>
     USE_MOCKS ? socket.request<Group | null>('groups.get', { id }) : Promise.resolve(null),
+
+  // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view
+  // becomes a manual form (ADR 0003, DemoHint 'recognizeRecipe'). The mock only needs to know a photo came in.
+  recognizeRecipe: (image: Blob): Promise<RecognizedRecipe> =>
+    USE_MOCKS
+      ? socket.request<RecognizedRecipe>('recipes.recognize', { type: image.type, size: image.size })
+      : Promise.resolve({ name: '', ingredients: [], steps: [] }),
 
   uploadImage: async (file: Blob): Promise<UploadedImage> => {
     requireOnline()

@@ -7,12 +7,13 @@ import type { Recipe } from '../api/protocol'
 
 const navigate = vi.fn()
 let params: { id?: string } = {}
+let locationState: unknown = null
 
 vi.mock('react-router', () => ({
   useParams: () => params,
   useNavigate: () => navigate,
-  useLocation: () => ({ key: 'default', state: null }),
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  useLocation: () => ({ key: 'default', state: locationState }),
+  Link: ({ children, to }: { children: React.ReactNode; to?: string }) => <a href={to}>{children}</a>,
 }))
 
 const refreshCategories = vi.hoisted(() => vi.fn())
@@ -62,9 +63,39 @@ afterEach(() => {
   navigate.mockReset()
   refreshCategories.mockClear()
   params = {}
+  locationState = null
 })
 
 describe('RecipeEditor · new', () => {
+  it('offers to start from a photo', () => {
+    view()
+    expect(screen.getByRole('link', { name: 'Foto' }).getAttribute('href')).toBe('/recipes/new/photo')
+  })
+
+  it('starts from a handed-over draft and creates it from there', async () => {
+    const { draftFromFields } = await import('../editor/recognized')
+    locationState = {
+      imported: JSON.parse(
+        JSON.stringify({
+          draft: draftFromFields({ name: 'Linsensuppe', ingredients: '1 Zwiebel', steps: 'Kochen' }, [
+            { id: 1, name: 'Zwiebel' },
+          ]),
+          info: { kind: 'photo' },
+        }),
+      ),
+    }
+    const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: 9, name: 'Linsensuppe' }))
+    view()
+    expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Linsensuppe')
+    expect(screen.queryByRole('link', { name: 'Foto' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    expect(create.mock.calls[0][0]).toMatchObject({
+      name: 'Linsensuppe',
+      sections: [{ ingredients: [expect.objectContaining({ ingredient: 1, amount: '1' })], steps: ['Kochen'] }],
+    })
+  })
+
   it('creates the recipe and swaps to the edit route', async () => {
     params = {}
     vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: 42 }))

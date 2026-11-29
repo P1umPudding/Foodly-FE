@@ -17,6 +17,7 @@ type ResponsivePanelProps = {
   onInteractOutside?: (e: Event) => void
   onCloseAutoFocus?: (e: Event) => void
   onOpenAutoFocus?: (e: Event) => void
+  onEscapeKeyDown?: (e: KeyboardEvent) => void
   popover: Pick<ComponentProps<typeof PopoverContent>, 'align' | 'className' | 'aria-label'>
   sheet: Pick<BottomSheetProps, 'title' | 'description' | 'scroll' | 'className' | '__e2e_test_id__'>
 }
@@ -33,13 +34,14 @@ export function ResponsivePanel({
   onInteractOutside,
   onCloseAutoFocus,
   onOpenAutoFocus,
+  onEscapeKeyDown,
   popover,
   sheet,
 }: ResponsivePanelProps) {
   const isDesktop = useIsDesktop()
   const variant: PanelVariant = isDesktop ? 'popover' : 'sheet'
   const content = typeof children === 'function' ? children(variant) : children
-  const handlers = { onInteractOutside, onCloseAutoFocus, onOpenAutoFocus }
+  const handlers = { onInteractOutside, onCloseAutoFocus, onOpenAutoFocus, onEscapeKeyDown }
 
   if (isDesktop) {
     return (

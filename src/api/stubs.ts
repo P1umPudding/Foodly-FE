@@ -17,11 +17,12 @@ export type StubFeature =
   | 'comments'
   | 'myUnits'
   | 'nutrition'
+  | 'recognizeRecipe'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
 export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(
-  USE_MOCKS ? [] : ['ratings', 'myNotes', 'comments', 'myUnits', 'nutrition'],
+  USE_MOCKS ? [] : ['ratings', 'myNotes', 'comments', 'myUnits', 'nutrition', 'recognizeRecipe'],
 )
 
 export function isStubbed(feature: StubFeature): boolean {

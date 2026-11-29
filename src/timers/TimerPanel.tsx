@@ -34,6 +34,10 @@ export function TimerPanel() {
     if (triggerRef.current?.contains(target)) e.preventDefault()
     if (!e.defaultPrevented) closedByOutsideClick.current = true
   }
+  // Escape in a duration wheel's text field only drops that edit (WheelPicker), the panel stays open.
+  const keepOpenWhileTyping = (e: KeyboardEvent) => {
+    if ((e.target as Element | null)?.closest?.('[data-wheel-edit]')) e.preventDefault()
+  }
   // Reopened during the closing animation, Radix never fires onCloseAutoFocus, so the flag would linger.
   useEffect(() => {
     if (open) closedByOutsideClick.current = false
@@ -90,6 +94,7 @@ export function TimerPanel() {
       modal={false}
       trigger={<TimerToggle ref={triggerRef} />}
       onInteractOutside={onInteractOutside}
+      onEscapeKeyDown={keepOpenWhileTyping}
       onCloseAutoFocus={restoreFocus}
       popover={{
         'aria-label': 'Timer',

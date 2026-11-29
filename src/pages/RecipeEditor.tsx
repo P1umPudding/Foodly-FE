@@ -4,17 +4,17 @@ import { Alert, AlertDescription, AlertTitle, Button, Spinner, toast } from '@po
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { ErrorState } from '../components/StateCard'
-import { AlertTriangle, Link2, Plus } from 'lucide-react'
+import { AlertTriangle, Camera, Link2, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
-import { useCurrentUserId, useIngredients, useRefreshCategories } from '../catalog/CatalogProvider'
+import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvider'
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
-import { applyImported, type ImportedDraft } from '../editor/imported'
+import { draftFromImported, readImported, type ImportedDraft } from '../editor/imported'
 import { useAutosave } from '../editor/useAutosave'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { EditorSidebar } from '../components/editor/EditorSidebar'
@@ -44,34 +44,18 @@ export function RecipeEditor() {
     reload,
   } = useRequest(() => (isNew ? Promise.resolve(null) : foodly.getRecipe(Number(id))), [id])
 
-  const { byId: ingredientsById } = useIngredients()
-  const ingredientList = () => Object.values(ingredientsById).filter((i) => i !== undefined)
-
-  // An import handed over in the router state (/recipes/new from outside, e.g. the photo import #359) seeds the first
-  // draft; read once, in the initializer, so the empty draft never renders first.
-  const [initialImport] = useState(() =>
-    isNew ? ((location.state as { imported?: ImportedDraft } | null)?.imported ?? null) : null,
+  // A new recipe may start from an import handed over in router state (photo #359, URL #358). Read once: the options
+  // to start from elsewhere only show on an editor that started empty.
+  const [incoming] = useState(() => (isNew ? readImported(location.state) : null))
+  const [draft, setDraft] = useState<Draft | null>(
+    isNew ? (incoming ? draftFromImported(incoming) : emptyDraft()) : null,
   )
-  const [draft, setDraft] = useState<Draft | null>(() =>
-    isNew ? (initialImport ? applyImported(emptyDraft(), initialImport, ingredientList()) : emptyDraft()) : null,
-  )
-  // The import options show only on the untouched empty draft of a new recipe.
-  const [untouchedDraft] = useState(() => (isNew && !initialImport ? draft : null))
   // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
-  const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(initialImport?.nutrition ?? null)
+  const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(incoming?.nutrition ?? null)
   const [importOpen, setImportOpen] = useState(0)
-  // Reload or Back must not import again.
-  useEffect(() => {
-    if (initialImport)
-      void navigate(
-        { pathname: location.pathname, search: location.search, hash: location.hash },
-        { replace: true, state: null },
-      )
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the state found at mount is cleared, once
-  }, [])
   const onImported = (imported: ImportedDraft) => {
-    setDraft(applyImported(emptyDraft(), imported, ingredientList()))
-    setImportedNutrition(imported.nutrition)
+    setDraft(draftFromImported(imported))
+    setImportedNutrition(imported.nutrition ?? null)
     toast.success('Rezept importiert – bitte prüfen.')
   }
   const loadedDraft = useRef<Draft | null>(null)
@@ -280,16 +264,7 @@ export function RecipeEditor() {
             by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side. */}
         <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:gap-5">
           <div className="flex flex-col gap-[18px] phone:contents">
-            {/* One row of ways to start a new recipe; the photo import (#359) joins "Aus URL" here. */}
-            {untouchedDraft !== null && draft === untouchedDraft && (
-              <div data-testid="new-recipe-options" className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted-foreground">Übernehmen:</span>
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen((n) => n + 1)}>
-                  <Link2 className="size-4" />
-                  Aus URL
-                </Button>
-              </div>
-            )}
+            {isNew && incoming === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
             <BasicsCard draft={draft} onChange={patch} />
 
             {draft.sections.map((section, i) => (
@@ -386,5 +361,25 @@ export function RecipeEditor() {
         <ImportRecipeDialog key={importOpen} open onClose={() => setImportOpen(0)} onImported={onImported} />
       )}
     </Page>
+  )
+}
+
+// Ways to start a new recipe from something that already exists. The URL import (#358) goes next to the photo.
+// The one row of ways to start a new recipe from elsewhere: photo (#359) and URL (#358).
+function StartFrom({ onUrl }: { onUrl: () => void }) {
+  return (
+    <div data-testid="new-recipe-options" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <span>Neues Rezept aus …</span>
+      <Button asChild variant="outline" size="sm">
+        <Link to="/recipes/new/photo">
+          <Camera aria-hidden />
+          Foto
+        </Link>
+      </Button>
+      <Button variant="outline" size="sm" onClick={onUrl}>
+        <Link2 aria-hidden />
+        URL
+      </Button>
+    </div>
   )
 }

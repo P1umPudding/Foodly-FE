@@ -66,6 +66,7 @@ export function routeTitle(pathname: string): string {
   if (pathname === '/') return 'Start'
   if (pathname === '/recipes') return 'Rezepte'
   if (pathname === '/recipes/new') return 'Neues Rezept'
+  if (pathname === '/recipes/new/photo') return 'Rezept aus Foto'
   if (/^\/recipes\/[^/]+\/edit$/.test(pathname)) return 'Rezept bearbeiten'
   if (pathname === '/categories') return 'Kategorien'
   if (pathname === '/profile') return 'Profil & Einstellungen'

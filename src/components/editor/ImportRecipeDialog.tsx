@@ -20,7 +20,7 @@ import {
 } from '@postxl/ui-components'
 import { BottomSheet } from '../BottomSheet'
 import { foodly } from '../../api'
-import { useTags } from '../../catalog/CatalogProvider'
+import { useIngredients, useTags } from '../../catalog/CatalogProvider'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { extractRecipe, MAX_SOURCE_LENGTH } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
@@ -44,6 +44,7 @@ export function ImportRecipeDialog({
 }) {
   const isDesktop = useIsDesktop()
   const { byId: tagsById } = useTags()
+  const { byId: ingredientsById } = useIngredients()
   const [url, setUrl] = useState('')
   const [pasting, setPasting] = useState(false)
   const [source, setSource] = useState('')
@@ -59,11 +60,10 @@ export function ImportRecipeDialog({
   const finish = (text: string, sourceUrl: string | null) => {
     const recipe = extractRecipe(text)
     onImported(
-      importedFromRecipe(
-        recipe,
-        sourceUrl,
-        Object.values(tagsById).filter((t) => t !== undefined),
-      ),
+      importedFromRecipe(recipe, sourceUrl, {
+        tags: Object.values(tagsById).filter((t) => t !== undefined),
+        ingredients: Object.values(ingredientsById).filter((i) => i !== undefined),
+      }),
     )
     onClose()
   }

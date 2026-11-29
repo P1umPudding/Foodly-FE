@@ -10,6 +10,7 @@ import type {
   Nutrition,
   Recipe,
   RecipeId,
+  RecognizedRecipe,
   Tag,
   User,
   UserCategory,
@@ -214,6 +215,19 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const cursor = start + PAGE_SIZE < all.length ? page + 1 : null
       return { items, cursor } satisfies PaginatedRecipes
     }
+    case 'recipes.recognize':
+      // Recognition takes a moment, so the review view's spinner shows in dev.
+      await delay(600)
+      return {
+        name: 'Linsensuppe mit Kokos',
+        ingredients: ['200 g rote Linsen', '1 Zwiebel', '400 ml Kokosmilch', '1 TL Curry', 'Salz'],
+        steps: [
+          'Zwiebel würfeln und in etwas Öl glasig dünsten.',
+          'Linsen und Curry zugeben, mit 600 ml Wasser aufgießen.',
+          '15 Minuten köcheln lassen, dann die Kokosmilch einrühren.',
+          'Mit Salz abschmecken.',
+        ],
+      } satisfies RecognizedRecipe
     case 'recipes.copy': {
       const original = mockData.recipes.find((r) => r.id === id)
       if (!original) throw new Error(`recipe ${id} not found`)

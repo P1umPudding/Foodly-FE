@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyImported, importedFromRecipe } from './imported'
-import { emptyDraft } from './draft'
+import { draftFromImported, importedFromRecipe, readImported } from './imported'
 import type { ImportedRecipe } from '../import/jsonLd'
 import type { Tag } from '../api/protocol'
 
@@ -25,7 +24,10 @@ const tags = ['Hauptgericht', 'Schnell', 'Vegan'].map((id) => ({ id, svg: null }
 
 describe('importedFromRecipe', () => {
   it('maps the fields, matches known tags case-insensitively and notes the rest', () => {
-    const { draft, nutrition } = importedFromRecipe(recipe, 'https://eingegeben.example/x', tags)
+    const { draft, nutrition, info } = importedFromRecipe(recipe, 'https://eingegeben.example/x', {
+      tags,
+      ingredients: [],
+    })
     expect(draft).toMatchObject({
       name: 'Spaghetti Carbonara',
       source: 'https://eingegeben.example/x',
@@ -34,15 +36,19 @@ describe('importedFromRecipe', () => {
       sizeMode: 'portions',
       sizeNumber: 4,
       tags: ['Hauptgericht', 'Schnell'],
-      notes: [
-        'Importiert. Autor: Kochfan42 · Bewertung der Quelle: 4,6 (1234) · Bild: https://img.example.org/c.jpg · Weitere Stichworte: Nudeln',
-      ],
     })
+    expect(draft.notes?.map((n) => n.text)).toEqual([
+      'Importiert. Autor: Kochfan42 · Bewertung der Quelle: 4,6 (1234) · Bild: https://img.example.org/c.jpg · Weitere Stichworte: Nudeln',
+    ])
     expect(nutrition).toEqual(recipe.nutrition)
+    expect(info).toEqual({ kind: 'url', source: 'https://eingegeben.example/x' })
   })
 
   it("falls back to the page's own url and to a size text", () => {
-    const imported = importedFromRecipe({ ...recipe, portions: null, yieldText: '1 Kastenform' }, null, tags)
+    const imported = importedFromRecipe({ ...recipe, portions: null, yieldText: '1 Kastenform' }, null, {
+      tags,
+      ingredients: [],
+    })
     expect(imported.draft).toMatchObject({
       source: recipe.url,
       sizeMode: 'text',
@@ -54,9 +60,9 @@ describe('importedFromRecipe', () => {
   })
 })
 
-describe('applyImported', () => {
+describe('draftFromImported with a URL import', () => {
   it('fills an empty draft with parsed ingredient rows and steps', () => {
-    const draft = applyImported(emptyDraft(), importedFromRecipe(recipe, null, tags), [{ id: 9, name: 'Eier' }])
+    const draft = draftFromImported(importedFromRecipe(recipe, null, { tags, ingredients: [{ id: 9, name: 'Eier' }] }))
     expect(draft.name).toBe('Spaghetti Carbonara')
     expect(draft.sections).toHaveLength(1)
     expect(
@@ -70,12 +76,15 @@ describe('applyImported', () => {
   })
 
   it('keeps one empty row where the source has none', () => {
-    const draft = applyImported(
-      emptyDraft(),
-      importedFromRecipe({ ...recipe, ingredients: [], sections: [] }, null, []),
-      [],
+    const draft = draftFromImported(
+      importedFromRecipe({ ...recipe, ingredients: [], sections: [] }, null, { tags: [], ingredients: [] }),
     )
     expect(draft.sections[0].ingredients).toHaveLength(1)
     expect(draft.sections[0].steps).toHaveLength(1)
+  })
+
+  it('survives the router state round trip (structured clone) as a valid import', () => {
+    const imported = importedFromRecipe(recipe, null, { tags, ingredients: [] })
+    expect(readImported(structuredClone({ imported }))).toEqual(imported)
   })
 })
