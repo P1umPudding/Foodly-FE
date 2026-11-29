@@ -13,7 +13,7 @@ function Where() {
 
 function renderAt(path: string) {
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[path]} useTransitions={false}>
       <Routes>
         <Route path="*" element={<Where />} />
       </Routes>
