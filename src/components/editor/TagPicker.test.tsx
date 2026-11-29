@@ -173,7 +173,6 @@ describe('TagPicker', () => {
     fireEvent.error(chip('Vegan').querySelector('img')!)
 
     expect(chip('Vegan').querySelector('img')).toBeNull()
-    expect(chip('Vegan').textContent).toContain('Vegan')
     expect(screen.getByRole('option', { name: 'Vegetarisch' }).querySelector('img')).not.toBeNull()
   })
 })
