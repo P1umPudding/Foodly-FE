@@ -58,6 +58,21 @@ describe('decodeQr', () => {
     expect(jsQR).not.toHaveBeenCalled()
   })
 
+  it('a picture without a code: the browser detector reads it once', async () => {
+    const detect = vi.fn().mockResolvedValue([])
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        static getSupportedFormats = () => Promise.resolve(['qr_code'])
+        detect = detect
+      },
+    )
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap(4000, 3000)))
+
+    expect(await decodeQrFile(new Blob(['x']))).toEqual([])
+    expect(detect).toHaveBeenCalledTimes(1)
+  })
+
   describe('jsQR', () => {
     let drawImage: ReturnType<typeof vi.fn>
     beforeEach(() => {

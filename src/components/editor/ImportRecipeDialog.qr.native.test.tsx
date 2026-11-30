@@ -67,7 +67,7 @@ describe('ImportRecipeDialog · QR-Code, native', () => {
       expect((screen.getByRole('button', { name: 'QR-Code scannen' }) as HTMLButtonElement).disabled).toBe(false),
     )
     expect(decodeQrFile).not.toHaveBeenCalled()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
   })
 
   it('a code without a link says so under the address and can scan again', async () => {
@@ -92,7 +92,7 @@ describe('ImportRecipeDialog · QR-Code, native', () => {
 
     scan()
 
-    expect(await screen.findByText('Kamera nicht verfügbar: Camera unavailable')).toBeTruthy()
+    expect(await screen.findByText('Die Kamera ließ sich nicht öffnen.')).toBeTruthy()
   })
 
   it('a photo read after the dialog closed imports nothing', async () => {

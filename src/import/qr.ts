@@ -4,7 +4,8 @@
 export const QR_NO_LINK = 'Der QR-Code enthält keinen Link.'
 export const QR_NOT_FOUND = 'Kein QR-Code gefunden.'
 
-// Only a web address is a recipe link; the same rule as the address field. Other codes (WIFI:, otpauth:, plain text) are not.
+// Only a web address is a recipe link, the same rule as the address field. Other codes (WIFI:, otpauth:, plain text)
+// are not.
 export function linkFromQr(text: string): string | null {
   const trimmed = text.trim()
   return /^https?:\/\/\S+$/i.test(trimmed) ? trimmed : null
@@ -91,7 +92,9 @@ export async function decodeQrFile(file: Blob): Promise<string[]> {
   const bitmap = await createImageBitmap(file)
   try {
     const found = await decodeQr(bitmap, { maxSide: 2000 })
-    return found.length > 0 ? found : await decodeQr(bitmap, { maxSide: 1000 })
+    // The browser's detector reads the picture whole either way; only jsQR gains from the second size.
+    if (found.length > 0 || (await nativeDetector()) !== null) return found
+    return await decodeQr(bitmap, { maxSide: 1000 })
   } finally {
     bitmap.close()
   }

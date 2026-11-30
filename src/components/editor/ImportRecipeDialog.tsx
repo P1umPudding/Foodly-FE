@@ -1,7 +1,7 @@
 // "Aus URL importieren" (#358): a recipe page's schema.org/Recipe becomes the new draft. Most sites block a direct fetch
 // from the browser (CORS), so pasting the page source is the second way in: a switcher picks either (#403), and a
-// refusal switches to pasting by itself. A QR code can fill the address too (#405). A Dialog on the desktop, a bottom sheet on the phone, like
-// PasteIngredientsDialog. The caller keys it per opening.
+// refusal switches to pasting by itself. A QR code can fill the address too (#405). A Dialog on the desktop, a bottom
+// sheet on the phone, like PasteIngredientsDialog. The caller keys it per opening.
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Button,
@@ -161,8 +161,9 @@ export function ImportRecipeDialog({
       const link = qr.firstLink(texts)
       if (link !== null) importScanned(link)
       else setQrHint(texts.length > 0 ? qr.QR_NO_LINK : qr.QR_NOT_FOUND)
-    } catch (e) {
-      if (alive.current) setQrHint(`Kamera nicht verfügbar: ${e instanceof Error ? e.message : 'unbekannter Fehler'}`)
+    } catch {
+      // The plugin's own message is English and technical; the retry right below is what helps.
+      if (alive.current) setQrHint('Die Kamera ließ sich nicht öffnen.')
     } finally {
       if (alive.current) setQrBusy(false)
     }
@@ -280,17 +281,18 @@ export function ImportRecipeDialog({
               QR-Code scannen
             </Button>
           </div>
-          {qrHint !== null && (
-            <div className="flex flex-wrap items-center gap-2">
-              <p role="status" className="text-sm text-muted-foreground">
-                {qrHint}
-              </p>
+          {/* Always there, so a screen reader announces the hint when it appears. */}
+          <div className="flex flex-wrap items-center gap-2 empty:hidden">
+            <p role="status" className="text-sm text-muted-foreground empty:hidden">
+              {qrHint}
+            </p>
+            {qrHint !== null && (
               <Button type="button" variant="ghost" size="sm" disabled={qrBusy} onClick={scan}>
                 <RotateCcw aria-hidden />
                 Erneut scannen
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">

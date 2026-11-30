@@ -18,6 +18,7 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
   const [view, setView] = useState<View>({ kind: 'camera' })
   const [camera, setCamera] = useState<Camera>({ kind: 'starting' })
   const videoRef = useRef<HTMLVideoElement>(null)
+  const statusRef = useRef<HTMLParagraphElement>(null)
   const mounted = useRef(false)
   const pickerId = useId()
   // The newest callback without restarting the camera when the parent re-renders.
@@ -26,19 +27,24 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
     onLinkRef.current = onLink
   }, [onLink])
 
+  // The scan button that opened the scanner is gone: focus goes to what the scanner says, so it is read out.
   useEffect(() => {
     mounted.current = true
+    statusRef.current?.focus()
     return () => {
       mounted.current = false
     }
   }, [])
 
   // The camera runs only while the view is the camera: a result, a chosen picture and leaving all stop its tracks. Each
-  // run has its own `cancelled`, so a stream or a decode that settles after its run ended (Scan abbrechen, the dialog closed,
-  // StrictMode's second mount) neither keeps the camera on nor reports a link.
+  // run has its own `cancelled`, so a stream or a decode that settles after its run ended (Scan abbrechen, the dialog
+  // closed, StrictMode's second mount, which in dev briefly asks for the camera twice) neither keeps the camera on nor
+  // reports a link.
   const scanning = view.kind === 'camera'
   useEffect(() => {
-    if (!scanning) return
+    // Rendered for the whole camera view, also while unavailable, so a retry always finds it.
+    const video = videoRef.current
+    if (!scanning || !video) return
     let cancelled = false
     let stream: MediaStream | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -48,9 +54,10 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
         track.stop()
       })
       stream = null
+      video.srcObject = null
     }
 
-    const scan = async (video: HTMLVideoElement) => {
+    const scan = async () => {
       let texts: string[] = []
       try {
         texts = await decodeQr(video, { live: true })
@@ -68,7 +75,7 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
         setView({ kind: 'result', message: QR_NO_LINK })
       } else {
         timer = setTimeout(() => {
-          void scan(video)
+          void scan()
         }, SCAN_INTERVAL_MS)
       }
     }
@@ -90,13 +97,11 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
           return
         }
         stream = opened
-        const video = videoRef.current
-        if (!video) return
         video.srcObject = opened
         const ready = () => {
           if (cancelled) return
           setCamera({ kind: 'live' })
-          void scan(video)
+          void scan()
         }
         if (video.readyState >= HTMLMediaElement.HAVE_METADATA) ready()
         else video.addEventListener('loadedmetadata', ready, { once: true })
@@ -148,8 +153,11 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
 
   return (
     <div className="flex flex-col gap-3">
-      {view.kind === 'camera' && camera.kind !== 'unavailable' && (
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md border bg-muted">
+      {view.kind === 'camera' && (
+        <div
+          hidden={camera.kind === 'unavailable'}
+          className="relative aspect-[4/3] w-full overflow-hidden rounded-md border bg-muted"
+        >
           <video
             ref={videoRef}
             aria-label="Kameravorschau"
@@ -165,13 +173,27 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
           />
         </div>
       )}
-      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <p
+        ref={statusRef}
+        role="status"
+        tabIndex={-1}
+        className="flex items-center gap-2 text-sm text-muted-foreground outline-none"
+      >
         {busy && <Spinner className="size-4" />}
         {status}
       </p>
       <div className="flex flex-wrap gap-2">
         {view.kind === 'result' && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setView({ kind: 'camera' })}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setView({ kind: 'camera' })
+              // This button goes away with the result.
+              statusRef.current?.focus()
+            }}
+          >
             <RotateCcw aria-hidden />
             Erneut scannen
           </Button>

@@ -1,6 +1,7 @@
 // QR code in the URL import (#405), web: the live camera, the picture as the way out, and the camera released on every
 // way out of the scanner.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImportRecipeDialog } from './ImportRecipeDialog'
@@ -45,6 +46,17 @@ const view = () =>
     </TooltipProvider>,
   )
 
+// Like RecipeEditor: the dialog only exists while open, so closing it unmounts the scanner.
+function Opened() {
+  const [open, setOpen] = useState(true)
+  return (
+    <TooltipProvider>
+      {open ? <ImportRecipeDialog open onClose={() => setOpen(false)} onImported={onImported} /> : <p>zu</p>}
+    </TooltipProvider>
+  )
+}
+
+const previewHidden = () => screen.queryByLabelText('Kameravorschau')?.closest('[hidden]') != null
 const scanButton = () => screen.queryByRole('button', { name: 'QR-Code scannen' })
 const startScan = () => fireEvent.click(scanButton()!)
 // jsdom plays no video: the preview reports its metadata by hand.
@@ -158,7 +170,7 @@ describe('ImportRecipeDialog · QR-Code', () => {
 
     startScan()
     expect(await screen.findByText(/Kein Zugriff auf die Kamera/)).toBeTruthy()
-    expect(screen.queryByLabelText('Kameravorschau')).toBeNull()
+    expect(previewHidden()).toBe(true)
 
     const file = new File(['x'], 'qr.png', { type: 'image/png' })
     fireEvent.change(screen.getByLabelText('Bild mit QR-Code wählen'), { target: { files: [file] } })
@@ -198,20 +210,35 @@ describe('ImportRecipeDialog · QR-Code', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('import-url'))
   })
 
-  it('closing the dialog while scanning releases the camera', async () => {
+  it.each([
+    ['Abbrechen', () => fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))],
+    ['Escape', () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })],
+  ])('closing the dialog with %s while scanning releases the camera', async (_way, close) => {
     const { stream, tracks } = fakeStream()
     getUserMedia.mockResolvedValue(stream)
     decodeQr.mockResolvedValue([])
-    const { unmount } = view()
+    render(<Opened />)
 
     startScan()
     await cameraReady()
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-    // The caller unmounts the closed dialog (keyed per opening).
-    unmount()
+    close()
 
+    expect(await screen.findByText('zu')).toBeTruthy()
     expect(stopped(tracks)).toBe(true)
+  })
+
+  it('moves the focus to what the scanner says, also after Erneut scannen', async () => {
+    const { stream } = fakeStream()
+    getUserMedia.mockResolvedValue(stream)
+    decodeQr.mockResolvedValue(['kein Link'])
+    view()
+
+    startScan()
+    const said = () => document.activeElement?.getAttribute('role')
+    await waitFor(() => expect(said()).toBe('status'))
+    await cameraReady()
+    fireEvent.click(await screen.findByRole('button', { name: 'Erneut scannen' }))
+    expect(said()).toBe('status')
   })
 
   it('a camera that opens only after Scan abbrechen is stopped at once', async () => {
