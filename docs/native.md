@@ -165,6 +165,16 @@ der Sitzung. Antwortet Preferences beim Start nicht (3 s), gilt die `localStorag
 die nächste Änderung überschreibt den gespeicherten Stand (bewusst hingenommen, wie bei der Sitzung). Die Einstellungen
 liegen damit auch in `CapacitorStorage.xml` und sind wie die Sitzung vom Android-Backup ausgeschlossen.
 
+## Netztyp (Network, #362)
+
+`src/native/network.ts` (`@capacitor/network`) liefert den Netztyp für „Nur WLAN“ (Laden, Hochladen, Bilder): `wifi`
+gilt als WLAN, `cellular`, `none` und `unknown` als mobil (sichere Seite), ebenso ein Plugin, das nicht (3 s) oder mit
+Fehler antwortet. Änderungen kommen über `networkStatusChange`; ein Wechsel zu WLAN stößt den Offline-Sync an
+(`OfflineSync.tsx`), denn er löst kein `online`-Ereignis aus. Nach der Rückkehr in den Vordergrund fragt die App den
+Typ neu ab. Im Web entscheidet `navigator.connection`: `wifi`/`ethernet` WLAN, ein anderer Typ mobil, kein Typ
+(Desktop-Browser, Safari, Firefox) WLAN. Das Plugin ist über `npm run cap:sync` in `android/` und `ios/` eingetragen;
+die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
+
 ## Icon, Splash, Statusleiste
 
 - **Quellen:** `assets/` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`,
@@ -244,6 +254,8 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
 - [ ] Anmelden, App beenden (aus dem App-Umschalter wischen), neu starten: weiterhin angemeldet, ohne kurzes
       „abgemeldet“.
 - [ ] Abmelden, App beenden, neu starten: abgemeldet, die Anmeldeseite erscheint.
+- [ ] Offline „Nur WLAN“ (Standard, #362): lädt im WLAN, nicht im Mobilfunk. Bei offener App von Mobilfunk zu WLAN
+      wechseln: das Laden startet (Profil, Offline: „Zuletzt: …“ zeigt die neue Uhrzeit).
 - [ ] Android, Backup (#342), auf einem Emulator mit API ≤ 30 und einem mit API ≥ 31, alle Befehle im
       Repo-Wurzelordner:
   - REST-Build synchronisieren (`npm run cap:sync`), Debug-APK bauen (für `run-as`):

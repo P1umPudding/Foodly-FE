@@ -103,7 +103,8 @@ There's no server code and no secrets in the repo.
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
   the session and the offline settings in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“
   and the QR scan of the URL import;
-  `network.ts`: Wi-Fi vs. mobile from `navigator.connection`, unknown = mobile). Lint
+  `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
+  mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint
   forbids `@capacitor/*` imports elsewhere. See
   [`docs/decisions/0005-native-shell.md`](docs/decisions/0005-native-shell.md)
   and [`docs/native.md`](docs/native.md) (build, sync, device checklist);
