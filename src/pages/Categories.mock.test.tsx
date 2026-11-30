@@ -290,6 +290,8 @@ describe('Categories page (mock mode)', () => {
         await moveDown('Favoriten')
         const moved = ['Schnelle Küche', 'Favoriten', 'Backen & Süßes', 'Meal Prep']
         expect(rowNames(list)).toEqual(moved)
+        // #381: the new place is announced politely.
+        expect(within(main()).getByText('Favoriten ist jetzt an Position 2 von 4').closest('[aria-live]')).toBeTruthy()
         expect(sidebarNames()).toEqual(moved)
         await waitFor(() => expect(document.activeElement).toBe(trigger('Favoriten')))
 
@@ -423,6 +425,7 @@ describe('Categories page (mock mode)', () => {
         release(140)
         expect(rowNames(list)).toEqual(DRAGGED)
         expect(sidebarNames()).toEqual(DRAGGED)
+        expect(within(main()).getByText('Favoriten ist jetzt an Position 3 von 4').closest('[aria-live]')).toBeTruthy()
         await waitFor(() => expect(reorder).toHaveBeenCalledTimes(1))
         const idOf = (name: string) =>
           Number(within(list).getByRole('link', { name }).getAttribute('href')?.split('/').pop())
@@ -505,10 +508,14 @@ describe('Categories page (mock mode)', () => {
         release(140)
         expect(rowNames(list)).toEqual(DRAGGED)
 
+        expect(screen.getByText('Favoriten ist jetzt an Position 3 von 4')).toBeTruthy()
+
         await act(async () => call.reject(new Error('boom')))
         await waitFor(() => expect(rowNames(list)).toEqual(ORIGINAL))
         expect(sidebarNames()).toEqual(ORIGINAL)
         expect(await screen.findByText('Reihenfolge nicht gespeichert')).toBeTruthy()
+        // The rolled-back position is no longer announced.
+        expect(screen.queryByText(/ist jetzt an Position/)).toBeNull()
       },
       SLOW,
     )

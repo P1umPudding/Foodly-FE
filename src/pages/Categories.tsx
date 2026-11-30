@@ -56,6 +56,8 @@ export function Categories() {
   const menuTriggers = useRef(new Map<UserCategoryId, HTMLButtonElement>())
   const { reorder } = useCategoryActions()
   const [moveFailed, setMoveFailed] = useState(false)
+  // The new position after a move, for screen readers (#381). The nonce re-announces an identical text.
+  const [announcement, setAnnouncement] = useState<{ text: string; nonce: number }>({ text: '', nonce: 0 })
   const moves = useRef(0)
   const lastMoved = useRef<UserCategoryId | null>(null)
   // Bearbeiten/Löschen: the editor or dialog places focus itself, so the menu must not put it back on the ⋯ first.
@@ -75,9 +77,17 @@ export function Categories() {
     const mine = ++moves.current
     lastMoved.current = moved
     setMoveFailed(false)
-    // A rollback moves the row back; React DOM re-focuses its ⋯ after the commit if the move blurred it.
+    const name = ordered.find((c) => c.id === moved)?.name ?? ''
+    setAnnouncement((m) => ({
+      text: `${name} ist jetzt an Position ${ids.indexOf(moved) + 1} von ${ids.length}`,
+      nonce: m.nonce + 1,
+    }))
+    // A rollback moves the row back; React DOM re-focuses its ⋯ after the commit if the move blurred it. The
+    // „Reihenfolge nicht gespeichert“ alert speaks for itself, so the stale position goes.
     void reorder(ids).catch(() => {
-      if (mine === moves.current) setMoveFailed(true)
+      if (mine !== moves.current) return
+      setMoveFailed(true)
+      setAnnouncement((m) => ({ text: '', nonce: m.nonce + 1 }))
     })
   }
   const move = (category: UserCategory, delta: -1 | 1) =>
@@ -328,6 +338,10 @@ export function Categories() {
             onSavingChange={setEditorSaving}
           />
         )}
+
+        <p role="status" aria-live="polite" className="sr-only">
+          <span key={announcement.nonce}>{announcement.text}</span>
+        </p>
       </section>
 
       {dialog && (
