@@ -35,6 +35,10 @@ if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
 
+// jsdom defines scrollBy but only reports "Not implemented"; the category drag scrolls per frame near the edges
+// (#380). Replaced unconditionally, since a guard like the one above would keep jsdom's version.
+window.scrollBy = () => {}
+
 // jsdom lacks matchMedia. The shell picks its desktop/phone layout from a width query, so width queries
 // are evaluated live against window.innerWidth (jsdom default 1024 = desktop); every other query
 // (prefers-color-scheme, prefers-reduced-motion) never matches. Resize with setViewport() from

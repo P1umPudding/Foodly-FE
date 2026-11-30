@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { Input, cn } from '@postxl/ui-components'
+import { reducedMotion } from '../lib/reducedMotion'
 import { ROW_PX, dragSteps, momentumSteps, pad2, parseWheelText, stepValue } from './wheel'
 
 // One alarm-clock style wheel of the timer form (#387): drag/flick, mouse wheel, keys, or tap the value to type it.
@@ -26,10 +27,6 @@ type Drag = {
   row: string | null
   lastSteps: number
   samples: { y: number; t: number }[]
-}
-
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange }: Props) {

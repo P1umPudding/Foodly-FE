@@ -26,6 +26,7 @@ import { FOCUS_RING } from '../components/focusRing'
 import { CATEGORY_ROW, CategoryRowsSkeleton } from '../components/category/CategoryRowsSkeleton'
 import { Page } from '../components/shell/Page'
 import { categoryPageHref } from '../components/shell/nav'
+import { useFlip } from '../hooks/useFlip'
 import { useGripReorder } from '../hooks/useGripReorder'
 import { moveCategory } from '../lib/moveCategory'
 import type { UserCategory, UserCategoryId } from '../api/protocol'
@@ -56,6 +57,8 @@ export function Categories() {
   const menuTriggers = useRef(new Map<UserCategoryId, HTMLButtonElement>())
   const { reorder } = useCategoryActions()
   const [moveFailed, setMoveFailed] = useState(false)
+  // The new position after a move, for screen readers (#381). The nonce re-announces an identical text.
+  const [announcement, setAnnouncement] = useState<{ text: string; nonce: number }>({ text: '', nonce: 0 })
   const moves = useRef(0)
   const lastMoved = useRef<UserCategoryId | null>(null)
   // Bearbeiten/Löschen: the editor or dialog places focus itself, so the menu must not put it back on the ⋯ first.
@@ -75,9 +78,17 @@ export function Categories() {
     const mine = ++moves.current
     lastMoved.current = moved
     setMoveFailed(false)
-    // A rollback moves the row back; React DOM re-focuses its ⋯ after the commit if the move blurred it.
+    const name = ordered.find((c) => c.id === moved)?.name ?? ''
+    setAnnouncement((m) => ({
+      text: `${name} ist jetzt an Position ${ids.indexOf(moved) + 1} von ${ids.length}`,
+      nonce: m.nonce + 1,
+    }))
+    // A rollback moves the row back; React DOM re-focuses its ⋯ after the commit if the move blurred it. The
+    // „Reihenfolge nicht gespeichert“ alert speaks for itself, so the stale position goes.
     void reorder(ids).catch(() => {
-      if (mine === moves.current) setMoveFailed(true)
+      if (mine !== moves.current) return
+      setMoveFailed(true)
+      setAnnouncement((m) => ({ text: '', nonce: m.nonce + 1 }))
     })
   }
   const move = (category: UserCategory, delta: -1 | 1) =>
@@ -86,6 +97,12 @@ export function Categories() {
   const byId = new Map(ordered.map((c) => [c.id, c]))
   const position = new Map(orderedIds.map((id, k) => [id, k]))
   const shown = drag.order.flatMap((id) => byId.get(id) ?? [])
+  const listRef = useRef<HTMLUListElement>(null)
+  useFlip(
+    listRef,
+    shown.map((c) => c.id),
+    drag.draggingId,
+  )
   const canDrag = ordered.length > 1
 
   // Opening another one replaces an open editor and drops its draft.
@@ -210,13 +227,16 @@ export function Categories() {
 
         {ready && ordered.length > 0 && (
           <Card className="gap-0 p-1">
+            {/* relative: the rows' offsetTop, which the slide animation measures, counts from the list. */}
             <ul
+              ref={listRef}
               aria-label="Meine Kategorien"
-              className={cn(drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
+              className={cn('relative', drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
             >
               {shown.map((c) => (
                 <li
                   key={c.id}
+                  data-flip-key={c.id}
                   className={cn(
                     CATEGORY_ROW,
                     drag.draggingId === null && 'hover:bg-hover',
@@ -328,6 +348,10 @@ export function Categories() {
             onSavingChange={setEditorSaving}
           />
         )}
+
+        <p role="status" aria-live="polite" className="sr-only">
+          <span key={announcement.nonce}>{announcement.text}</span>
+        </p>
       </section>
 
       {dialog && (

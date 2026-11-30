@@ -474,7 +474,8 @@ describe('RecipeDetail personal note (#348)', () => {
     session.me = 3
     const { unmount } = renderDetail('/recipes/5', { 5: recipe({ owner: 2, viewers: [3] }) })
     expect(await screen.findByRole('heading', { level: 2, name: 'Meine Notiz' })).toBeTruthy()
-    expect(screen.getByText('Mit Ahornsirup')).toBeTruthy()
+    // The heading already shows while the note loads (#361): wait for the text itself.
+    expect(await screen.findByText('Mit Ahornsirup')).toBeTruthy()
     unmount()
 
     session.me = null

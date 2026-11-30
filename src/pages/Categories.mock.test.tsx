@@ -290,6 +290,8 @@ describe('Categories page (mock mode)', () => {
         await moveDown('Favoriten')
         const moved = ['Schnelle Küche', 'Favoriten', 'Backen & Süßes', 'Meal Prep']
         expect(rowNames(list)).toEqual(moved)
+        // #381: the new place is announced politely.
+        expect(within(main()).getByText('Favoriten ist jetzt an Position 2 von 4').closest('[aria-live]')).toBeTruthy()
         expect(sidebarNames()).toEqual(moved)
         await waitFor(() => expect(document.activeElement).toBe(trigger('Favoriten')))
 
@@ -423,6 +425,7 @@ describe('Categories page (mock mode)', () => {
         release(140)
         expect(rowNames(list)).toEqual(DRAGGED)
         expect(sidebarNames()).toEqual(DRAGGED)
+        expect(within(main()).getByText('Favoriten ist jetzt an Position 3 von 4').closest('[aria-live]')).toBeTruthy()
         await waitFor(() => expect(reorder).toHaveBeenCalledTimes(1))
         const idOf = (name: string) =>
           Number(within(list).getByRole('link', { name }).getAttribute('href')?.split('/').pop())
@@ -430,6 +433,66 @@ describe('Categories page (mock mode)', () => {
         await act(() => reorder.mock.results[0].value as Promise<void>)
         expect(rowNames(list)).toEqual(DRAGGED)
         expect(reorder).toHaveBeenCalledTimes(1)
+      },
+      SLOW,
+    )
+
+    it(
+      'scrolls along near the bottom edge and moves the target with the scroll, without a pointer move (#380)',
+      async () => {
+        const list = await renderPage()
+        // The list starts at 600 in a window band 60–700; scrolling moves it (and its 50 px rows) up.
+        let scrolled = 0
+        const box = (top: number, height: number) =>
+          ({
+            top,
+            height,
+            bottom: top + height,
+            left: 0,
+            right: 600,
+            width: 600,
+            x: 0,
+            y: top,
+            toJSON: () => ({}),
+          }) as DOMRect
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+          if (this.classList.contains('site-header')) return box(0, 60)
+          if (this.classList.contains('tab-bar')) return box(700, 64)
+          if (this.getAttribute('aria-label') === 'Meine Kategorien') return box(600 - scrolled, 200)
+          const parent = this.parentElement
+          if (this.tagName === 'LI' && parent?.getAttribute('aria-label') === 'Meine Kategorien') {
+            return box(600 - scrolled + [...parent.children].indexOf(this) * 50, 50)
+          }
+          return box(0, 0)
+        })
+        vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(700)
+        const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+          scrolled += options.top ?? 0
+        }) as typeof window.scrollBy)
+        let frame: FrameRequestCallback | null = null
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+          frame = cb
+          return 1
+        })
+        const cancel = vi.spyOn(window, 'cancelAnimationFrame')
+        const runFrame = () => act(() => frame?.(performance.now()))
+
+        fireEvent.pointerDown(grip(list, 'Favoriten'), { pointerId: 1, isPrimary: true, button: 0, clientY: 625 })
+        // 30 px above the tab bar: inside the zone, but still above the second row's midpoint (675).
+        fireEvent.pointerMove(window, { pointerId: 1, clientY: 670 })
+        expect(rowNames(list)).toEqual(ORIGINAL)
+
+        runFrame()
+        expect(scrollBy).toHaveBeenLastCalledWith({ top: 3, behavior: 'instant' })
+        runFrame()
+        // 6 px scrolled: the pointer is now past the second row's midpoint, though it never moved.
+        expect(rowNames(list)).toEqual(['Schnelle Küche', 'Favoriten', 'Backen & Süßes', 'Meal Prep'])
+
+        release(670)
+        expect(cancel).toHaveBeenCalled()
+        const calls = scrollBy.mock.calls.length
+        runFrame()
+        expect(scrollBy).toHaveBeenCalledTimes(calls)
       },
       SLOW,
     )
@@ -445,10 +508,14 @@ describe('Categories page (mock mode)', () => {
         release(140)
         expect(rowNames(list)).toEqual(DRAGGED)
 
+        expect(screen.getByText('Favoriten ist jetzt an Position 3 von 4')).toBeTruthy()
+
         await act(async () => call.reject(new Error('boom')))
         await waitFor(() => expect(rowNames(list)).toEqual(ORIGINAL))
         expect(sidebarNames()).toEqual(ORIGINAL)
         expect(await screen.findByText('Reihenfolge nicht gespeichert')).toBeTruthy()
+        // The rolled-back position is no longer announced.
+        expect(screen.queryByText(/ist jetzt an Position/)).toBeNull()
       },
       SLOW,
     )

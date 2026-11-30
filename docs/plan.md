@@ -25,7 +25,8 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 **Echt gegen das Backend:**
 - Redesign „Ruhig“ komplett (Abschnitt unten): Shell, Liste, Detail, Koch-Modus, Timer.
 - Phase 4 ohne Teilen: Rezept anlegen, bearbeiten, kopieren (✅ vorhanden),
-  **löschen**, Kategorien verwalten (anlegen, umbenennen, sortieren, Rezepte zuordnen),
+  **löschen**, Kategorien verwalten (anlegen, umbenennen, sortieren, Rezepte zuordnen; Ziehen mit Auto-Scroll,
+  Positionsansage und Gleit-Animation #380),
   Bild-Upload und -Anzeige (`GET /images/{hash}`, FE #144), Tag-Icons über `GET /tags/{id}/icon` (G3).
 - Phase 5 ohne Gruppen und „kürzlich hinzugefügt“: Kategorien, eigene zuletzt
   erstellte, „Jump back in“.
