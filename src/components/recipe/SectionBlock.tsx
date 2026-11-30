@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { TagText } from '../TagText'
+import { SectionTitle } from './SectionTitle'
 import { StepText } from './StepText'
 import { IngredientTable } from './IngredientTable'
 import type { RecipeIngredientId, Section } from '../../api/protocol'
@@ -32,10 +33,9 @@ export function SectionBlock({
   return (
     <section className="mt-10">
       {title && (
-        // 19 px has no token in the text scale.
-        <h2 className="mb-3.5 font-display text-[19px] leading-tight text-foreground">
+        <SectionTitle className="mb-3.5">
           <TagText value={title} size="md" />
-        </h2>
+        </SectionTitle>
       )}
 
       {/* Fixed 2:3 split from lg (minmax(0,…) so content can't distort it). */}

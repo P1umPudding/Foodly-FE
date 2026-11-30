@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button, Collapse, CollapseContent, CollapseTrigger } from '@postxl/ui-components'
 import type { Recipe } from '../../api/protocol'
+import { SectionTitle } from './SectionTitle'
 
 // The panel and its nutrient table load on first open only (CollapseContent unmounts while closed), so the detail
 // page's entry chunk stays as it was.
@@ -18,7 +19,7 @@ export function NutritionSection({
   if (!recipe.nutrition && !hasIngredients) return null
   return (
     <Collapse className="group/nutri mt-10">
-      <h2 className="font-display text-[19px] leading-tight text-foreground">
+      <SectionTitle>
         <Button
           asChild
           variant="ghost"
@@ -29,7 +30,7 @@ export function NutritionSection({
             Nährwerte
           </CollapseTrigger>
         </Button>
-      </h2>
+      </SectionTitle>
       <CollapseContent>
         <Suspense fallback={null}>
           <NutritionPanel recipe={recipe} factor={factor} />
