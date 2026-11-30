@@ -8,7 +8,7 @@ export function EditorSkeleton({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:gap-5',
+        'grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5',
         className,
       )}
       {...props}

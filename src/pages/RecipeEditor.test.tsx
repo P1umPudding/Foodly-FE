@@ -218,6 +218,9 @@ describe('RecipeEditor · edit', () => {
     expect(block('Bilder')).toContain('phone:order-first')
     expect(block('Notizen')).toContain('phone:order-last')
     expect(screen.getByLabelText('Quelle').closest('section')!.className.split(/\s+/)).toContain('phone:order-last')
+    // Section → side column (`phone:contents`) → the two-column container, which stretches the phone flow (#407).
+    const columns = screen.getByRole('heading', { name: 'Bilder' }).closest('section')!.parentElement!.parentElement!
+    expect(columns.className.split(/\s+/)).toContain('phone:items-stretch')
     expect(screen.getByRole('heading', { level: 1 }).parentElement!.className.split(/\s+/)).toContain(
       'phone:pb-[calc(2.5rem+env(safe-area-inset-bottom))]',
     )
@@ -230,6 +233,7 @@ describe('RecipeEditor · edit', () => {
 
     const skeleton = screen.getByTestId('editor-skeleton')
     expect(skeleton.lastElementChild!.className.split(/\s+/)).toContain('phone:order-first')
+    expect(skeleton.className.split(/\s+/)).toContain('phone:items-stretch')
     expect(skeleton.parentElement!.className.split(/\s+/)).toContain(
       'phone:pb-[calc(2.5rem+env(safe-area-inset-bottom))]',
     )
