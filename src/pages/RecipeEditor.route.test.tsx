@@ -472,12 +472,12 @@ describe('RecipeEditorRoute · leaving another way', () => {
   })
 })
 
-// Leaving while the POST of a new recipe runs: the recipe is still created, but the user stays where they went (#132).
 function HistoryBack() {
   const navigate = useNavigate()
   return <Button onClick={() => void navigate(-1)}>history-back</Button>
 }
 
+// Leaving while the POST of a new recipe runs: the recipe is still created, but the user stays where they went (#132).
 describe('RecipeEditorRoute · Anlegen', () => {
   function deferredCreate() {
     const pending: { resolve: (r: Recipe) => void; reject: (e: Error) => void }[] = []
