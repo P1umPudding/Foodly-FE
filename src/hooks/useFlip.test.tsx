@@ -70,6 +70,21 @@ describe('useFlip', () => {
     expect(animate).toHaveBeenCalledTimes(1)
   })
 
+  it('continues a row that is still sliding from where it visibly is', () => {
+    reduceMotion(false)
+    const { rerender, container } = render(<List order={[1, 2, 3]} />)
+    const row1 = container.querySelector<HTMLElement>('[data-flip-key="1"]')!
+    // Row 1 is mid-slide, drawn 20 px below its layout position: after the reorder that's 50 + 20.
+    const cancel = vi.fn()
+    row1.getAnimations = () => [{ cancel } as unknown as Animation]
+    vi.spyOn(row1, 'getBoundingClientRect').mockReturnValue({ top: 70 } as DOMRect)
+    rerender(<List order={[2, 1, 3]} />)
+    expect(cancel).toHaveBeenCalled()
+    const call = animate.mock.calls.find((_, k) => animate.mock.contexts[k] === row1)!
+    // From the old position (0) plus the 20 px it was still off, to the new one (50).
+    expect(call[0][0]).toEqual({ transform: 'translateY(-30px)' })
+  })
+
   it('sets no transition with prefers-reduced-motion', () => {
     reduceMotion(true)
     const { rerender } = render(<List order={[1, 2, 3]} />)
