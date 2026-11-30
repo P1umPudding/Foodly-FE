@@ -277,9 +277,9 @@ function updateCached(fromServer: Recipe): Recipe {
   return recipe
 }
 
-function upload(): Promise<boolean> {
+async function upload(): Promise<boolean> {
   const userId = currentUserId()
-  if (userId === null || !canUpload()) return Promise.resolve(false)
+  if (userId === null || !(await canUpload())) return false
   return flushQueue(userId, uploadDeps)
 }
 

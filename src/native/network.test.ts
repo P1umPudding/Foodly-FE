@@ -1,26 +1,39 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { connectionType } from './network'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { connectionType, onConnectionTypeChange } from './network'
 
 function setConnection(connection: unknown) {
   Object.defineProperty(navigator, 'connection', { value: connection, configurable: true })
 }
 
-describe('connectionType', () => {
+describe('connectionType on the web', () => {
   afterEach(() => setConnection(undefined))
 
-  it('counts Wi-Fi and Ethernet as Wi-Fi', () => {
+  it('counts Wi-Fi and Ethernet as Wi-Fi', async () => {
     setConnection({ type: 'wifi' })
-    expect(connectionType()).toBe('wifi')
+    expect(await connectionType()).toBe('wifi')
     setConnection({ type: 'ethernet' })
-    expect(connectionType()).toBe('wifi')
+    expect(await connectionType()).toBe('wifi')
   })
 
-  it('counts cellular and unknown as mobile', () => {
+  it('counts cellular and other reported types as mobile', async () => {
     setConnection({ type: 'cellular' })
-    expect(connectionType()).toBe('mobile')
+    expect(await connectionType()).toBe('mobile')
+    setConnection({ type: 'none' })
+    expect(await connectionType()).toBe('mobile')
+  })
+
+  it('counts a browser without a type as Wi-Fi (desktop)', async () => {
     setConnection({})
-    expect(connectionType()).toBe('mobile')
+    expect(await connectionType()).toBe('wifi')
     setConnection(undefined)
-    expect(connectionType()).toBe('mobile')
+    expect(await connectionType()).toBe('wifi')
+  })
+
+  it('reports no changes', () => {
+    const fn = vi.fn()
+    const unsubscribe = onConnectionTypeChange(fn)
+    expect(typeof unsubscribe).toBe('function')
+    unsubscribe()
+    expect(fn).not.toHaveBeenCalled()
   })
 })

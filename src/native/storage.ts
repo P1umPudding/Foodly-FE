@@ -18,10 +18,10 @@ function run(op: () => Promise<void>): Promise<void> {
 // forever. Shared by the session and the offline settings so both give up at the same time.
 export const BRIDGE_TIMEOUT_MS = 3_000
 
-export function withBridgeTimeout<T>(promise: Promise<T>): Promise<T> {
+export function withBridgeTimeout<T>(promise: Promise<T>, plugin = 'Preferences'): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Preferences timed out')), BRIDGE_TIMEOUT_MS)
+    timer = setTimeout(() => reject(new Error(`${plugin} timed out`)), BRIDGE_TIMEOUT_MS)
   })
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }

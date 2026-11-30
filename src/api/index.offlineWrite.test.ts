@@ -1,6 +1,6 @@
 // Offline editing through `foodly.*` (O3). Each load() is a fresh module graph, like a reload.
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
 import type { CreateRecipe } from './protocol'
 import { clearOfflineStore } from './offline/db'
@@ -127,6 +127,11 @@ describe('offline editing (REST)', () => {
 
   it('online with the upload not allowed, a recipe keeps its local edits', async () => {
     enableOffline('wifi')
+    // jsdom reports no connection type, which counts as Wi-Fi (#362).
+    Object.defineProperty(navigator, 'connection', { value: { type: 'cellular' }, configurable: true })
+    onTestFinished(() => {
+      Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true })
+    })
     const foodly = await load()
     await foodly.getRecipe(5)
     online = false

@@ -6,13 +6,13 @@ import type { ImageRef, Recipe } from '../protocol'
 import { cacheImage, readCachedImage } from './cache'
 import { loadOfflineSettings } from './settings'
 
-export function mayCacheImages(): boolean {
+export async function mayCacheImages(): Promise<boolean> {
   const { images } = loadOfflineSettings()
-  return images === 'always' || (images === 'wifi' && connectionType() === 'wifi')
+  return images === 'always' || (images === 'wifi' && (await connectionType()) === 'wifi')
 }
 
 export async function cacheRecipeImages(recipe: Recipe): Promise<void> {
-  if (!mayCacheImages()) return
+  if (!(await mayCacheImages())) return
   const all: ImageRef[] = recipe.mainImage ? [recipe.mainImage, ...recipe.images] : recipe.images
   for (const image of all) {
     if (await readCachedImage(image.hash)) continue
