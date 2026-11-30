@@ -189,12 +189,12 @@ describe('RecipeEditor · Aus URL importieren', () => {
 
 // #403: free switching between the address and the pasted page source; a refused fetch leads to pasting.
 describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
-  it('opens on the address, with the focus in its field', () => {
+  it('opens on the address, with the focus in its field', async () => {
     view()
     openImport()
 
     expect(segment('Adresse').getAttribute('aria-checked')).toBe('true')
-    expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts'))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts')))
   })
 
   it('imports by address again after a look at the source field', async () => {
@@ -241,10 +241,10 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     expect(document.activeElement).toBe(field)
     const hint = document.getElementById(field.getAttribute('aria-describedby') ?? '')
     expect(hint?.textContent).toBe(
-      'eatsmarter.de erlaubt keinen Abruf aus dem Browser. In der Foodly-App klappt es direkt. Hier: Seite öffnen, ' +
+      'eatsmarter.de erlaubt keinen Abruf aus dem Browser. In der Foodly-App klappt es direkt. Hier: Seite öffnen (neuer Tab), ' +
         'Quelltext (Strg+U) kopieren und einfügen.',
     )
-    const link = screen.getByRole('link', { name: 'Seite öffnen' })
+    const link = screen.getByRole('link', { name: /^Seite öffnen/ })
     expect(link.getAttribute('href')).toBe('https://www.eatsmarter.de/rezepte/linsensuppe')
     expect(link.getAttribute('target')).toBe('_blank')
     expect(screen.queryByRole('alert')).toBeNull()
@@ -266,12 +266,12 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     await screen.findByLabelText('Seitenquelltext einfügen')
 
     switchTo('Adresse')
-    expect(screen.queryByRole('link', { name: 'Seite öffnen' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Seite öffnen/ })).toBeNull()
     fireEvent.click(importButton())
 
     const field = await screen.findByLabelText('Seitenquelltext einfügen')
     await waitFor(() => expect(document.activeElement).toBe(field))
-    expect(screen.getByRole('link', { name: 'Seite öffnen' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /^Seite öffnen/ })).toBeTruthy()
   })
 
   it('drops the hint once the address changes', async () => {
@@ -286,7 +286,7 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     typeUrl('https://www.example.org/anders')
     switchTo('Quelltext einfügen')
 
-    expect(screen.queryByRole('link', { name: 'Seite öffnen' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Seite öffnen/ })).toBeNull()
     expect(screen.getByLabelText('Seitenquelltext einfügen').getAttribute('aria-describedby')).toBeNull()
   })
 
@@ -299,6 +299,8 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('Die Seite konnte nicht geladen werden.')
     expect(segment('Adresse').getAttribute('aria-checked')).toBe('true')
+    // The field was disabled during the fetch; the focus comes back to it for a correction.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts')))
     switchTo('Quelltext einfügen')
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -316,6 +318,21 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
     expect(screen.getByDisplayValue('https://www.example.org/meine-carbonara')).toBeTruthy()
     expect(screen.queryByDisplayValue('https://www.example.org/rezepte/carbonara')).toBeNull()
+  })
+
+  it('works the same in the phone sheet: focus on the address, then on the source after a refusal', async () => {
+    setViewport(390)
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    view()
+    openImport()
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts')))
+    typeUrl('https://www.example.org/r')
+    fireEvent.click(importButton())
+
+    const field = await screen.findByLabelText('Seitenquelltext einfügen')
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    expect(screen.getByRole('link', { name: /^Seite öffnen/ })).toBeTruthy()
   })
 
   it('locks the switcher while the page loads', async () => {

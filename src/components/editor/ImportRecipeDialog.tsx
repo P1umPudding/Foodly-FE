@@ -60,8 +60,9 @@ export function ImportRecipeDialog({
   const [error, setError] = useState<string | null>(null)
   // The address the browser refused; the hint and its link stay tied to it until the address changes.
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null)
-  // Counts refusals, so a second one on the same address moves focus to the source field again.
-  const [blockCount, setBlockCount] = useState(0)
+  // The field to focus once a fetch has ended: the url field was disabled meanwhile, or is gone after a refusal. A new
+  // object each time, so a second refusal on the same address moves the focus again.
+  const [focusAfterFetch, setFocusAfterFetch] = useState<{ id: string } | null>(null)
   const abort = useRef<AbortController | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const hintId = useId()
@@ -70,10 +71,10 @@ export function ImportRecipeDialog({
     return () => abort.current?.abort()
   }, [])
 
-  // The url field the focus was on is gone after the switch. The postxl Textarea doesn't forward its ref.
+  // By id: the postxl Input and Textarea don't forward their refs.
   useEffect(() => {
-    if (blockCount > 0) bodyRef.current?.querySelector('textarea')?.focus()
-  }, [blockCount])
+    if (!busy && focusAfterFetch) bodyRef.current?.querySelector<HTMLElement>(`#${focusAfterFetch.id}`)?.focus()
+  }, [busy, focusAfterFetch])
 
   const finish = (text: string, sourceUrl: string | null) => {
     const recipe = extractRecipe(text)
@@ -100,11 +101,12 @@ export function ImportRecipeDialog({
       if (controller.signal.aborted) return
       if (importErrorKind(e) === 'blocked') {
         // Parseable: fetchRecipePage only reports 'blocked' after it has checked the address.
-        setBlockedUrl(new URL(url.trim()).href)
-        setBlockCount((n) => n + 1)
+        setBlockedUrl(url.trim())
         setMode('source')
+        setFocusAfterFetch({ id: 'import-source' })
       } else {
         setError(e instanceof Error ? e.message : 'Import fehlgeschlagen.')
+        setFocusAfterFetch({ id: 'import-url' })
       }
     } finally {
       if (abort.current === controller) {
@@ -202,7 +204,7 @@ export function ImportRecipeDialog({
                 rel="noopener noreferrer"
                 className="rounded-sm underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
               >
-                Seite öffnen
+                Seite öffnen<span className="sr-only"> (neuer Tab)</span>
               </a>
               , Quelltext (Strg+U) kopieren und einfügen.
             </p>
