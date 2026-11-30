@@ -413,6 +413,37 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ohne Bild weiter' }))
     expect(createButton().getAttribute('aria-disabled')).toBe('false')
     expect(screen.queryByText(/Bild der Quelle wird übernommen/)).toBeNull()
+    expect(document.activeElement).toBe(screen.getByLabelText('Fotos hinzufügen'))
+  })
+
+  it('drops an image that arrives after the user went on without it', async () => {
+    let arrive: (image: ImageRef) => void = () => {}
+    const importImage = vi
+      .spyOn(foodly, 'importImage')
+      .mockReturnValue(new Promise<ImageRef>((resolve) => (arrive = resolve)))
+    const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 52 } as Recipe)
+    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
+    await importFrom(chefkoch)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ohne Bild weiter' }))
+    expect(importImage.mock.calls[0][1].aborted).toBe(true)
+    await act(async () => arrive({ id: 77 } as ImageRef))
+
+    expect(screen.queryByText('Hauptbild')).toBeNull()
+    fireEvent.click(createButton())
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ mainImage: null })))
+  })
+
+  it('takes the image from a pasted page source too', async () => {
+    const importImage = vi.spyOn(foodly, 'importImage').mockReturnValue(new Promise(() => {}))
+    view()
+    openImport()
+    switchTo('Quelltext einfügen')
+    pasteSource(chefkoch)
+    fireEvent.click(importButton())
+
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(importImage).toHaveBeenCalledWith('https://img.example.org/carbonara.jpg', expect.any(AbortSignal))
   })
 
   it('imports the rest and says so when the image fails', async () => {

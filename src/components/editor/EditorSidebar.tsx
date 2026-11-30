@@ -45,15 +45,13 @@ export function EditorSidebar({
           onUploadingChange={onUploadingChange}
           disabled={uploadDisabled}
         />
-        {/* Always mounted: a live region that appears together with its text is often not announced. */}
+        {/* Always mounted: a live region that appears together with its text is often not announced. On success it
+            just empties; the new main image tile is the answer. */}
         <div role="status" className="text-sm text-muted-foreground empty:hidden">
           {imageImport?.status === 'loading' && (
-            <p className="mt-2 flex flex-wrap items-center gap-x-1.5">
+            <p className="mt-2 flex items-center gap-1.5">
               <Spinner className="size-4" />
               Bild der Quelle wird übernommen …
-              <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={onSkipImageImport}>
-                Ohne Bild weiter
-              </Button>
             </p>
           )}
           {imageImport?.status === 'failed' && (
@@ -73,11 +71,26 @@ export function EditorSidebar({
                     : undefined
                 }
               >
-                Bild öffnen<span className="sr-only"> (neuer Tab)</span>
+                Bild öffnen{!isNative() && <span className="sr-only"> (neuer Tab)</span>}
               </a>
             </p>
           )}
         </div>
+        {imageImport?.status === 'loading' && (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto self-start px-0"
+            onClick={() => {
+              onSkipImageImport?.()
+              // The button goes away with the loading state: hand focus to the photo picker instead of the page.
+              document.getElementById('image-upload')?.focus()
+            }}
+          >
+            Ohne Bild weiter
+          </Button>
+        )}
       </Block>
       <Block className="phone:order-last">
         <h2 className={COL_HEAD}>Notizen</h2>

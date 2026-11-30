@@ -120,7 +120,11 @@ async function download(url: string, signal: AbortSignal): Promise<Blob> {
     checkLength(response.headers['content-length'])
     if (typeof response.data !== 'string') throw new ImageImportError('type')
     if ((response.data.length * 3) / 4 > MAX_IMAGE_BYTES) throw new ImageImportError('tooLarge')
-    return decodeBase64(response.data, type)
+    try {
+      return decodeBase64(response.data, type)
+    } catch {
+      throw new ImageImportError('type')
+    }
   }
 
   let response: Response
@@ -133,8 +137,15 @@ async function download(url: string, signal: AbortSignal): Promise<Blob> {
   if (!response.ok) throw new ImageImportError('http')
   const type = imageType(response.headers.get('content-type'))
   checkLength(response.headers.get('content-length'))
+  let body: ArrayBuffer
+  try {
+    body = await response.arrayBuffer()
+  } catch (e) {
+    if (signal.aborted) throw e
+    throw new ImageImportError('blocked')
+  }
   // Typed by the checked header: the upload sends blob.type as its Content-Type.
-  return new Blob([await response.arrayBuffer()], { type })
+  return new Blob([body], { type })
 }
 
 // Download only: the upload afterwards isn't cancellable and must not count against these 15 s.

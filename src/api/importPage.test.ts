@@ -124,6 +124,35 @@ describe('fetchImportImage', () => {
     expect(await imageKind(fetchImportImage('data:image/png;base64,xx', new AbortController().signal))).toBe('invalid')
   })
 
+  // A fetch that only ends when its signal aborts, like a hanging image host.
+  const hangingFetch = () =>
+    vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        (_, init) =>
+          new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+      )
+
+  it('gives up on a hanging web download after 15 s', async () => {
+    vi.useFakeTimers()
+    try {
+      hangingFetch()
+      const result = imageKind(fetchImportImage(url, new AbortController().signal))
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(await result).toBe('timeout')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps an abort by the caller apart from the timeout on the web', async () => {
+    hangingFetch()
+    const controller = new AbortController()
+    const result = fetchImportImage(url, controller.signal)
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   describe('natively', () => {
     beforeEach(() => isNative.mockReturnValue(true))
 
@@ -140,6 +169,8 @@ describe('fetchImportImage', () => {
       nativeGetImage.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, data: { a: 1 } })
       expect(await imageKind(fetchImportImage(url, new AbortController().signal))).toBe('type')
       nativeGetImage.mockResolvedValue({ status: 200, headers: { 'content-type': 'text/html' }, data: 'PGh0bWw+' })
+      expect(await imageKind(fetchImportImage(url, new AbortController().signal))).toBe('type')
+      nativeGetImage.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, data: '%%%' })
       expect(await imageKind(fetchImportImage(url, new AbortController().signal))).toBe('type')
     })
 

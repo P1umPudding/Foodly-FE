@@ -338,7 +338,7 @@ export function RecipeEditor() {
               onAddImage={(image) => {
                 setDraft((d) => (d === null ? d : addImage(d, image)))
                 // A photo of their own answers the hint; a still-loading import keeps holding Anlegen.
-                if (imageImport?.status === 'failed') setImageImport(null)
+                setImageImport((state) => (state?.status === 'failed' ? null : state))
               }}
               onUploadingChange={setUploading}
               uploadDisabled={finishing}
