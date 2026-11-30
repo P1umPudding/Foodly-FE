@@ -91,6 +91,12 @@ describe('draftFromImported with a URL import', () => {
     expect(readImported(structuredClone({ imported }))).toEqual(rest)
   })
 
+  it('keeps the id of a handed-over photo, and only a string one (#400)', () => {
+    const base = { draft: { name: 'X' }, info: { kind: 'photo' } }
+    expect(readImported({ imported: { ...base, photoId: 'photo-1' } })?.photoId).toBe('photo-1')
+    expect(readImported({ imported: { ...base, photoId: 42 } })).not.toHaveProperty('photoId')
+  })
+
   it('hands over no image when the source has none', () => {
     expect(importedFromRecipe({ ...recipe, imageUrl: null }, null, { tags, ingredients: [] })).not.toHaveProperty(
       'imageUrl',

@@ -17,6 +17,7 @@ import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe
 import type { Draft } from '../editor/draft'
 import { draftFromImported, readImported, type ImportedDraft } from '../editor/imported'
 import { useLeaveGuard } from '../editor/useLeaveGuard'
+import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
 import { useAutosave } from '../editor/useAutosave'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { EditorSidebar, type ImageImport } from '../components/editor/EditorSidebar'
@@ -27,7 +28,7 @@ import { Page } from '../components/shell/Page'
 import { TriggerButton } from '../components/TriggerButton'
 import { ImportRecipeDialog } from '../components/editor/ImportRecipeDialog'
 import { DiscardDraftDialog } from '../components/editor/DiscardDraftDialog'
-import type { Nutrition, RecipeId } from '../api/protocol'
+import type { ImageRef, Nutrition, RecipeId } from '../api/protocol'
 
 export function RecipeEditor() {
   const { id } = useParams()
@@ -53,6 +54,9 @@ export function RecipeEditor() {
   const [draft, setDraft] = useState<Draft | null>(
     isNew ? (incoming ? draftFromImported(incoming) : emptyDraft()) : null,
   )
+  // The photo of „Rezept aus Foto“, when it should become the recipe image (#400): uploaded at Anlegen.
+  const [photo] = useState(() => (incoming?.photoId ? handedPhoto(incoming.photoId) : null))
+  const uploadedPhoto = useRef<ImageRef | null>(null)
   // What a new recipe started with: any edit replaces the draft object, so "changed" is a reference check.
   const [startDraft] = useState(draft)
   // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
@@ -256,7 +260,19 @@ export function RecipeEditor() {
     creatingRef.current = true
     setCreating(true)
     try {
-      const created = await foodly.createRecipe(toCreateRecipe(draft))
+      // Before the recipe, so it is created with its image. Kept: a retry after a failed create doesn't upload again.
+      let photoFailed = false
+      if (photo !== null && uploadedPhoto.current === null) {
+        try {
+          uploadedPhoto.current = await foodly.uploadImage(photo)
+        } catch {
+          photoFailed = true
+        }
+      }
+      const withPhoto = uploadedPhoto.current === null ? draft : addImage(draft, uploadedPhoto.current)
+      const created = await foodly.createRecipe(toCreateRecipe(withPhoto))
+      if (incoming?.photoId) releasePhoto(incoming.photoId)
+      if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
       // Before navigating: the detail page reads the recipe once on arrival, so the source's values must be saved.
       // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's.
       if (importedNutrition !== null && draft.sizeMode === 'portions' && draft.sizeNumber !== null) {
@@ -414,6 +430,7 @@ export function RecipeEditor() {
               uploadDisabled={finishing}
               imageImport={imageImport}
               onSkipImageImport={stopImageImport}
+              photoPending={photo !== null}
             />
           </div>
         </div>
