@@ -166,10 +166,13 @@ describe('Speicher-Limit als Texteingabe', () => {
       expect(field().getAttribute('aria-invalid')).toBe('true')
       const hint = screen.getByText('200 MB bis 5 GB')
       expect(field().getAttribute('aria-describedby')).toBe(hint.id)
-      // Enter during the flash does nothing.
+      // Enter during the flash does nothing (it doesn't restart the flash either).
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
       enter()
       act(() => {
-        vi.advanceTimersByTime(600)
+        vi.advanceTimersByTime(300)
       })
       expect(field().value).toBe('1000')
       expect(field().getAttribute('aria-invalid')).toBeNull()
@@ -178,6 +181,46 @@ describe('Speicher-Limit als Texteingabe', () => {
       expect(saved()).toBeUndefined()
     },
   )
+
+  it('refuses on blur too', async () => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    type('150')
+    fireEvent.blur(field())
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(field().value).toBe('1000')
+    expect(saved()).toBeUndefined()
+  })
+
+  it('selects the restored value while the field keeps focus, so a new try replaces it', async () => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    field().focus()
+    type('150')
+    enter()
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(field().value).toBe('1000')
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 4])
+  })
+
+  it('does not bring the hint back when the slider returns to the old value', async () => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    type('150')
+    enter()
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
+    fireEvent.keyDown(slider(), { key: 'ArrowLeft' })
+    expect(slider().getAttribute('aria-valuenow')).toBe('1000')
+    expect(screen.queryByText('200 MB bis 5 GB')).toBeNull()
+  })
 
   it('keeps what is typed during the flash', async () => {
     await renderEnabled()

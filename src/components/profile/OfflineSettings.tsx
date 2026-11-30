@@ -2,6 +2,7 @@
 // „Jetzt synchronisieren“ and „Cache leeren“. The storage limit applies on the next cache write or sync.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -236,21 +237,27 @@ function LimitField({
   // null while not editing, so the field follows the slider.
   const [text, setText] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
-  // The value the hint was raised for; any other value (the slider moved) hides it.
-  const [hintAt, setHintAt] = useState<number | null>(null)
+  const [hint, setHint] = useState(false)
+  // A slider move or switching offline mode off drops the hint for good (checked during render, not in an effect).
+  const [shownFor, setShownFor] = useState({ value, disabled })
+  if (shownFor.value !== value || shownFor.disabled !== disabled) {
+    setShownFor({ value, disabled })
+    setHint(false)
+  }
+  const inputRef = useRef<HTMLInputElement>(null)
   const flashTimer = useRef<number | null>(null)
   useEffect(() => {
     return () => {
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
     }
   }, [])
-  const hintShown = hintAt === value && !disabled
+  const hintShown = hint && !disabled
 
   const reset = () => {
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
     flashTimer.current = null
     setInvalid(false)
-    setHintAt(null)
+    setHint(false)
   }
 
   const commit = () => {
@@ -259,11 +266,15 @@ function LimitField({
     // The range is checked before rounding, so 150 is refused rather than rounded up to 200.
     if (text === '' || mb < LIMIT_MIN_MB || mb > LIMIT_MAX_MB) {
       setInvalid(true)
-      setHintAt(value)
+      setHint(true)
       flashTimer.current = window.setTimeout(() => {
         flashTimer.current = null
         setInvalid(false)
-        setText(null)
+        // Still in the field: select the restored value so the next try replaces it instead of appending.
+        if (document.activeElement === inputRef.current) {
+          flushSync(() => setText(String(value)))
+          inputRef.current?.select()
+        } else setText(null)
       }, INVALID_FLASH_MS)
       return
     }
@@ -279,6 +290,7 @@ function LimitField({
         </span>
         <span className="flex items-center gap-1.5">
           <Input
+            ref={inputRef}
             value={text ?? String(value)}
             onFocus={(e) => {
               reset()
@@ -289,8 +301,8 @@ function LimitField({
               reset()
               setText(e.target.value.replace(/\D/g, ''))
             }}
-            // A slider click while something is typed: Radix focuses the thumb (this blur saves the typed value)
-            // before it reports the clicked value, so the click wins.
+            // A slider click while something is typed: going by the Radix source, it focuses the thumb (this blur
+            // saves the typed value) before it reports the clicked value, so the click should win.
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit()
