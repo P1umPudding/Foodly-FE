@@ -300,7 +300,7 @@ Modellierung — Details klären wir, wenn die Phase dran ist.
 ## Phase 9 — Weitere Daten & Funktionen
 
 Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
-- **Persönliche Notizen** an Rezepten (privat pro User). Platzhalter (#348): „Meine Notiz“ auf der Detailseite, lesend im Koch-Modus, lokal gespeichert (#360).
+- **Persönliche Notizen** an Rezepten (privat pro User). Platzhalter (#348): „Meine Notiz“ auf der Detailseite, lesend im Koch-Modus, lokal gespeichert (#360). Nacharbeiten (#361): Skeleton beim Laden, Ladefehler mit „Erneut versuchen“, `SectionTitle`/`NoteText`.
 - **Öffentliche Kommentare** an Rezepten. Platzhalter (#349): Abschnitt „Kommentare“ auf der Detailseite, lokal gespeichert (#371).
 - *Idee:* **Abkürzungsverzeichnis** (z. B. EL = Esslöffel) und **Mengen-
   verzeichnis** (z. B. 1 EL Zucker = x g) — zum Nachschlagen und ggf. zum
