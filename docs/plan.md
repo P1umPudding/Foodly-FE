@@ -179,6 +179,7 @@ Teilen (Stub), Tag-Picker. Siehe „Meilenstein Alpha“.
 
 - Formular für Rezept (Sections, Zutaten, Schritte).
 - Kopie erstellen (Rezept-Kopie, bei der man selbst owner wird).
+- Nach „Anlegen“ geht es zur Detailseite (ersetzt den Neu-Editor im Verlauf), nicht zum Bearbeiten (#406).
 - Rating abgeben, Notizen bearbeiten.
 - **Tag-/Emoji-Picker** (jederzeit öffenbar; bei `recipe.tags` am präsentesten,
   aber auch in `time`, `steps` etc. verfügbar): zeigt **alle** Tags (erst die mit
