@@ -1,6 +1,6 @@
-// The signed-in session in the native app. iOS may clear the WebView's localStorage, which would sign the user out,
-// so the native shell keeps it in Preferences (E5); the web build never loads the plugin. Writes run through one
-// queue so the last write wins even when an earlier one resolves late.
+// Values that must survive iOS clearing the WebView's localStorage: the signed-in session (E5) and the offline
+// settings (#364). The native shell keeps them in Preferences; the web build never loads the plugin. Writes run
+// through one queue so the last write wins even when an earlier one resolves late.
 
 const AUTH_KEY = 'foodly.auth'
 
@@ -14,15 +14,20 @@ function run(op: () => Promise<void>): Promise<void> {
   return p
 }
 
-export async function loadAuth(): Promise<string | null> {
+export async function loadPref(key: string): Promise<string | null> {
   const { Preferences } = await loadPlugin()
-  return (await Preferences.get({ key: AUTH_KEY })).value ?? null
+  return (await Preferences.get({ key })).value ?? null
 }
 
-export function saveAuth(value: string | null): Promise<void> {
+export function savePref(key: string, value: string | null): Promise<void> {
   return run(async () => {
     const { Preferences } = await loadPlugin()
-    if (value === null) await Preferences.remove({ key: AUTH_KEY })
-    else await Preferences.set({ key: AUTH_KEY, value })
+    if (value === null) await Preferences.remove({ key })
+    else await Preferences.set({ key, value })
   })
 }
+
+export const removePref = (key: string): Promise<void> => savePref(key, null)
+
+export const loadAuth = (): Promise<string | null> => loadPref(AUTH_KEY)
+export const saveAuth = (value: string | null): Promise<void> => savePref(AUTH_KEY, value)

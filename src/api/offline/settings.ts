@@ -1,5 +1,10 @@
-// Offline settings (Phase 8): per device, not per user, so they live in localStorage outside the session. Anything
-// unreadable falls back to the defaults field by field, so a newer or broken value never locks the profile page.
+// Offline settings (Phase 8): per device, not per user, so they live outside the session. On the web in localStorage,
+// re-read on every call; natively in Preferences (iOS may clear localStorage, #364), held in memory: read on hot paths
+// synchronously, loaded once by bootstrap() and written through. Anything unreadable falls back to the defaults field
+// by field, so a newer or broken value never locks the profile page.
+import { isNative } from '../../native/platform'
+import { loadPref, savePref } from '../../native/storage'
+
 export type Transfer = 'wifi' | 'mobile'
 export type ImageMode = 'off' | 'wifi' | 'always'
 
@@ -33,10 +38,26 @@ export function clampLimit(mb: number): number {
   return Math.min(LIMIT_MAX_MB, Math.max(LIMIT_MIN_MB, stepped))
 }
 
-export function loadOfflineSettings(): OfflineSettings {
+function readLocal(): string | null {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+function removeLocal(): void {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    // Without Web Storage there is nothing left behind to remove.
+  }
+}
+
+function parseSettings(json: string | null): OfflineSettings {
   let raw: unknown
   try {
-    raw = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    raw = JSON.parse(json ?? 'null')
   } catch {
     raw = null
   }
@@ -54,6 +75,56 @@ export function loadOfflineSettings(): OfflineSettings {
   }
 }
 
+// Native only. Until bootstrap() has loaded them (or when the bridge fails) the localStorage copy still counts.
+let nativeSettings: OfflineSettings | null = null
+// Set by the first native save: a load that finishes after it must not overwrite the user's choice.
+let written = false
+
+export function loadOfflineSettings(): OfflineSettings {
+  if (isNative() && nativeSettings) return { ...nativeSettings }
+  return parseSettings(readLocal())
+}
+
+// A bridge that never answers must not keep the app blank: it renders only after bootstrap().
+const BRIDGE_TIMEOUT_MS = 3_000
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Preferences timed out')), BRIDGE_TIMEOUT_MS)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+// Native only, never rejects. Settings that only sit in localStorage (from before #364) move over once; the
+// localStorage copy goes only after the move succeeded. On a failed or hanging load the localStorage copy (or the
+// defaults) applies, and a late answer is dropped: like the session, the next change then overwrites Preferences.
+export async function loadNativeOfflineSettings(): Promise<void> {
+  if (!isNative()) return
+  let stored: string | null
+  try {
+    stored = await withTimeout(loadPref(KEY))
+  } catch (error) {
+    console.warn('Could not load the offline settings', error)
+    return
+  }
+  if (written) return
+  const legacy = readLocal()
+  if (stored !== null) {
+    nativeSettings = parseSettings(stored)
+    removeLocal()
+  } else if (legacy !== null) {
+    nativeSettings = parseSettings(legacy)
+    // Not awaited: the queue orders it before any later save, and a hanging bridge can't block the start.
+    void savePref(KEY, legacy).then(removeLocal, (error: unknown) =>
+      console.warn('Could not move the offline settings to Preferences', error),
+    )
+  } else {
+    nativeSettings = parseSettings(null)
+  }
+  settingsListeners.forEach((notify) => notify())
+}
+
 const settingsListeners = new Set<() => void>()
 
 export function subscribeOfflineSettings(notify: () => void): () => void {
@@ -62,10 +133,18 @@ export function subscribeOfflineSettings(notify: () => void): () => void {
 }
 
 export function saveOfflineSettings(settings: OfflineSettings): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ ...settings, limitMb: clampLimit(settings.limitMb) }))
-  } catch {
-    // Quota or a blocked storage: the choice still holds for this visit.
+  const json = JSON.stringify({ ...settings, limitMb: clampLimit(settings.limitMb) })
+  if (isNative()) {
+    nativeSettings = parseSettings(json)
+    written = true
+    // Memory is the source of truth for this run; a lost write only means the previous choice after a restart.
+    void savePref(KEY, json).catch((error: unknown) => console.warn('Could not save the offline settings', error))
+  } else {
+    try {
+      localStorage.setItem(KEY, json)
+    } catch {
+      // Quota or a blocked storage: the choice still holds for this visit.
+    }
   }
   settingsListeners.forEach((notify) => notify())
 }

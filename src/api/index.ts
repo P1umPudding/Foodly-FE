@@ -26,6 +26,7 @@ import {
   isOffline,
   isRecipePinned,
   listCachedRecipes,
+  loadNativeOfflineSettings,
   loadOfflineSettings,
   markReachable,
   offlineEnabled,
@@ -90,10 +91,14 @@ export const socket = new SocketClient(WS_URL)
 export { type SocketStatus } from './socket'
 
 // With VITE_MOCK=1 every request goes to the mock responder; REST mode doesn't load it.
-// No WebSocket is opened — that's for the future live editing. Native REST builds load the session first.
+// No WebSocket is opened — that's for the future live editing. Native builds load the offline settings first (both
+// modes) and, in REST mode, the session, side by side so two slow bridge reads don't add up.
 export async function bootstrap(): Promise<void> {
-  if (!USE_MOCKS) return session.loadSession()
-  const { mockRequest } = await import('../mocks')
+  if (!USE_MOCKS) {
+    await Promise.all([session.loadSession(), loadNativeOfflineSettings()])
+    return
+  }
+  const [{ mockRequest }] = await Promise.all([import('../mocks'), loadNativeOfflineSettings()])
   socket.useMocks(mockRequest)
 }
 
