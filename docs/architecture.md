@@ -109,7 +109,11 @@ werden hier nicht wiederholt.
 - `BrowserRouter` + `<Routes>` in `src/App.tsx`; Seite = Komponente in `src/pages/`.
 - Statische Segmente vor Parametern (`/recipes/new` vor `/recipes/:id`).
 - Seiten mit seed-einmal-State per `key` auf die Route-Identität remounten
-  (`RecipeEditorRoute` in `src/App.tsx`).
+  (`RecipeEditorRoute` in `src/App.tsx`; `/recipes/new` je Verlaufseintrag, #400).
+- Kein Data Router, also kein `useBlocker`. Ein neuer, noch nicht angelegter Entwurf fragt vor dem Verlassen
+  („Entwurf verwerfen?“, #400): `useLeaveGuard` (`src/editor/`) fängt In-App-Links per Klick-Listener in der
+  Capture-Phase ab und spielt den Klick nach „Verwerfen“ erneut ab; die Android-Zurück-Taste fragt `leaveGuard.ts`;
+  Tab schließen über `beforeunload`. Browser-Zurück im Web und `navigate()` ohne Link bleiben offen (#424).
 - Code-Splitting (#221): Start, Liste, Detail und 404 liegen im Einstiegs-Chunk (häufige erste Seiten);
   Editor, Koch-Modus, Kategorien, Kategorieseite, Profil (seit #354), Login und Registrierung lädt `React.lazy` nach. Jede lazy Route
   steckt einzeln in `LazyRoute` (`src/components/RouteErrorBoundary.tsx`), damit Shell und Tab-Leiste stehen bleiben:
