@@ -95,6 +95,130 @@ describe('OfflineSettings', () => {
   })
 })
 
+describe('Speicher-Limit als Texteingabe', () => {
+  const field = () => screen.getByRole('textbox', { name: 'Speicher-Limit in MB' }) as HTMLInputElement
+  const saved = () => JSON.parse(localStorage.getItem(KEY)!).limitMb as number | undefined
+  const type = (text: string) => {
+    fireEvent.focus(field())
+    fireEvent.change(field(), { target: { value: text } })
+  }
+  const enter = () => fireEvent.keyDown(field(), { key: 'Enter' })
+
+  // The usage read uses IndexedDB (fake-indexeddb needs the real setImmediate), so it settles before timers are
+  // faked; only setTimeout is faked, and no waitFor runs while it is.
+  async function renderEnabled() {
+    localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
+    render(<OfflineSettings />)
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('takes a typed value on Enter, rounded to the step, and moves the slider', async () => {
+    await renderEnabled()
+    expect(field().value).toBe('1000')
+    type('1550')
+    enter()
+    expect(field().value).toBe('1600')
+    expect(slider().getAttribute('aria-valuenow')).toBe('1600')
+    expect(saved()).toBe(1600)
+    screen.getByText('1,6 GB')
+  })
+
+  it('takes a typed value on blur, and accepts both ends of the range', async () => {
+    await renderEnabled()
+    type('1549')
+    fireEvent.blur(field())
+    expect(saved()).toBe(1500)
+    type('200')
+    fireEvent.blur(field())
+    expect(saved()).toBe(200)
+    type('5000')
+    enter()
+    expect(saved()).toBe(5000)
+    expect(slider().getAttribute('aria-valuenow')).toBe('5000')
+  })
+
+  it('saves once for Enter followed by blur', async () => {
+    await renderEnabled()
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    type('1500')
+    enter()
+    fireEvent.blur(field())
+    expect(setItem.mock.calls.filter(([key]) => key === KEY)).toHaveLength(1)
+    expect(field().getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByText('200 MB bis 5 GB')).toBeNull()
+    setItem.mockRestore()
+  })
+
+  it('accepts only digits', async () => {
+    await renderEnabled()
+    type('1a5b0c0')
+    expect(field().value).toBe('1500')
+  })
+
+  it.each(['150', '199', '6000', '', 'abc'])('refuses %j, shows the range and goes back to the last value', async (text) => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    type(text)
+    enter()
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    const hint = screen.getByText('200 MB bis 5 GB')
+    expect(field().getAttribute('aria-describedby')).toBe(hint.id)
+    // Enter during the flash does nothing.
+    enter()
+    act(() => vi.advanceTimersByTime(600))
+    expect(field().value).toBe('1000')
+    expect(field().getAttribute('aria-invalid')).toBeNull()
+    expect(screen.getByText('200 MB bis 5 GB')).toBe(hint)
+    expect(slider().getAttribute('aria-valuenow')).toBe('1000')
+    expect(saved()).toBeUndefined()
+  })
+
+  it('keeps what is typed during the flash', async () => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    type('150')
+    enter()
+    fireEvent.change(field(), { target: { value: '1500' } })
+    expect(screen.queryByText('200 MB bis 5 GB')).toBeNull()
+    act(() => vi.advanceTimersByTime(600))
+    expect(field().value).toBe('1500')
+    enter()
+    expect(saved()).toBe(1500)
+  })
+
+  it('follows the slider, which also hides the hint', async () => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    type('9')
+    enter()
+    act(() => vi.advanceTimersByTime(600))
+    screen.getByText('200 MB bis 5 GB')
+    fireEvent.keyDown(slider(), { key: 'End' })
+    expect(field().value).toBe('5000')
+    expect(screen.queryByText('200 MB bis 5 GB')).toBeNull()
+    expect(field().getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('Escape drops the typed value and the hint', async () => {
+    await renderEnabled()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    type('150')
+    enter()
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(field().value).toBe('1000')
+    expect(field().getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByText('200 MB bis 5 GB')).toBeNull()
+    expect(saved()).toBeUndefined()
+  })
+
+  it('is disabled while offline mode is off', async () => {
+    render(<OfflineSettings />)
+    expect(field().disabled).toBe(true)
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+  })
+})
+
 describe('Jetzt synchronisieren', () => {
   afterEach(() => vi.restoreAllMocks())
 
