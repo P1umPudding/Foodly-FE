@@ -12,7 +12,7 @@ import { setViewport } from '../test/viewport'
 import chefkoch from '../import/fixtures/chefkoch.html?raw'
 import eatsmarter from '../import/fixtures/eatsmarter.json?raw'
 import none from '../import/fixtures/none.html?raw'
-import type { Recipe } from '../api/protocol'
+import type { ImageRef, Recipe } from '../api/protocol'
 
 const navigate = vi.fn()
 let locationState: unknown = null
@@ -53,7 +53,11 @@ const importButton = () => screen.getByRole('button', { name: 'Importieren' }) a
 const pasteSource = (text: string) =>
   fireEvent.change(screen.getByLabelText('Seitenquelltext einfügen'), { target: { value: text } })
 
-beforeEach(() => setViewport(1200))
+beforeEach(() => {
+  setViewport(1200)
+  // Both fixtures name an image (#394): keep the tests that aren't about it off the network.
+  vi.spyOn(foodly, 'importImage').mockRejectedValue(new Error('no image in this test'))
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -371,5 +375,68 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
 
     await waitFor(() => expect(segment('Quelltext einfügen').disabled).toBe(true))
     expect(segment('Adresse').disabled).toBe(true)
+  })
+})
+
+// #394: the source's image follows the import.
+describe('RecipeEditor · Import · Bild der Quelle', () => {
+  const importFrom = async (page: string) => {
+    vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(page)
+    view()
+    openImport()
+    typeUrl('https://www.example.org/carbonara')
+    fireEvent.click(importButton())
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+  }
+  const createButton = () => screen.getByRole('button', { name: 'Anlegen' })
+
+  it('takes the image as the main image and creates the recipe with it', async () => {
+    const importImage = vi.spyOn(foodly, 'importImage').mockResolvedValue({ id: 77 } as ImageRef)
+    const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 50 } as Recipe)
+    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
+    await importFrom(chefkoch)
+
+    expect(await screen.findByText('Hauptbild')).toBeTruthy()
+    expect(importImage).toHaveBeenCalledWith('https://img.example.org/carbonara.jpg', expect.any(AbortSignal))
+    fireEvent.click(createButton())
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ mainImage: 77 })))
+  })
+
+  it('holds Anlegen while the image loads, until the user goes on without it', async () => {
+    vi.spyOn(foodly, 'importImage').mockReturnValue(new Promise(() => {}))
+    await importFrom(chefkoch)
+
+    expect(screen.getByText(/Bild der Quelle wird übernommen/).closest('[role="status"]')).not.toBeNull()
+    expect(createButton().getAttribute('aria-disabled')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ohne Bild weiter' }))
+    expect(createButton().getAttribute('aria-disabled')).toBe('false')
+    expect(screen.queryByText(/Bild der Quelle wird übernommen/)).toBeNull()
+  })
+
+  it('imports the rest and says so when the image fails', async () => {
+    const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 51 } as Recipe)
+    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
+    await importFrom(chefkoch)
+
+    const hint = await screen.findByText(/Bild konnte nicht übernommen werden\./)
+    expect(hint.closest('[role="status"]')).not.toBeNull()
+    const link = screen.getByRole('link', { name: /^Bild öffnen/ })
+    expect(link.getAttribute('href')).toBe('https://img.example.org/carbonara.jpg')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(screen.queryByText('Hauptbild')).toBeNull()
+    expect(screen.getByDisplayValue(/Bild: https:\/\/img\.example\.org\/carbonara\.jpg/)).toBeTruthy()
+
+    fireEvent.click(createButton())
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ mainImage: null })))
+  })
+
+  it('fetches nothing when the source names no image', async () => {
+    const importImage = vi.spyOn(foodly, 'importImage')
+    await importFrom(chefkoch.replace('"image": "https://img.example.org/carbonara.jpg",', ''))
+
+    expect(importImage).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Bild der Quelle|Bild konnte nicht/)).toBeNull()
   })
 })

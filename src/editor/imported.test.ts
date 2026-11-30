@@ -85,6 +85,15 @@ describe('draftFromImported with a URL import', () => {
 
   it('survives the router state round trip (structured clone) as a valid import', () => {
     const imported = importedFromRecipe(recipe, null, { tags, ingredients: [] })
-    expect(readImported(structuredClone({ imported }))).toEqual(imported)
+    const { imageUrl, ...rest } = imported
+    expect(imageUrl).toBe('https://img.example.org/c.jpg')
+    // The image is fetched only on the direct hand-over: a reload must not upload it again.
+    expect(readImported(structuredClone({ imported }))).toEqual(rest)
+  })
+
+  it('hands over no image when the source has none', () => {
+    expect(importedFromRecipe({ ...recipe, imageUrl: null }, null, { tags, ingredients: [] })).not.toHaveProperty(
+      'imageUrl',
+    )
   })
 })

@@ -17,7 +17,7 @@ import type { Draft } from '../editor/draft'
 import { draftFromImported, readImported, type ImportedDraft } from '../editor/imported'
 import { useAutosave } from '../editor/useAutosave'
 import { BasicsCard } from '../components/editor/BasicsCard'
-import { EditorSidebar } from '../components/editor/EditorSidebar'
+import { EditorSidebar, type ImageImport } from '../components/editor/EditorSidebar'
 import { SectionEditor } from '../components/editor/SectionEditor'
 import { SaveStatusIndicator } from '../components/editor/SaveStatus'
 import { HeaderActions } from '../components/shell/PageHeader'
@@ -53,10 +53,39 @@ export function RecipeEditor() {
   // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
   const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(incoming?.nutrition ?? null)
   const [importOpen, setImportOpen] = useState(0)
+  // The source's image (#394) follows the import: loading holds Anlegen, a failure leaves a hint in the image block.
+  const [imageImport, setImageImport] = useState<ImageImport>(null)
+  const imageAbort = useRef<AbortController | null>(null)
+  useEffect(() => {
+    return () => imageAbort.current?.abort()
+  }, [])
+  const stopImageImport = () => {
+    imageAbort.current?.abort()
+    imageAbort.current = null
+    setImageImport(null)
+  }
+  const importImage = async (url: string) => {
+    const controller = new AbortController()
+    imageAbort.current = controller
+    setImageImport({ status: 'loading' })
+    try {
+      const image = await foodly.importImage(url, controller.signal)
+      if (controller.signal.aborted) return
+      setDraft((d) => (d === null ? d : addImage(d, image)))
+      setImageImport(null)
+    } catch {
+      if (controller.signal.aborted) return
+      setImageImport({ status: 'failed', url })
+    } finally {
+      if (imageAbort.current === controller) imageAbort.current = null
+    }
+  }
   const onImported = (imported: ImportedDraft) => {
+    stopImageImport()
     setDraft(draftFromImported(imported))
     setImportedNutrition(imported.nutrition ?? null)
     toast.success('Rezept importiert – bitte prüfen.')
+    if (imported.imageUrl) void importImage(imported.imageUrl)
   }
   const loadedDraft = useRef<Draft | null>(null)
   // Focus target after a section's "Entfernen": its menu trigger is gone.
@@ -171,7 +200,8 @@ export function RecipeEditor() {
   // via the sidebar or Back: the recipe is created anyway, without pulling them back into the editor.
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
-  const cannotCreate = draft === null || draft.name.trim() === '' || sizeError !== null || uploading
+  const cannotCreate =
+    draft === null || draft.name.trim() === '' || sizeError !== null || uploading || imageImport?.status === 'loading'
 
   const create = async () => {
     // aria-disabled keeps the button focusable, so Enter/Space still arrive here: guard everything again.
@@ -305,9 +335,15 @@ export function RecipeEditor() {
             <EditorSidebar
               draft={draft}
               onChange={patch}
-              onAddImage={(image) => setDraft((d) => (d === null ? d : addImage(d, image)))}
+              onAddImage={(image) => {
+                setDraft((d) => (d === null ? d : addImage(d, image)))
+                // A photo of their own answers the hint; a still-loading import keeps holding Anlegen.
+                if (imageImport?.status === 'failed') setImageImport(null)
+              }}
               onUploadingChange={setUploading}
               uploadDisabled={finishing}
+              imageImport={imageImport}
+              onSkipImageImport={stopImageImport}
             />
           </div>
         </div>
