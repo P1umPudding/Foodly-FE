@@ -125,6 +125,26 @@ describe('extractRecipe', () => {
     expect(() => extractRecipe(source)).toThrow('Kein Rezept gefunden.')
   })
 
+  // #394: the recipe image comes in three shapes; the first usable http(s) address wins.
+  it.each([
+    ['a plain string', 'https://img.example.org/a.jpg'],
+    [
+      'an array of strings, junk first',
+      ['', 'data:image/png;base64,xx', 'https://img.example.org/a.jpg', 'https://x/b.jpg'],
+    ],
+    ['a single ImageObject', { '@type': 'ImageObject', url: 'https://img.example.org/a.jpg', width: 800 }],
+    [
+      'ImageObjects, a non-http one first',
+      [
+        { '@type': 'ImageObject', url: 'ftp://img.example.org/x.jpg' },
+        { '@type': 'ImageObject', url: 'https://img.example.org/a.jpg' },
+      ],
+    ],
+  ])('takes the image from %s', (_, image) => {
+    const recipe = extractRecipe(JSON.stringify({ '@type': 'Recipe', name: 'X', image }))
+    expect(recipe.imageUrl).toBe('https://img.example.org/a.jpg')
+  })
+
   it('never takes a non-http image or url', () => {
     const recipe = extractRecipe(
       JSON.stringify({ '@type': 'Recipe', name: 'X', image: 'javascript:alert(1)', url: 'data:text/html,x' }),

@@ -350,7 +350,8 @@ ein Import erzeugt einen Rezept-Entwurf, den man im Editier-Formular nachbessert
   [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28), Details: `backend-questions.md` (B17).
 - **Umgesetzt als Platzhalter (FE #358):** „Aus URL importieren“ im Editor für neue Rezepte; Abruf vom Gerät (nativ
   `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen; umschaltbar, Hinweis bei Sperre, #403), Parser `src/import/jsonLd.ts`, Nährwerte als
-  Stub (ADR 0003). Server-Import (#28) folgt.
+  Stub (ADR 0003). Das Rezeptbild wird mit übernommen, wo der Abruf klappt (nativ immer, im Web nur bei CORS-freiem
+  Bild-Server; png/jpeg/webp bis 10 MB, sonst Hinweis im Editor, #394). Server-Import (#28) folgt.
 
 ### Rezepte abfotografieren (analog → digital)
 

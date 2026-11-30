@@ -8,3 +8,21 @@ export async function nativeGetText(url: string): Promise<{ status: number; data
     data: typeof response.data === 'string' ? response.data : JSON.stringify(response.data),
   }
 }
+
+// Recipe image for the import (#394). CapacitorHttp hands a binary body over the bridge as base64; the caller checks
+// type and size before decoding (decodeBase64). The timeouts are a backstop, the caller enforces its own.
+export async function nativeGetImage(
+  url: string,
+  timeoutMs: number,
+): Promise<{ status: number; headers: Record<string, string>; data: unknown }> {
+  const { CapacitorHttp } = await import('@capacitor/core')
+  const response = await CapacitorHttp.get({
+    url,
+    responseType: 'blob',
+    connectTimeout: timeoutMs,
+    readTimeout: timeoutMs,
+  })
+  // Header names differ in case between Android and iOS.
+  const headers = Object.fromEntries(Object.entries(response.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
+  return { status: response.status, headers, data: response.data }
+}

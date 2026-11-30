@@ -16,6 +16,9 @@ export type ImportedDraft = {
   // Anlegen (foodly.saveImportedNutrition).
   nutrition?: Nutrition | null
   info: ImportInfo
+  // The source's recipe image (#394): the editor downloads and uploads it after the dialog closed. Only on the direct
+  // hand-over from the URL dialog; readImported drops it, so a reload never fetches or uploads it again.
+  imageUrl?: string
 }
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
@@ -35,7 +38,8 @@ export function readImported(state: unknown): ImportedDraft | null {
   if (draft.notes !== undefined && !Array.isArray(draft.notes)) return null
   if (draft.sections !== undefined && !(Array.isArray(draft.sections) && draft.sections.every(wellFormedSection)))
     return null
-  return imported as unknown as ImportedDraft
+  const { imageUrl: _ignored, ...rest } = imported
+  return rest as unknown as ImportedDraft
 }
 
 export function draftFromImported(imported: ImportedDraft): Draft {
@@ -124,5 +128,6 @@ export function importedFromRecipe(
     // schema.org gives nutrition per serving; without a portion count Foodly would read it as the whole recipe.
     nutrition: portions === null ? null : recipe.nutrition,
     info: { kind: 'url', ...(source === '' ? {} : { source }) },
+    ...(recipe.imageUrl === null ? {} : { imageUrl: recipe.imageUrl }),
   }
 }
