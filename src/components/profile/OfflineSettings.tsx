@@ -1,7 +1,8 @@
-// The profile's „Offline“ section (Phase 8, O1): the per-device settings, the space Foodly's offline store takes
-// and „Cache leeren“. Nothing downloads yet, so the store stays empty and the limit isn't enforced until the sync
-// lands (#355 ff.); the choices are kept so it can start from them.
+// The profile's „Offline“ section (Phase 8): the per-device settings, the space Foodly's offline store takes,
+// „Jetzt synchronisieren“ and „Cache leeren“. The storage limit applies on the next cache write or sync.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -12,12 +13,14 @@ import {
   AlertDialogTitle,
   Button,
   Card,
+  Input,
   Slider,
   Spinner,
   Switch,
   cn,
 } from '@postxl/ui-components'
 import {
+  clampLimit,
   isOfflineStoreAvailable,
   LIMIT_MAX_MB,
   LIMIT_MIN_MB,
@@ -39,6 +42,7 @@ const SEGMENT_ROW = cn(ROW, 'flex-wrap gap-y-2')
 const LABEL = 'min-w-0 flex-1 font-medium'
 const SECTION_HEADING = 'mb-2 text-xs font-semibold text-subtle-foreground'
 const SEGMENT_ITEM = 'h-8 touch:h-10'
+const INVALID_FLASH_MS = 600
 
 const TRANSFER_OPTIONS: { value: Transfer; label: string }[] = [
   { value: 'wifi', label: 'Nur WLAN' },
@@ -55,6 +59,8 @@ const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
 export function formatMb(mb: number): string {
   return mb < 1000 ? `${decimal.format(mb)} MB` : `${decimal.format(mb / 1000)} GB`
 }
+
+const LIMIT_RANGE = `${formatMb(LIMIT_MIN_MB)} bis ${formatMb(LIMIT_MAX_MB)}`
 
 // Below 0.05 MB the store isn't empty, it just rounds to 0.
 function formatUsage(usage: Usage): string {
@@ -169,13 +175,14 @@ export function OfflineSettings() {
             aria-labelledby="offline-images"
           />
         </div>
-        <div className={cn(ROW, 'flex-col items-stretch gap-2')}>
-          <div className="flex items-center gap-3.5">
-            <span id="offline-limit" className={LABEL}>
-              Speicher-Limit
-            </span>
-            <span className="text-muted-foreground tabular-nums">{formatMb(limitDraft)}</span>
-          </div>
+        <LimitField
+          value={limitDraft}
+          disabled={off}
+          onCommit={(mb) => {
+            setLimitDraft(mb)
+            if (mb !== settings.limitMb) update({ limitMb: mb })
+          }}
+        >
           {/* px: room for the knob's hover ring at both ends (as in the duration filter). */}
           <div ref={sliderBoxRef} className="px-2">
             <Slider
@@ -190,7 +197,7 @@ export function OfflineSettings() {
               onValueCommit={([v]) => update({ limitMb: v })}
             />
           </div>
-        </div>
+        </LimitField>
         <SyncRow disabled={off || !isOfflineStoreAvailable()} onSynced={refreshUsage} />
         <div className={cn(ROW, 'flex-wrap gap-y-2')}>
           <span className={LABEL}>Belegter Speicher</span>
@@ -210,6 +217,121 @@ export function OfflineSettings() {
       <OfflineConflicts />
       <ClearCacheDialog open={confirmOpen} onOpenChange={setConfirmOpen} onCleared={refreshUsage} />
     </section>
+  )
+}
+
+// The limit block: label, a field to type the limit in MB, the readout, then the slider (children) and the hint for
+// an out-of-range value. Invalid input is never saved: the field flashes, then shows the last valid value again; the
+// hint stays until the next edit, a slider move or switching offline mode off, so it can be read and announced.
+function LimitField({
+  value,
+  disabled,
+  onCommit,
+  children,
+}: {
+  value: number
+  disabled: boolean
+  onCommit: (mb: number) => void
+  children: ReactNode
+}) {
+  // null while not editing, so the field follows the slider.
+  const [text, setText] = useState<string | null>(null)
+  const [invalid, setInvalid] = useState(false)
+  const [hint, setHint] = useState(false)
+  // A slider move or switching offline mode off drops the hint for good (checked during render, not in an effect).
+  const [shownFor, setShownFor] = useState({ value, disabled })
+  if (shownFor.value !== value || shownFor.disabled !== disabled) {
+    setShownFor({ value, disabled })
+    setHint(false)
+  }
+  const inputRef = useRef<HTMLInputElement>(null)
+  const flashTimer = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+    }
+  }, [])
+  const hintShown = hint && !disabled
+
+  const reset = () => {
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+    flashTimer.current = null
+    setInvalid(false)
+    setHint(false)
+  }
+
+  const commit = () => {
+    if (text === null || invalid) return
+    const mb = Number(text)
+    // The range is checked before rounding, so 150 is refused rather than rounded up to 200.
+    if (text === '' || mb < LIMIT_MIN_MB || mb > LIMIT_MAX_MB) {
+      setInvalid(true)
+      setHint(true)
+      flashTimer.current = window.setTimeout(() => {
+        flashTimer.current = null
+        setInvalid(false)
+        // Still in the field: select the restored value so the next try replaces it instead of appending.
+        if (document.activeElement === inputRef.current) {
+          flushSync(() => setText(String(value)))
+          inputRef.current?.select()
+        } else setText(null)
+      }, INVALID_FLASH_MS)
+      return
+    }
+    setText(null)
+    onCommit(clampLimit(mb))
+  }
+
+  return (
+    <div className={cn(ROW, 'flex-col items-stretch gap-2')}>
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+        <span id="offline-limit" className={LABEL}>
+          Speicher-Limit
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Input
+            ref={inputRef}
+            value={text ?? String(value)}
+            onFocus={(e) => {
+              reset()
+              setText(String(value))
+              e.currentTarget.select()
+            }}
+            onChange={(e) => {
+              reset()
+              setText(e.target.value.replace(/\D/g, ''))
+            }}
+            // A slider click while something is typed: going by the Radix source, it focuses the thumb (this blur
+            // saves the typed value) before it reports the clicked value, so the click should win.
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit()
+              else if (e.key === 'Escape') {
+                reset()
+                setText(null)
+              }
+            }}
+            disabled={disabled}
+            inputMode="numeric"
+            enterKeyHint="done"
+            autoComplete="off"
+            aria-label="Speicher-Limit in MB"
+            aria-invalid={invalid || undefined}
+            aria-describedby={hintShown ? 'offline-limit-error' : undefined}
+            className="h-8 min-h-8 w-16 px-2 text-right tabular-nums touch:h-10"
+          />
+          <span aria-hidden className="text-muted-foreground">
+            MB
+          </span>
+        </span>
+        <span className="text-muted-foreground tabular-nums">{formatMb(value)}</span>
+      </div>
+      {children}
+      {/* Always mounted so the live region announces; empty:-mt-2 takes back the gap while there is no hint. */}
+      <p id="offline-limit-error" aria-live="polite" className="text-sm text-destructive empty:-mt-2">
+        {hintShown && LIMIT_RANGE}
+      </p>
+    </div>
   )
 }
 
