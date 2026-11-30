@@ -7,6 +7,7 @@ import { ErrorState } from '../components/StateCard'
 import { AlertTriangle, Camera, Link2, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
+import { isRemovedConflict } from '../api/offline/conflicts'
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
@@ -88,14 +89,54 @@ export function RecipeEditor() {
     if (imported.imageUrl) void importImage(imported.imageUrl)
   }
   const loadedDraft = useRef<Draft | null>(null)
+  // Set when the server refused this recipe's offline change (#392): from then on nothing of the refused draft may be
+  // saved, neither by the debounce nor by the unmount flush nor by a follow-up. Checked inside the save itself, since
+  // the editor may unmount (navigation in the same batch) before autosave sees `enabled` go false.
+  const discarding = useRef(false)
+  const [rejectedNotice, setRejectedNotice] = useState(false)
   // Focus target after a section's "Entfernen": its menu trigger is gone.
   const addSection = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!loaded) return
     const next = toDraft(loaded)
     loadedDraft.current = next
+    discarding.current = false
     setDraft(next)
   }, [loaded])
+
+  // A conflict for this recipe (also under its temp id): the draft goes, the server's state comes back. A recipe that
+  // is gone (rejected create, 404) leaves for the list; the shell's conflict toast says so and links the entry.
+  // Limits: a save already on the wire can't be called back, and edits queued after the refused one keep the local
+  // copy, so the reload shows that instead of the server's version.
+  useEffect(() => {
+    if (recipeId === null) return
+    return foodly.offline.onQueueEvent((event) => {
+      if (event.type !== 'conflict') return
+      const { conflict, kind } = event
+      const mine =
+        (kind === 'create' && conflict.tempId === recipeId) ||
+        (kind === 'update' && conflict.recipeId === foodly.offline.resolveId(recipeId))
+      if (!mine) return
+      discarding.current = true
+      // A 403 on a save means no more edit rights, not necessarily no access: the detail page shows what's left.
+      if (kind === 'update' && conflict.status === 403) {
+        void navigate(`/recipes/${foodly.offline.resolveId(recipeId)}`, { replace: true })
+        return
+      }
+      if (isRemovedConflict(conflict)) {
+        void navigate('/recipes', { replace: true })
+        return
+      }
+      setRejectedNotice(true)
+      setDraft(null)
+      reload()
+    })
+  }, [recipeId, navigate, reload])
+
+  // The notice stays through the reload and goes with the user's first edit after it.
+  useEffect(() => {
+    if (draft !== null && draft !== loadedDraft.current) setRejectedNotice(false)
+  }, [draft])
 
   // An invalid portion count must never be saved, yet the field has to keep what was typed. So autosave gets
   // the last valid draft: while the count is invalid nothing new is sent, and the first valid draft after it
@@ -135,7 +176,7 @@ export function RecipeEditor() {
   } = useAutosave(
     savable,
     async (value) => {
-      if (value === null || recipeId === null) return
+      if (discarding.current || value === null || recipeId === null) return
       await foodly.updateRecipe(recipeId, toCreateRecipe(value))
     },
     {
@@ -183,8 +224,8 @@ export function RecipeEditor() {
     setFinishing(true)
     try {
       await flush()
-      // Left via another route meanwhile: don't pull the user back.
-      if (alive.current) {
+      // Left via another route meanwhile: don't pull the user back. A conflict meanwhile: the draft was not saved.
+      if (alive.current && !discarding.current) {
         leaveToDetail()
         // Stay locked: going back unmounts only on popstate, and a repeat in between would step back twice.
         return
@@ -235,15 +276,28 @@ export function RecipeEditor() {
   // The shell header shows the title visibly; the sr-only h1 keeps one page heading for screen readers,
   // also while loading and on error.
   const heading = <h1 className="sr-only">{isNew ? 'Neues Rezept' : 'Rezept bearbeiten'}</h1>
+  // The live region stays mounted (same slot in the error, loading and form branches, so React keeps the node) and
+  // only its content changes: screen readers often skip a region that appears together with its text.
+  const notice = (
+    <div role="status">
+      {rejectedNotice && (
+        <Alert className="mb-5">
+          <AlertTriangle />
+          <AlertTitle>Deine Offline-Änderung wurde abgelehnt</AlertTitle>
+          <AlertDescription>Hier siehst du wieder den gespeicherten Stand.</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  )
 
   const patch = (p: Partial<Draft>) => setDraft((d) => (d === null ? d : { ...d, ...p }))
 
-  // REST errors carry no status, so "not found" and "server unreachable" look the same: the detail page's neutral
-  // card, no raw backend message.
+  // "Not found" and "server unreachable" get the same neutral card as on the detail page, no raw backend message.
   if (status === 'error') {
     return (
       <Page className={`pb-10 ${SAFE_BOTTOM}`}>
         {heading}
+        {notice}
         <ErrorState
           title="Rezept konnte nicht geladen werden"
           description="Vielleicht wurde es gelöscht, oder der Server ist gerade nicht erreichbar."
@@ -279,6 +333,7 @@ export function RecipeEditor() {
     return (
       <Page className={`pb-10 ${SAFE_BOTTOM}`}>
         {heading}
+        {notice}
         <EditorSkeleton data-testid="editor-skeleton" />
       </Page>
     )
@@ -287,6 +342,7 @@ export function RecipeEditor() {
   return (
     <Page className={`pb-10 ${SAFE_BOTTOM}`}>
       {heading}
+      {notice}
 
       {/* `contents`: the fieldset only disables its controls during Anlegen, it adds no box of its own. */}
       <fieldset disabled={creating} className="contents">

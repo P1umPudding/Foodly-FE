@@ -12,7 +12,14 @@ export type Conflict = {
   message: string
   text: string
   at: number
+  // Since #392, so older stored entries lack them. `tempId` only on a rejected create; `status` when the error had one.
+  tempId?: RecipeId
+  status?: number
 }
+
+// The recipe itself is gone for this user: the server dropped it, never created it, or no longer lets them see it.
+export const isRemovedConflict = (c: Conflict): boolean =>
+  c.tempId !== undefined || c.status === 404 || c.status === 403
 
 // 401 is an expired session, 408/429 are transient: those keep the edit waiting like an outage.
 const RETRYABLE = new Set([401, 408, 429])
@@ -21,6 +28,11 @@ export const isConflictError = (e: unknown): boolean =>
   e instanceof ApiError && e.status >= 400 && e.status < 500 && !RETRYABLE.has(e.status)
 
 export const isGoneError = (e: unknown): boolean => e instanceof ApiError && e.status === 404
+
+// For the sync: a cached recipe the server no longer hands out (deleted, or access withdrawn).
+export const isRemovedError = (e: unknown): boolean => e instanceof ApiError && (e.status === 404 || e.status === 403)
+
+export const errorStatus = (e: unknown): number | undefined => (e instanceof ApiError ? e.status : undefined)
 
 export type DescribeContext = {
   recipeName?: string

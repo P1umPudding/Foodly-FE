@@ -12,7 +12,7 @@ import {
   removeCachedRecipeInStep,
   serial,
 } from './cache'
-import { describeOp, isConflictError, isGoneError } from './conflicts'
+import { describeOp, errorStatus, isConflictError, isGoneError } from './conflicts'
 import type { Conflict } from './conflicts'
 import { offlineGet, offlinePut } from './db'
 import { markReachable } from './status'
@@ -243,6 +243,8 @@ export type UploadDeps = {
   isConflict?: (e: unknown) => boolean
   // A delete whose recipe is already gone did what it should.
   isGone?: (e: unknown) => boolean
+  // The HTTP status kept with a conflict entry. Default: an ApiError's status.
+  statusOf?: (e: unknown) => number | undefined
 }
 
 function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
@@ -298,7 +300,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
             }
             if ((deps.isConflict ?? isConflictError)(e)) {
               markReachable(true)
-              await rejected(userId, head, e, startedIn)
+              await rejected(userId, head, e, startedIn, (deps.statusOf ?? errorStatus)(e))
               continue
             }
           }
@@ -351,7 +353,7 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
 
 // inFlight stays set until the op leaves the queue in the serial step: cleared earlier, a fresh edit could merge into
 // the rejected op and vanish with it.
-async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn: number) {
+async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn: number, status?: number) {
   const tempId = op.kind === 'create' ? op.tempId : null
   const recipeId = op.kind === 'create' ? op.tempId : op.kind === 'categoryRecipes' ? null : op.id
   const conflict = await serial(async () => {
@@ -373,6 +375,8 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
       recipeId: tempId !== null ? null : recipeId,
       message: error instanceof Error ? error.message : String(error),
       at: now,
+      ...(tempId !== null && { tempId }),
+      ...(status !== undefined && { status }),
     }
     let next = ops.filter((o) => o.seq !== op.seq)
     if (tempId !== null) {

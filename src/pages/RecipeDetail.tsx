@@ -16,13 +16,13 @@ import {
   cn,
 } from '@postxl/ui-components'
 import { Skeleton } from '../components/Skeleton'
-import { ErrorState } from '../components/StateCard'
+import { EmptyState, ErrorState } from '../components/StateCard'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
 import { useRequest } from '../hooks/useRequest'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useWakeLock } from '../hooks/useWakeLock'
-import { useOfflineEnabled } from '../hooks/useOffline'
+import { useOfflineConflicts, useOfflineEnabled } from '../hooks/useOffline'
 import { useRecipePin } from '../components/recipe/useRecipePin'
 import { canEdit, isOwner } from '../editor/access'
 import { useCurrentUserId, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
@@ -67,6 +67,10 @@ export function RecipeDetail() {
   const { id } = useParams()
   const recipeId = Number(id)
   const { status, data: recipe, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
+  // A temp id (offline-created, < 0) whose create the server refused: only those conflict entries carry a tempId (#392).
+  // The read loads the queue before it fails, so the entry is known by the time the error shows.
+  const conflicts = useOfflineConflicts()
+  const createRejected = recipeId < 0 && conflicts.some((c) => c.tempId === recipeId)
   const currentUserId = useCurrentUserId()
   const { byId: tags } = useTags()
 
@@ -305,9 +309,23 @@ export function RecipeDetail() {
         </div>
       )}
 
-      {/* REST errors carry no status, so "not found" and "server unreachable" look the same here: one neutral card,
-          no raw backend message. */}
-      {status === 'error' && (
+      {status === 'error' && createRejected && (
+        <>
+          <h1 className="sr-only">Rezept</h1>
+          <EmptyState
+            title="Dieses Rezept konnte nicht angelegt werden"
+            description="Der Server hat das offline angelegte Rezept abgelehnt. Deinen Inhalt findest du im Profil unter „Nicht übernommene Änderungen“."
+            action={
+              <Button asChild variant="outline" size="sm">
+                <Link to="/recipes">Zur Liste</Link>
+              </Button>
+            }
+          />
+        </>
+      )}
+
+      {/* "Not found" and "server unreachable" look the same here: one neutral card, no raw backend message. */}
+      {status === 'error' && !createRejected && (
         <>
           {/* The page keeps one h1 (the recipe name once loaded). */}
           <h1 className="sr-only">Rezept</h1>

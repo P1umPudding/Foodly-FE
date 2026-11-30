@@ -70,7 +70,9 @@ describe('enqueueOp', () => {
 })
 
 describe('flushQueue', () => {
-  let deps: { [K in Exclude<keyof UploadDeps, 'isConflict' | 'isGone'>]-?: Mock<NonNullable<UploadDeps[K]>> }
+  let deps: {
+    [K in Exclude<keyof UploadDeps, 'isConflict' | 'isGone' | 'statusOf'>]-?: Mock<NonNullable<UploadDeps[K]>>
+  }
   let calls: string[]
 
   beforeEach(async () => {
@@ -210,8 +212,10 @@ describe('flushQueue', () => {
           action: 'Rezept bearbeiten',
           message: 'Rezept wurde geändert',
           text: expect.stringContaining('Linsensuppe scharf'),
+          status: 409,
         }),
       ])
+      expect(queueConflicts()[0]).not.toHaveProperty('tempId')
       expect(events).toContainEqual(expect.objectContaining({ type: 'conflict', kind: 'update' }))
       // The refused local version is dropped, so the next open shows the server's.
       expect(await readCachedRecipe(ME, 1)).toBeUndefined()
@@ -249,7 +253,13 @@ describe('flushQueue', () => {
       expect(deps.setRating).not.toHaveBeenCalled()
       expect(calls).toEqual(['PUT cat 5 1'])
       expect(queueConflicts()).toHaveLength(1)
-      expect(queueConflicts()[0]).toMatchObject({ recipeId: null, action: 'Neues Rezept anlegen' })
+      // The temp id lets the editor and the detail page still on it recognise their recipe (#392).
+      expect(queueConflicts()[0]).toMatchObject({
+        recipeId: null,
+        tempId: -1,
+        status: 422,
+        action: 'Neues Rezept anlegen',
+      })
       expect(await readCachedRecipe(ME, -1)).toBeUndefined()
       // The editor still on the temp id gets an error instead of a new conflict on every autosave.
       await expect(enqueue(ME, { kind: 'update', id: -1, input: body('neu 2') })).rejects.toThrow(

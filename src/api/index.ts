@@ -59,7 +59,7 @@ import {
   type UploadDeps,
 } from './offline/queue'
 import { toLocalRecipe } from './offline/localRecipe'
-import { isConflictError, isGoneError } from './offline/conflicts'
+import { errorStatus, isConflictError, isGoneError, isRemovedError } from './offline/conflicts'
 import type {
   CategoryInput,
   CategoryOrderInput,
@@ -197,6 +197,7 @@ const uploadDeps: UploadDeps = {
   // The mock responder rejects with a plain Error and no status; „… not found“ is its 404.
   isConflict: USE_MOCKS ? (e) => isConflictError(e) || isMockNotFound(e) : isConflictError,
   isGone: USE_MOCKS ? (e) => isGoneError(e) || isMockNotFound(e) : isGoneError,
+  statusOf: USE_MOCKS ? (e) => (isMockNotFound(e) ? 404 : errorStatus(e)) : errorStatus,
 }
 
 function isMockNotFound(e: unknown): boolean {
@@ -422,6 +423,7 @@ const offline = {
     return syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
+      isRemoved: USE_MOCKS ? (e) => isRemovedError(e) || isMockNotFound(e) : isRemovedError,
       catalogs: {
         me: live.me,
         tags: live.listTags,
