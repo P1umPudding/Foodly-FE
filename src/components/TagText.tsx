@@ -41,12 +41,7 @@ export function TagIcon({
     <span
       className={`inline-block shrink-0 ${align} dark:rounded-full dark:bg-tag-icon-bg dark:ring-2 dark:ring-tag-icon-bg`}
     >
-      <img
-        src={src}
-        alt={alt}
-        onError={() => markTagIconBroken(tag)}
-        className={`block w-auto ${height}`}
-      />
+      <img src={src} alt={alt} onError={() => markTagIconBroken(tag)} className={`block w-auto ${height}`} />
     </span>
   )
 }
