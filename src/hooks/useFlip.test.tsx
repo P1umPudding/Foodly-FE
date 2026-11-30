@@ -38,17 +38,15 @@ afterEach(() => {
 })
 
 const reduceMotion = (reduce: boolean) =>
-  vi
-    .spyOn(window, 'matchMedia')
-    .mockImplementation(
-      (query: string) =>
-        ({
-          matches: reduce && query.includes('reduce'),
-          media: query,
-          addEventListener() {},
-          removeEventListener() {},
-        }) as unknown as MediaQueryList,
-    )
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: reduce && query.includes('reduce'),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
+  )
 
 describe('useFlip', () => {
   it('slides the rows that changed place from their old position, 150 ms, not on the first render', () => {
