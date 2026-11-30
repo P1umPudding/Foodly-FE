@@ -28,6 +28,7 @@ import { useRequest } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { relativeTime } from '../../lib/relativeTime'
 import { DemoHint } from '../DemoHint'
+import { SectionTitle } from './SectionTitle'
 
 // Public comments at the end of the detail page: everyone who sees the recipe reads and writes; own comments can be
 // deleted, the recipe owner may delete all.
@@ -86,10 +87,9 @@ export function RecipeComments({ recipe }: { recipe: Recipe }) {
 function CommentsSection({ count, children }: { count: number | null; children: ReactNode }) {
   return (
     <section className="mt-10" aria-labelledby="comments-title">
-      {/* 19 px matches the section titles (SectionBlock), no token. */}
-      <h2 id="comments-title" className="mb-3 font-display text-[19px] leading-tight text-foreground">
+      <SectionTitle id="comments-title" className="mb-3">
         {count === null ? 'Kommentare' : `Kommentare (${count})`}
-      </h2>
+      </SectionTitle>
       {children}
       <div className="mt-2">
         <DemoHint feature="comments" />

@@ -3,6 +3,7 @@ import { foodly } from '../../api'
 import type { RecipeId } from '../../api/protocol'
 import { useRequest } from '../../hooks/useRequest'
 import { ResponsivePanel } from '../ResponsivePanel'
+import { NoteText } from '../recipe/NoteText'
 import { TriggerButton } from '../TriggerButton'
 
 // The private note in cook mode, read-only (edited on the detail page). Nothing shows while loading, on error or
@@ -24,7 +25,7 @@ export function CookNote({ recipeId }: { recipeId: RecipeId }) {
       {(variant) => (
         <>
           {variant === 'popover' && <h2 className="mb-2 text-sm font-semibold text-foreground">Meine Notiz</h2>}
-          <p className="text-base whitespace-pre-wrap text-foreground">{note}</p>
+          <NoteText>{note}</NoteText>
         </>
       )}
     </ResponsivePanel>
