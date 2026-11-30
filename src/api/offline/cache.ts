@@ -2,7 +2,17 @@
 // chain, so a write-through and a pin toggle at the same moment can't overwrite each other.
 import type { Recipe, RecipeId } from '../protocol'
 import type { QueuedOp } from './queue'
-import { clearOfflineStore, offlineDelete, offlineEntries, offlineGet, offlineKeys, offlinePut, sizeOf } from './db'
+import {
+  clearOfflineStore,
+  offlineDelete,
+  offlineDeleteImage,
+  offlineEntries,
+  offlineGet,
+  offlineKeys,
+  offlinePut,
+  offlinePutImage,
+  sizeOf,
+} from './db'
 
 export const MAX_UNPINNED = 50
 
@@ -163,7 +173,7 @@ export function readCatalog<T>(userId: number, name: string): Promise<T | undefi
 }
 
 export function cacheImage(hash: string, image: CachedImage): Promise<void> {
-  return offlinePut('images', hash, image)
+  return offlinePutImage(hash, image)
 }
 
 export function readCachedImage(hash: string): Promise<CachedImage | undefined> {
@@ -215,6 +225,6 @@ export function enforceOfflineLimits(limitBytes: number): Promise<void> {
     await Promise.all([...evicted].map((key) => offlineDelete('recipes', key)))
     const used = new Set(entries.filter((e) => !evicted.has(e.key)).flatMap((e) => imageHashes(e.value.recipe)))
     const images = await offlineKeys('images')
-    await Promise.all(images.filter((hash) => !used.has(hash)).map((hash) => offlineDelete('images', hash)))
+    await Promise.all(images.filter((hash) => !used.has(hash)).map((hash) => offlineDeleteImage(hash)))
   })
 }
