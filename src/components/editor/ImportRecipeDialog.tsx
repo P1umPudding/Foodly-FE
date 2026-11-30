@@ -192,8 +192,8 @@ export function ImportRecipeDialog({
         <div className="flex flex-col gap-1.5">
           {hint && (
             <p id={hintId} className="text-sm text-muted-foreground">
-              {new URL(blockedUrl).hostname.replace(/^www\./, '')} erlaubt keinen Abruf aus dem Browser. In der Foodly-App
-              klappt es direkt. Hier:{' '}
+              {new URL(blockedUrl).hostname.replace(/^www\./, '')} erlaubt keinen Abruf aus dem Browser. In der
+              Foodly-App klappt es direkt. Hier:{' '}
               {/* A link inside the sentence, like the source link on the recipe page. Only the web gets here (natively
                   the page is fetched without CORS), so no in-app browser. */}
               <a
@@ -248,11 +248,7 @@ export function ImportRecipeDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
-        <DialogContent
-          showCloseButton={false}
-          onOpenAutoFocus={onOpenAutoFocus}
-          onInteractOutside={onInteractOutside}
-        >
+        <DialogContent showCloseButton={false} onOpenAutoFocus={onOpenAutoFocus} onInteractOutside={onInteractOutside}>
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
