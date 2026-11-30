@@ -1,0 +1,77 @@
+// "Entwurf verwerfen?" for a new draft (#400). Without a data router nothing can hold a navigation, so this catches the
+// ways out that pass through app code: a click on an in-app link (a capture listener on the document runs before React
+// Router's Link and the header's back arrow, which both skip a prevented click) and the Android back button
+// (leaveGuard). On "Verwerfen" the held way out is replayed: the same link clicked again, so it does exactly what it
+// would have done.
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, type To } from 'react-router'
+import { setLeaveGuard } from './leaveGuard'
+
+// main.tsx hands BASE_URL to the router as its basename (e.g. the Skaile preview's sub-path).
+const BASENAME = import.meta.env.BASE_URL
+
+// A link's address as a router path, without the base path.
+export function routerPath(url: URL, basename: string): To {
+  const base = basename.replace(/\/+$/, '')
+  const inside = base !== '' && url.pathname.startsWith(`${base}/`) ? url.pathname.slice(base.length) : url.pathname
+  return { pathname: inside.startsWith('/') ? inside : `/${inside}`, search: url.search, hash: url.hash }
+}
+
+export function useLeaveGuard(active: boolean) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // The address bar's path of this page, to tell a link elsewhere from one to here.
+  const here = `${BASENAME.replace(/\/+$/, '')}${pathname}`
+  const hereRef = useRef(here)
+  useEffect(() => {
+    hereRef.current = here
+  })
+  const [held, setHeld] = useState<(() => void) | null>(null)
+  const release = useRef<(() => void) | null>(null)
+  // Set only while a held way out is replayed, so its own click passes.
+  const replaying = useRef(false)
+
+  useEffect(() => {
+    if (!active) return
+    const hold = (proceed: () => void) => {
+      setHeld(() => proceed)
+    }
+    release.current = setLeaveGuard(hold)
+    const onClick = (e: MouseEvent) => {
+      if (replaying.current || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const anchor = e.target instanceof Element ? e.target.closest('a[href]') : null
+      // A new tab or a download leaves the draft where it is.
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.target !== '' || anchor.hasAttribute('download')) return
+      const url = new URL(anchor.href)
+      if (url.origin !== window.location.origin || url.pathname === hereRef.current) return
+      e.preventDefault()
+      const to = routerPath(url, BASENAME)
+      // A link gone meanwhile (a closed menu) can't be clicked again: then its address, without the link's state.
+      hold(() => {
+        if (anchor.isConnected) anchor.click()
+        else void navigate(to)
+      })
+    }
+    document.addEventListener('click', onClick, true)
+    return () => {
+      document.removeEventListener('click', onClick, true)
+      release.current?.()
+      release.current = null
+    }
+  }, [active, navigate])
+
+  const discard = () => {
+    const proceed = held
+    setHeld(null)
+    release.current?.()
+    release.current = null
+    replaying.current = true
+    try {
+      proceed?.()
+    } finally {
+      replaying.current = false
+    }
+  }
+
+  return { asking: active && held !== null, stay: () => setHeld(null), discard }
+}

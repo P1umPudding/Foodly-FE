@@ -28,6 +28,7 @@ import { Lightbox } from '../components/recipe/Lightbox'
 import { ref } from '../test/images'
 import { AndroidBackButton } from './AndroidBackButton'
 import { topOverlay } from './backButton'
+import { resetLeaveGuardForTests, setLeaveGuard } from '../editor/leaveGuard'
 
 type BackListener = (event: { canGoBack: boolean }) => void
 
@@ -90,6 +91,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetLeaveGuardForTests()
   vi.unstubAllGlobals()
   plugin.listeners.clear()
   plugin.addListener.mockClear()
@@ -297,6 +299,20 @@ describe('Android back button without an overlay', () => {
       expect(plugin.exitApp).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('asks a new draft first, and goes back once it agrees (#400)', async () => {
+    let proceed: (() => void) | null = null
+    setLeaveGuard((go) => {
+      proceed = go
+    })
+    await renderAt(['/recipes', '/recipes/new'])
+    await pressBack(true)
+    expect(path()).toBe('/recipes/new')
+    expect(proceed).not.toBeNull()
+
+    await act(async () => proceed?.())
+    expect(path()).toBe('/recipes')
+  })
 
   it('goes back from register to sign-in, and leaves the app without history', async () => {
     await renderAt(['/login', '/register'])

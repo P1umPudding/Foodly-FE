@@ -466,6 +466,8 @@ describe('RecipeEditorRoute · leaving another way', () => {
     fireEvent.change(titleInput(), { target: { value: 'Entwurf' } })
 
     fireEvent.click(screen.getByText('to detail'))
+    // The typed title is at risk, so leaving asks first (#400).
+    fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
 
     expect(allPendingSaves()).toBeNull()
     expect(await screen.findByText('Detail: Pasta 5')).toBeTruthy()

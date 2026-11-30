@@ -2,6 +2,7 @@
 // @capacitor/app is imported dynamically and only on Android, so the web entry chunk stays free of Capacitor.
 import type { NavigateFunction } from 'react-router'
 import { platform } from './platform'
+import { guardLeave } from '../editor/leaveGuard'
 
 // Radix overlays carry data-state; the Lightbox sets it by hand. postxl's Select content is a listbox.
 export const OVERLAY_SELECTOR = ['dialog', 'alertdialog', 'menu', 'listbox']
@@ -38,9 +39,16 @@ export function handleBack({ canGoBack, pathname, navigate, exitApp }: BackConte
   // React Router also matches "/login/"; without trimming, that would bounce off RequireAuth like navigate('/').
   const page = pathname.replace(/\/+$/, '') || '/'
   // Register usually opens from the sign-in page, so back returns there when it can.
-  if (EXIT_PATHS.has(page) || (page === '/register' && !canGoBack)) exitApp()
-  else if (canGoBack) void navigate(-1)
-  else void navigate('/', { replace: true })
+  if (EXIT_PATHS.has(page) || (page === '/register' && !canGoBack)) {
+    exitApp()
+    return
+  }
+  const go = () => {
+    if (canGoBack) void navigate(-1)
+    else void navigate('/', { replace: true })
+  }
+  // A new draft that isn't created yet asks first (#400).
+  if (!guardLeave(go)) go()
 }
 
 export type BackHandler = (event: { canGoBack: boolean; exitApp: () => void }) => void
