@@ -3,7 +3,11 @@
 //
 // No pointer capture: the preview re-renders the list and React moves the dragged <li> (and its grip) in the DOM,
 // which drops a capture. The listeners sit on window instead, from press to release.
+//
+// Near the top or bottom edge the page scrolls along (#380), every frame while the pointer stays there, and the
+// target follows the scroll even without a pointer move.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { autoScrollStep, visibleBand } from '../lib/autoScroll'
 import { dropIndex, moveCategoryTo } from '../lib/moveCategory'
 
 type Drag<T> = { id: T; order: T[] }
@@ -35,6 +39,8 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     const from = ids.indexOf(id)
     if (!list || from < 0) return
     e.preventDefault()
+    // A row still sliding into place (FLIP) would be measured mid-way.
+    for (const row of list.children) row.getAnimations?.().forEach((a) => a.finish())
     // Relative to the list, so a scroll or an alert appearing above it mid-drag doesn't shift the targets.
     const listTop = list.getBoundingClientRect().top
     const midpoints = [...list.children].map((row) => {
@@ -44,14 +50,33 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     const initial = [...ids]
     const pointerId = e.pointerId
     let current = initial
+    let lastY = e.clientY
+    let stopped = false
+    let frame = 0
 
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return
-      const y = ev.clientY - list.getBoundingClientRect().top
+    const retarget = () => {
+      const y = lastY - list.getBoundingClientRect().top
       const next = moveCategoryTo(initial, id, dropIndex(midpoints, from, y))
       if (sameOrder(next, current)) return
       current = next
       setDrag({ id, order: next })
+    }
+    const tick = () => {
+      if (stopped) return
+      const band = visibleBand()
+      const dy = autoScrollStep(lastY, band.top, band.bottom)
+      if (dy !== 0) {
+        // 'instant': the page's `scroll-behavior: smooth` would queue a smooth scroll per frame.
+        window.scrollBy({ top: dy, behavior: 'instant' })
+        retarget()
+      }
+      frame = requestAnimationFrame(tick)
+    }
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
+      lastY = ev.clientY
+      retarget()
     }
     const onUp = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
@@ -70,6 +95,8 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     // A release outside the window (alt-tab mid-drag) may never arrive.
     const onBlur = () => stop()
     const stop = () => {
+      stopped = true
+      cancelAnimationFrame(frame)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
@@ -87,6 +114,7 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     stopRef.current = stop
     startKey.current = key
     setDrag({ id, order: initial })
+    frame = requestAnimationFrame(tick)
   }
 
   return {
