@@ -77,13 +77,19 @@ describe('connectionType natively', () => {
     expect(await connectionType()).toBe('mobile')
   })
 
-  it('registers one listener and shares one getStatus between concurrent calls', async () => {
+  it('registers one listener, shares one getStatus between concurrent calls and keeps its answer', async () => {
     const { connectionType, onConnectionTypeChange } = await load()
     onConnectionTypeChange(() => {})
     expect(await Promise.all([connectionType(), connectionType(), connectionType()])).toEqual(['wifi', 'wifi', 'wifi'])
+    expect(m.getStatus).toHaveBeenCalledOnce()
+    // Once the listener is in place, the next answer is kept.
+    await flush()
     await connectionType()
+    const calls = m.getStatus.mock.calls.length
+    expect(await connectionType()).toBe('wifi')
+    expect(await connectionType()).toBe('wifi')
+    expect(m.getStatus).toHaveBeenCalledTimes(calls)
     expect(m.addListener).toHaveBeenCalledOnce()
-    expect(m.getStatus).toHaveBeenCalledTimes(2)
   })
 
   it('stays quiet on a first event that repeats the known type', async () => {
@@ -124,6 +130,20 @@ describe('connectionType natively', () => {
     expect(await connectionType()).toBe('wifi')
     m.getStatus.mockResolvedValue(status('cellular'))
     expect(await connectionType()).toBe('mobile')
+  })
+
+  it('reports a switch to Wi-Fi made in the background', async () => {
+    m.getStatus.mockResolvedValue(status('cellular'))
+    const { connectionType, onConnectionTypeChange } = await load()
+    const fn = vi.fn()
+    onConnectionTypeChange(fn)
+    expect(await connectionType()).toBe('mobile')
+    await flush()
+    m.getStatus.mockResolvedValue(status('wifi'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+    expect(fn).toHaveBeenCalledExactlyOnceWith('wifi')
+    expect(await connectionType()).toBe('wifi')
   })
 
   it('asks again after the app returns to the foreground', async () => {

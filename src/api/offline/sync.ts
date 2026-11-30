@@ -45,8 +45,7 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
     void canUpload()
       .then((ok) => ok && upload())
       .catch(() => {})
-  // The connection check is async, so the guard is set first and the check runs inside the pass: a trigger arriving
-  // meanwhile joins it, which is fine as connectionType() lets a newer change event win.
+  // Guard before the async connection check: a trigger meanwhile joins the pass, and a newer change event wins there.
   if (running) return running
   running = (async () => {
     if (!(await canSync())) return 'skipped' as const

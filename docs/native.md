@@ -171,7 +171,8 @@ liegen damit auch in `CapacitorStorage.xml` und sind wie die Sitzung vom Android
 gilt als WLAN, `cellular`, `none` und `unknown` als mobil (sichere Seite), ebenso ein Plugin, das nicht (3 s) oder mit
 Fehler antwortet. Änderungen kommen über `networkStatusChange`; ein Wechsel zu WLAN stößt den Offline-Sync an
 (`OfflineSync.tsx`), denn er löst kein `online`-Ereignis aus. Nach der Rückkehr in den Vordergrund fragt die App den
-Typ neu ab. Im Web entscheidet `navigator.connection`: `wifi`/`ethernet` WLAN, ein anderer Typ mobil, kein Typ
+Typ neu ab (iOS meldet Wechsel im Hintergrund nicht sicher); ist es jetzt WLAN, startet der Sync ebenso. Solange der
+Listener steht, merkt sie sich die Antwort. Im Web entscheidet `navigator.connection`: `wifi`/`ethernet` WLAN, ein anderer Typ mobil, kein Typ
 (Desktop-Browser, Safari, Firefox) WLAN. Das Plugin ist über `npm run cap:sync` in `android/` und `ios/` eingetragen;
 die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 

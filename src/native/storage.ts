@@ -15,7 +15,7 @@ function run(op: () => Promise<void>): Promise<void> {
 }
 
 // A bridge that never answers must not leave the app blank (it renders only after bootstrap()) or hold a caller
-// forever. Shared by the session and the offline settings so both give up at the same time.
+// forever. Shared by the session, the offline settings and the network type so all give up at the same time.
 export const BRIDGE_TIMEOUT_MS = 3_000
 
 export function withBridgeTimeout<T>(promise: Promise<T>, plugin = 'Preferences'): Promise<T> {
