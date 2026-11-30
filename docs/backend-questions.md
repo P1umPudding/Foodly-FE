@@ -39,6 +39,10 @@ Kolja) · `später` (nicht blockierend).
 | B18 | Standard-Kategorie „Favoriten“           | offen       | ja: FE #289             | [#29](https://github.com/klassenserver7b/Foodly-backend/issues/29) |
 | B19 | Rezeptzahl fürs Profil                   | offen       | nein (FE #304)          | –             |
 | B20 | Native Origins in `CORS_ALLOWED_ORIGINS` | Hinweis     | nein (Phase 7, REST-Build) | –          |
+| B21 | Persönliche Notiz pro Rezept             | offen, Issue fehlt | nein (FE #360, Stub) | –        |
+| B22 | Öffentliche Kommentare                   | offen, Issue fehlt | nein (FE #371, Stub) | –        |
+| B23 | Nährwerte im Zutaten-Katalog             | offen, Issue fehlt | nein (FE #389, Platzhalter) | – |
+| B24 | Einheiten der eigenen Rezepte            | offen, Issue fehlt | nein (FE #379, Stub) | –        |
 | G1  | `createdAt` / `updatedAt` an Recipe     | FE-Arbeit   | –                       | –             |
 | G2  | `UserRating` DB-only                    | gelöst      | –                       | –             |
 | G3  | Tag-Icons (`GET /tags/{id}/icon`)       | gelöst      | –                       | –             |
@@ -331,6 +335,18 @@ Backend-Umbau der Zugriffsabfrage.
   und `https://localhost` (Android). Für einen REST-Build muss das Deployment beide in `CORS_ALLOWED_ORIGINS`
   aufnehmen und das Backend über HTTPS erreichbar sein. Reine Konfiguration, kein Code; kein Backend-Issue (Hinweis
   kommt beim Deployment). Details: `docs/native.md` (mit N1).
+
+- **B21–B24 (Lead, 2026-11-30):** Seit 23.11. sind im FE Platzhalter gemergt, die ein Backend brauchen, für die es
+  aber noch kein Backend-Issue gibt (der Lead kann in dieser Session keine anlegen, `gh` ist nicht verbunden):
+  - **B21 Notiz** (#348/#360): `GET|PUT /api/v1/recipes/{id}/notes/me` → `{ text, updatedAt }`, privat pro Nutzer+Rezept,
+    leerer Text löscht. Braucht nur Lesezugriff aufs Rezept.
+  - **B22 Kommentare** (#349/#371): `GET|POST /api/v1/recipes/{id}/comments`, `DELETE /api/v1/comments/{id}` (nur
+    Autor oder Rezept-Owner) → `{ id, user, text, createdAt }`, sichtbar für alle mit Zugriff aufs Rezept.
+  - **B23 Nährwerte** (#351/#389): optionale Werte je Zutat im Katalog (kcal, Fett, KH, Protein je 100 g, Dichte g/ml,
+    Stückgewicht). Aggregation pro Rezept macht das FE.
+  - **B24 Einheiten** (#350/#379): `GET /api/v1/users/me/units` → verschiedene `unit`-Werte aus den eigenen Rezepten.
+  Keiner blockiert die App (alle laufen lokal). Für B21/B22 erst die Produktfrage: echte Endpunkte jetzt anfragen
+  oder nach der Alpha?
 
 ## Gelöst / Frontend muss nachziehen
 
