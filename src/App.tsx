@@ -36,7 +36,7 @@ const HOME = { to: '/', label: 'Zur Startseite' }
 
 export function RecipeEditorRoute() {
   const { id } = useParams()
-  // RecipeEditor seeds recipeId/draft from useState once, and React Router reuses
+  // RecipeEditor seeds its draft from useState once, and React Router reuses
   // the same fiber across these sibling routes — so without a key, navigating
   // new<->edit (or between two ids) would keep stale state and autosave against
   // the wrong recipe. Key on route identity to force a clean remount.

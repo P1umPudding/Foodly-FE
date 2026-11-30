@@ -24,7 +24,7 @@ class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   // React Router keeps this instance when a sibling route renders the same element type (/login → /register,
-  // /recipes/new → /recipes/5/edit), so leaving the failed page clears the error, before the new path renders.
+  // /recipes/5/edit → /recipes/new), so leaving the failed page clears the error, before the new path renders.
   static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState) {
     return props.resetKey === state.resetKey ? null : { failed: false, resetKey: props.resetKey }
   }

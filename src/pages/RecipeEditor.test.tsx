@@ -96,7 +96,7 @@ describe('RecipeEditor · new', () => {
     })
   })
 
-  it('creates the recipe and swaps to the edit route', async () => {
+  it('creates the recipe and goes to the detail page', async () => {
     params = {}
     vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: 42 }))
     view()
@@ -107,8 +107,19 @@ describe('RecipeEditor · new', () => {
     await waitFor(() =>
       expect(foodly.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ name: 'Neues Rezept' })),
     )
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42/edit', { replace: true }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42', { replace: true }))
     expect(refreshCategories).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes to the local copy of a recipe created offline', async () => {
+    params = {}
+    vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: -1 }))
+    view()
+
+    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Offline' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/-1', { replace: true }))
   })
 
   it('will not create a nameless recipe', () => {

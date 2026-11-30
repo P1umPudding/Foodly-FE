@@ -153,11 +153,6 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
     await lazyPageLoaded()
   }
 
-  function HistoryBack() {
-    const navigate = useNavigate()
-    return <Button onClick={() => void navigate(-1)}>history-back</Button>
-  }
-
   const titleInput = () => screen.getByLabelText('Titel') as HTMLInputElement
   const fertig = () => screen.getByRole('button', { name: 'Fertig' }) as HTMLButtonElement
 
@@ -477,6 +472,11 @@ describe('RecipeEditorRoute · leaving another way', () => {
   })
 })
 
+function HistoryBack() {
+  const navigate = useNavigate()
+  return <Button onClick={() => void navigate(-1)}>history-back</Button>
+}
+
 // Leaving while the POST of a new recipe runs: the recipe is still created, but the user stays where they went (#132).
 describe('RecipeEditorRoute · Anlegen', () => {
   function deferredCreate() {
@@ -495,12 +495,14 @@ describe('RecipeEditorRoute · Anlegen', () => {
   async function renderNew() {
     render(
       <TooltipProvider>
-        <MemoryRouter useTransitions={false} initialEntries={['/recipes/new']}>
+        <MemoryRouter useTransitions={false} initialEntries={['/recipes', '/recipes/new']}>
           <Link to="/elsewhere">elsewhere</Link>
+          <HistoryBack />
           <Routes>
             <Route path="/elsewhere" element={<p>Elsewhere</p>} />
             <Route path="/recipes" element={<p>List</p>} />
             <Route path="/recipes/new" element={<RecipeEditorRoute />} />
+            <Route path="/recipes/:id" element={<p>Detail</p>} />
             <Route path="/recipes/:id/edit" element={<RecipeEditorRoute />} />
           </Routes>
         </MemoryRouter>
@@ -518,7 +520,7 @@ describe('RecipeEditorRoute · Anlegen', () => {
     await waitFor(() => expect(anlegen().getAttribute('aria-busy')).toBe('true'))
   }
 
-  it('locks the form while creating, then swaps to the edit route', async () => {
+  it('locks the form while creating, then replaces it with the detail page, so Back reaches the list', async () => {
     const { createRecipe, pending } = deferredCreate()
     await renderNew()
     await startCreate()
@@ -534,8 +536,13 @@ describe('RecipeEditorRoute · Anlegen', () => {
 
     await act(async () => pending[0].resolve(recipe({ id: 42, name: 'Neu' })))
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Anlegen' })).toBeNull())
-    expect(screen.getByRole('button', { name: 'Fertig' })).toBeTruthy()
+    expect(await screen.findByText('Detail')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Anlegen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Fertig' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'history-back' }))
+    expect(await screen.findByText('List')).toBeTruthy()
+    expect(screen.queryByLabelText('Titel')).toBeNull()
   })
 
   it('unlocks the form and reports the error by toast when creating fails', async () => {
@@ -549,6 +556,9 @@ describe('RecipeEditorRoute · Anlegen', () => {
     expect(error).toHaveBeenCalledWith('Rezept konnte nicht angelegt werden: Anlegen fehlgeschlagen')
     expect(titleInput().matches(':disabled')).toBe(false)
     expect(anlegen().getAttribute('aria-disabled')).toBe('false')
+    // Still in the editor, with what was typed.
+    expect(titleInput().value).toBe('Neu')
+    expect(screen.queryByText('Detail')).toBeNull()
   })
 
   it('does not pull the user back when they left while creating', async () => {
