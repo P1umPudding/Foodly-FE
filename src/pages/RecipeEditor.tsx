@@ -261,8 +261,9 @@ export function RecipeEditor() {
       {/* `contents`: the fieldset only disables its controls during Anlegen, it adds no box of its own. */}
       <fieldset disabled={creating} className="contents">
         {/* Desktop: main column + side column (mockup `.editor`). Phone: both columns dissolve into one flow, ordered
-            by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:gap-5">
+            by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side.
+            `phone:items-stretch`: the desktop `items-start` would shrink that flow's blocks to their content (#407). */}
+        <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
           <div className="flex flex-col gap-[18px] phone:contents">
             {isNew && incoming === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
             <BasicsCard draft={draft} onChange={patch} />
