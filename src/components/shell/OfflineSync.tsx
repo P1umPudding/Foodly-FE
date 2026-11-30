@@ -1,5 +1,6 @@
-// Starts the offline sync at app start (sign-in) and on every reconnect; foodly.offline.sync skips itself when
-// offline mode is off, in the background or on a connection the settings exclude. Waiting changes (O3) also upload
+// Starts the offline sync at app start (sign-in), on every reconnect and natively on a switch to Wi-Fi (#362), which
+// fires no `online` event; foodly.offline.sync skips itself when offline mode is off, in the background or on a
+// connection the settings exclude. Waiting changes (O3) also upload
 // when the backend becomes reachable again without an `online` event, and when the app comes back to the foreground.
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -21,7 +22,13 @@ export function OfflineSync() {
     const sync = () => void foodly.offline.sync().catch(() => {})
     sync()
     window.addEventListener('online', sync)
-    return () => window.removeEventListener('online', sync)
+    const unsubscribe = foodly.offline.onConnectionTypeChange((type) => {
+      if (type === 'wifi') sync()
+    })
+    return () => {
+      window.removeEventListener('online', sync)
+      unsubscribe()
+    }
   }, [])
 
   useEffect(() => {

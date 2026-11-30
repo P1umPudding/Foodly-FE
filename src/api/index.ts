@@ -39,6 +39,7 @@ import {
 } from './offline'
 import { cacheRecipeImages, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
+import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
   ensureQueueLoaded,
@@ -379,6 +380,7 @@ async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } 
 const offline = {
   isOffline,
   subscribe: subscribeOffline,
+  onConnectionTypeChange,
   enabled: offlineEnabled,
   imageUrl: offlineImageUrl,
   // Never rejects: without a usable store (no IndexedDB, private mode) nothing is pinned.
