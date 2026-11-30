@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, NetworkError } from '../http'
 import type { Recipe } from '../protocol'
 import { cacheRecipe, readCachedRecipe, readCatalog } from './cache'
 import { clearOfflineStore } from './db'
@@ -52,6 +53,25 @@ describe('syncOffline', () => {
     expect((await readCachedRecipe(ME, 2))?.name).toBe('bleibt')
     expect(await readCatalog(ME, 'tags')).toEqual(['t'])
     expect(await readSyncedAt(ME)).toBeTypeOf('number')
+  })
+
+  it('drops a copy the server no longer hands out, pinned or not, but keeps it on other errors (#392)', async () => {
+    for (const id of [1, 2, 3, 4]) await cacheRecipe(ME, recipe(id, `R${id}`), { opened: true, pinned: id === 2 })
+    const errors: Record<number, Error> = {
+      1: new ApiError('nicht gefunden', 404),
+      2: new ApiError('kein Zugriff', 403),
+      3: new ApiError('Serverfehler', 500),
+      4: new NetworkError('offline'),
+    }
+    const getRecipe = vi.fn(async (id: number): Promise<Recipe> => {
+      throw errors[id]
+    })
+
+    expect(await syncOffline(ME, { getRecipe, catalogs: {} })).toBe('done')
+    expect(await readCachedRecipe(ME, 1)).toBeUndefined()
+    expect(await readCachedRecipe(ME, 2)).toBeUndefined()
+    expect((await readCachedRecipe(ME, 3))?.name).toBe('R3')
+    expect((await readCachedRecipe(ME, 4))?.name).toBe('R4')
   })
 
   it('skips on a disallowed connection', async () => {

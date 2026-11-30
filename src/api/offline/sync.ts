@@ -4,7 +4,8 @@
 // a recipe nor fall back to the cache.
 import { connectionType } from '../../native/network'
 import type { Recipe, RecipeId } from '../protocol'
-import { cacheRecipe, enforceOfflineLimits, listCachedRecipes, writeCatalog } from './cache'
+import { cacheRecipe, enforceOfflineLimits, listCachedRecipes, removeCachedRecipe, writeCatalog } from './cache'
+import { isRemovedError } from './conflicts'
 import { offlineGet, offlinePut } from './db'
 import { cacheRecipeImages } from './images'
 import { ensureQueueLoaded, hasPendingCategoryOps, isTempId, pendingRecipeIds } from './queue'
@@ -14,6 +15,8 @@ export type SyncDeps = {
   getRecipe: (id: RecipeId) => Promise<Recipe>
   catalogs: Record<string, () => Promise<unknown>>
   upload?: () => Promise<unknown>
+  // The server no longer hands the recipe out (deleted, or access withdrawn). Default: an ApiError 404 or 403.
+  isRemoved?: (e: unknown) => boolean
 }
 
 export type SyncResult = 'done' | 'skipped'
@@ -66,8 +69,10 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
         const recipe = await deps.getRecipe(cached.id)
         await cacheRecipeImages(recipe)
         await cacheRecipe(userId, recipe, { onlyIfCached: true })
-      } catch {
-        // Gone or failing: the old copy stays until it is evicted.
+      } catch (e) {
+        // Removed on the server: the copy goes, pinned or not, so it can't keep showing a recipe the user no longer
+        // has (#392). Its images follow with the limit check below. Anything else (offline, 5xx) keeps the old copy.
+        if ((deps.isRemoved ?? isRemovedError)(e)) await removeCachedRecipe(userId, cached.id).catch(() => {})
       }
     }
     await enforceOfflineLimits(loadOfflineSettings().limitMb * 1_000_000)

@@ -423,6 +423,7 @@ const offline = {
     return syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
+      isRemoved: USE_MOCKS ? (e) => isRemovedError(e) || isMockNotFound(e) : isRemovedError,
       catalogs: {
         me: live.me,
         tags: live.listTags,
