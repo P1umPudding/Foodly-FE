@@ -12,6 +12,7 @@ import {
   Input,
   Label,
   Spinner,
+  Switch,
   Textarea,
   toast,
 } from '@postxl/ui-components'
@@ -22,6 +23,7 @@ import { DemoHint } from '../components/DemoHint'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { Page } from '../components/shell/Page'
 import { importedState } from '../editor/imported'
+import { handOverPhoto } from '../editor/photoHandoff'
 import { draftFromFields, type RecognizedFields } from '../editor/recognized'
 import { errorMessage } from '../lib/errorMessage'
 import { isNative } from '../native/platform'
@@ -37,6 +39,8 @@ export function RecipeFromPhoto() {
   const [photo, setPhoto] = useState<Blob | null>(null)
   const [fields, setFields] = useState<RecognizedFields>(EMPTY)
   const [error, setError] = useState<string | null>(null)
+  // Off by default: a camera photo is often several MB, and not every recipe wants its cookbook page as the image (#400).
+  const [usePhoto, setUsePhoto] = useState(false)
   const preview = usePreviewUrl(photo)
 
   const recognize = async (image: Blob) => {
@@ -80,7 +84,11 @@ export function RecipeFromPhoto() {
   const accept = () =>
     void navigate('/recipes/new', {
       replace: true,
-      state: importedState({ draft: draftFromFields(fields, Object.values(byId)), info: { kind: 'photo' } }),
+      state: importedState({
+        draft: draftFromFields(fields, Object.values(byId)),
+        info: { kind: 'photo' },
+        ...(usePhoto && photo !== null ? { photoId: handOverPhoto(photo) } : {}),
+      }),
     })
 
   const patch = (p: Partial<RecognizedFields>) => setFields((f) => ({ ...f, ...p }))
@@ -164,6 +172,12 @@ export function RecipeFromPhoto() {
                   onChange={(e) => patch({ steps: e.target.value })}
                 />
               </div>
+              {photo !== null && (
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="photo-as-image">Foto als Rezeptbild verwenden</Label>
+                  <Switch id="photo-as-image" checked={usePhoto} onCheckedChange={setUsePhoto} />
+                </div>
+              )}
               <Button className="self-end" onClick={accept}>
                 Übernehmen
               </Button>

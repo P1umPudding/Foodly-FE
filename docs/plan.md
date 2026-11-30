@@ -371,6 +371,9 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 - **Schreib-Feature → backend-blockiert**; zusätzlich offen, wo die
   OCR/Extraktion läuft (Client vs. Backend/Service).
 - **Stand 2026-11-29 (#359):** „Neues Rezept aus … Foto“ → Prüf-Ansicht (`/recipes/new/photo`, Foto neben Titel/Zutaten/Schritten) → Editor-Entwurf per Router-State `{ imported }` (`ImportedDraft`, `src/editor/imported.ts`, gemeinsam mit #358); OCR als Platzhalter `foodly.recognizeRecipe` (Mock: Beispiel, REST: Stub mit leerem Ergebnis + Demo-Hinweis), nativ Kamera über `@capacitor/camera`.
+- **#400:** Prüf-Ansicht mit Schalter „Foto als Rezeptbild verwenden“ (Standard aus): Das Foto wartet im Speicher
+  (`src/editor/photoHandoff.ts`, im Router-State nur seine id) und wird bei „Anlegen“ hochgeladen; scheitert der Upload,
+  wird das Rezept ohne Bild angelegt (Toast). Neue Entwürfe fragen vor dem Verlassen „Entwurf verwerfen?“ (Browser-Zurück: #424).
 
 ---
 

@@ -19,6 +19,9 @@ export type ImportedDraft = {
   // The source's recipe image (#394): the editor downloads and uploads it after the dialog closed. Only on the direct
   // hand-over from the URL dialog; readImported drops it, so a reload never fetches or uploads it again.
   imageUrl?: string
+  // „Foto als Rezeptbild verwenden“ (#400): the photo waits in photoHandoff, uploaded at Anlegen. After a reload the id
+  // finds nothing, and the recipe goes without.
+  photoId?: string
 }
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
@@ -38,8 +41,8 @@ export function readImported(state: unknown): ImportedDraft | null {
   if (draft.notes !== undefined && !Array.isArray(draft.notes)) return null
   if (draft.sections !== undefined && !(Array.isArray(draft.sections) && draft.sections.every(wellFormedSection)))
     return null
-  const { imageUrl: _ignored, ...rest } = imported
-  return rest as unknown as ImportedDraft
+  const { imageUrl: _ignored, photoId, ...rest } = imported
+  return (typeof photoId === 'string' ? { ...rest, photoId } : rest) as unknown as ImportedDraft
 }
 
 export function draftFromImported(imported: ImportedDraft): Draft {

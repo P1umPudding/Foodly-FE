@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import type { Draft } from '../editor/draft'
 import type { ImportedDraft } from '../editor/imported'
+import { handedPhoto } from '../editor/photoHandoff'
 import { RecipeFromPhoto } from './RecipeFromPhoto'
 
 vi.mock('../catalog/CatalogProvider', () => ({
@@ -11,8 +12,10 @@ vi.mock('../catalog/CatalogProvider', () => ({
 }))
 
 let handedOver: Draft | undefined
+let handedImport: ImportedDraft | undefined
 function EditorProbe() {
-  handedOver = (useLocation().state as { imported?: ImportedDraft } | null)?.imported?.draft as Draft | undefined
+  handedImport = (useLocation().state as { imported?: ImportedDraft } | null)?.imported
+  handedOver = handedImport?.draft as Draft | undefined
   return <p>Editor</p>
 }
 
@@ -34,12 +37,40 @@ const choosePhoto = () =>
 
 beforeEach(() => {
   handedOver = undefined
+  handedImport = undefined
   URL.createObjectURL = vi.fn(() => 'blob:photo')
   URL.revokeObjectURL = vi.fn()
 })
 afterEach(() => vi.restoreAllMocks())
 
 describe('RecipeFromPhoto', () => {
+  it('„Foto als Rezeptbild verwenden“ is off by default, and then hands over no photo (#400)', async () => {
+    vi.spyOn(foodly, 'recognizeRecipe').mockResolvedValue({ name: 'Linsensuppe', ingredients: [], steps: [] })
+    renderPage()
+    choosePhoto()
+    const toggle = await screen.findByRole('switch', { name: 'Foto als Rezeptbild verwenden' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(await screen.findByText('Editor')).toBeTruthy()
+    expect(handedImport?.photoId).toBeUndefined()
+  })
+
+  it('switched on, the photo travels to the editor beside the router state (#400)', async () => {
+    vi.spyOn(foodly, 'recognizeRecipe').mockResolvedValue({ name: 'Linsensuppe', ingredients: [], steps: [] })
+    renderPage()
+    choosePhoto()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Foto als Rezeptbild verwenden' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+
+    expect(await screen.findByText('Editor')).toBeTruthy()
+    const id = handedImport?.photoId
+    expect(typeof id).toBe('string')
+    const photo = handedPhoto(id!)
+    expect(photo).toBeInstanceOf(Blob)
+    expect((photo as File).name).toBe('rezept.jpg')
+  })
+
   it('AC1: a chosen photo leads to the review with the recognised data, then to an editor draft', async () => {
     let finish!: () => void
     vi.spyOn(foodly, 'recognizeRecipe').mockImplementation(

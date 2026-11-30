@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Routes, Route, useParams } from 'react-router'
+import { Routes, Route, useLocation, useParams } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { RedirectIfSignedIn, RequireAuth, ShellLayout } from './components/shell/RequireAuth'
 import { BareLayout } from './components/shell/BareLayout'
@@ -36,10 +36,13 @@ const HOME = { to: '/', label: 'Zur Startseite' }
 
 export function RecipeEditorRoute() {
   const { id } = useParams()
+  const { key: entry } = useLocation()
   // RecipeEditor seeds its draft from useState once, and React Router reuses
   // the same fiber across these sibling routes — so without a key, navigating
   // new<->edit (or between two ids) would keep stale state and autosave against
-  // the wrong recipe. Key on route identity to force a clean remount.
+  // the wrong recipe. Key on route identity to force a clean remount. A new recipe
+  // also per history entry: Back from an imported draft to an earlier, empty
+  // /recipes/new (after „Verwerfen“, #400) must show that empty one.
   return (
     <LazyRoute
       title={id ? 'Rezept bearbeiten' : 'Neues Rezept'}
@@ -50,7 +53,7 @@ export function RecipeEditorRoute() {
         </Page>
       }
     >
-      <RecipeEditor key={id ?? 'new'} />
+      <RecipeEditor key={id ?? `new:${entry}`} />
     </LazyRoute>
   )
 }

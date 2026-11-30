@@ -24,6 +24,7 @@ export function EditorSidebar({
   uploadDisabled,
   imageImport = null,
   onSkipImageImport,
+  photoPending = false,
 }: {
   draft: Draft
   onChange: (patch: Partial<Draft>) => void
@@ -32,6 +33,8 @@ export function EditorSidebar({
   uploadDisabled: boolean
   imageImport?: ImageImport
   onSkipImageImport?: () => void
+  // „Rezept aus Foto“ with „Foto als Rezeptbild verwenden“ (#400): uploaded at Anlegen, not before.
+  photoPending?: boolean
 }) {
   return (
     <>
@@ -47,6 +50,10 @@ export function EditorSidebar({
         />
         {/* Always mounted: a live region that appears together with its text is often not announced. On success it
             just empties; the new main image tile is the answer. */}
+        {/* Outside the live region below: it is there from the start, and must not be read again with every update. */}
+        {photoPending && (
+          <p className="mt-2 text-sm text-muted-foreground">Das Foto wird beim Anlegen als Rezeptbild hochgeladen.</p>
+        )}
         <div role="status" className="text-sm text-muted-foreground empty:hidden">
           {imageImport?.status === 'loading' && (
             <p className="mt-2 flex items-center gap-1.5">
