@@ -290,6 +290,8 @@ function LimitField({
               reset()
               setText(e.target.value.replace(/\D/g, ''))
             }}
+            // A slider click while something is typed: Radix focuses the thumb (this blur saves the typed value)
+            // before it reports the clicked value, so the click wins.
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit()
