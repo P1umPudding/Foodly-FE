@@ -1,8 +1,8 @@
 // "Aus URL importieren" (#358): a recipe page's schema.org/Recipe becomes the new draft. Most sites block a direct fetch
 // from the browser (CORS), so pasting the page source is the second way in: a switcher picks either (#403), and a
-// refusal switches to pasting by itself. A Dialog on the desktop, a bottom sheet on the phone, like
-// PasteIngredientsDialog. The caller keys it per opening.
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+// refusal switches to pasting by itself. A QR code can fill the address too (#405). A Dialog on the desktop, a bottom
+// sheet on the phone, like PasteIngredientsDialog. The caller keys it per opening.
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Button,
   Dialog,
@@ -19,6 +19,7 @@ import {
   Spinner,
   Textarea,
 } from '@postxl/ui-components'
+import { QrCode, RotateCcw } from 'lucide-react'
 import { BottomSheet } from '../BottomSheet'
 import { Segment } from '../list/Segment'
 import { foodly } from '../../api'
@@ -27,6 +28,10 @@ import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { extractRecipe, MAX_SOURCE_LENGTH } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
 import type { ImportErrorKind } from '../../api/importPage'
+import { isNative } from '../../native/platform'
+
+// Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
+const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
 
 const TITLE = 'Aus URL importieren'
 const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
@@ -63,12 +68,22 @@ export function ImportRecipeDialog({
   // The field to focus once a fetch has ended: the url field was disabled meanwhile, or is gone after a refusal. A new
   // object each time, so a second refusal on the same address moves the focus again.
   const [focusAfterFetch, setFocusAfterFetch] = useState<{ id: string } | null>(null)
+  // Web: the live scanner replaces the address field. Native: the camera prompt runs, and a code without a link leaves
+  // a hint under the field.
+  const [scanning, setScanning] = useState(false)
+  const [qrBusy, setQrBusy] = useState(false)
+  const [qrHint, setQrHint] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
+  const alive = useRef(true)
   const bodyRef = useRef<HTMLDivElement>(null)
   const hintId = useId()
 
   useEffect(() => {
-    return () => abort.current?.abort()
+    alive.current = true
+    return () => {
+      alive.current = false
+      abort.current?.abort()
+    }
   }, [])
 
   // By id: the postxl Input and Textarea don't forward their refs.
@@ -87,21 +102,23 @@ export function ImportRecipeDialog({
     onClose()
   }
 
-  const fromUrl = async () => {
+  // The address comes in explicitly: right after a scan the `url` state still holds the old one.
+  const fromUrl = async (target = url) => {
+    const address = target.trim()
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     setBusy(true)
     setError(null)
     try {
-      const text = await foodly.fetchRecipePage(url, controller.signal)
+      const text = await foodly.fetchRecipePage(address, controller.signal)
       if (controller.signal.aborted) return
-      finish(text, url.trim())
+      finish(text, address)
     } catch (e) {
       if (controller.signal.aborted) return
       if (importErrorKind(e) === 'blocked') {
         // Parseable: fetchRecipePage only reports 'blocked' after it has checked the address.
-        setBlockedUrl(url.trim())
+        setBlockedUrl(address)
         setMode('source')
         setFocusAfterFetch({ id: 'import-source' })
       } else {
@@ -113,6 +130,51 @@ export function ImportRecipeDialog({
         abort.current = null
         setBusy(false)
       }
+    }
+  }
+
+  // A scanned link goes straight into the import; a site that refuses the browser leads to pasting, as when typed.
+  const importScanned = (link: string) => {
+    setScanning(false)
+    setQrHint(null)
+    setUrl(link)
+    setBlockedUrl(null)
+    void fromUrl(link)
+  }
+
+  const scanNatively = async () => {
+    setQrBusy(true)
+    setQrHint(null)
+    setError(null)
+    try {
+      const { takeQrPhoto } = await import('../../native/camera')
+      const photo = await takeQrPhoto()
+      if (!alive.current || photo === null) return
+      const qr = await import('../../import/qr')
+      let texts: string[] = []
+      try {
+        texts = await qr.decodeQrFile(photo)
+      } catch {
+        // Not a readable picture: the same as one without a code.
+      }
+      if (!alive.current) return
+      const link = qr.firstLink(texts)
+      if (link !== null) importScanned(link)
+      else setQrHint(texts.length > 0 ? qr.QR_NO_LINK : qr.QR_NOT_FOUND)
+    } catch {
+      // The plugin's own message is English and technical; the retry right below is what helps.
+      if (alive.current) setQrHint('Die Kamera ließ sich nicht öffnen.')
+    } finally {
+      if (alive.current) setQrBusy(false)
+    }
+  }
+
+  const scan = () => {
+    if (isNative()) void scanNatively()
+    else {
+      setError(null)
+      setQrHint(null)
+      setScanning(true)
     }
   }
 
@@ -129,18 +191,22 @@ export function ImportRecipeDialog({
   }
 
   const empty = mode === 'source' ? source.trim() === '' : url.trim() === ''
+  const qrActive = scanning || qrBusy
   // The forms are noValidate: the browser's check of the url field would block pasting a page source, and the url
   // path validates itself (fetchRecipePage).
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (empty || busy) return
+    if (empty || busy || qrActive) return
     if (mode === 'source') fromSource()
     else void fromUrl()
   }
 
+  // Leaving the address also ends a scan; the scanner's unmount releases the camera.
   const switchMode = (next: Mode) => {
     setMode(next)
     setError(null)
+    setScanning(false)
+    setQrHint(null)
   }
 
   // Radix would focus the switcher, the first focusable; the address is what the user came to enter.
@@ -155,9 +221,10 @@ export function ImportRecipeDialog({
     onClose()
   }
 
-  // A stray click next to the dialog shouldn't throw away a pasted page; Abbrechen and Escape still close it.
+  // A stray click next to the dialog shouldn't throw away a pasted page or a scan; Abbrechen and Escape still close it
+  // (closing unmounts the scanner, which stops the camera).
   const onInteractOutside = (e: Event) => {
-    if (source.trim() !== '' || busy) e.preventDefault()
+    if (source.trim() !== '' || busy || qrActive) e.preventDefault()
   }
 
   const hint = mode === 'source' && blockedUrl !== null
@@ -170,25 +237,62 @@ export function ImportRecipeDialog({
         options={MODES}
         withLabels
         full
-        disabled={busy}
+        disabled={busy || qrBusy}
       />
-      {mode === 'url' ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="import-url">Webadresse des Rezepts</Label>
-          <Input
-            id="import-url"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            placeholder="https://www.beispiel.de/rezept"
-            value={url}
-            disabled={busy}
-            onChange={(e) => {
-              setUrl(e.target.value)
-              setError(null)
-              setBlockedUrl(null)
+      {mode === 'url' && scanning ? (
+        <Suspense
+          fallback={
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner className="size-4" />
+              Scanner wird geladen …
+            </p>
+          }
+        >
+          <QrScanner
+            onLink={importScanned}
+            onCancel={() => {
+              setScanning(false)
+              setFocusAfterFetch({ id: 'import-url' })
             }}
           />
+        </Suspense>
+      ) : mode === 'url' ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="import-url">Webadresse des Rezepts</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id="import-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              placeholder="https://www.beispiel.de/rezept"
+              className="min-w-0 flex-1 basis-56"
+              value={url}
+              disabled={busy}
+              onChange={(e) => {
+                setUrl(e.target.value)
+                setError(null)
+                setBlockedUrl(null)
+                setQrHint(null)
+              }}
+            />
+            <Button type="button" variant="outline" disabled={busy || qrBusy} aria-busy={qrBusy} onClick={scan}>
+              {qrBusy ? <Spinner className="size-4" /> : <QrCode aria-hidden />}
+              QR-Code scannen
+            </Button>
+          </div>
+          {/* Always there, so a screen reader announces the hint when it appears. */}
+          <div className="flex flex-wrap items-center gap-2 empty:hidden">
+            <p role="status" className="text-sm text-muted-foreground empty:hidden">
+              {qrHint}
+            </p>
+            {qrHint !== null && (
+              <Button type="button" variant="ghost" size="sm" disabled={qrBusy} onClick={scan}>
+                <RotateCcw aria-hidden />
+                Erneut scannen
+              </Button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -240,7 +344,7 @@ export function ImportRecipeDialog({
     </Button>
   )
   const submit = (
-    <Button type="submit" disabled={empty} aria-busy={busy} className="gap-1.5">
+    <Button type="submit" disabled={empty || qrActive} aria-busy={busy} className="gap-1.5">
       {busy && <Spinner className="size-4" />}
       Importieren
     </Button>
