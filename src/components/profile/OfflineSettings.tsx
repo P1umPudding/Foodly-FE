@@ -239,12 +239,11 @@ function LimitField({
   // The value the hint was raised for; any other value (the slider moved) hides it.
   const [hintAt, setHintAt] = useState<number | null>(null)
   const flashTimer = useRef<number | null>(null)
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    return () => {
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
-    },
-    [],
-  )
+    }
+  }, [])
   const hintShown = hintAt === value && !disabled
 
   const reset = () => {

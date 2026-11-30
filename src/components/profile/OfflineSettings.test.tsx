@@ -156,23 +156,28 @@ describe('Speicher-Limit als Texteingabe', () => {
     expect(field().value).toBe('1500')
   })
 
-  it.each(['150', '199', '6000', '', 'abc'])('refuses %j, shows the range and goes back to the last value', async (text) => {
-    await renderEnabled()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    type(text)
-    enter()
-    expect(field().getAttribute('aria-invalid')).toBe('true')
-    const hint = screen.getByText('200 MB bis 5 GB')
-    expect(field().getAttribute('aria-describedby')).toBe(hint.id)
-    // Enter during the flash does nothing.
-    enter()
-    act(() => vi.advanceTimersByTime(600))
-    expect(field().value).toBe('1000')
-    expect(field().getAttribute('aria-invalid')).toBeNull()
-    expect(screen.getByText('200 MB bis 5 GB')).toBe(hint)
-    expect(slider().getAttribute('aria-valuenow')).toBe('1000')
-    expect(saved()).toBeUndefined()
-  })
+  it.each(['150', '199', '6000', '', 'abc'])(
+    'refuses %j, shows the range and goes back to the last value',
+    async (text) => {
+      await renderEnabled()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      type(text)
+      enter()
+      expect(field().getAttribute('aria-invalid')).toBe('true')
+      const hint = screen.getByText('200 MB bis 5 GB')
+      expect(field().getAttribute('aria-describedby')).toBe(hint.id)
+      // Enter during the flash does nothing.
+      enter()
+      act(() => {
+        vi.advanceTimersByTime(600)
+      })
+      expect(field().value).toBe('1000')
+      expect(field().getAttribute('aria-invalid')).toBeNull()
+      expect(screen.getByText('200 MB bis 5 GB')).toBe(hint)
+      expect(slider().getAttribute('aria-valuenow')).toBe('1000')
+      expect(saved()).toBeUndefined()
+    },
+  )
 
   it('keeps what is typed during the flash', async () => {
     await renderEnabled()
@@ -181,7 +186,9 @@ describe('Speicher-Limit als Texteingabe', () => {
     enter()
     fireEvent.change(field(), { target: { value: '1500' } })
     expect(screen.queryByText('200 MB bis 5 GB')).toBeNull()
-    act(() => vi.advanceTimersByTime(600))
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
     expect(field().value).toBe('1500')
     enter()
     expect(saved()).toBe(1500)
@@ -192,7 +199,9 @@ describe('Speicher-Limit als Texteingabe', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     type('9')
     enter()
-    act(() => vi.advanceTimersByTime(600))
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
     screen.getByText('200 MB bis 5 GB')
     fireEvent.keyDown(slider(), { key: 'End' })
     expect(field().value).toBe('5000')
