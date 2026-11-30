@@ -47,7 +47,7 @@ describe('MyNote', () => {
     render(<MyNote recipeId={5} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     expect((screen.getByRole('textbox', { name: 'Meine Notiz' }) as HTMLTextAreaElement).value).toBe('Alt')
-    await vi.advanceTimersByTimeAsync(900)
+    await act(() => vi.advanceTimersByTimeAsync(900))
     expect(foodly.setMyNote).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Meine Notiz' }), { target: { value: '' } })
@@ -71,6 +71,7 @@ describe('MyNote', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Notiz konnte nicht geladen werden')
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
     expect(await screen.findByRole('button', { name: 'Notiz hinzufügen' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(foodly.getMyNote).toHaveBeenCalledTimes(2)
   })
 

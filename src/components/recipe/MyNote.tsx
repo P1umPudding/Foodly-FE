@@ -79,7 +79,7 @@ export function MyNote({ recipeId }: { recipeId: RecipeId }) {
 
 function MyNoteSection({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
   return (
-    <section className="mt-10" aria-labelledby="my-note-title" aria-busy={busy}>
+    <section className="mt-10" aria-labelledby="my-note-title" aria-busy={busy || undefined}>
       <SectionTitle id="my-note-title" className="mb-3">
         Meine Notiz
       </SectionTitle>
