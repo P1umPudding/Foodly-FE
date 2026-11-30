@@ -87,6 +87,12 @@ Maintainer erst mit Axum 0.9) und #289 (Backend #29). Backend `main`/`web-api` s
 Alpha bis auf Backend-Blöcke erreicht. Nächster Block (Daniel, 23.11.): Phase 7 (native App); die Alpha-Abnahme gegen das
 echte Backend entfällt vorerst, weil noch kein Backend erreichbar ist.
 
+
+**Stand 2026-11-30:** Phase 7 (N1–N7, #323–#329, dazu PWA #345) und Phase 8 (O1–O4, #354–#357) sind gemergt, dazu
+Platzhalter aus Phase 9 und den Feature-Vorschlägen (Notiz #348, Kommentare #349, Glossar #350, Nährwerte #351,
+URL-/Foto-Import #358/#359). Offen: rund 25 `followup`-Issues, 6 agent-ready (#394, #403–#407), PWA #408 und die
+backend-blockierten #49, #289, #369. Backend `main` seit 13.11. nur mit Clippy-Commits (24.11.), nichts entsperrt.
+Für die neuen Platzhalter fehlen Backend-Issues (B21–B24 in `backend-questions.md`).
 Details je Phase in `phases/`.
 
 ---
@@ -240,7 +246,7 @@ Nachtrag #345: minimaler Service Worker ohne Cache, damit Chromium-Browser „Ap
 Die Web-App für Mobile schärfen: Touch-Targets, responsives Layout, Performance,
 ggf. PWA-Grundlagen. Voraussetzung fürs native Wrappen.
 
-## Phase 7 — Als native Mobile-App wrappen  (geschnitten, läuft)
+## Phase 7 — Als native Mobile-App wrappen  ✅ erledigt (Gerätetest durch die Owner)
 
 Die SPA als native App verpacken (z.B. Capacitor) für iOS/Android: App-Store-
 Präsenz, native Shell, Zugriff auf Geräte-APIs.
@@ -250,7 +256,7 @@ Issues N1–N7 (#323–#329) in `docs/superpowers/plans/2026-11-23-phase-7-nativ
 Standard, Timer-Benachrichtigung im Hintergrund). Nur Test-Builds, Store als eigener Block (E3). App-ID (E1, Daniel
 2026-11-23): `io.github.p1umpudding.foodly`, Name „Foodly“; N1 (#323) ist damit frei. Gerätetest durch die Owner nach `docs/native.md`, Journeys in `docs/qa/journeys.md`.
 
-## Phase 8 — Offline-Modus (native App)
+## Phase 8 — Offline-Modus (native App)  ✅ erledigt (Folge-Issues offen)
 
 **Stand 2026-11-28:** O1 (#354): Offline-Einstellungen im Profil + IndexedDB-Speicher (`src/api/offline`), noch ohne Sync.
 O2 (#355): Rezepte offline lesen (50 zuletzt geöffnete + „Offline behalten“, Limit-Eviction, Katalog, Bilder, Sync bei Start/Reconnect/Button, Banner).
