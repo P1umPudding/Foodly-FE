@@ -66,6 +66,8 @@ describe('TagText tag icons in REST mode', () => {
     fireEvent.error(await screen.findByRole('img', { name: 'vegan' }))
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.textContent).toBe('vegan')
+    // No dark backing behind the text fallback.
+    expect(container.innerHTML).not.toContain('tag-icon-bg')
   })
 
   it('shows the name without a request for tags without an icon or forced names', () => {
@@ -111,5 +113,36 @@ describe('TagText tag icons in REST mode', () => {
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.textContent).toBe('vegan vegan')
     expect(spy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TagIcon dark backing (#388)', () => {
+  const classes = (el: Element) => el.className.split(/\s+/).filter(Boolean)
+
+  it('puts a light disc behind the icon in dark mode only', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
+    render(<TagText value="{vegan}" />)
+    const img = await screen.findByRole('img', { name: 'vegan' })
+    const wrapper = img.parentElement!
+    expect(classes(wrapper)).toEqual(
+      expect.arrayContaining(['dark:rounded-full', 'dark:bg-tag-icon-bg', 'dark:ring-2', 'dark:ring-tag-icon-bg']),
+    )
+    // Light mode stays unchanged: no backing class without the dark: variant.
+    for (const c of [...classes(wrapper), ...classes(img)]) expect(c).not.toMatch(/^(bg-|ring-|rounded)/)
+  })
+
+  it('keeps the icon size and alignment per size', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
+    render(
+      <>
+        <TagText value="{vegan}" />
+        <TagText value="{vegan}" size="xs" />
+      </>,
+    )
+    await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
+    const [sm, xs] = screen.getAllByRole('img')
+    expect(classes(sm)).toEqual(expect.arrayContaining(['block', 'w-auto', 'h-[1.15em]']))
+    expect(classes(sm.parentElement!)).toEqual(expect.arrayContaining(['inline-block', 'align-[-0.22em]']))
+    expect(classes(xs)).toEqual(expect.arrayContaining(['h-3']))
   })
 })

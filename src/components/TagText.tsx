@@ -9,10 +9,10 @@ import { TAG_TOKEN } from './tagTokens'
 // but always through this one component so the dimensions live in one place and
 // are never hand-written inline at each call site.
 const TAG_ICON_SIZE = {
-  xs: 'h-3', // tag chips (12 px)
-  sm: 'h-[1.15em] align-[-0.22em]', // ingredients, steps, notes
-  md: 'h-[1.2em] align-[-0.25em]', // time, portions, section headings
-  lg: 'h-[1.2em] align-[-0.23em]', // title (optically centred on cap height)
+  xs: { height: 'h-3', align: '' }, // tag chips (12 px)
+  sm: { height: 'h-[1.15em]', align: 'align-[-0.22em]' }, // ingredients, steps, notes
+  md: { height: 'h-[1.2em]', align: 'align-[-0.25em]' }, // time, portions, section headings
+  lg: { height: 'h-[1.2em]', align: 'align-[-0.23em]' }, // title (optically centred on cap height)
 } as const
 
 export type TagSize = keyof typeof TAG_ICON_SIZE
@@ -32,13 +32,22 @@ export function TagIcon({
 }) {
   const src = useTagIcon(tag)
   if (!src) return <>{fallback}</>
+  const { height, align } = TAG_ICON_SIZE[size]
+  // Backend SVGs keep their own colours (currentColor doesn't reach into an <img>), so a dark icon gets a light disc
+  // in dark mode (#388). It sits on a wrapper because rounding the <img> would crop the icon, and it is a ring rather
+  // than padding so the icon keeps its size and lines don't move. The wrapper has no line box, so its baseline is
+  // its bottom edge, as the <img>'s was: the align classes behave the same.
   return (
-    <img
-      src={src}
-      alt={alt}
-      onError={() => markTagIconBroken(tag)}
-      className={`inline-block w-auto ${TAG_ICON_SIZE[size]}`}
-    />
+    <span
+      className={`inline-block shrink-0 ${align} dark:rounded-full dark:bg-tag-icon-bg dark:ring-2 dark:ring-tag-icon-bg`}
+    >
+      <img
+        src={src}
+        alt={alt}
+        onError={() => markTagIconBroken(tag)}
+        className={`block w-auto ${height}`}
+      />
+    </span>
   )
 }
 

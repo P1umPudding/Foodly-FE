@@ -38,6 +38,7 @@ gilt: nichts Neues im alten Stil bauen.
 | `bg-card` + `border` | Karten, Listen-Container, Eingabeflächen |
 | `bg-muted` / `bg-secondary` | ruhige Flächen: Skeletons, Foto-Platzhalter |
 | `bg-tag` | Tag-Chips (`TagChip`) |
+| `dark:bg-tag-icon-bg` + `dark:ring-2 dark:ring-tag-icon-bg` | nur dunkel: helle, runde Unterlage hinter Tag-Icons (`TagIcon`), weil Backend-SVGs ihre eigenen, evtl. dunklen Farben behalten (#388). Der 2-px-Ring liegt außerhalb der Layout-Größe und nimmt in Chips etwa die Hälfte von `gap-1` ein |
 | `bg-seg` + `shadow-seg` | Segment-Schalter: Spur `bg-seg`, aktives Segment `bg-card` mit `shadow-seg` (dunkel ohne Schatten) |
 | `bg-accent` | Hover-Fläche von Ghost-Buttons |
 | `bg-hover` | Hover-Fläche der Rezeptzeilen (Liste, Kompakt), der Filterknöpfe und des Links „Alle Filter zurücksetzen“ (Mockup `--hover`) |
@@ -71,7 +72,7 @@ Nicht-Text. Siehe auch den Hinweis in `src/components/recipe/IngredientLine.tsx`
 | `rounded-sm` | 4 | Chips, Tags, Badges, Checkboxen |
 | `rounded-md` / `rounded` | 6 | **jedes** Bedienelement: Buttons, Inputs, Textareas, Zeilen, Nav-Punkte, Segmente |
 | `rounded-lg` | 8 | Karten, Fotos, Sheets, Popover, Dialoge |
-| `rounded-full` | – | nur Avatare, Kategorie-Punkte, Schrittnummern, Switches, der Handy-FAB |
+| `rounded-full` | – | nur Avatare, Kategorie-Punkte, Schrittnummern, Switches, der Handy-FAB, die Unterlage der Tag-Icons (dunkel) |
 
 `rounded-xl` und größer sind auf 8 px gedeckelt; nicht verwenden. Verschachtelt: außen = innen + Abstand
 (Segment-Schalter 6 + 2 = 8).
