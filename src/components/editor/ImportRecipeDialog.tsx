@@ -1,7 +1,8 @@
 // "Aus URL importieren" (#358): a recipe page's schema.org/Recipe becomes the new draft. Most sites block a direct fetch
-// from the browser (CORS), so pasting the page source is the second way in, offered right after such a refusal. A
-// Dialog on the desktop, a bottom sheet on the phone, like PasteIngredientsDialog. The caller keys it per opening.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+// from the browser (CORS), so pasting the page source is the second way in: a switcher picks either (#403), and a
+// refusal switches to pasting by itself. A Dialog on the desktop, a bottom sheet on the phone, like
+// PasteIngredientsDialog. The caller keys it per opening.
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Button,
   Dialog,
@@ -19,6 +20,7 @@ import {
   Textarea,
 } from '@postxl/ui-components'
 import { BottomSheet } from '../BottomSheet'
+import { Segment } from '../list/Segment'
 import { foodly } from '../../api'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -28,6 +30,12 @@ import type { ImportErrorKind } from '../../api/importPage'
 
 const TITLE = 'Aus URL importieren'
 const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
+
+type Mode = 'url' | 'source'
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'url', label: 'Adresse' },
+  { value: 'source', label: 'Quelltext einfügen' },
+]
 
 // Lives in the lazily loaded importPage module, so it is recognised by name rather than by instanceof.
 const importErrorKind = (e: unknown): ImportErrorKind | null =>
@@ -46,16 +54,26 @@ export function ImportRecipeDialog({
   const { byId: tagsById } = useTags()
   const { byId: ingredientsById } = useIngredients()
   const [url, setUrl] = useState('')
-  const [pasting, setPasting] = useState(false)
+  const [mode, setMode] = useState<Mode>('url')
   const [source, setSource] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [blocked, setBlocked] = useState(false)
+  // The address the browser refused; the hint and its link stay tied to it until the address changes.
+  const [blockedUrl, setBlockedUrl] = useState<string | null>(null)
+  // Counts refusals, so a second one on the same address moves focus to the source field again.
+  const [blockCount, setBlockCount] = useState(0)
   const abort = useRef<AbortController | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const hintId = useId()
 
   useEffect(() => {
     return () => abort.current?.abort()
   }, [])
+
+  // The url field the focus was on is gone after the switch. The postxl Textarea doesn't forward its ref.
+  useEffect(() => {
+    if (blockCount > 0) bodyRef.current?.querySelector('textarea')?.focus()
+  }, [blockCount])
 
   const finish = (text: string, sourceUrl: string | null) => {
     const recipe = extractRecipe(text)
@@ -80,12 +98,14 @@ export function ImportRecipeDialog({
       finish(text, url.trim())
     } catch (e) {
       if (controller.signal.aborted) return
-      const kind = importErrorKind(e)
-      if (kind === 'blocked') {
-        setBlocked(true)
-        setPasting(true)
+      if (importErrorKind(e) === 'blocked') {
+        // Parseable: fetchRecipePage only reports 'blocked' after it has checked the address.
+        setBlockedUrl(new URL(url.trim()).href)
+        setBlockCount((n) => n + 1)
+        setMode('source')
+      } else {
+        setError(e instanceof Error ? e.message : 'Import fehlgeschlagen.')
       }
-      setError(e instanceof Error ? e.message : 'Import fehlgeschlagen.')
     } finally {
       if (abort.current === controller) {
         abort.current = null
@@ -106,14 +126,25 @@ export function ImportRecipeDialog({
     }
   }
 
-  const empty = pasting ? source.trim() === '' : url.trim() === ''
+  const empty = mode === 'source' ? source.trim() === '' : url.trim() === ''
   // The forms are noValidate: the browser's check of the url field would block pasting a page source, and the url
   // path validates itself (fetchRecipePage).
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (empty || busy) return
-    if (pasting) fromSource()
+    if (mode === 'source') fromSource()
     else void fromUrl()
+  }
+
+  const switchMode = (next: Mode) => {
+    setMode(next)
+    setError(null)
+  }
+
+  // Radix would focus the switcher, the first focusable; the address is what the user came to enter.
+  const onOpenAutoFocus = (e: Event) => {
+    e.preventDefault()
+    ;(e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('#import-url')?.focus()
   }
 
   const onOpenChange = (next: boolean) => {
@@ -127,30 +158,53 @@ export function ImportRecipeDialog({
     if (source.trim() !== '' || busy) e.preventDefault()
   }
 
+  const hint = mode === 'source' && blockedUrl !== null
   const body = (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="import-url">Webadresse des Rezepts</Label>
-        <Input
-          id="import-url"
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          placeholder="https://www.beispiel.de/rezept"
-          value={url}
-          disabled={busy}
-          onChange={(e) => {
-            setUrl(e.target.value)
-            setError(null)
-          }}
-        />
-      </div>
-      {pasting ? (
+    <div ref={bodyRef} className="flex flex-col gap-3">
+      <Segment
+        aria-label="Importweg"
+        value={mode}
+        onChange={switchMode}
+        options={MODES}
+        withLabels
+        full
+        disabled={busy}
+      />
+      {mode === 'url' ? (
         <div className="flex flex-col gap-1.5">
-          {blocked && (
-            <p className="text-sm text-muted-foreground">
-              Öffne die Seite im Browser, kopiere den Seitenquelltext (Strg+U, dann alles markieren) und füge ihn hier
-              ein.
+          <Label htmlFor="import-url">Webadresse des Rezepts</Label>
+          <Input
+            id="import-url"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder="https://www.beispiel.de/rezept"
+            value={url}
+            disabled={busy}
+            onChange={(e) => {
+              setUrl(e.target.value)
+              setError(null)
+              setBlockedUrl(null)
+            }}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {hint && (
+            <p id={hintId} className="text-sm text-muted-foreground">
+              {new URL(blockedUrl).hostname.replace(/^www\./, '')} erlaubt keinen Abruf aus dem Browser. In der Foodly-App
+              klappt es direkt. Hier:{' '}
+              {/* A link inside the sentence, like the source link on the recipe page. Only the web gets here (natively
+                  the page is fetched without CORS), so no in-app browser. */}
+              <a
+                href={blockedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-sm underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+              >
+                Seite öffnen
+              </a>
+              , Quelltext (Strg+U) kopieren und einfügen.
             </p>
           )}
           <Label htmlFor="import-source">Seitenquelltext einfügen</Label>
@@ -159,24 +213,15 @@ export function ImportRecipeDialog({
             rows={6}
             maxLength={MAX_SOURCE_LENGTH}
             placeholder={'<html> … <script type="application/ld+json"> … </html>'}
+            aria-describedby={hint ? hintId : undefined}
             value={source}
             onChange={(e) => {
               setSource(e.target.value)
               setError(null)
             }}
           />
+          {typedUrl !== null && <p className="text-xs break-all text-muted-foreground">Quelle: {typedUrl}</p>}
         </div>
-      ) : (
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="self-start px-0"
-          disabled={busy}
-          onClick={() => setPasting(true)}
-        >
-          Stattdessen Seitenquelltext einfügen
-        </Button>
       )}
       {error !== null && (
         <p role="alert" className="text-sm text-destructive">
@@ -195,7 +240,7 @@ export function ImportRecipeDialog({
   const submit = (
     <Button type="submit" disabled={empty} aria-busy={busy} className="gap-1.5">
       {busy && <Spinner className="size-4" />}
-      {pasting ? 'Übernehmen' : 'Importieren'}
+      Importieren
     </Button>
   )
 
@@ -203,7 +248,11 @@ export function ImportRecipeDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
-        <DialogContent showCloseButton={false} onInteractOutside={onInteractOutside}>
+        <DialogContent
+          showCloseButton={false}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onInteractOutside={onInteractOutside}
+        >
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
@@ -222,7 +271,12 @@ export function ImportRecipeDialog({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheet title={TITLE} description={HINT} onInteractOutside={onInteractOutside}>
+      <BottomSheet
+        title={TITLE}
+        description={HINT}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onInteractOutside={onInteractOutside}
+      >
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           {/* Visible copy of the sheet's sr-only description, hidden from screen readers so it isn't read twice. */}
           <p aria-hidden className="text-sm text-muted-foreground">
