@@ -225,6 +225,8 @@ alles wie bisher.
   auch die Offline-Einstellungen (`loadPref`/`savePref`, dieselbe Warteschlange).
   `auth.ts` liest nativ aus einem Speicher-Cache, den `bootstrap()` vor dem ersten Render lädt, und schreibt durch;
   eine alte Sitzung aus `localStorage` wird übernommen. Details: [`native.md`](native.md).
+- `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
+  (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
 
 ## 7. Tests
 

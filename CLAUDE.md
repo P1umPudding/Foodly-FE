@@ -101,7 +101,8 @@ There's no server code and no secrets in the repo.
   (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
-  the session and the offline settings in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“;
+  the session and the offline settings in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“
+  and the QR scan of the URL import;
   `network.ts`: Wi-Fi vs. mobile from `navigator.connection`, unknown = mobile). Lint
   forbids `@capacitor/*` imports elsewhere. See
   [`docs/decisions/0005-native-shell.md`](docs/decisions/0005-native-shell.md)
