@@ -1,7 +1,7 @@
 // "Aus URL importieren" (#358) in the new-recipe editor: the page's schema.org/Recipe fills the draft, and imported
 // nutrition is saved right after Anlegen.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { TooltipProvider } from '@postxl/ui-components'
+import { TooltipProvider, toast } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditor } from './RecipeEditor'
 import { foodly } from '../api'
@@ -131,7 +131,7 @@ describe('RecipeEditor · Aus URL importieren', () => {
     await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42/edit', { replace: true }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42', { replace: true }))
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Linsensuppe mit Möhren',
@@ -144,6 +144,23 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(save.mock.invocationCallOrder[0]).toBeLessThan(
       navigate.mock.invocationCallOrder[navigate.mock.invocationCallOrder.length - 1],
     )
+  })
+
+  it('still goes to the detail page when the nutrition is skipped offline, and says so', async () => {
+    vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
+    vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: -1 } as Recipe)
+    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('skipped')
+    const info = vi.spyOn(toast, 'info').mockImplementation(() => 0)
+    view()
+
+    openImport()
+    typeUrl('https://www.example.org/linsen')
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
+    await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/-1', { replace: true }))
+    expect(info).toHaveBeenCalledWith('Offline angelegt: Die Nährwerte der Quelle werden nicht übernommen.')
   })
 
   it('drops the imported nutrition when the recipe has no portion count at Anlegen', async () => {
@@ -159,7 +176,7 @@ describe('RecipeEditor · Aus URL importieren', () => {
     fireEvent.change(screen.getByLabelText('Anzahl'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/43/edit', { replace: true }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/43', { replace: true }))
     expect(save).not.toHaveBeenCalled()
   })
 

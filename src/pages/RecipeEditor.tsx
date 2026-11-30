@@ -33,9 +33,9 @@ export function RecipeEditor() {
   const currentUserId = useCurrentUserId()
   const refreshCategories = useRefreshCategories()
 
-  // One component, two modes. `recipeId` is null on /recipes/new until Anlegen
-  // succeeds, and that null is exactly what keeps autosave switched off.
-  const [recipeId, setRecipeId] = useState<RecipeId | null>(id ? Number(id) : null)
+  // One component, two modes. `recipeId` is null on /recipes/new for the editor's whole life (Anlegen leaves for the
+  // detail page, and the route remounts per id), and that null is exactly what keeps autosave switched off.
+  const recipeId: RecipeId | null = id ? Number(id) : null
   const isNew = id === undefined
 
   const {
@@ -180,7 +180,7 @@ export function RecipeEditor() {
     setCreating(true)
     try {
       const created = await foodly.createRecipe(toCreateRecipe(draft))
-      // Before navigating: the editor remounts per id and would lose the values.
+      // Before navigating: the detail page reads the recipe once on arrival, so the source's values must be saved.
       // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's.
       if (importedNutrition !== null && draft.sizeMode === 'portions' && draft.sizeNumber !== null) {
         try {
@@ -192,8 +192,8 @@ export function RecipeEditor() {
       }
       // A new recipe can't be given a category yet, so this changes nothing today; keeps the sidebar right once it can.
       refreshCategories()
-      setRecipeId(created.id)
-      if (alive.current) void navigate(`/recipes/${created.id}/edit`, { replace: true })
+      // replace: Back leads to where the user came from, not to the empty new-recipe editor.
+      if (alive.current) void navigate(`/recipes/${created.id}`, { replace: true })
     } catch (e) {
       toast.error(`Rezept konnte nicht angelegt werden: ${errorMessage(e, 'unbekannter Fehler')}`)
     } finally {
