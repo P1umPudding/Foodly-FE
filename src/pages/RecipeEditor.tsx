@@ -57,6 +57,12 @@ export function RecipeEditor() {
   // The photo of „Rezept aus Foto“, when it should become the recipe image (#400): uploaded at Anlegen.
   const [photo] = useState(() => (incoming?.photoId ? handedPhoto(incoming.photoId) : null))
   const uploadedPhoto = useRef<ImageRef | null>(null)
+  // A discarded draft lets go of the photo too (several MB); the `photo` state keeps its own reference meanwhile.
+  useEffect(() => {
+    return () => {
+      if (incoming?.photoId) releasePhoto(incoming.photoId)
+    }
+  }, [incoming])
   // What a new recipe started with: any edit replaces the draft object, so "changed" is a reference check.
   const [startDraft] = useState(draft)
   // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
@@ -271,6 +277,7 @@ export function RecipeEditor() {
       }
       const withPhoto = uploadedPhoto.current === null ? draft : addImage(draft, uploadedPhoto.current)
       const created = await foodly.createRecipe(toCreateRecipe(withPhoto))
+      // Also after a failed upload: the recipe exists now, the photo has had its chance.
       if (incoming?.photoId) releasePhoto(incoming.photoId)
       if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
       // Before navigating: the detail page reads the recipe once on arrival, so the source's values must be saved.

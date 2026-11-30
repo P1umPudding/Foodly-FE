@@ -57,6 +57,10 @@ async function renderAt(entries: InitialEntry[]) {
     <TooltipProvider>
       <MemoryRouter useTransitions={false} initialEntries={entries} initialIndex={entries.length - 1}>
         <Link to="/elsewhere">elsewhere</Link>
+        <Link to="/recipes/new">new recipe</Link>
+        <a href="/elsewhere" target="_blank" onClick={(e) => e.preventDefault()}>
+          new tab
+        </a>
         <BackArrow />
         <Routes>
           <Route path="/elsewhere" element={<p>Elsewhere</p>} />
@@ -173,8 +177,22 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
 
   it('a link to a new tab or with a modifier is let through', async () => {
     await renderAt(['/recipes', imported])
-    fireEvent.click(screen.getByText('elsewhere'), { ctrlKey: true })
+    fireEvent.click(screen.getByText('new tab'))
     expect(dialog()).toBeNull()
+    const ctrlClick = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })
+    // Prevented up front, so jsdom doesn't try to open the page; the guard still sees the click and must ignore it.
+    ctrlClick.preventDefault()
+    fireEvent(screen.getByText('elsewhere'), ctrlClick)
+    expect(dialog()).toBeNull()
+  })
+
+  it('„Neues Rezept“ on a draft at risk asks too: it would start over', async () => {
+    await renderAt(['/recipes', imported])
+    fireEvent.click(screen.getByText('new recipe'))
+    expect(dialog()).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter bearbeiten' }))
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(title()).toBe('Linsensuppe')
   })
 })
 

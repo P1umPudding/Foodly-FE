@@ -19,9 +19,9 @@ export function routerPath(url: URL, basename: string): To {
 
 export function useLeaveGuard(active: boolean) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  // The address bar's path of this page, to tell a link elsewhere from one to here.
-  const here = `${BASENAME.replace(/\/+$/, '')}${pathname}`
+  const { pathname, search } = useLocation()
+  // This page as the address bar has it, to tell a jump within it from a way out. Encoded like `URL.pathname`.
+  const here = encodeURI(`${BASENAME.replace(/\/+$/, '')}${pathname}`) + search
   const hereRef = useRef(here)
   useEffect(() => {
     hereRef.current = here
@@ -43,10 +43,14 @@ export function useLeaveGuard(active: boolean) {
       // A new tab or a download leaves the draft where it is.
       if (!(anchor instanceof HTMLAnchorElement) || anchor.target !== '' || anchor.hasAttribute('download')) return
       const url = new URL(anchor.href)
-      if (url.origin !== window.location.origin || url.pathname === hereRef.current) return
+      if (url.origin !== window.location.origin) return
+      // Only a jump to an anchor stays on the page. A link to this very page is a way out too: it makes a new history
+      // entry, and a new recipe's editor remounts per entry (the sidebar's „Neues Rezept“ on /recipes/new).
+      if (url.pathname + url.search === hereRef.current && url.hash !== '') return
       e.preventDefault()
       const to = routerPath(url, BASENAME)
-      // A link gone meanwhile (a closed menu) can't be clicked again: then its address, without the link's state.
+      // A link gone meanwhile (a closed menu) can't be clicked again: then its address, without the link's state and
+      // replace.
       hold(() => {
         if (anchor.isConnected) anchor.click()
         else void navigate(to)

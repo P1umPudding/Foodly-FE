@@ -50,8 +50,11 @@ export function EditorSidebar({
         />
         {/* Always mounted: a live region that appears together with its text is often not announced. On success it
             just empties; the new main image tile is the answer. */}
+        {/* Outside the live region below: it is there from the start, and must not be read again with every update. */}
+        {photoPending && (
+          <p className="mt-2 text-sm text-muted-foreground">Das Foto wird beim Anlegen als Rezeptbild hochgeladen.</p>
+        )}
         <div role="status" className="text-sm text-muted-foreground empty:hidden">
-          {photoPending && <p className="mt-2">Das Foto wird beim Anlegen als Rezeptbild hochgeladen.</p>}
           {imageImport?.status === 'loading' && (
             <p className="mt-2 flex items-center gap-1.5">
               <Spinner className="size-4" />
