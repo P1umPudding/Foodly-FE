@@ -56,3 +56,112 @@ export async function fetchRecipePage(input: string, signal?: AbortSignal): Prom
   if (!response.ok) throw new ImportError('http')
   return response.text()
 }
+
+// --- Recipe image (#394) ---
+// The image named in the page's schema.org block, downloaded on the device like the page itself, then uploaded by the
+// caller (foodly.importImage). Natively CapacitorHttp ignores CORS; on the web only image hosts that allow it work.
+
+export type ImageImportErrorKind = 'invalid' | 'offline' | 'timeout' | 'blocked' | 'http' | 'tooLarge' | 'type'
+
+export class ImageImportError extends Error {
+  constructor(readonly kind: ImageImportErrorKind) {
+    super('Bild konnte nicht übernommen werden.')
+    this.name = 'ImageImportError'
+  }
+}
+
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+// Only what the editor's own photo upload accepts: no SVG (script-capable) or formats the app doesn't show elsewhere.
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const IMAGE_TIMEOUT_MS = 15_000
+
+function imageType(header: string | null | undefined): string {
+  const type = (header ?? '').split(';')[0].trim().toLowerCase()
+  const normalized = type === 'image/jpg' ? 'image/jpeg' : type
+  if (!IMAGE_TYPES.includes(normalized)) throw new ImageImportError('type')
+  return normalized
+}
+
+function checkLength(header: string | null | undefined) {
+  if (header && Number(header) > MAX_IMAGE_BYTES) throw new ImageImportError('tooLarge')
+}
+
+// CapacitorHttp can't be cancelled: the race lets the caller stop waiting. The loser's later rejection is swallowed so
+// it never surfaces as unhandled.
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  promise.catch(() => {})
+  if (signal.aborted) return Promise.reject(signal.reason)
+  let onAbort = () => {}
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason)
+      signal.addEventListener('abort', onAbort, { once: true })
+    }),
+  ]).finally(() => signal.removeEventListener('abort', onAbort))
+}
+
+function decodeBase64(data: string, type: string): Blob {
+  const binary = atob(data)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type })
+}
+
+async function download(url: string, signal: AbortSignal): Promise<Blob> {
+  if (isNative()) {
+    const { nativeGetImage } = await import('../native/http')
+    const response = await abortable(nativeGetImage(url, IMAGE_TIMEOUT_MS), signal).catch((e: unknown) => {
+      if (signal.aborted) throw e
+      throw new ImageImportError('http')
+    })
+    if (response.status >= 400) throw new ImageImportError('http')
+    const type = imageType(response.headers['content-type'])
+    checkLength(response.headers['content-length'])
+    if (typeof response.data !== 'string') throw new ImageImportError('type')
+    if ((response.data.length * 3) / 4 > MAX_IMAGE_BYTES) throw new ImageImportError('tooLarge')
+    return decodeBase64(response.data, type)
+  }
+
+  let response: Response
+  try {
+    response = await fetch(url, { signal, credentials: 'omit', redirect: 'follow' })
+  } catch (e) {
+    if (signal.aborted) throw e
+    throw new ImageImportError('blocked')
+  }
+  if (!response.ok) throw new ImageImportError('http')
+  const type = imageType(response.headers.get('content-type'))
+  checkLength(response.headers.get('content-length'))
+  // Typed by the checked header: the upload sends blob.type as its Content-Type.
+  return new Blob([await response.arrayBuffer()], { type })
+}
+
+// Download only: the upload afterwards isn't cancellable and must not count against these 15 s.
+export async function fetchImportImage(input: string, signal: AbortSignal): Promise<Blob> {
+  let url: string
+  try {
+    url = parseImportUrl(input).href
+  } catch {
+    throw new ImageImportError('invalid')
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ImageImportError('offline')
+
+  const controller = new AbortController()
+  const forward = () => controller.abort(signal.reason)
+  if (signal.aborted) forward()
+  else signal.addEventListener('abort', forward, { once: true })
+  const timer = setTimeout(() => controller.abort(new ImageImportError('timeout')), IMAGE_TIMEOUT_MS)
+  try {
+    const blob = await download(url, controller.signal)
+    if (blob.size > MAX_IMAGE_BYTES) throw new ImageImportError('tooLarge')
+    return blob
+  } catch (e) {
+    // Our own timeout surfaces as its reason; a caller's abort keeps the caller's reason.
+    if (controller.signal.aborted && !signal.aborted) throw new ImageImportError('timeout')
+    throw e
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', forward)
+  }
+}

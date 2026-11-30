@@ -547,6 +547,16 @@ export const foodly = {
   fetchRecipePage: (url: string, signal?: AbortSignal): Promise<string> =>
     import('./importPage').then((m) => m.fetchRecipePage(url, signal)),
 
+  // The recipe image of a URL import (#394): downloaded on the device, then uploaded like a picked photo. Mock mode
+  // fetches nothing and stores a mock upload. A result the caller no longer wants (signal aborted) is not uploaded.
+  importImage: async (url: string, signal: AbortSignal): Promise<UploadedImage> => {
+    requireOnline()
+    if (USE_MOCKS) return foodly.uploadImage(new Blob([], { type: 'image/jpeg' }))
+    const blob = await import('./importPage').then((m) => m.fetchImportImage(url, signal))
+    signal.throwIfAborted()
+    return foodly.uploadImage(blob)
+  },
+
   // Nutrition from an import, saved once right after Anlegen (the backend doesn't take it yet: REST stub). A recipe
   // created offline has only a temp id until the upload: skipped then.
   saveImportedNutrition: async (id: RecipeId, nutrition: Nutrition): Promise<'saved' | 'skipped'> => {
