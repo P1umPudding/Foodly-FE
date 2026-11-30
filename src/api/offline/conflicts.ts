@@ -18,7 +18,8 @@ export type Conflict = {
 }
 
 // The recipe itself is gone for this user: the server dropped it, never created it, or no longer lets them see it.
-export const isRemovedConflict = (c: Conflict): boolean => c.tempId !== undefined || c.status === 404 || c.status === 403
+export const isRemovedConflict = (c: Conflict): boolean =>
+  c.tempId !== undefined || c.status === 404 || c.status === 403
 
 // 401 is an expired session, 408/429 are transient: those keep the edit waiting like an outage.
 const RETRYABLE = new Set([401, 408, 429])

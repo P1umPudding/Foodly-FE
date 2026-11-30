@@ -70,7 +70,9 @@ describe('enqueueOp', () => {
 })
 
 describe('flushQueue', () => {
-  let deps: { [K in Exclude<keyof UploadDeps, 'isConflict' | 'isGone' | 'statusOf'>]-?: Mock<NonNullable<UploadDeps[K]>> }
+  let deps: {
+    [K in Exclude<keyof UploadDeps, 'isConflict' | 'isGone' | 'statusOf'>]-?: Mock<NonNullable<UploadDeps[K]>>
+  }
   let calls: string[]
 
   beforeEach(async () => {
