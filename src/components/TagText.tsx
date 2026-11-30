@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
+import { cn } from '@postxl/ui-components'
 import { useTags } from '../catalog/CatalogProvider'
 import { useTagIcon } from '../hooks/useTagIcon'
 import { markTagIconBroken } from '../api/assets'
@@ -39,7 +40,10 @@ export function TagIcon({
   // its bottom edge, as the <img>'s was: the align classes behave the same.
   return (
     <span
-      className={`inline-block shrink-0 ${align} dark:rounded-full dark:bg-tag-icon-bg dark:ring-2 dark:ring-tag-icon-bg`}
+      className={cn(
+        'inline-block shrink-0 dark:rounded-full dark:bg-tag-icon-bg dark:ring-2 dark:ring-tag-icon-bg',
+        align,
+      )}
     >
       <img src={src} alt={alt} onError={() => markTagIconBroken(tag)} className={`block w-auto ${height}`} />
     </span>

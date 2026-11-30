@@ -137,12 +137,18 @@ describe('TagIcon dark backing (#388)', () => {
       <>
         <TagText value="{vegan}" />
         <TagText value="{vegan}" size="xs" />
+        <TagText value="{vegan}" size="md" />
+        <TagText value="{vegan}" size="lg" />
       </>,
     )
-    await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
-    const [sm, xs] = screen.getAllByRole('img')
+    await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(4))
+    const [sm, xs, md, lg] = screen.getAllByRole('img')
     expect(classes(sm)).toEqual(expect.arrayContaining(['block', 'w-auto', 'h-[1.15em]']))
     expect(classes(sm.parentElement!)).toEqual(expect.arrayContaining(['inline-block', 'align-[-0.22em]']))
     expect(classes(xs)).toEqual(expect.arrayContaining(['h-3']))
+    expect(classes(md)).toEqual(expect.arrayContaining(['h-[1.2em]']))
+    expect(classes(md.parentElement!)).toEqual(expect.arrayContaining(['align-[-0.25em]']))
+    expect(classes(lg)).toEqual(expect.arrayContaining(['h-[1.2em]']))
+    expect(classes(lg.parentElement!)).toEqual(expect.arrayContaining(['align-[-0.23em]']))
   })
 })

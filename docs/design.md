@@ -38,7 +38,7 @@ gilt: nichts Neues im alten Stil bauen.
 | `bg-card` + `border` | Karten, Listen-Container, Eingabeflächen |
 | `bg-muted` / `bg-secondary` | ruhige Flächen: Skeletons, Foto-Platzhalter |
 | `bg-tag` | Tag-Chips (`TagChip`) |
-| `dark:bg-tag-icon-bg` + `dark:ring-2 dark:ring-tag-icon-bg` | nur dunkel: helle, runde Unterlage hinter Tag-Icons (`TagIcon`), weil Backend-SVGs ihre eigenen, evtl. dunklen Farben behalten (#388). Der 2-px-Ring liegt außerhalb der Layout-Größe und nimmt in Chips etwa die Hälfte von `gap-1` ein |
+| `dark:bg-tag-icon-bg` + `dark:ring-2 dark:ring-tag-icon-bg` | nur dunkel: helle, runde Unterlage hinter Tag-Icons (`TagIcon`), weil Backend-SVGs ihre eigenen, evtl. dunklen Farben behalten (#388). Der 2-px-Ring liegt außerhalb der Layout-Größe und nimmt in Chips etwa die Hälfte von `gap-1` ein; in gekürzten Zeilen (`truncate`, `line-clamp`) darf er am Rand leicht abgeschnitten sein |
 | `bg-seg` + `shadow-seg` | Segment-Schalter: Spur `bg-seg`, aktives Segment `bg-card` mit `shadow-seg` (dunkel ohne Schatten) |
 | `bg-accent` | Hover-Fläche von Ghost-Buttons |
 | `bg-hover` | Hover-Fläche der Rezeptzeilen (Liste, Kompakt), der Filterknöpfe und des Links „Alle Filter zurücksetzen“ (Mockup `--hover`) |
