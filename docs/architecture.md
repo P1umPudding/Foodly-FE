@@ -221,7 +221,8 @@ alles wie bisher.
 - `appShell.ts` (#324): Splash und Statusleiste. `main.tsx` ruft vor `bootstrap()` `startSplash()` (3-s-Fallback),
   `ThemeProvider` beim ersten Render `hideSplash()` (einmalig) und bei jedem Wechsel des aufgelösten Themes
   `setStatusBarStyle()`. Details: [`native.md`](native.md).
-- `storage.ts` (#327): die Sitzung in Preferences (`loadAuth`/`saveAuth`, Schreiben in einer Warteschlange).
+- `storage.ts` (#327): die Sitzung in Preferences (`loadAuth`/`saveAuth`, Schreiben in einer Warteschlange); seit #364
+  auch die Offline-Einstellungen (`loadPref`/`savePref`, dieselbe Warteschlange).
   `auth.ts` liest nativ aus einem Speicher-Cache, den `bootstrap()` vor dem ersten Render lädt, und schreibt durch;
   eine alte Sitzung aus `localStorage` wird übernommen. Details: [`native.md`](native.md).
 

@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
-import { clearOfflineStore, offlineKeys } from './offline/db'
+import { clearOfflineStore, offlineGet, offlineKeys } from './offline/db'
 
 const ME = 1
 
@@ -66,6 +66,31 @@ async function load(mode: '' | '1' = '') {
 const enableOffline = () => localStorage.setItem('foodly.offline.settings', JSON.stringify({ enabled: true }))
 
 describe('offline reading (REST)', () => {
+  it('rating a cached recipe keeps its place in the recently opened order (#364)', async () => {
+    enableOffline()
+    const foodly = await load()
+    // The rating stub belongs to the user `me` reports.
+    await foodly.me()
+    await foodly.getRecipe(5)
+    const before = await offlineGet<{ lastOpened: number }>('recipes', `${ME}:5`)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    await foodly.setMyRating(5, 4)
+    await foodly.clearMyRating(5)
+    const after = await offlineGet<{ lastOpened: number }>('recipes', `${ME}:5`)
+    expect(after?.lastOpened).toBe(before?.lastOpened)
+    // The refetch still refreshed the copy; it just wasn't a visit.
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/recipes/5'))).toHaveLength(3)
+  })
+
+  it('the refetch after rating an uncached recipe adds no offline copy', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.me()
+    await foodly.setMyRating(7, 3)
+    expect(await offlineKeys('recipes')).not.toContain(`${ME}:7`)
+  })
+
   it('an opened recipe opens again without network', async () => {
     enableOffline()
     const foodly = await load()

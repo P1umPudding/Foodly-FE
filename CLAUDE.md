@@ -84,8 +84,8 @@ There's no server code and no secrets in the repo.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
-    (`localStorage["foodly.offline.settings"]`). With offline mode on, `getRecipe`, `searchRecipes` and the catalog
-    reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
+    (`localStorage["foodly.offline.settings"]` on the web; natively in Preferences, loaded by `bootstrap()`). With
+    offline mode on, `getRecipe`, `searchRecipes` and the catalog reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
     from `rest.ts`, never on HTTP errors); `cache.ts` keeps the 50 most recently opened recipes plus pins within
     the limit, `sync.ts` refreshes them; offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
     order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
@@ -101,7 +101,7 @@ There's no server code and no secrets in the repo.
   (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
-  the session in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“;
+  the session and the offline settings in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“;
   `network.ts`: Wi-Fi vs. mobile from `navigator.connection`, unknown = mobile). Lint
   forbids `@capacitor/*` imports elsewhere. See
   [`docs/decisions/0005-native-shell.md`](docs/decisions/0005-native-shell.md)

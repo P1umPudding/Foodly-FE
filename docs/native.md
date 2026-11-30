@@ -152,6 +152,15 @@ bleibt alles bei `localStorage["foodly.auth"]`.
   werden mitgesichert, das schadet nicht. iOS (Preferences in UserDefaults, im iCloud-Backup) ist noch offen
   (verschlüsselter Speicher ist kein Ziel).
 
+## Offline-Einstellungen (Preferences, #364)
+
+Aus demselben Grund liegen die Offline-Einstellungen nativ unter `foodly.offline.settings` in Preferences.
+`src/api/offline/settings.ts` hält sie im Speicher (die App liest sie synchron), `bootstrap()` lädt sie parallel zur
+Sitzung, jedes Speichern geht durch. Im Web bleibt es bei `localStorage`. Die Übernahme aus `localStorage` läuft wie bei
+der Sitzung. Antwortet Preferences beim Start nicht (3 s), gilt die `localStorage`-Kopie bzw. die Voreinstellung, und
+die nächste Änderung überschreibt den gespeicherten Stand (bewusst hingenommen, wie bei der Sitzung). Die Einstellungen
+liegen damit auch in `CapacitorStorage.xml` und sind wie die Sitzung vom Android-Backup ausgeschlossen.
+
 ## Icon, Splash, Statusleiste
 
 - **Quellen:** `assets/` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`,

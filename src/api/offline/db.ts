@@ -24,6 +24,14 @@ function done(tx: IDBTransaction): Promise<void> {
   })
 }
 
+// Another tab still holding version 1 blocks the upgrade; without this the open would wait until that tab closes.
+export class OfflineDbBlockedError extends Error {
+  constructor() {
+    super('In einem anderen Tab ist Foodly noch offen')
+    this.name = 'OfflineDbBlockedError'
+  }
+}
+
 function openOfflineDb(): Promise<IDBDatabase> {
   if (!isOfflineStoreAvailable()) return Promise.reject(new Error('Offline-Speicher nicht verfügbar'))
   const req = indexedDB.open(OFFLINE_DB, 2)
@@ -31,7 +39,25 @@ function openOfflineDb(): Promise<IDBDatabase> {
     for (const name of OFFLINE_STORES)
       if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name)
   }
-  return request(req)
+  return new Promise((resolve, reject) => {
+    let blocked = false
+    req.onblocked = () => {
+      blocked = true
+      reject(new OfflineDbBlockedError())
+    }
+    req.onsuccess = () => {
+      const db = req.result
+      // The caller already gave up: an open that succeeds once the other tab closes would otherwise leak.
+      if (blocked) {
+        db.close()
+        return
+      }
+      // A newer version opening elsewhere must not be blocked by this tab in turn.
+      db.onversionchange = () => db.close()
+      resolve(db)
+    }
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB-Fehler'))
+  })
 }
 
 async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
@@ -94,19 +120,89 @@ export function sizeOf(value: unknown): number {
   }
 }
 
-export function offlineUsageBytes(): Promise<number> {
-  return withDb(async (db) => {
-    const tx = db.transaction([...OFFLINE_STORES])
-    const sizes = await Promise.all(
-      OFFLINE_STORES.map((name) =>
-        request(tx.objectStore(name).getAll()).then((all) => all.reduce((n, v) => n + sizeOf(v), 0)),
-      ),
-    )
-    return sizes.reduce((a, b) => a + b, 0)
+// Each image's size sits in `meta` beside it, written in the same transaction, so the usage never reads the bytes.
+const IMAGE_SIZE_PREFIX = 'imageSize:'
+const imageSizeKey = (hash: string) => IMAGE_SIZE_PREFIX + hash
+
+export function offlinePutImage(hash: string, value: unknown): Promise<void> {
+  return withDb((db) => {
+    const tx = db.transaction(['images', 'meta'], 'readwrite')
+    tx.objectStore('images').put(value, hash)
+    tx.objectStore('meta').put(sizeOf(value), imageSizeKey(hash))
+    return done(tx)
   })
 }
 
-// Empties every store; the settings live in localStorage and stay.
+export function offlineDeleteImage(hash: string): Promise<void> {
+  return withDb((db) => {
+    const tx = db.transaction(['images', 'meta'], 'readwrite')
+    tx.objectStore('images').delete(hash)
+    tx.objectStore('meta').delete(imageSizeKey(hash))
+    return done(tx)
+  })
+}
+
+// Images stored before their size was kept are measured once, one by one, and the size is written back, so no
+// getAll() ever pulls every image into memory. Only if the image still exists: a clear or eviction may have run.
+async function backfillImageSizes(db: IDBDatabase, hashes: string[]): Promise<number> {
+  if (!hashes.length) return 0
+  try {
+    const tx = db.transaction(['images', 'meta'], 'readwrite')
+    // Attached before the reads, so an abort while they run still settles it.
+    const finished = done(tx)
+    const images = tx.objectStore('images')
+    const meta = tx.objectStore('meta')
+    const sizes = await Promise.all(
+      hashes.map((hash) =>
+        request(images.get(hash)).then(
+          (value) => {
+            if (value === undefined) return 0
+            const size = sizeOf(value)
+            meta.put(size, imageSizeKey(hash))
+            return size
+          },
+          // One unreadable image counts as 0; the others are still measured.
+          () => 0,
+        ),
+      ),
+    )
+    await finished
+    return sizes.reduce((a, b) => a + b, 0)
+  } catch {
+    return 0
+  }
+}
+
+export function offlineUsageBytes(): Promise<number> {
+  return withDb(async (db) => {
+    const tx = db.transaction([...OFFLINE_STORES])
+    const sum = (values: unknown[]) => values.reduce<number>((n, v) => n + sizeOf(v), 0)
+    const [recipes, metaKeys, metaValues, queue, imageKeys] = await Promise.all([
+      request(tx.objectStore('recipes').getAll()),
+      request(tx.objectStore('meta').getAllKeys()),
+      request(tx.objectStore('meta').getAll()),
+      request(tx.objectStore('queue').getAll()),
+      request(tx.objectStore('images').getAllKeys()),
+    ])
+    const imageSizes = new Map<string, number>()
+    metaKeys.forEach((key, i) => {
+      const k = String(key)
+      if (k.startsWith(IMAGE_SIZE_PREFIX)) imageSizes.set(k.slice(IMAGE_SIZE_PREFIX.length), metaValues[i] as number)
+    })
+    let images = 0
+    const missing: string[] = []
+    for (const key of imageKeys.map(String)) {
+      const size = imageSizes.get(key)
+      if (size === undefined) missing.push(key)
+      else images += size
+    }
+    // Recipe entries by their JSON: their `bytes` already include the images, which recipes share. `meta` includes the
+    // image size entries themselves, a few bytes each.
+    return sum(recipes) + sum(metaValues) + sum(queue) + images + (await backfillImageSizes(db, missing))
+  })
+}
+
+// Empties every store, the image sizes in `meta` included; the settings live outside IndexedDB and stay.
 export function clearOfflineStore(): Promise<void> {
   return withDb((db) => {
     const tx = db.transaction([...OFFLINE_STORES], 'readwrite')

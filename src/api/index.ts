@@ -26,6 +26,7 @@ import {
   isOffline,
   isRecipePinned,
   listCachedRecipes,
+  loadNativeOfflineSettings,
   loadOfflineSettings,
   markReachable,
   offlineEnabled,
@@ -90,10 +91,14 @@ export const socket = new SocketClient(WS_URL)
 export { type SocketStatus } from './socket'
 
 // With VITE_MOCK=1 every request goes to the mock responder; REST mode doesn't load it.
-// No WebSocket is opened — that's for the future live editing. Native REST builds load the session first.
+// No WebSocket is opened — that's for the future live editing. Native builds load the offline settings first (both
+// modes) and, in REST mode, the session, side by side so two slow bridge reads don't add up.
 export async function bootstrap(): Promise<void> {
-  if (!USE_MOCKS) return session.loadSession()
-  const { mockRequest } = await import('../mocks')
+  if (!USE_MOCKS) {
+    await Promise.all([session.loadSession(), loadNativeOfflineSettings()])
+    return
+  }
+  const [{ mockRequest }] = await Promise.all([import('../mocks'), loadNativeOfflineSettings()])
   socket.useMocks(mockRequest)
 }
 
@@ -348,7 +353,9 @@ function pendingSaveForEither(id: RecipeId): Promise<void> | null {
 
 // A temp id, or a recipe whose changes are still waiting, is read from the device even online: the server copy is
 // older (or doesn't exist yet) and would replace the local edits.
-async function readRecipe(id: RecipeId): Promise<Recipe> {
+// `opened: false` for reads that aren't a visit (the refetch after a rating): they refresh an existing copy but don't
+// move it up the LRU order or add one.
+async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } = {}): Promise<Recipe> {
   const userId = currentUserId()
   if (userId !== null && offlineEnabled()) {
     const loading = ensureQueueLoaded(userId)
@@ -364,7 +371,7 @@ async function readRecipe(id: RecipeId): Promise<Recipe> {
   return offlineRead(
     () => live.getRecipe(id),
     (userId) => readCachedRecipe(userId, id).then((r) => r && withLocalRating(r)),
-    cacheOpenedRecipe,
+    opened ? cacheOpenedRecipe : (userId, recipe) => cacheRecipe(userId, recipe, { onlyIfCached: true }),
   )
 }
 
@@ -689,7 +696,7 @@ async function getUsersInChunks(ids: UserId[]): Promise<User[]> {
 // The write already landed in localStorage; a failed refetch must not read as
 // a failed save.
 function refetchAfterStubWrite(id: RecipeId): Promise<Recipe> {
-  return foodly.getRecipe(id).catch(() => {
+  return afterSave(pendingSaveForEither(id), () => readRecipe(id, { opened: false })).catch(() => {
     throw new Error('Gespeichert – die Anzeige aktualisiert sich nach dem Neuladen')
   })
 }

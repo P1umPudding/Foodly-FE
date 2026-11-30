@@ -25,6 +25,7 @@ import {
   LIMIT_MAX_MB,
   LIMIT_MIN_MB,
   LIMIT_STEP_MB,
+  OfflineDbBlockedError,
   offlineUsageBytes,
 } from '../../api/offline'
 import type { ImageMode, Transfer } from '../../api/offline'
@@ -66,12 +67,15 @@ const LIMIT_RANGE = `${formatMb(LIMIT_MIN_MB)} bis ${formatMb(LIMIT_MAX_MB)}`
 function formatUsage(usage: Usage): string {
   if (usage === null) return '…'
   if (usage === 'unavailable') return 'nicht verfügbar'
+  if (usage === 'blocked') return 'In einem anderen Tab ist Foodly noch offen'
   if (usage > 0 && usage < 50_000) return '< 0,1 MB'
   return formatMb(usage / 1_000_000)
 }
 
-// null while loading, 'unavailable' without IndexedDB (e.g. some private modes) or when it fails.
-type Usage = number | null | 'unavailable'
+// null while loading, 'unavailable' without IndexedDB (e.g. some private modes) or when it fails, 'blocked' while
+// another tab holds the old version. No automatic retry: closing that tab is up to the user, reopening the page reads
+// again.
+type Usage = number | null | 'unavailable' | 'blocked'
 
 function useOfflineUsage() {
   const [usage, setUsage] = useState<Usage>(isOfflineStoreAvailable() ? null : 'unavailable')
@@ -81,7 +85,7 @@ function useOfflineUsage() {
     let live = true
     offlineUsageBytes().then(
       (bytes) => live && setUsage(bytes),
-      () => live && setUsage('unavailable'),
+      (error: unknown) => live && setUsage(error instanceof OfflineDbBlockedError ? 'blocked' : 'unavailable'),
     )
     return () => {
       live = false
@@ -201,7 +205,7 @@ export function OfflineSettings() {
         <SyncRow disabled={off || !isOfflineStoreAvailable()} onSynced={refreshUsage} />
         <div className={cn(ROW, 'flex-wrap gap-y-2')}>
           <span className={LABEL}>Belegter Speicher</span>
-          <span className="text-muted-foreground tabular-nums" data-testid="offline-usage">
+          <span className="text-muted-foreground tabular-nums" data-testid="offline-usage" aria-live="polite">
             {formatUsage(usage)}
           </span>
           <Button

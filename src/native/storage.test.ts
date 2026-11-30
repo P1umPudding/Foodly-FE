@@ -68,4 +68,14 @@ describe('storage adapter', () => {
     await saveAuth('y')
     expect(m.store.get('foodly.auth')).toBe('y')
   })
+
+  it('stores any key the same way, and removes it', async () => {
+    const { loadPref, removePref, savePref } = await load()
+    expect(await loadPref('foodly.offline.settings')).toBeNull()
+    await savePref('foodly.offline.settings', '{"enabled":true}')
+    expect(await loadPref('foodly.offline.settings')).toBe('{"enabled":true}')
+    expect(m.store.has('foodly.auth')).toBe(false)
+    await removePref('foodly.offline.settings')
+    expect(m.store.has('foodly.offline.settings')).toBe(false)
+  })
 })
