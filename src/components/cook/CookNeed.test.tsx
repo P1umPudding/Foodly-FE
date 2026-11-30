@@ -56,4 +56,9 @@ describe('CookNeed — unit tooltip', () => {
     expect(screen.getByRole('button', { name: 'TL: Teelöffel' })).toBeTruthy()
     expect(chip.textContent).toBe('2 TL Zucker (abgehakt)')
   })
+
+  it('marks a ticked chip without a name', () => {
+    const chip = renderChip({ text: null, unit: 'EL' }, true)
+    expect(chip.textContent).toBe('2 EL (abgehakt)')
+  })
 })

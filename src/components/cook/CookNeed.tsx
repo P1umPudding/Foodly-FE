@@ -32,8 +32,10 @@ export function CookNeed({
               checked && 'line-through opacity-50',
             )}
           >
-            {/* Only the name truncates: the unit's tooltip trigger must stay visible and reachable (#378). The
-                space between the flex items is drawn by gap-1; the text node keeps it for screen readers. */}
+            {/* Only the name truncates: the unit's tooltip trigger must stay visible and reachable (#378). A very long
+                amount can therefore outgrow the chip; clipping it would also clip the trigger's focus ring. gap-1
+                draws the space; a bare text node between flex items is dropped from layout and possibly from the
+                accessibility tree, so the spoken space is an sr-only span. */}
             {hasQuantity && (
               <span className="shrink-0 whitespace-nowrap">
                 <TagText value={amountText} />
@@ -41,7 +43,7 @@ export function CookNeed({
                 {unit && <UnitHint unit={unit} />}
               </span>
             )}
-            {hasQuantity && hasRest && ' '}
+            {hasQuantity && name && <span className="sr-only"> </span>}
             {hasRest && (
               <span className="truncate">
                 <TagText value={name} />
