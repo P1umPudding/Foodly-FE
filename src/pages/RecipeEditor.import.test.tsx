@@ -47,6 +47,11 @@ const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'URL
 const typeUrl = (url: string) =>
   fireEvent.change(screen.getByLabelText('Webadresse des Rezepts'), { target: { value: url } })
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
+const segment = (name: string) => screen.getByRole('radio', { name }) as HTMLButtonElement
+const switchTo = (name: string) => fireEvent.click(segment(name))
+const importButton = () => screen.getByRole('button', { name: 'Importieren' }) as HTMLButtonElement
+const pasteSource = (text: string) =>
+  fireEvent.change(screen.getByLabelText('Seitenquelltext einfügen'), { target: { value: text } })
 
 beforeEach(() => setViewport(1200))
 
@@ -84,11 +89,8 @@ describe('RecipeEditor · Aus URL importieren', () => {
     typeUrl('https://www.example.org/r')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Die Seite erlaubt keinen direkten Abruf aus dem Browser.',
-    )
-    fireEvent.change(screen.getByLabelText('Seitenquelltext einfügen'), { target: { value: eatsmarter } })
-    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    fireEvent.change(await screen.findByLabelText('Seitenquelltext einfügen'), { target: { value: eatsmarter } })
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
     await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
     // The address typed before wins over the page's own url.
@@ -165,9 +167,10 @@ describe('RecipeEditor · Aus URL importieren', () => {
     view()
     openImport()
     typeUrl('kein link')
-    fireEvent.click(screen.getByRole('button', { name: 'Stattdessen Seitenquelltext einfügen' }))
+    switchTo('Quelltext einfügen')
+    expect(screen.queryByText(/^Quelle:/)).toBeNull()
     fireEvent.change(screen.getByLabelText('Seitenquelltext einfügen'), { target: { value: chefkoch } })
-    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
     await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
     expect(screen.getByDisplayValue('https://www.example.org/rezepte/carbonara')).toBeTruthy()
@@ -181,5 +184,148 @@ describe('RecipeEditor · Aus URL importieren', () => {
 
     expect(value('Titel')).toBe('Spaghetti Carbonara')
     expect(screen.queryByTestId('new-recipe-options')).toBeNull()
+  })
+})
+
+// #403: free switching between the address and the pasted page source; a refused fetch leads to pasting.
+describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
+  it('opens on the address, with the focus in its field', () => {
+    view()
+    openImport()
+
+    expect(segment('Adresse').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts'))
+  })
+
+  it('imports by address again after a look at the source field', async () => {
+    const fetchPage = vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)
+    view()
+    openImport()
+    typeUrl('https://www.example.org/carbonara')
+
+    switchTo('Quelltext einfügen')
+    // The button follows the visible field only: the address doesn't count here.
+    expect(importButton().disabled).toBe(true)
+    pasteSource(eatsmarter)
+    switchTo('Adresse')
+    expect(importButton().disabled).toBe(false)
+    fireEvent.click(importButton())
+
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(fetchPage).toHaveBeenCalledWith('https://www.example.org/carbonara', expect.any(AbortSignal))
+  })
+
+  it('keeps both inputs when switching', () => {
+    view()
+    openImport()
+    typeUrl('https://www.example.org/r')
+    switchTo('Quelltext einfügen')
+    pasteSource('<html>quelle</html>')
+
+    switchTo('Adresse')
+    expect(value('Webadresse des Rezepts')).toBe('https://www.example.org/r')
+    switchTo('Quelltext einfügen')
+    expect(value('Seitenquelltext einfügen')).toBe('<html>quelle</html>')
+  })
+
+  it('switches to pasting with a hint and a link when the browser may not fetch the page', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    view()
+    openImport()
+    typeUrl('https://www.eatsmarter.de/rezepte/linsensuppe')
+    fireEvent.click(importButton())
+
+    const field = await screen.findByLabelText('Seitenquelltext einfügen')
+    expect(fetchSpy).toHaveBeenCalled()
+    expect(segment('Quelltext einfügen').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(field)
+    const hint = document.getElementById(field.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe(
+      'eatsmarter.de erlaubt keinen Abruf aus dem Browser. In der Foodly-App klappt es direkt. Hier: Seite öffnen, ' +
+        'Quelltext (Strg+U) kopieren und einfügen.',
+    )
+    const link = screen.getByRole('link', { name: 'Seite öffnen' })
+    expect(link.getAttribute('href')).toBe('https://www.eatsmarter.de/rezepte/linsensuppe')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Quelle: https://www.eatsmarter.de/rezepte/linsensuppe')).toBeTruthy()
+
+    pasteSource(eatsmarter)
+    fireEvent.click(importButton())
+
+    await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
+    expect(screen.getByDisplayValue('https://www.eatsmarter.de/rezepte/linsensuppe')).toBeTruthy()
+  })
+
+  it('moves to the source field again on a second refusal of the same address', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    view()
+    openImport()
+    typeUrl('https://www.example.org/r')
+    fireEvent.click(importButton())
+    await screen.findByLabelText('Seitenquelltext einfügen')
+
+    switchTo('Adresse')
+    expect(screen.queryByRole('link', { name: 'Seite öffnen' })).toBeNull()
+    fireEvent.click(importButton())
+
+    const field = await screen.findByLabelText('Seitenquelltext einfügen')
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    expect(screen.getByRole('link', { name: 'Seite öffnen' })).toBeTruthy()
+  })
+
+  it('drops the hint once the address changes', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    view()
+    openImport()
+    typeUrl('https://www.example.org/r')
+    fireEvent.click(importButton())
+    await screen.findByLabelText('Seitenquelltext einfügen')
+
+    switchTo('Adresse')
+    typeUrl('https://www.example.org/anders')
+    switchTo('Quelltext einfügen')
+
+    expect(screen.queryByRole('link', { name: 'Seite öffnen' })).toBeNull()
+    expect(screen.getByLabelText('Seitenquelltext einfügen').getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('stays on the address for other errors', async () => {
+    vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new ImportError('http'))
+    view()
+    openImport()
+    typeUrl('https://www.example.org/r')
+    fireEvent.click(importButton())
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Die Seite konnte nicht geladen werden.')
+    expect(segment('Adresse').getAttribute('aria-checked')).toBe('true')
+    switchTo('Quelltext einfügen')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('uses the typed address as the source of a pasted page', async () => {
+    view()
+    openImport()
+    typeUrl('https://www.example.org/meine-carbonara')
+    switchTo('Quelltext einfügen')
+
+    expect(screen.getByText('Quelle: https://www.example.org/meine-carbonara')).toBeTruthy()
+    pasteSource(chefkoch)
+    fireEvent.click(importButton())
+
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(screen.getByDisplayValue('https://www.example.org/meine-carbonara')).toBeTruthy()
+    expect(screen.queryByDisplayValue('https://www.example.org/rezepte/carbonara')).toBeNull()
+  })
+
+  it('locks the switcher while the page loads', async () => {
+    vi.spyOn(foodly, 'fetchRecipePage').mockReturnValue(new Promise<string>(() => {}))
+    view()
+    openImport()
+    typeUrl('https://www.example.org/r')
+    fireEvent.click(importButton())
+
+    await waitFor(() => expect(segment('Quelltext einfügen').disabled).toBe(true))
+    expect(segment('Adresse').disabled).toBe(true)
   })
 })
