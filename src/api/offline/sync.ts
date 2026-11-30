@@ -8,7 +8,7 @@ import { cacheRecipe, enforceOfflineLimits, listCachedRecipes, removeCachedRecip
 import { isRemovedError } from './conflicts'
 import { offlineGet, offlinePut } from './db'
 import { cacheRecipeImages } from './images'
-import { ensureQueueLoaded, hasPendingCategoryOps, isTempId, pendingRecipeIds } from './queue'
+import { ensureQueueLoaded, hasPendingCategoryOps, hasPendingOps, isTempId, pendingRecipeIds } from './queue'
 import { loadOfflineSettings, type Transfer } from './settings'
 
 export type SyncDeps = {
@@ -72,7 +72,9 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
       } catch (e) {
         // Removed on the server: the copy goes, pinned or not, so it can't keep showing a recipe the user no longer
         // has (#392). Its images follow with the limit check below. Anything else (offline, 5xx) keeps the old copy.
-        if ((deps.isRemoved ?? isRemovedError)(e)) await removeCachedRecipe(userId, cached.id).catch(() => {})
+        // An edit queued meanwhile keeps the copy; its upload decides.
+        if ((deps.isRemoved ?? isRemovedError)(e) && !hasPendingOps([cached.id]))
+          await removeCachedRecipe(userId, cached.id).catch(() => {})
       }
     }
     await enforceOfflineLimits(loadOfflineSettings().limitMb * 1_000_000)

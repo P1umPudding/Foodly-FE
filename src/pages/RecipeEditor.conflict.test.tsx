@@ -103,7 +103,8 @@ describe('RecipeEditor · conflict', () => {
     view()
     await waitFor(() => expect(title().value).toBe('Pasta'))
 
-    // An edit whose debounce is still running when the conflict arrives.
+    // An edit whose debounce is still running when the conflict arrives. Here autosave switching off already stops it;
+    // the guard against saving the refused draft on unmount is the next test's.
     fireEvent.change(title(), { target: { value: 'Pasta abgelehnt' } })
     fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
     await pastDebounce()
@@ -142,18 +143,64 @@ describe('RecipeEditor · conflict', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('leaves for the list when the recipe is gone (403) and ignores conflicts of other recipes', async () => {
+  it('leaves for the list when the recipe is gone (404), for the recipe when edit rights are gone (403)', async () => {
+    params = { id: '5' }
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5, 'Pasta'))
+    const first = view()
+    await waitFor(() => expect(title().value).toBe('Pasta'))
+    fire({ type: 'conflict', conflict: conflict({ status: 404 }), kind: 'update' })
+    expect(navigate).toHaveBeenCalledWith('/recipes', { replace: true })
+    first.unmount()
+
+    navigate.mockReset()
+    view()
+    await waitFor(() => expect(title().value).toBe('Pasta'))
+    fire({ type: 'conflict', conflict: conflict({ status: 403 }), kind: 'update' })
+    expect(navigate).toHaveBeenCalledWith('/recipes/5', { replace: true })
+  })
+
+  it('ignores conflicts of other recipes and other kinds', async () => {
     params = { id: '5' }
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5, 'Pasta'))
     view()
     await waitFor(() => expect(title().value).toBe('Pasta'))
 
     fire({ type: 'conflict', conflict: conflict({ recipeId: 6 }), kind: 'update' })
-    fire({ type: 'conflict', conflict: conflict({ status: 403 }), kind: 'rating' })
+    fire({ type: 'conflict', conflict: conflict({ status: 404 }), kind: 'rating' })
+    fire({ type: 'conflict', conflict: conflict({ recipeId: null, tempId: -9 }), kind: 'create' })
     expect(navigate).not.toHaveBeenCalled()
     expect(screen.queryByText(NOTICE)).toBeNull()
+  })
 
-    fire({ type: 'conflict', conflict: conflict({ status: 403 }), kind: 'update' })
-    expect(navigate).toHaveBeenCalledWith('/recipes', { replace: true })
+  it('still on the temp id after its create was uploaded, it recognises a conflict under the real id', async () => {
+    params = { id: '-3' }
+    vi.spyOn(foodly.offline, 'resolveId').mockImplementation((id) => (id === -3 ? 7 : id))
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(7, 'Offline neu'))
+    view()
+    await waitFor(() => expect(title().value).toBe('Offline neu'))
+
+    fire({ type: 'conflict', conflict: conflict({ recipeId: 7 }), kind: 'update' })
+    expect(screen.getByText(NOTICE)).toBeTruthy()
+  })
+
+  it('keeps the notice over the error card when the reload fails, and saves again after a retry', async () => {
+    params = { id: '5' }
+    vi.spyOn(foodly, 'getRecipe')
+      .mockResolvedValueOnce(recipe(5, 'Pasta'))
+      .mockRejectedValueOnce(new Error('Offline nicht verfügbar'))
+      .mockResolvedValueOnce(recipe(5, 'Pasta vom Server'))
+    const update = vi.spyOn(foodly, 'updateRecipe').mockImplementation(async (id, input) => recipe(id, input.name))
+    view()
+    await waitFor(() => expect(title().value).toBe('Pasta'))
+
+    fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
+    await waitFor(() => expect(screen.getByText('Rezept konnte nicht geladen werden')).toBeTruthy())
+    expect(screen.getByText(NOTICE)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /erneut versuchen/i }))
+    await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
+    fireEvent.change(title(), { target: { value: 'Pasta neu' } })
+    await pastDebounce()
+    await waitFor(() => expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta neu' })))
   })
 })

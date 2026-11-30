@@ -105,7 +105,7 @@ export function RecipeEditor() {
   }, [loaded])
 
   // A conflict for this recipe (also under its temp id): the draft goes, the server's state comes back. A recipe that
-  // is gone (rejected create, 404/403) leaves for the list; the shell's conflict toast says so and links the entry.
+  // is gone (rejected create, 404) leaves for the list; the shell's conflict toast says so and links the entry.
   // Limits: a save already on the wire can't be called back, and edits queued after the refused one keep the local
   // copy, so the reload shows that instead of the server's version.
   useEffect(() => {
@@ -118,6 +118,11 @@ export function RecipeEditor() {
         (kind === 'update' && conflict.recipeId === foodly.offline.resolveId(recipeId))
       if (!mine) return
       discarding.current = true
+      // A 403 on a save means no more edit rights, not necessarily no access: the detail page shows what's left.
+      if (kind === 'update' && conflict.status === 403) {
+        void navigate(`/recipes/${foodly.offline.resolveId(recipeId)}`, { replace: true })
+        return
+      }
       if (isRemovedConflict(conflict)) {
         void navigate('/recipes', { replace: true })
         return
@@ -271,12 +276,18 @@ export function RecipeEditor() {
   // The shell header shows the title visibly; the sr-only h1 keeps one page heading for screen readers,
   // also while loading and on error.
   const heading = <h1 className="sr-only">{isNew ? 'Neues Rezept' : 'Rezept bearbeiten'}</h1>
-  const notice = rejectedNotice && (
-    <Alert className="mb-5" role="status">
-      <AlertTriangle />
-      <AlertTitle>Deine Offline-Änderung wurde abgelehnt</AlertTitle>
-      <AlertDescription>Hier siehst du wieder den gespeicherten Stand.</AlertDescription>
-    </Alert>
+  // The live region stays mounted (same slot in the error, loading and form branches, so React keeps the node) and
+  // only its content changes: screen readers often skip a region that appears together with its text.
+  const notice = (
+    <div role="status">
+      {rejectedNotice && (
+        <Alert className="mb-5">
+          <AlertTriangle />
+          <AlertTitle>Deine Offline-Änderung wurde abgelehnt</AlertTitle>
+          <AlertDescription>Hier siehst du wieder den gespeicherten Stand.</AlertDescription>
+        </Alert>
+      )}
+    </div>
   )
 
   const patch = (p: Partial<Draft>) => setDraft((d) => (d === null ? d : { ...d, ...p }))
