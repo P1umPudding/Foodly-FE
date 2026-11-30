@@ -48,7 +48,10 @@ function openOfflineDb(): Promise<IDBDatabase> {
     req.onsuccess = () => {
       const db = req.result
       // The caller already gave up: an open that succeeds once the other tab closes would otherwise leak.
-      if (blocked) return db.close()
+      if (blocked) {
+        db.close()
+        return
+      }
       // A newer version opening elsewhere must not be blocked by this tab in turn.
       db.onversionchange = () => db.close()
       resolve(db)
@@ -145,19 +148,25 @@ async function backfillImageSizes(db: IDBDatabase, hashes: string[]): Promise<nu
   if (!hashes.length) return 0
   try {
     const tx = db.transaction(['images', 'meta'], 'readwrite')
+    // Attached before the reads, so an abort while they run still settles it.
+    const finished = done(tx)
     const images = tx.objectStore('images')
     const meta = tx.objectStore('meta')
     const sizes = await Promise.all(
       hashes.map((hash) =>
-        request(images.get(hash)).then((value) => {
-          if (value === undefined) return 0
-          const size = sizeOf(value)
-          meta.put(size, imageSizeKey(hash))
-          return size
-        }),
+        request(images.get(hash)).then(
+          (value) => {
+            if (value === undefined) return 0
+            const size = sizeOf(value)
+            meta.put(size, imageSizeKey(hash))
+            return size
+          },
+          // One unreadable image counts as 0; the others are still measured.
+          () => 0,
+        ),
       ),
     )
-    await done(tx)
+    await finished
     return sizes.reduce((a, b) => a + b, 0)
   } catch {
     return 0
@@ -187,7 +196,8 @@ export function offlineUsageBytes(): Promise<number> {
       if (size === undefined) missing.push(key)
       else images += size
     }
-    // Recipe entries by their JSON: their `bytes` already include the images, which recipes share.
+    // Recipe entries by their JSON: their `bytes` already include the images, which recipes share. `meta` includes the
+    // image size entries themselves, a few bytes each.
     return sum(recipes) + sum(metaValues) + sum(queue) + images + (await backfillImageSizes(db, missing))
   })
 }

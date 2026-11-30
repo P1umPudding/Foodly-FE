@@ -205,7 +205,7 @@ export function OfflineSettings() {
         <SyncRow disabled={off || !isOfflineStoreAvailable()} onSynced={refreshUsage} />
         <div className={cn(ROW, 'flex-wrap gap-y-2')}>
           <span className={LABEL}>Belegter Speicher</span>
-          <span className="text-muted-foreground tabular-nums" data-testid="offline-usage">
+          <span className="text-muted-foreground tabular-nums" data-testid="offline-usage" aria-live="polite">
             {formatUsage(usage)}
           </span>
           <Button

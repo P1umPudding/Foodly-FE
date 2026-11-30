@@ -14,6 +14,18 @@ function run(op: () => Promise<void>): Promise<void> {
   return p
 }
 
+// A bridge that never answers must not leave the app blank (it renders only after bootstrap()) or hold a caller
+// forever. Shared by the session and the offline settings so both give up at the same time.
+export const BRIDGE_TIMEOUT_MS = 3_000
+
+export function withBridgeTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Preferences timed out')), BRIDGE_TIMEOUT_MS)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
 export async function loadPref(key: string): Promise<string | null> {
   const { Preferences } = await loadPlugin()
   return (await Preferences.get({ key })).value ?? null

@@ -8,6 +8,7 @@ import {
   offlinePut,
   offlinePutImage,
   offlineUsageBytes,
+  sizeOf,
 } from './db'
 import { saveOfflineSettings, loadOfflineSettings, DEFAULT_OFFLINE_SETTINGS } from './settings'
 
@@ -43,18 +44,16 @@ describe('offline store', () => {
   it('sums recipes and images once each, before and after a delete, without reading the image bytes', async () => {
     const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll')
     try {
-      const recipe = { userId: 1, recipe: { id: 1, name: 'Suppe' }, lastOpened: 1, pinned: false, bytes: 7000 }
+      // `bytes` (images included) must not be summed on top: the images are counted from their own sizes.
+      const recipe = { userId: 1, recipe: { id: 1, name: 'Suppe' }, lastOpened: 1, pinned: false, bytes: 99_999 }
       await offlinePut('recipes', '1:1', recipe)
       await offlinePutImage('a', { type: 'image/png', data: new ArrayBuffer(3000) })
       await offlinePutImage('b', { type: 'image/png', data: new ArrayBuffer(4000) })
-      const json = (await offlineUsageBytes()) - 7000
-      // Recipe JSON plus the two size entries: a few hundred bytes, not another copy of the images.
-      expect(json).toBeGreaterThan(0)
-      expect(json).toBeLessThan(500)
+      // Recipe JSON, both images, and their size entries in meta (the numbers as JSON).
+      expect(await offlineUsageBytes()).toBe(sizeOf(recipe) + 3000 + 4000 + sizeOf(3000) + sizeOf(4000))
 
       await offlineDeleteImage('b')
-      // Image b and its size entry (the number 4000, four bytes as JSON) are gone.
-      expect(await offlineUsageBytes()).toBe(json + 3000 - '4000'.length)
+      expect(await offlineUsageBytes()).toBe(sizeOf(recipe) + 3000 + sizeOf(3000))
       expect(await offlineGet('meta', 'imageSize:b')).toBeUndefined()
       const readAll = getAll.mock.contexts.map((store) => (store as IDBObjectStore).name)
       expect(readAll).toContain('recipes')

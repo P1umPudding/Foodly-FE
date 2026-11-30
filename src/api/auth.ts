@@ -10,7 +10,7 @@
 
 import { apiError, apiUrl, errorMessage } from './http'
 import { isNative } from '../native/platform'
-import { loadAuth, saveAuth } from '../native/storage'
+import { loadAuth, saveAuth, withBridgeTimeout } from '../native/storage'
 import type { AuthResponse, TokenPair, UserId } from './protocol'
 
 const STORAGE_KEY = 'foodly.auth'
@@ -18,9 +18,6 @@ const REFRESH_LOCK = 'foodly-auth-refresh'
 const EXPIRY_MARGIN_MS = 30_000
 // A hanging refresh would otherwise hold the cross-tab lock forever.
 const REFRESH_TIMEOUT_MS = 15_000
-// A native bridge that never answers must not leave the app blank (it renders only after bootstrap()) or hold a
-// sign-in or the refresh lock forever.
-const BRIDGE_TIMEOUT_MS = 3_000
 
 // The e-mail is only kept to prefill the sign-in page after an expiry; the backend's User has none.
 type StoredSession = TokenPair & { userId: UserId; email?: string }
@@ -58,14 +55,6 @@ function readLocal(): StoredSession | null {
   }
 }
 
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Preferences timed out')), BRIDGE_TIMEOUT_MS)
-  })
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
-}
-
 let nativeSession: StoredSession | null = null
 // Set by the first native write: a load that finishes after it must not overwrite it.
 let written = false
@@ -88,7 +77,7 @@ function writeStored(session: StoredSession | null): Promise<void> {
   if (!session) localStorage.removeItem(STORAGE_KEY)
   // A timed-out write stays queued and holds back later ones until it settles (last write still wins); only the
   // caller stops waiting.
-  return withTimeout(saveAuth(session ? JSON.stringify(session) : null)).catch((error: unknown) =>
+  return withBridgeTimeout(saveAuth(session ? JSON.stringify(session) : null)).catch((error: unknown) =>
     console.warn('Could not save the session', error),
   )
 }
@@ -99,7 +88,7 @@ export async function loadSession(): Promise<void> {
   if (!isNative()) return
   let raw: string | null
   try {
-    raw = await withTimeout(loadAuth())
+    raw = await withBridgeTimeout(loadAuth())
   } catch (error) {
     console.warn('Could not load the session', error)
     return

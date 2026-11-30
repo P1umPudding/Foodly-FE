@@ -3,7 +3,7 @@
 // synchronously, loaded once by bootstrap() and written through. Anything unreadable falls back to the defaults field
 // by field, so a newer or broken value never locks the profile page.
 import { isNative } from '../../native/platform'
-import { loadPref, savePref } from '../../native/storage'
+import { loadPref, savePref, withBridgeTimeout } from '../../native/storage'
 
 export type Transfer = 'wifi' | 'mobile'
 export type ImageMode = 'off' | 'wifi' | 'always'
@@ -85,17 +85,6 @@ export function loadOfflineSettings(): OfflineSettings {
   return parseSettings(readLocal())
 }
 
-// A bridge that never answers must not keep the app blank: it renders only after bootstrap().
-const BRIDGE_TIMEOUT_MS = 3_000
-
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Preferences timed out')), BRIDGE_TIMEOUT_MS)
-  })
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
-}
-
 // Native only, never rejects. Settings that only sit in localStorage (from before #364) move over once; the
 // localStorage copy goes only after the move succeeded. On a failed or hanging load the localStorage copy (or the
 // defaults) applies, and a late answer is dropped: like the session, the next change then overwrites Preferences.
@@ -103,7 +92,7 @@ export async function loadNativeOfflineSettings(): Promise<void> {
   if (!isNative()) return
   let stored: string | null
   try {
-    stored = await withTimeout(loadPref(KEY))
+    stored = await withBridgeTimeout(loadPref(KEY))
   } catch (error) {
     console.warn('Could not load the offline settings', error)
     return
