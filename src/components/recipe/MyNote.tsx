@@ -6,8 +6,13 @@ import { MY_NOTE_MAX } from '../../api/myNotes'
 import type { RecipeId } from '../../api/protocol'
 import { useRequest } from '../../hooks/useRequest'
 import { useAutosave } from '../../editor/useAutosave'
+import { errorMessage } from '../../lib/errorMessage'
 import { DemoHint } from '../DemoHint'
+import { Skeleton } from '../Skeleton'
+import { ErrorState } from '../StateCard'
 import { SaveStatusIndicator } from '../editor/SaveStatus'
+import { NoteText } from './NoteText'
+import { SectionTitle } from './SectionTitle'
 
 // "Meine Notiz" below the steps: private per user (any role, viewers included), edited inline with autosave.
 export function MyNote({ recipeId }: { recipeId: RecipeId }) {
@@ -16,13 +21,23 @@ export function MyNote({ recipeId }: { recipeId: RecipeId }) {
   const [saved, setSaved] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
 
-  if (loaded.status === 'loading') return null
+  // The heading stays while loading, so the page below doesn't jump when the note arrives.
+  if (loaded.status === 'loading') {
+    return (
+      <MyNoteSection busy>
+        <Skeleton className="h-8 w-40" data-testid="my-note-skeleton" />
+      </MyNoteSection>
+    )
+  }
   if (loaded.status === 'error') {
     return (
       <MyNoteSection>
-        <p role="alert" className="text-sm text-destructive">
-          Notiz konnte nicht geladen werden: {loaded.error?.message}
-        </p>
+        <ErrorState
+          compact
+          title="Notiz konnte nicht geladen werden"
+          description={errorMessage(loaded.error, 'Unbekannter Fehler')}
+          onRetry={loaded.reload}
+        />
       </MyNoteSection>
     )
   }
@@ -52,7 +67,7 @@ export function MyNote({ recipeId }: { recipeId: RecipeId }) {
         </Button>
       ) : (
         <>
-          <p className="text-base whitespace-pre-wrap text-foreground">{note}</p>
+          <NoteText>{note}</NoteText>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)}>
             Bearbeiten
           </Button>
@@ -62,16 +77,12 @@ export function MyNote({ recipeId }: { recipeId: RecipeId }) {
   )
 }
 
-function MyNoteSection({ children }: { children: ReactNode }) {
+function MyNoteSection({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
   return (
-    <section className="mt-10" aria-labelledby="my-note-title">
-      <h2
-        id="my-note-title"
-        // 19 px matches the section titles (SectionBlock), no token.
-        className="mb-3 font-display text-[19px] leading-tight text-foreground"
-      >
+    <section className="mt-10" aria-labelledby="my-note-title" aria-busy={busy}>
+      <SectionTitle id="my-note-title" className="mb-3">
         Meine Notiz
-      </h2>
+      </SectionTitle>
       {children}
       <div className="mt-2">
         <DemoHint feature="myNotes" />
