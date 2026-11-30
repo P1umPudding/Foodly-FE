@@ -26,6 +26,7 @@ import { FOCUS_RING } from '../components/focusRing'
 import { CATEGORY_ROW, CategoryRowsSkeleton } from '../components/category/CategoryRowsSkeleton'
 import { Page } from '../components/shell/Page'
 import { categoryPageHref } from '../components/shell/nav'
+import { useFlip } from '../hooks/useFlip'
 import { useGripReorder } from '../hooks/useGripReorder'
 import { moveCategory } from '../lib/moveCategory'
 import type { UserCategory, UserCategoryId } from '../api/protocol'
@@ -96,6 +97,12 @@ export function Categories() {
   const byId = new Map(ordered.map((c) => [c.id, c]))
   const position = new Map(orderedIds.map((id, k) => [id, k]))
   const shown = drag.order.flatMap((id) => byId.get(id) ?? [])
+  const listRef = useRef<HTMLUListElement>(null)
+  useFlip(
+    listRef,
+    shown.map((c) => c.id),
+    drag.draggingId,
+  )
   const canDrag = ordered.length > 1
 
   // Opening another one replaces an open editor and drops its draft.
@@ -220,13 +227,16 @@ export function Categories() {
 
         {ready && ordered.length > 0 && (
           <Card className="gap-0 p-1">
+            {/* relative: the rows' offsetTop, which the slide animation measures, counts from the list. */}
             <ul
+              ref={listRef}
               aria-label="Meine Kategorien"
-              className={cn(drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
+              className={cn('relative', drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
             >
               {shown.map((c) => (
                 <li
                   key={c.id}
+                  data-flip-key={c.id}
                   className={cn(
                     CATEGORY_ROW,
                     drag.draggingId === null && 'hover:bg-hover',
