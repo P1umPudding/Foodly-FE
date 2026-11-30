@@ -66,7 +66,9 @@ describe('decodeQr', () => {
         () =>
           ({
             drawImage,
-            getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+            getImageData: (_x: number, _y: number, w: number, h: number) => ({
+              data: new Uint8ClampedArray(w * h * 4),
+            }),
           }) as unknown as CanvasRenderingContext2D,
       )
     })
