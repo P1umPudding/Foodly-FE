@@ -33,10 +33,16 @@ Grundlage für die Broad Runs von Foodly QA (am 1. und 15. jedes Monats). Jede J
 - Bilder, Lightbox (Zähler, Pfeile, Escape, Thumbnails; Handy: Wischen, keine Pfeile, Thumbnails per Finger scrollbar, senkrechtes Ziehen am Streifen bewegt die Seite dahinter nicht); REST-Modus ohne Fotos (Platzhalter)
 - Tags als Icon oder Name; Tag-Tokens im Text
 - Zeit-Chips in Schritten starten einen Timer bzw. öffnen das Panel
+- Nährwerte pro Portion/gesamt; Abkürzungen (g, EL …) mit Erklärung; „Meine Notiz“ anlegen, bearbeiten, bleibt nach Neuladen; Kommentare senden und löschen
+- Kein Zugriff (403) und unbekannte ID (404) zeigen einen verständlichen Zustand
 - Quelle als Link; Kopie erstellen (auch mehrfach hintereinander); Löschen mit Dialog (inkl. Fehlerfall); Bearbeiten nur mit Rechten; ungültige ID
 
+## Koch-Modus
+- „Kochen“ öffnet `/recipes/:id/cook` mit gewählter Größe; Schritte vor/zurück, Zutaten je Schritt, Zeit-Chips starten Timer, ✕ beendet zurück zum Rezept
+
 ## Editor
-- Neu: Anlegen nur mit Titel, Verwerfen
+- Neu: Anlegen nur mit Titel → Detailseite, Verwerfen
+- Neues Rezept aus Foto (Platzhalter-Prüfansicht) und aus URL (Adresse/Quelltext, QR-Code), Verlassen-Hinweis beim Import-Entwurf
 - Bearbeiten: Autosave mit Status (Speichert / Gesichert / Fehler mit Erneut-versuchen), Warnung beim Schließen des Tabs, „Fertig“ zeigt den neuen Stand
 - Grunddaten (Titel mit Tag-Vorschau, Quelle, Zeiten, Größe Portionen/Freitext), Tags, Notizen
 - Zutaten: Katalog-Auswahl oder Freitext, Zusatz-Spalte (nur bei Katalog-Zutat), Reihenfolge ändern, entfernen
@@ -44,8 +50,9 @@ Grundlage für die Broad Runs von Foodly QA (am 1. und 15. jedes Monats). Jede J
 - Kein Zugriff für Betrachter; ungültige ID
 
 ## Timer, Theme, Bedienbarkeit
-- Timer-Knopf: Popover (Desktop) bzw. Sheet (Handy); Schnellwahl und Dauer-Rad; benannte und unbenannte Timer
+- Timer-Knopf: Popover (Desktop) bzw. Sheet (Handy); Schnellwahl und Dauer über drei Rollen (Std/Min/Sek) oder Texteingabe; benannte und unbenannte Timer
 - Pause, Fortsetzen, Neustart, Löschen; Alarm mit Toast und Stopp; Countdown in der Kopfzeile
 - Timer überleben Navigation und Neuladen (benannte)
 - Theme Hell/Dunkel/System über das Segment „Design“ auf `/profile`
+- Profil „Offline“: Offline-Modus, Laden/Hochladen/Bilder, Speicher-Limit (auch per Eingabe), Jetzt synchronisieren, Cache leeren
 - Tastatur: sichtbarer Fokus auf allen Bedienelementen; Handy: Tippflächen ≥ 40 px
