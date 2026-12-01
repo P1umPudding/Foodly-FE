@@ -22,20 +22,20 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('canSync', () => {
-  it('needs offline mode, network, the foreground and an allowed connection', () => {
-    expect(canSync()).toBe(true)
+  it('needs offline mode, network, the foreground and an allowed connection', async () => {
+    expect(await canSync()).toBe(true)
     connection = 'cellular'
-    expect(canSync()).toBe(false)
+    expect(await canSync()).toBe(false)
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true, download: 'mobile' })
-    expect(canSync()).toBe(true)
+    expect(await canSync()).toBe(true)
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    expect(canSync()).toBe(false)
+    expect(await canSync()).toBe(false)
     vi.restoreAllMocks()
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    expect(canSync()).toBe(false)
+    expect(await canSync()).toBe(false)
     vi.restoreAllMocks()
     saveOfflineSettings(DEFAULT_OFFLINE_SETTINGS)
-    expect(canSync()).toBe(false)
+    expect(await canSync()).toBe(false)
   })
 })
 
@@ -79,5 +79,17 @@ describe('syncOffline', () => {
     const getRecipe = vi.fn()
     expect(await syncOffline(ME, { getRecipe, catalogs: {} })).toBe('skipped')
     expect(getRecipe).not.toHaveBeenCalled()
+  })
+
+  it('runs one pass for concurrent calls', async () => {
+    await cacheRecipe(ME, recipe(1, 'alt'), { opened: true })
+    const getRecipe = vi.fn(async (id: number) => recipe(id, 'neu'))
+    const upload = vi.fn(async () => true)
+    const results = await Promise.all([
+      syncOffline(ME, { getRecipe, catalogs: {}, upload }),
+      syncOffline(ME, { getRecipe, catalogs: {}, upload }),
+    ])
+    expect(results).toEqual(['done', 'done'])
+    expect(getRecipe).toHaveBeenCalledOnce()
   })
 })

@@ -26,11 +26,18 @@ function renderAt(path: string) {
 
 let aliases = new Map([[-1, 42]])
 let listeners: ((event: QueueEvent) => void)[] = []
+let onTypeChange: (type: 'wifi' | 'mobile') => void = () => {}
+const unsubscribeType = vi.fn()
 
 beforeEach(() => {
   aliases = new Map([[-1, 42]])
   listeners = []
   vi.spyOn(foodly.offline, 'sync').mockResolvedValue('skipped')
+  unsubscribeType.mockClear()
+  vi.spyOn(foodly.offline, 'onConnectionTypeChange').mockImplementation((fn) => {
+    onTypeChange = fn
+    return unsubscribeType
+  })
   vi.spyOn(foodly.offline, 'resolveId').mockImplementation((id) => aliases.get(id) ?? id)
   vi.spyOn(foodly.offline, 'onQueueEvent').mockImplementation((fn) => {
     listeners.push(fn)
@@ -40,6 +47,21 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('OfflineSync', () => {
+  it('syncs again on a switch to Wi-Fi, not to mobile, until unmounted', () => {
+    const { unmount } = render(
+      <MemoryRouter useTransitions={false}>
+        <OfflineSync />
+      </MemoryRouter>,
+    )
+    expect(foodly.offline.sync).toHaveBeenCalledOnce()
+    onTypeChange('mobile')
+    expect(foodly.offline.sync).toHaveBeenCalledOnce()
+    onTypeChange('wifi')
+    expect(foodly.offline.sync).toHaveBeenCalledTimes(2)
+    unmount()
+    expect(unsubscribeType).toHaveBeenCalledOnce()
+  })
+
   it('moves an uploaded temp recipe URL to the real id', async () => {
     renderAt('/recipes/-1/cook?servings=2')
     expect(await screen.findByText('/recipes/42/cook?servings=2')).toBeTruthy()

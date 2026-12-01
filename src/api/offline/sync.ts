@@ -21,14 +21,10 @@ export type SyncDeps = {
 
 export type SyncResult = 'done' | 'skipped'
 
-function allowed(transfer: (settings: ReturnType<typeof loadOfflineSettings>) => Transfer): boolean {
+async function allowed(transfer: (settings: ReturnType<typeof loadOfflineSettings>) => Transfer): Promise<boolean> {
   const settings = loadOfflineSettings()
-  return (
-    settings.enabled &&
-    navigator.onLine !== false &&
-    document.visibilityState === 'visible' &&
-    (transfer(settings) === 'mobile' || connectionType() === 'wifi')
-  )
+  if (!settings.enabled || navigator.onLine === false || document.visibilityState !== 'visible') return false
+  return transfer(settings) === 'mobile' || (await connectionType()) === 'wifi'
 }
 
 export const canSync = () => allowed((s) => s.download)
@@ -44,12 +40,17 @@ let running: Promise<SyncResult> | null = null
 
 export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult> {
   // Before the guard: a sync already running must not swallow the upload (flushQueue joins or adds a pass).
-  if (deps.upload && canUpload()) void deps.upload().catch(() => {})
+  const { upload } = deps
+  if (upload)
+    void canUpload()
+      .then((ok) => ok && upload())
+      .catch(() => {})
+  // Guard before the async connection check: a trigger meanwhile joins the pass, and a newer change event wins there.
   if (running) return running
-  if (!canSync()) return Promise.resolve('skipped')
   running = (async () => {
+    if (!(await canSync())) return 'skipped' as const
     // Joins the upload started above (one at a time): local edits must reach the server before the download.
-    if (deps.upload && canUpload()) await deps.upload().catch(() => {})
+    if (upload && (await canUpload())) await upload().catch(() => {})
     await ensureQueueLoaded(userId)
     for (const [name, load] of Object.entries(deps.catalogs)) {
       // The local category lists hold assignments still waiting for upload.
