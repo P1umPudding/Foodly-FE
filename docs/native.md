@@ -127,8 +127,8 @@ geprüft (Folge-Issue).
 
 „QR-Code scannen“ im URL-Import (#405) zeigt seit #419 auch nativ die Live-Vorschau (`QrScanner`, `getUserMedia` in der
 WebView, kein Barcode-Plugin; Owner-Entscheidung). Die WebView ist ein Secure Context (Android `androidScheme:
-'https'`, iOS `capacitor://`). Android: `CAMERA` steht im Manifest (`uses-feature … required="false"`, damit Geräte
-ohne Kamera die App weiter installieren können); Capacitors `BridgeWebChromeClient` fragt die Berechtigung beim ersten
+'https'`, iOS `capacitor://`). Android: `CAMERA` steht im Manifest (`uses-feature` für Kamera und Autofokus mit
+`required="false"`, damit Geräte ohne Kamera oder Autofokus die App weiter installieren können); Capacitors `BridgeWebChromeClient` fragt die Berechtigung beim ersten
 Scan ab. iOS: `NSCameraUsageDescription` nennt auch das QR-Scannen; WKWebView kann `getUserMedia` ab iOS 14.3. Statt
 der Dateiauswahl des Webs bietet der Scanner „Foto aufnehmen oder wählen“: Er stoppt die Live-Kamera und öffnet den
 nativen Prompt (`takeQrPhoto`, Überschrift „QR-Code“); das Foto wird wie ein gewähltes Bild dekodiert
@@ -218,7 +218,8 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
   - Erlauben: Die Vorschau läuft, ein QR-Code mit Link wird erkannt und der Import startet.
   - „Scan abbrechen“, Dialog schließen, App in den Hintergrund: Die Kamera ist aus (Kamera-Anzeige des Systems).
   - „Foto aufnehmen oder wählen“ direkt aus der laufenden Vorschau öffnet die Kamera (Android: Hardware rechtzeitig
-    frei); nach dem Prompt steht der Fokus im Adressfeld, ohne dass die Tastatur stört.
+    frei), ebenso ein Tippen darauf, solange noch „Kamera wird gestartet …“ steht; nach dem Prompt steht der Fokus im
+    Adressfeld, ohne dass die Tastatur stört.
   - Verweigern: Hinweis „Kein Zugriff auf die Kamera …“; „Foto aufnehmen oder wählen“ funktioniert, mindestens die
     Galerie.
   - Android: „Rezept aus Foto“ → „Foto aufnehmen“ fragt jetzt ebenfalls nach der Kamera und funktioniert danach wie

@@ -32,6 +32,7 @@ import { isNative } from '../../native/platform'
 
 // Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
+const CAMERA_FAILED = 'Die Kamera ließ sich nicht öffnen.'
 
 const TITLE = 'Aus URL importieren'
 const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
@@ -166,7 +167,7 @@ export function ImportRecipeDialog({
       } else setQrHint(texts.length > 0 ? qr.QR_NO_LINK : qr.QR_NOT_FOUND)
     } catch {
       // The plugin's own message is English and technical; the retry right below is what helps.
-      if (alive.current) setQrHint('Die Kamera ließ sich nicht öffnen.')
+      if (alive.current) setQrHint(CAMERA_FAILED)
     } finally {
       if (alive.current) {
         setQrBusy(false)
@@ -302,7 +303,7 @@ export function ImportRecipeDialog({
               // Only the app's photo prompt leaves a hint, so this retries the photo; the live scan is the button above.
               <Button type="button" variant="ghost" size="sm" disabled={qrBusy} onClick={() => void scanNatively()}>
                 <RotateCcw aria-hidden />
-                Anderes Foto
+                {qrHint === CAMERA_FAILED ? 'Erneut versuchen' : 'Anderes Foto'}
               </Button>
             )}
           </div>

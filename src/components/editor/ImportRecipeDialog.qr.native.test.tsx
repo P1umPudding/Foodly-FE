@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImportRecipeDialog } from './ImportRecipeDialog'
+import { QrScanner } from './QrScanner'
 import { foodly } from '../../api'
 import * as qr from '../../import/qr'
 import { setViewport } from '../../test/viewport'
@@ -161,6 +162,20 @@ describe('ImportRecipeDialog · QR-Code, native', () => {
     expect((screen.getByRole('button', { name: 'QR-Code scannen' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('the scanner itself stops the camera before it hands over to the photo prompt', async () => {
+    const { stream, tracks } = fakeStream()
+    getUserMedia.mockResolvedValue(stream)
+    // Checked inside the call: the dialog's own unmount would stop the tracks later anyway.
+    const stoppedAtCall: boolean[] = []
+    const onPhoto = vi.fn(() => stoppedAtCall.push(tracks[0].stop.mock.calls.length > 0))
+    render(<QrScanner onLink={() => {}} onCancel={() => {}} onPhoto={onPhoto} />)
+
+    await cameraReady()
+    fireEvent.click(await photoButton())
+
+    expect(stoppedAtCall).toEqual([true])
+  })
+
   it('a photo without a link says so under the address; „Anderes Foto“ asks again', async () => {
     getUserMedia.mockRejectedValue(denied())
     takeQrPhoto.mockResolvedValue(photo)
@@ -188,6 +203,8 @@ describe('ImportRecipeDialog · QR-Code, native', () => {
     fireEvent.click(await photoButton())
 
     expect(await screen.findByText('Die Kamera ließ sich nicht öffnen.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => expect(takeQrPhoto).toHaveBeenCalledTimes(2))
   })
 
   it('a photo read after the dialog closed imports nothing', async () => {

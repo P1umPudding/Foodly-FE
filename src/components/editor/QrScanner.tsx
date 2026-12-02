@@ -135,6 +135,7 @@ export function QrScanner({
     void start()
     return () => {
       cancelled = true
+      stopCamera.current = () => undefined
       stop()
     }
   }, [scanning])
