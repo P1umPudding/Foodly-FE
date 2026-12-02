@@ -148,7 +148,11 @@ describe('RecipeEditor · edit', () => {
     fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
-    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta bianca', time: '20 min' }))
+    expect(update).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ name: 'Pasta bianca', time: '20 min' }),
+      expect.anything(),
+    )
   })
 
   it('keeps the uploaded ref in the draft and saves only its id', async () => {
@@ -164,7 +168,7 @@ describe('RecipeEditor · edit', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Hauptbild' })).toBeTruthy())
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
-    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ mainImage: 77, images: [] }))
+    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ mainImage: 77, images: [] }), expect.anything())
   })
 
   it('shows a retry when the save fails', async () => {
@@ -387,7 +391,11 @@ describe('RecipeEditor · portion count below 1', () => {
     fireEvent.change(count(), { target: { value: '3' } })
     await pastDebounce()
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta bianca', sizeNumber: 3 }))
+    expect(update).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ name: 'Pasta bianca', sizeNumber: 3 }),
+      expect.anything(),
+    )
     expect(screen.queryByText(HINT)).toBeNull()
   })
 
@@ -403,7 +411,11 @@ describe('RecipeEditor · portion count below 1', () => {
     await pastDebounce()
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta bianca', sizeNumber: 4 }))
+    expect(update).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ name: 'Pasta bianca', sizeNumber: 4 }),
+      expect.anything(),
+    )
     await pastDebounce()
     expect(update).toHaveBeenCalledTimes(1)
   })
@@ -424,7 +436,11 @@ describe('RecipeEditor · portion count below 1', () => {
     fireEvent.change(count(), { target: { value: '2' } })
     await pastDebounce()
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta bianca', sizeNumber: 2 }))
+    expect(update).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ name: 'Pasta bianca', sizeNumber: 2 }),
+      expect.anything(),
+    )
   })
 
   it('tells on leaving that edits held back by an invalid count were not saved', async () => {

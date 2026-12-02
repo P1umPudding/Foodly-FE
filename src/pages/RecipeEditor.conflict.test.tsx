@@ -120,7 +120,7 @@ describe('RecipeEditor · conflict', () => {
     expect(screen.queryByText(NOTICE)).toBeNull()
     await pastDebounce()
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta neu' }))
+    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta neu' }), expect.anything())
   })
 
   it('leaves for the list when its create was refused, without saving the draft on the way out', async () => {
@@ -201,6 +201,59 @@ describe('RecipeEditor · conflict', () => {
     await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
     fireEvent.change(title(), { target: { value: 'Pasta neu' } })
     await pastDebounce()
-    await waitFor(() => expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta neu' })))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta neu' }), expect.anything()),
+    )
+  })
+  describe('a save under way (#427)', () => {
+    it('drops a save still running and shows no „Gespeichert“ for the discarded draft', async () => {
+      params = { id: '5' }
+      vi.spyOn(foodly, 'getRecipe')
+        .mockResolvedValueOnce(recipe(5, 'Pasta'))
+        .mockResolvedValueOnce(recipe(5, 'Pasta vom Server'))
+      let finish!: () => void
+      let sent: AbortSignal | undefined
+      vi.spyOn(foodly, 'updateRecipe').mockImplementation((id, input, options) => {
+        sent = options?.signal
+        return new Promise((resolve) => (finish = () => resolve(recipe(id, input.name))))
+      })
+      view()
+      await waitFor(() => expect(title().value).toBe('Pasta'))
+
+      fireEvent.change(title(), { target: { value: 'Pasta abgelehnt' } })
+      await pastDebounce()
+      await waitFor(() => expect(screen.getByText('Speichert …')).toBeTruthy())
+      expect(sent?.aborted).toBe(false)
+
+      fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
+      // The API drops the save at its next step (queue.test.ts); here it ends anyway, as a PUT already sent would.
+      expect(sent?.aborted).toBe(true)
+      await act(async () => finish())
+      await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
+
+      expect(screen.getByText(NOTICE)).toBeTruthy()
+      expect(screen.queryByText('Gespeichert')).toBeNull()
+      expect(screen.queryByText('Speichert …')).toBeNull()
+    })
+
+    it('does not keep showing „Gespeichert“ from a save before the conflict', async () => {
+      params = { id: '5' }
+      vi.spyOn(foodly, 'getRecipe')
+        .mockResolvedValueOnce(recipe(5, 'Pasta'))
+        .mockResolvedValueOnce(recipe(5, 'Pasta vom Server'))
+      vi.spyOn(foodly, 'updateRecipe').mockImplementation(async (id, input) => recipe(id, input.name))
+      view()
+      await waitFor(() => expect(title().value).toBe('Pasta'))
+
+      fireEvent.change(title(), { target: { value: 'Pasta offline' } })
+      await pastDebounce()
+      await waitFor(() => expect(screen.getByText('Gespeichert')).toBeTruthy())
+
+      fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
+      await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
+
+      expect(screen.getByText(NOTICE)).toBeTruthy()
+      expect(screen.queryByText('Gespeichert')).toBeNull()
+    })
   })
 })
