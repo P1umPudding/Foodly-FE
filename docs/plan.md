@@ -263,7 +263,7 @@ Standard, Timer-Benachrichtigung im Hintergrund). Nur Test-Builds, Store als eig
 
 **Stand 2026-11-28:** O1 (#354): Offline-Einstellungen im Profil + IndexedDB-Speicher (`src/api/offline`), noch ohne Sync.
 O2 (#355): Rezepte offline lesen (50 zuletzt geöffnete + „Offline behalten“, Limit-Eviction, Katalog, Bilder, Sync bei Start/Reconnect/Button, Banner).
-#364: Belegung ohne Bild-Blobs (Bildgrößen in `meta`), Einstellungen nativ in Preferences, blockierte DB-Öffnung bricht mit Hinweis im Profil ab, Bewerten ändert `lastOpened` nicht.
+#364: Belegung ohne Bild-Blobs (Bildgrößen in `meta`), Einstellungen nativ in Preferences, blockierte DB-Öffnung bricht mit Hinweis im Profil ab, Bewerten ändert `lastOpened` nicht. #420: Besitzer des Speichers nativ in Preferences, Bild-Blobs nur noch zum Anzeigen gelesen.
 O3 (#356): Bearbeiten offline (Warteschlange in IndexedDB, Zusammenfassen, temporäre ids, Hochladen vor Laden, Zähler „n Änderungen warten“, Warnung bei Abmelden/Cache leeren).
 O4 (#357): Konflikte melden (abgelehnte Änderungen als Eintrag im Profil, „Meine Änderung kopieren“/„Verwerfen“, Hinweis-Toast, Warteschlange läuft weiter).
 #392: Nach einem Konflikt verwirft der offene Editor den Entwurf und lädt neu (bzw. geht zur Liste, wenn das Rezept weg ist), die Detailseite eines abgelehnten Anlegens zeigt einen Leerzustand, der Sync entfernt Rezepte bei 404/403.

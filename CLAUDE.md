@@ -101,7 +101,7 @@ There's no server code and no secrets in the repo.
   (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
-  the session and the offline settings in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“
+  the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“
   and the QR scan of the URL import;
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint

@@ -1,5 +1,5 @@
-// Values that must survive iOS clearing the WebView's localStorage: the signed-in session (E5) and the offline
-// settings (#364). The native shell keeps them in Preferences; the web build never loads the plugin. Writes run
+// Values that must survive iOS clearing the WebView's localStorage: the signed-in session (E5), the offline
+// settings (#364) and the offline store's owner (#420). The native shell keeps them in Preferences; the web build never loads the plugin. Writes run
 // through one queue so the last write wins even when an earlier one resolves late.
 
 const AUTH_KEY = 'foodly.auth'

@@ -1,5 +1,7 @@
 // Recipes kept for offline reading (O2): the recently opened ones plus pins, per user. Every write goes through one
 // chain, so a write-through and a pin toggle at the same moment can't overwrite each other.
+import { isNative } from '../../native/platform'
+import { loadPref, savePref, withBridgeTimeout } from '../../native/storage'
 import type { Recipe, RecipeId } from '../protocol'
 import type { QueuedOp } from './queue'
 import {
@@ -8,6 +10,7 @@ import {
   offlineDeleteImage,
   offlineEntries,
   offlineGet,
+  offlineImageSize,
   offlineKeys,
   offlinePut,
   offlinePutImage,
@@ -46,30 +49,68 @@ const recipeKey = (userId: number, id: RecipeId) => `${userId}:${id}`
 const catalogKey = (userId: number, name: string) => `${userId}:catalog:${name}`
 
 // The user the stored copy belongs to, kept beside the store: after an expiry or a reload there is no session to
-// compare with, and the next one to sign in may be someone else.
+// compare with, and the next one to sign in may be someone else. Natively in Preferences, since iOS may clear
+// localStorage (#420); on the web in localStorage as before.
 const OWNER_KEY = 'foodly.offline.owner'
 
-const readOwner = () => {
+const readLocalOwner = () => {
   try {
     return localStorage.getItem(OWNER_KEY)
   } catch {
     return null
   }
 }
-const writeOwner = (userId: number | null) => {
+const writeLocalOwner = (userId: string | null) => {
   try {
     if (userId === null) localStorage.removeItem(OWNER_KEY)
-    else localStorage.setItem(OWNER_KEY, String(userId))
+    else localStorage.setItem(OWNER_KEY, userId)
   } catch {
     // Without Web Storage the store can't be told apart; reads still filter by user.
   }
+}
+
+// Never rejects and gives up after the bridge timeout: claim and clear run on the write chain, which a hanging bridge
+// must not block. A save that timed out may still land later; at worst the next claim then empties the store once more.
+async function saveOwnerPref(userId: string | null): Promise<boolean> {
+  try {
+    await withBridgeTimeout(savePref(OWNER_KEY, userId))
+    return true
+  } catch (error) {
+    console.warn('Could not save the offline store owner', error)
+    return false
+  }
+}
+
+// An owner from before #420 that only sits in localStorage moves over once; the copy goes only after the move
+// succeeded. Without an answer from the bridge the localStorage copy (if any) still counts.
+async function readNativeOwner(): Promise<string | null> {
+  let stored: string | null
+  try {
+    stored = await withBridgeTimeout(loadPref(OWNER_KEY))
+  } catch {
+    return readLocalOwner()
+  }
+  if (stored !== null) {
+    writeLocalOwner(null)
+    return stored
+  }
+  const legacy = readLocalOwner()
+  if (legacy !== null && (await saveOwnerPref(legacy))) writeLocalOwner(null)
+  return legacy
+}
+
+// The localStorage copy is the fallback whenever Preferences can't be written, so a later failed read still agrees.
+async function writeNativeOwner(userId: string | null): Promise<void> {
+  const saved = await saveOwnerPref(userId)
+  writeLocalOwner(saved ? null : userId)
 }
 
 // On the write chain, so a write still in flight can't put the previous user's entry back after the clear.
 // `onCleared` runs in the same step, so in-memory state (the queue mirror) can't be written back in between.
 export function clearOfflineCache(onCleared?: () => void): Promise<void> {
   return serial(async () => {
-    writeOwner(null)
+    if (isNative()) await writeNativeOwner(null)
+    else writeLocalOwner(null)
     await clearOfflineStore()
     onCleared?.()
   })
@@ -78,12 +119,13 @@ export function clearOfflineCache(onCleared?: () => void): Promise<void> {
 // A different user than the one the store holds: it is emptied first.
 export function claimOfflineCache(userId: number, onCleared?: () => void): Promise<void> {
   return serial(async () => {
-    const owner = readOwner()
+    const owner = isNative() ? await readNativeOwner() : readLocalOwner()
     if (owner !== null && owner !== String(userId)) {
       await clearOfflineStore()
       onCleared?.()
     }
-    writeOwner(userId)
+    if (isNative()) await writeNativeOwner(String(userId))
+    else writeLocalOwner(String(userId))
   })
 }
 
@@ -92,9 +134,17 @@ export function imageHashes(recipe: Recipe): string[] {
   return all.map((image) => image.hash)
 }
 
+async function imageBytes(hash: string): Promise<number> {
+  const size = await offlineImageSize(hash)
+  if (size !== undefined) return size
+  // Images stored before #364 have no size entry until the usage display backfills it; only those are read.
+  const image = await offlineGet<CachedImage>('images', hash)
+  return image ? image.data.byteLength : 0
+}
+
 async function measure(recipe: Recipe): Promise<number> {
-  const images = await Promise.all(imageHashes(recipe).map((hash) => offlineGet<CachedImage>('images', hash)))
-  return images.reduce((n, image) => n + (image ? image.data.byteLength : 0), sizeOf(recipe))
+  const sizes = await Promise.all(imageHashes(recipe).map(imageBytes))
+  return sizes.reduce((n, size) => n + size, sizeOf(recipe))
 }
 
 // `opened` marks a real visit (LRU order); a sync or a write only refreshes the copy. `onlyIfCached` updates an

@@ -133,6 +133,10 @@ export function offlinePutImage(hash: string, value: unknown): Promise<void> {
   })
 }
 
+export function offlineImageSize(hash: string): Promise<number | undefined> {
+  return offlineGet<number>('meta', imageSizeKey(hash))
+}
+
 export function offlineDeleteImage(hash: string): Promise<void> {
   return withDb((db) => {
     const tx = db.transaction(['images', 'meta'], 'readwrite')
