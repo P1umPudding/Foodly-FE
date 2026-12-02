@@ -78,7 +78,7 @@ const IMAGE_TIMEOUT_MS = 15_000
 // Some S3/CDN hosts serve images untyped (#417); the bytes decide either way.
 const UNTYPED = ['', 'application/octet-stream', 'binary/octet-stream']
 
-// The header is only a hint now: a clearly different type (text/html, SVG …) is skipped before reading the body.
+// Only a hint: a clearly foreign type (text/html, SVG …) is skipped before the body is read; the bytes decide.
 function checkHeader(header: string | null | undefined) {
   const type = (header ?? '').split(';')[0].trim().toLowerCase()
   const normalized = type === 'image/jpg' ? 'image/jpeg' : type

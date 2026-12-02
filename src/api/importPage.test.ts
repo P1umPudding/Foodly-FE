@@ -146,7 +146,9 @@ describe('fetchImportImage', () => {
   })
 
   it('takes a WebP served without a type', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(WEBP))
+    const response = new Response(WEBP)
+    expect(response.headers.get('content-type')).toBeNull()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response)
     expect((await download()).type).toBe('image/webp')
   })
 
@@ -234,11 +236,17 @@ describe('fetchImportImage', () => {
       expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PNG)
     })
 
-    it('types the body by its signature', async () => {
-      native({ 'content-type': 'application/octet-stream' }, PNG)
-      expect((await download()).type).toBe('image/png')
-      native({}, JPEG)
-      expect((await download()).type).toBe('image/jpeg')
+    it.each([
+      ['application/octet-stream', { 'content-type': 'application/octet-stream' }, PNG, 'image/png'],
+      ['binary/octet-stream', { 'content-type': 'binary/octet-stream' }, WEBP, 'image/webp'],
+      ['no type', {}, JPEG, 'image/jpeg'],
+      ['a contradicting type', { 'content-type': 'image/png' }, JPEG, 'image/jpeg'],
+    ])('types a body served as %s by its signature', async (_, headers, bytes, type) => {
+      native(headers, bytes)
+      expect((await download()).type).toBe(type)
+    })
+
+    it('skips a body that is no image by its bytes', async () => {
       native({ 'content-type': 'image/png' }, HTML)
       expect(await imageKind(download())).toBe('type')
     })
