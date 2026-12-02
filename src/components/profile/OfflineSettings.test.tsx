@@ -34,8 +34,35 @@ describe('OfflineSettings', () => {
     render(<OfflineSettings />)
     expect(modeSwitch().hasAttribute('disabled')).toBe(true)
     expect(screen.getByText('Ausschalten erst nach dem Hochladen möglich (2 Änderungen warten).')).toBeTruthy()
+    fireEvent.click(screen.getByText('Offline-Modus'))
+    expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ enabled: true })
     await waitFor(() => expect(usage().textContent).not.toBe(''))
     vi.restoreAllMocks()
+  })
+
+  it('#432: tapping the label toggles the switch once', async () => {
+    render(<OfflineSettings />)
+    expect(screen.getByText('Offline-Modus').getAttribute('for')).toBe(modeSwitch().id)
+    fireEvent.click(screen.getByText('Offline-Modus'))
+    expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ enabled: true })
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+  })
+
+  it('#432: switch and buttons get a 40 px tap target on touch', async () => {
+    render(<OfflineSettings />)
+    const classes = (el: HTMLElement) => el.className.split(' ')
+    expect(classes(modeSwitch())).toEqual(
+      expect.arrayContaining(['relative', 'touch:after:-inset-x-1', 'touch:after:-inset-y-3']),
+    )
+    for (const name of ['Jetzt synchronisieren', 'Cache leeren'])
+      expect(classes(screen.getByRole('button', { name }))).toEqual(expect.arrayContaining(['touch:h-10']))
+    fireEvent.click(screen.getByRole('button', { name: 'Cache leeren' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
+    for (const name of ['Abbrechen', 'Leeren'])
+      expect(classes(within(dialog).getByRole('button', { name }))).toEqual(expect.arrayContaining(['touch:h-10']))
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 
   it('keeps the choices after a reload', async () => {

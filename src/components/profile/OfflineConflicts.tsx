@@ -51,6 +51,7 @@ function ConflictRow({ conflict }: { conflict: Conflict }) {
         <Button
           variant="outline"
           size="sm"
+          className="touch:h-10"
           aria-label={`Meine Änderung kopieren: ${conflict.name}`}
           onClick={() => void copy()}
         >
@@ -59,6 +60,7 @@ function ConflictRow({ conflict }: { conflict: Conflict }) {
         <Button
           variant="ghost"
           size="sm"
+          className="touch:h-10"
           aria-label={`Verwerfen: ${conflict.name}`}
           onClick={() => void foodly.offline.dismissConflict(conflict.id)}
         >
