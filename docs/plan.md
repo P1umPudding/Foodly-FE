@@ -119,6 +119,7 @@ Lesen, passt 1:1 zu den Mock-Daten. **Auf `main` gemergt (PR #2).**
 
 **Vollständig umgesetzt:** Liste + Detail, `CatalogProvider`, `<TagText>`,
 Rating (kompakt + Detail-Popover nach Rolle), alle Lade-/Fehler-/Leer-Zustände.
+#433: Detail, Koch-Modus und Editor zeigen bei 403 „Kein Zugriff“ mit „Zur Liste“ statt „Erneut versuchen“.
 **Über die Spec hinaus** schon gebaut (§13 hatte sie als „später"/backend-
 abhängig eingeplant): **Tag-Icons** (`<TagIcon>`, SVG-Rendering) und **Rezept-
 Bilder** (`mainImage` + Galerie als Kachel-Layout mit Lightbox) — via Dev-Asset-

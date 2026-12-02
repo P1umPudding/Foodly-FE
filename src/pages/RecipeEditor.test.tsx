@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider, toast } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditor } from './RecipeEditor'
-import { foodly } from '../api'
+import { ApiError, foodly } from '../api'
+import { NetworkError } from '../api/http'
 import type { Recipe } from '../api/protocol'
 
 const navigate = vi.fn()
@@ -205,6 +206,33 @@ describe('RecipeEditor · edit', () => {
       'phone:pb-[calc(2.5rem+env(safe-area-inset-bottom))]',
     )
   })
+
+  it('shows "Kein Zugriff" on a 403, with the list and no retry', async () => {
+    params = { id: '5' }
+    vi.spyOn(foodly, 'getRecipe').mockRejectedValue(new ApiError('Forbidden', 403))
+    view()
+
+    // The text tells it apart from the viewer notice, which is also titled "Kein Zugriff".
+    await waitFor(() => screen.getByText('Dieses Rezept wurde nicht mit dir geteilt.'))
+    expect(screen.getByText('Kein Zugriff')).toBeTruthy()
+    expect(screen.getByText('Zur Liste').closest('a')?.getAttribute('href')).toBe('/recipes')
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+    expect(screen.queryByText('Rezept konnte nicht geladen werden')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Rezept bearbeiten'])
+  })
+
+  it.each([new ApiError('Not Found', 404), new NetworkError(new TypeError('Failed to fetch'))])(
+    'keeps the neutral card with retry for %s',
+    async (error) => {
+      params = { id: '5' }
+      vi.spyOn(foodly, 'getRecipe').mockRejectedValue(error)
+      view()
+
+      await waitFor(() => screen.getByText('Rezept konnte nicht geladen werden'))
+      expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+      expect(screen.queryByText('Kein Zugriff')).toBeNull()
+    },
+  )
 
   it('retries a failed load and then shows the editor', async () => {
     params = { id: '5' }

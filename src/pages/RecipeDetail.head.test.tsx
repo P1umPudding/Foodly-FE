@@ -3,7 +3,8 @@ import { Link, MemoryRouter, Route, Routes, useLocation, useNavigationType } fro
 import { TooltipProvider, buttonVariants } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetail } from './RecipeDetail'
-import { foodly } from '../api'
+import { ApiError, foodly } from '../api'
+import { NetworkError } from '../api/http'
 import { TimerProvider } from '../timers/TimerProvider'
 import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
@@ -65,10 +66,11 @@ function LocationProbe() {
   return <div data-testid="location">{`${location.pathname}${location.search} ${type}`}</div>
 }
 
-function renderDetail(entry: string, recipes: Record<number, Recipe>) {
+// `error`: what a missing recipe throws (set before the render, which loads at once).
+function renderDetail(entry: string, recipes: Record<number, Recipe>, error?: Error) {
   vi.spyOn(foodly, 'getRecipe').mockImplementation(async (id) => {
     const found = recipes[id]
-    if (!found) throw new Error(`recipe ${id} not found`)
+    if (!found) throw error ?? new Error(`recipe ${id} not found`)
     return found
   })
   return render(
@@ -435,6 +437,48 @@ describe('RecipeDetail states', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Erneut versuchen' }))
     await waitFor(() => expect(vi.mocked(foodly.getRecipe).mock.calls.length).toBe(calls + 1))
   })
+
+  it('shows "Kein Zugriff" on a 403, with the list and no retry', async () => {
+    renderDetail('/recipes/9', {}, new ApiError('Forbidden', 403))
+    expect(await screen.findByText('Kein Zugriff')).toBeTruthy()
+    expect(screen.getByText('Dieses Rezept wurde nicht mit dir geteilt.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Zur Liste' }).getAttribute('href')).toBe('/recipes')
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+    expect(screen.queryByText('Rezept konnte nicht geladen werden')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Rezept'])
+    expect(foodly.getRecipe).toHaveBeenCalledOnce()
+  })
+
+  it('switches to "Kein Zugriff" when a retry answers 403', async () => {
+    vi.spyOn(foodly, 'getRecipe')
+      .mockRejectedValueOnce(new Error('weg'))
+      .mockRejectedValue(new ApiError('Forbidden', 403))
+    render(
+      <TooltipProvider>
+        <TimerProvider userId={1}>
+          <MemoryRouter useTransitions={false} initialEntries={['/recipes/9']}>
+            <Routes>
+              <Route path="/recipes/:id" element={<RecipeDetail />} />
+            </Routes>
+          </MemoryRouter>
+        </TimerProvider>
+      </TooltipProvider>,
+    )
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Erneut versuchen' }))
+    expect(await screen.findByText('Kein Zugriff')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+  })
+
+  it.each([new ApiError('Not Found', 404), new NetworkError(new TypeError('Failed to fetch'))])(
+    'keeps the neutral card with retry for %s',
+    async (error) => {
+      renderDetail('/recipes/9', {}, error)
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toContain('Rezept konnte nicht geladen werden')
+      expect(within(alert).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+      expect(screen.queryByText('Kein Zugriff')).toBeNull()
+    },
+  )
 })
 
 describe('RecipeDetail sections', () => {

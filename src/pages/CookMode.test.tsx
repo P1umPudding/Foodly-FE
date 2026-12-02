@@ -3,7 +3,8 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationTyp
 import { Button, TooltipProvider, toast } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CookMode } from './CookMode'
-import { foodly } from '../api'
+import { ApiError, foodly } from '../api'
+import { NetworkError } from '../api/http'
 import { AppToaster } from '../components/shell/AppToaster'
 import { BareLayout } from '../components/shell/BareLayout'
 import { TimerProvider, useTimers } from '../timers/TimerProvider'
@@ -324,6 +325,33 @@ describe('CookMode', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Erneut versuchen' }))
     expect(await screen.findByText('Zwiebeln hacken')).toBeTruthy()
   })
+
+  it('shows "Kein Zugriff" on a 403 and leaves for the list without history', async () => {
+    vi.spyOn(foodly, 'getRecipe').mockRejectedValue(new ApiError('Forbidden', 403))
+    renderCook()
+    expect(await screen.findByText('Kein Zugriff')).toBeTruthy()
+    expect(screen.getByText('Dieses Rezept wurde nicht mit dir geteilt.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Zum Rezept' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kochen')
+    expect(screen.getByRole('button', { name: 'Koch-Modus beenden' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: 'Zur Liste' }))
+    expect(location()).toBe('/recipes')
+    expect(screen.getByTestId('location').dataset.navigation).toBe('REPLACE')
+  })
+
+  it.each([new ApiError('Not Found', 404), new NetworkError(new TypeError('Failed to fetch'))])(
+    'keeps the retry and the way to the recipe for %s',
+    async (error) => {
+      vi.spyOn(foodly, 'getRecipe').mockRejectedValue(error)
+      renderCook()
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toContain('Rezept konnte nicht geladen werden')
+      expect(within(alert).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+      expect(within(alert).getByRole('link', { name: 'Zum Rezept' })).toBeTruthy()
+      expect(screen.queryByText('Kein Zugriff')).toBeNull()
+    },
+  )
 
   it('shows an empty state without steps, without bar and footer', async () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe([section(1, 'A', [])]))
