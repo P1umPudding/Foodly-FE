@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Alert, AlertDescription, AlertTitle, Button, Spinner, toast } from '@postxl/ui-components'
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from '../components/editor/layout'
-import { ErrorState } from '../components/StateCard'
+import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { AlertTriangle, Camera, Link2, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
@@ -45,6 +45,7 @@ export function RecipeEditor() {
   const {
     status,
     data: loaded,
+    error,
     reload,
   } = useRequest(() => (isNew ? Promise.resolve(null) : foodly.getRecipe(Number(id))), [id])
 
@@ -329,15 +330,14 @@ export function RecipeEditor() {
 
   const patch = (p: Partial<Draft>) => setDraft((d) => (d === null ? d : { ...d, ...p }))
 
-  // "Not found" and "server unreachable" get the same neutral card as on the detail page, no raw backend message.
+  // The same card as on the detail page: no access is final, "not found" and "server unreachable" get a retry.
   if (status === 'error') {
     return (
       <Page className={`pb-10 ${SAFE_BOTTOM}`}>
         {heading}
         {notice}
-        <ErrorState
-          title="Rezept konnte nicht geladen werden"
-          description="Vielleicht wurde es gelöscht, oder der Server ist gerade nicht erreichbar."
+        <RecipeLoadError
+          error={error}
           onRetry={reload}
           extraAction={
             <Button asChild variant="outline" size="sm">

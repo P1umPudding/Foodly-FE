@@ -8,7 +8,8 @@ import { foodly } from '../api'
 import { useCurrentUserId, useTags } from '../catalog/CatalogProvider'
 import { CompactToggle } from '../components/CompactToggle'
 import { Skeleton } from '../components/Skeleton'
-import { EmptyState, ErrorState } from '../components/StateCard'
+import { EmptyState } from '../components/StateCard'
+import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { TagText } from '../components/TagText'
 import { TriggerButton } from '../components/TriggerButton'
 import { MugIcon } from '../components/WakeLockToggle'
@@ -40,7 +41,7 @@ const MAX_DOTS = 12
 export function CookMode() {
   const { id } = useParams()
   const recipeId = Number(id)
-  const { status, data: recipe, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
+  const { status, data: recipe, error, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
   const { byId: tags } = useTags()
   const currentUserId = useCurrentUserId()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -142,10 +143,11 @@ export function CookMode() {
         {status === 'loading' ? (
           <StepSkeleton />
         ) : (
-          <ErrorState
-            title="Rezept konnte nicht geladen werden"
-            description="Vielleicht wurde es gelöscht, oder der Server ist gerade nicht erreichbar."
+          // On a 403 only "Zur Liste": the detail page would answer 403 as well.
+          <RecipeLoadError
+            error={error}
             onRetry={reload}
+            replace
             extraAction={
               // replace: Back must not return to a cook mode that has nothing to show.
               <Button asChild variant="outline" size="sm">

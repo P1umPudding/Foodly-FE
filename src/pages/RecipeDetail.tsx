@@ -16,7 +16,8 @@ import {
   cn,
 } from '@postxl/ui-components'
 import { Skeleton } from '../components/Skeleton'
-import { EmptyState, ErrorState } from '../components/StateCard'
+import { EmptyState } from '../components/StateCard'
+import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
 import { useRequest } from '../hooks/useRequest'
@@ -66,7 +67,7 @@ function isUrl(s: string): boolean {
 export function RecipeDetail() {
   const { id } = useParams()
   const recipeId = Number(id)
-  const { status, data: recipe, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
+  const { status, data: recipe, error, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
   // A temp id (offline-created, < 0) whose create the server refused: only those conflict entries carry a tempId (#392).
   // The read loads the queue before it fails, so the entry is known by the time the error shows.
   const conflicts = useOfflineConflicts()
@@ -324,14 +325,14 @@ export function RecipeDetail() {
         </>
       )}
 
-      {/* "Not found" and "server unreachable" look the same here: one neutral card, no raw backend message. */}
+      {/* No access is final and gets its own card; "not found" and "server unreachable" share one neutral card with a
+          retry, no raw backend message. */}
       {status === 'error' && !createRejected && (
         <>
           {/* The page keeps one h1 (the recipe name once loaded). */}
           <h1 className="sr-only">Rezept</h1>
-          <ErrorState
-            title="Rezept konnte nicht geladen werden"
-            description="Vielleicht wurde es gelöscht, oder der Server ist gerade nicht erreichbar."
+          <RecipeLoadError
+            error={error}
             onRetry={reload}
             extraAction={
               <Button asChild variant="outline" size="sm">
