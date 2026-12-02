@@ -160,9 +160,9 @@ In short:
   [`docs/decisions/0003-backend-gap-stubs.md`](docs/decisions/0003-backend-gap-stubs.md).
 - Errors: a non-OK REST response throws `ApiError` (`status`, `code`; the
   sign-in pages read it), a rejected `fetch` throws `NetworkError`; a failed
-  token refresh and the mock transport throw a plain `Error`. Pages branch on
-  `ApiError` statuses only (detail, cook mode, editor: 403 → „Kein Zugriff“,
-  `RecipeLoadError`, #433); handle errors via
+  token refresh and the mock transport throw a plain `Error`. Pages that branch
+  on an error use `ApiError.status`, never the message (sign-in 401/429; detail,
+  cook mode, editor 403 → „Kein Zugriff“, `RecipeLoadError`, #433); handle errors via
   the hooks (`useRequest` / `useRecipeSearch` surface it as an error state;
   in `useRecipeSearch` `error` is the first page; a failed `loadMore` keeps
   the cursor, sets `loadMoreError` and pauses paging until `retryLoadMore`).

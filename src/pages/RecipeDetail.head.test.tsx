@@ -449,6 +449,26 @@ describe('RecipeDetail states', () => {
     expect(foodly.getRecipe).toHaveBeenCalledOnce()
   })
 
+  it('switches to "Kein Zugriff" when a retry answers 403', async () => {
+    vi.spyOn(foodly, 'getRecipe')
+      .mockRejectedValueOnce(new Error('weg'))
+      .mockRejectedValue(new ApiError('Forbidden', 403))
+    render(
+      <TooltipProvider>
+        <TimerProvider userId={1}>
+          <MemoryRouter useTransitions={false} initialEntries={['/recipes/9']}>
+            <Routes>
+              <Route path="/recipes/:id" element={<RecipeDetail />} />
+            </Routes>
+          </MemoryRouter>
+        </TimerProvider>
+      </TooltipProvider>,
+    )
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Erneut versuchen' }))
+    expect(await screen.findByText('Kein Zugriff')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+  })
+
   it.each([new ApiError('Not Found', 404), new NetworkError(new TypeError('Failed to fetch'))])(
     'keeps the neutral card with retry for %s',
     async (error) => {

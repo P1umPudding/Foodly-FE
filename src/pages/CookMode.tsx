@@ -143,7 +143,7 @@ export function CookMode() {
         {status === 'loading' ? (
           <StepSkeleton />
         ) : (
-          // On a 403 only "Zur Liste": the detail page would answer 403 as well.
+          // RecipeLoadError drops this link on a 403 and offers only the list: the detail page would answer 403 as well.
           <RecipeLoadError
             error={error}
             onRetry={reload}

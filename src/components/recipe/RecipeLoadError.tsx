@@ -16,7 +16,7 @@ export function RecipeLoadError({
 }: {
   error: Error | null
   onRetry: () => void
-  // A way out next to the retry; not shown on a 403, which always offers the list.
+  // A way out next to the retry. A 403 card ignores it and always brings its own link to the list.
   extraAction?: ReactNode
   // Cook mode: leaving must not put a cook mode with nothing to show back in the history.
   replace?: boolean

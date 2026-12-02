@@ -218,6 +218,7 @@ describe('RecipeEditor · edit', () => {
     expect(screen.getByText('Zur Liste').closest('a')?.getAttribute('href')).toBe('/recipes')
     expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
     expect(screen.queryByText('Rezept konnte nicht geladen werden')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Rezept bearbeiten'])
   })
 
   it.each([new ApiError('Not Found', 404), new NetworkError(new TypeError('Failed to fetch'))])(
