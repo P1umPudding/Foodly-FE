@@ -316,7 +316,8 @@ describe('flushQueue', () => {
       deps.updateRecipe.mockRejectedValueOnce(conflict())
       const editor = new AbortController()
       let late: Promise<unknown> | undefined
-      // Started right before the rejection is handled, so its queue step waits behind the rejection's.
+      // Started right before the rejection is handled, so its queue step waits behind the rejection's: enqueue awaits
+      // ensureQueueLoaded first, while rejected() enters serial at once. Should that order ever shift, this fails.
       const isConflict = () => {
         late = enqueue(ME, { kind: 'update', id: 1, input: body('verworfen') }, editor.signal)
         return true

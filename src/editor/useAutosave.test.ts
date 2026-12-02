@@ -927,3 +927,33 @@ describe('useAutosave · reset', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useAutosave · reset, then flush', () => {
+  it('shows saving, not idle, while a flush waits behind the old flight', async () => {
+    let finish!: () => void
+    const save = vi
+      .fn()
+      .mockReturnValueOnce(new Promise<void>((r) => (finish = r)))
+      .mockResolvedValue(undefined)
+    const { result, rerender } = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } })
+
+    rerender({ v: 'b' })
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    act(() => result.current.reset())
+    rerender({ v: 'c' })
+    let done = false
+    act(() => {
+      void result.current.flush().then(() => (done = true))
+    })
+    expect(result.current.status.state).toBe('saving')
+
+    await act(async () => finish())
+    await flushMicrotasks()
+    await flushMicrotasks()
+    expect(save).toHaveBeenLastCalledWith('c')
+    expect(result.current.status.state).toBe('saved')
+    expect(done).toBe(true)
+  })
+})

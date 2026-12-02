@@ -193,8 +193,9 @@ export function RecipeEditor() {
   // A conflict for this recipe (also under its temp id): the draft goes, the server's state comes back. A recipe that
   // is gone (rejected create, 404) leaves for the list; the shell's conflict toast says so and links the entry.
   // A save still running is called back (#427): it neither reaches the queue nor reports „Gespeichert“. Limits: a PUT
-  // already on the wire, or a save whose queue step came before the rejection, can't be; such a queued edit, like
-  // any edit queued after the refused one, keeps the local copy, so the reload shows that instead of the server's.
+  // already on the wire (also one sent in the moment the refused op left the queue, just before this event) or a save
+  // whose queue step came before the rejection can't be. Such a queued edit, like any edit queued after the refused
+  // one, keeps the local copy, so the reload shows that instead of the server's.
   useEffect(() => {
     if (recipeId === null) return
     return foodly.offline.onQueueEvent((event) => {

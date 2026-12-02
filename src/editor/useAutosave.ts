@@ -40,7 +40,6 @@ export function useAutosave<T>(
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inFlight = useRef(false)
   const inFlightValue = useRef<T | null>(null) // only meaningful while inFlight is true
-  const stale = useRef(false) // the flight in progress was started before the last reset()
   const queued = useRef(false)
   const baseline = useRef(value) // the last value known to be persisted
   const wasEnabled = useRef(false)
@@ -61,6 +60,12 @@ export function useAutosave<T>(
   // Bumped by reset(): a flight started before it may still be on the wire, but how it ends no longer means anything
   // for the value now being edited, so it must neither report a status nor move the baseline.
   const generation = useRef(0)
+  const flightGeneration = useRef(0) // the generation the flight in progress started in
+  const staleFlight = () => inFlight.current && flightGeneration.current !== generation.current
+  // An edit waiting behind a pre-reset flight: that flight never reports, so without this the status would sit at idle.
+  const showWaiting = () => {
+    if (staleFlight() && dirty()) updateStatus({ state: 'saving', at: null, error: null })
+  }
 
   latest.current = value
   saveRef.current = save
@@ -78,13 +83,12 @@ export function useAutosave<T>(
   const run = useCallback(() => {
     if (inFlight.current) {
       queued.current = true
-      // A flight from before reset() never reports, so without this the edit waiting for it would sit at idle.
-      if (stale.current) updateStatus({ state: 'saving', at: null, error: null })
+      showWaiting()
       return
     }
     const pending = latest.current
     const startedIn = generation.current
-    stale.current = false
+    flightGeneration.current = startedIn
     // Wrapped, since a rejection value may itself be undefined.
     let unmountedFailure: { error: unknown } | null = null
     inFlight.current = true
@@ -276,7 +280,9 @@ export function useAutosave<T>(
     // unmount cleanup it is created right next to run() or a queued in-flight save
     // (run() sets inFlight synchronously), so that flight's .finally() is sure to settle it.
     if (!inFlight.current) run()
+    else showWaiting()
     return promise
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- showWaiting reads refs only; flush keeps a stable identity like run
   }, [run])
 
   // Forgets everything pending: a scheduled save never runs, and a save in flight can't be called back but ends
@@ -284,7 +290,6 @@ export function useAutosave<T>(
   // until that flight ends, keeping saves single-flight.
   const reset = useCallback(() => {
     generation.current++
-    if (inFlight.current) stale.current = true
     if (timer.current) {
       clearTimeout(timer.current)
       timer.current = null
