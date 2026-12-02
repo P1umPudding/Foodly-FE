@@ -42,6 +42,38 @@ const renderComments = (owner: number) =>
   )
 
 describe('RecipeComments', () => {
+  // Must stay first: React warns about a ref only once per component and file, so a delete button rendered by an
+  // earlier test would let this pass without the fix.
+  it('renders the delete button without a ref warning', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderComments(1)
+    await screen.findByRole('button', { name: 'Kommentar löschen' })
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the heading and a skeleton while loading', () => {
+    vi.mocked(foodly.listComments).mockReturnValue(new Promise(() => {}))
+    renderComments(2)
+    const heading = screen.getByRole('heading', { name: 'Kommentare' })
+    expect(heading.closest('section')!.getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByTestId('comments-skeleton')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Kommentar schreiben' })).toBeNull()
+  })
+
+  it('offers a retry when loading fails', async () => {
+    vi.mocked(foodly.listComments).mockRejectedValueOnce(new Error('weg'))
+    renderComments(2)
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Kommentare konnten nicht geladen werden')
+    expect(alert.textContent).toContain('weg')
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    expect(screen.getByTestId('comments-skeleton')).toBeTruthy()
+    expect(await screen.findByText('Von Mara')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Kommentare (1)' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(foodly.listComments).toHaveBeenCalledTimes(2)
+  })
+
   it('shows a sent comment right away and again after a remount', async () => {
     const { unmount } = renderComments(2)
     expect(await screen.findByRole('heading', { name: 'Kommentare (1)' })).toBeTruthy()
