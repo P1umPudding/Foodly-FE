@@ -66,8 +66,8 @@ There's no server code and no secrets in the repo.
     and a mock branch, chosen by the build-time `VITE_MOCK`.
   - `rest.ts` — REST transport (`fetch`): base URL, bearer from the session
     (`auth.ts`) with one refresh + one retry on 401 (none for `/auth/*`), error
-    contract (throws `Error(message)`; `ApiError` from `http.ts` for sign-in/up),
-    `collectPages` for cursor pages.
+    contract (a non-OK response throws `ApiError` from `http.ts`, a rejected
+    `fetch` `NetworkError`), `collectPages` for cursor pages.
   - `auth.ts` — the session: the only code that reads/writes the tokens
     (`localStorage["foodly.auth"]` on the web; natively an in-memory copy that
     `bootstrap()` loads from Preferences via `src/native/storage.ts` and every
@@ -158,8 +158,11 @@ In short:
 - Missing backend endpoint in REST mode (Alpha): stub it inside `src/api`
   (localStorage, `src/api/stubs.ts`, "Demo" hint in the UI) — see
   [`docs/decisions/0003-backend-gap-stubs.md`](docs/decisions/0003-backend-gap-stubs.md).
-- Errors: the transport throws `Error(message)` (sign-in and sign-up throw
-  `ApiError` with `status` and `code`, for the sign-in pages); handle it via
+- Errors: a non-OK REST response throws `ApiError` (`status`, `code`; the
+  sign-in pages read it), a rejected `fetch` throws `NetworkError`; a failed
+  token refresh and the mock transport throw a plain `Error`. Pages branch on
+  `ApiError` statuses only (detail, cook mode, editor: 403 → „Kein Zugriff“,
+  `RecipeLoadError`, #433); handle errors via
   the hooks (`useRequest` / `useRecipeSearch` surface it as an error state;
   in `useRecipeSearch` `error` is the first page; a failed `loadMore` keeps
   the cursor, sets `loadMoreError` and pauses paging until `retryLoadMore`).
