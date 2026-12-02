@@ -28,6 +28,9 @@ import { useRequest } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { relativeTime } from '../../lib/relativeTime'
 import { DemoHint } from '../DemoHint'
+import { Skeleton } from '../Skeleton'
+import { ErrorState } from '../StateCard'
+import { TriggerButton } from '../TriggerButton'
 import { SectionTitle } from './SectionTitle'
 
 // Public comments at the end of the detail page: everyone who sees the recipe reads and writes; own comments can be
@@ -39,13 +42,33 @@ export function RecipeComments({ recipe }: { recipe: Recipe }) {
   const [comments, setComments] = useState<RecipeComment[] | null>(null)
   const [deleting, setDeleting] = useState<RecipeComment | null>(null)
 
-  if (loaded.status === 'loading') return null
+  // The heading stays while loading, so the page below doesn't jump when the comments arrive (as in MyNote).
+  if (loaded.status === 'loading') {
+    return (
+      <CommentsSection count={null} busy>
+        <div className="space-y-4" data-testid="comments-skeleton">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-start gap-3">
+              <Skeleton className="size-7 shrink-0 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-full max-w-64" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </CommentsSection>
+    )
+  }
   if (loaded.status === 'error') {
     return (
       <CommentsSection count={null}>
-        <p role="alert" className="text-sm text-destructive">
-          Kommentare konnten nicht geladen werden: {errorMessage(loaded.error, 'Unbekannter Fehler')}
-        </p>
+        <ErrorState
+          compact
+          title="Kommentare konnten nicht geladen werden"
+          description={errorMessage(loaded.error, 'Unbekannter Fehler')}
+          onRetry={loaded.reload}
+        />
       </CommentsSection>
     )
   }
@@ -84,9 +107,17 @@ export function RecipeComments({ recipe }: { recipe: Recipe }) {
   )
 }
 
-function CommentsSection({ count, children }: { count: number | null; children: ReactNode }) {
+function CommentsSection({
+  count,
+  busy = false,
+  children,
+}: {
+  count: number | null
+  busy?: boolean
+  children: ReactNode
+}) {
   return (
-    <section className="mt-10" aria-labelledby="comments-title">
+    <section className="mt-10" aria-labelledby="comments-title" aria-busy={busy || undefined}>
       <SectionTitle id="comments-title" className="mb-3">
         {count === null ? 'Kommentare' : `Kommentare (${count})`}
       </SectionTitle>
@@ -123,7 +154,7 @@ function CommentRow({ comment, isMine, onDelete }: { comment: RecipeComment; isM
       {onDelete && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
+            <TriggerButton
               variant="ghost"
               size="iconSm"
               aria-label="Kommentar löschen"
@@ -131,7 +162,7 @@ function CommentRow({ comment, isMine, onDelete }: { comment: RecipeComment; isM
               className="shrink-0 text-muted-foreground hover:text-foreground phone:size-10"
             >
               <Trash2 className="size-4" aria-hidden />
-            </Button>
+            </TriggerButton>
           </TooltipTrigger>
           <TooltipContent>Kommentar löschen</TooltipContent>
         </Tooltip>
