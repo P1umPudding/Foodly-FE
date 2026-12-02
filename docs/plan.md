@@ -245,6 +245,7 @@ Geschnitten (Daniel, 2026-11-13) nach QA-Mobile-Audit: Spec `docs/superpowers/sp
 Issues M1–M8 in `docs/superpowers/plans/2026-11-13-phase-6-mobile.md` (16-px-Eingaben, Scroll-Restore, Editor Handy,
 Tippflächen 40 px auf Touch, PWA-Manifest ohne Service Worker + Safe Areas, Code-Splitting, Tablet-Seitenleiste).
 Nachtrag #345: minimaler Service Worker ohne Cache, damit Chromium-Browser „App installieren“ anbieten (`docs/native.md`).
+#432: Offline-Einstellungen im Profil (Schalter, „Jetzt synchronisieren“, „Cache leeren“, Dialog- und Konflikt-Knöpfe) auf Touch ebenfalls ≥ 40 × 40.
 
 Die Web-App für Mobile schärfen: Touch-Targets, responsives Layout, Performance,
 ggf. PWA-Grundlagen. Voraussetzung fürs native Wrappen.
