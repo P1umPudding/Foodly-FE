@@ -120,12 +120,20 @@ erhalten bleibt (E7). Im Web bleibt er ein normaler Link in einem neuen Tab.
 `src/native/camera.ts` (`@capacitor/camera`, #359): „Foto aufnehmen“ in „Rezept aus Foto“ fragt nativ nach Kamera oder
 Fotomediathek (`getPhoto` mit `CameraSource.Prompt`, Ergebnis als DataUrl). Im Web gibt es nur die Dateiauswahl, die
 auf dem Handy ebenfalls Kamera oder Galerie anbietet; das Plugin wird dort nie geladen. iOS braucht die vorhandenen
-Texte `NSCameraUsageDescription` und `NSPhotoLibraryUsageDescription`, Android keine Berechtigung. Auf dem Gerät noch
-nicht geprüft (Folge-Issue).
+Texte `NSCameraUsageDescription` und `NSPhotoLibraryUsageDescription`. Android braucht seit #419 die Berechtigung
+`CAMERA` im Manifest (Live-QR, siehe unten). Weil sie deklariert ist, fragt `@capacitor/camera` sie auch für „Foto
+aufnehmen“ zur Laufzeit ab; wer sie verweigert, kann dort noch aus der Galerie wählen. Auf dem Gerät noch nicht
+geprüft (Folge-Issue).
 
-„QR-Code scannen“ im URL-Import (#405) nutzt nativ denselben Prompt (`takeQrPhoto`, Überschrift „QR-Code“): Das Foto
-wird wie ein gewähltes Bild dekodiert (`src/import/qr.ts`). Eine Live-Vorschau gibt es nur im Web (`getUserMedia`); in
-der WebView bräuchte sie unter Android die `CAMERA`-Berechtigung oder ein Barcode-Plugin, beides bewusst nicht (#419).
+„QR-Code scannen“ im URL-Import (#405) zeigt seit #419 auch nativ die Live-Vorschau (`QrScanner`, `getUserMedia` in der
+WebView, kein Barcode-Plugin; Owner-Entscheidung). Die WebView ist ein Secure Context (Android `androidScheme:
+'https'`, iOS `capacitor://`). Android: `CAMERA` steht im Manifest (`uses-feature … required="false"`, damit Geräte
+ohne Kamera die App weiter installieren können); Capacitors `BridgeWebChromeClient` fragt die Berechtigung beim ersten
+Scan ab. iOS: `NSCameraUsageDescription` nennt auch das QR-Scannen; WKWebView kann `getUserMedia` ab iOS 14.3. Statt
+der Dateiauswahl des Webs bietet der Scanner „Foto aufnehmen oder wählen“: Er stoppt die Live-Kamera und öffnet den
+nativen Prompt (`takeQrPhoto`, Überschrift „QR-Code“); das Foto wird wie ein gewähltes Bild dekodiert
+(`src/import/qr.ts`). Das ist auch der Ausweg ohne Kamera-Berechtigung. Ein Foto ohne Link hinterlässt einen Hinweis
+unter dem Adressfeld mit „Anderes Foto“.
 
 ## Anmeldung (Preferences)
 
@@ -205,6 +213,16 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
 - [ ] Navigation: Rezeptliste, Rezept, Koch-Modus, Kategorien, Profil und zurück.
 - [ ] Safe Areas: oben (Statusleiste, Notch) und unten (Home-Indikator, Gestenleiste) ist nichts verdeckt.
 - [ ] iOS: „Fotos hinzufügen“ im Editor (Bereich „Bilder“) öffnet die Auswahl mit Kamera und Fotomediathek.
+- [ ] QR-Scan live (#419), Rezept anlegen → „Aus Link importieren“ → „QR-Code scannen“:
+  - Beim ersten Scan erscheint die Kamera-Abfrage (iOS: notieren, ob zusätzlich eine WebKit-Abfrage kommt).
+  - Erlauben: Die Vorschau läuft, ein QR-Code mit Link wird erkannt und der Import startet.
+  - „Scan abbrechen“, Dialog schließen, App in den Hintergrund: Die Kamera ist aus (Kamera-Anzeige des Systems).
+  - „Foto aufnehmen oder wählen“ direkt aus der laufenden Vorschau öffnet die Kamera (Android: Hardware rechtzeitig
+    frei); nach dem Prompt steht der Fokus im Adressfeld, ohne dass die Tastatur stört.
+  - Verweigern: Hinweis „Kein Zugriff auf die Kamera …“; „Foto aufnehmen oder wählen“ funktioniert, mindestens die
+    Galerie.
+  - Android: „Rezept aus Foto“ → „Foto aufnehmen“ fragt jetzt ebenfalls nach der Kamera und funktioniert danach wie
+    vorher.
 - [ ] Android, Zurück-Taste (#325):
   - Ein offenes Sheet, ein Dialog, ein Menü oder die Fotoansicht schließt, die Seite bleibt.
   - Im Zutaten-Sheet mit offener Vorschlagsliste schließt erst die Liste, dann das Sheet.

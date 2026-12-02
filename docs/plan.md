@@ -259,6 +259,7 @@ Geschnitten und freigegeben (Daniel, 2026-11-23): Spec `docs/superpowers/specs/2
 Issues N1–N7 (#323–#329) in `docs/superpowers/plans/2026-11-23-phase-7-native-app.md` (Capacitor 8, `src/native/`, Mock-Build als
 Standard, Timer-Benachrichtigung im Hintergrund). Nur Test-Builds, Store als eigener Block (E3). App-ID (E1, Daniel
 2026-11-23): `io.github.p1umpudding.foodly`, Name „Foodly“; N1 (#323) ist damit frei. Gerätetest durch die Owner nach `docs/native.md`, Journeys in `docs/qa/journeys.md`.
+#419: „QR-Code scannen“ zeigt auch in der App die Live-Vorschau (`getUserMedia`, `CAMERA` im Android-Manifest); „Foto aufnehmen oder wählen“ bleibt der Ausweg. Gerätetest durch die Owner.
 
 ## Phase 8 — Offline-Modus (native App)  ✅ erledigt (Folge-Issues offen)
 
