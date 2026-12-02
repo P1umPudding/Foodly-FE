@@ -14,6 +14,7 @@ import {
   Button,
   Card,
   Input,
+  Label,
   Slider,
   Spinner,
   Switch,
@@ -43,6 +44,9 @@ const SEGMENT_ROW = cn(ROW, 'flex-wrap gap-y-2')
 const LABEL = 'min-w-0 flex-1 font-medium'
 const SECTION_HEADING = 'mb-2 text-xs font-semibold text-subtle-foreground'
 const SEGMENT_ITEM = 'h-8 touch:h-10'
+// Tap target ≥ 40 × 40 on touch (design.md §7) without growing the 36 × 20 switch: ::after sits on the padding box,
+// which border-2 shrinks to 32 × 16, so -inset-x-1/-inset-y-3 make it 40 × 40 and it ends at the row's p-3 edge.
+const SWITCH_TOUCH = 'relative touch:after:absolute touch:after:-inset-x-1 touch:after:-inset-y-3'
 const INVALID_FLASH_MS = 600
 
 const TRANSFER_OPTIONS: { value: Transfer; label: string }[] = [
@@ -121,10 +125,14 @@ export function OfflineSettings() {
       </h2>
       <Card className={CARD}>
         <div className={ROW}>
-          <span id="offline-mode" className={LABEL}>
+          {/* A real label: tapping the text toggles too (a disabled switch ignores it). leading-[inherit] undoes
+              Label's leading-none, which would cramp the text when it wraps. */}
+          <Label id="offline-mode" htmlFor="offline-mode-switch" className={cn(LABEL, 'leading-[inherit]')}>
             Offline-Modus
-          </span>
+          </Label>
           <Switch
+            id="offline-mode-switch"
+            className={SWITCH_TOUCH}
             aria-labelledby="offline-mode"
             aria-describedby={lockedOn ? 'offline-mode-locked' : undefined}
             checked={settings.enabled}
@@ -211,6 +219,7 @@ export function OfflineSettings() {
           <Button
             variant="outline"
             size="sm"
+            className="touch:h-10"
             disabled={!isOfflineStoreAvailable()}
             onClick={() => setConfirmOpen(true)}
           >
@@ -398,7 +407,13 @@ function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => vo
           )
         )}
       </span>
-      <Button variant="outline" size="sm" disabled={disabled || state === 'running'} onClick={() => void onSync()}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="touch:h-10"
+        disabled={disabled || state === 'running'}
+        onClick={() => void onSync()}
+      >
         {state === 'running' && <Spinner className="size-4" />}
         Jetzt synchronisieren
       </Button>
@@ -458,14 +473,16 @@ function ClearCacheDialog({
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Abbrechen</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending} className="touch:h-10">
+            Abbrechen
+          </AlertDialogCancel>
           {/* As in DeleteRecipeDialog: a plain Button keeps the dialog open for an error, aria-disabled keeps
               focus. */}
           <Button
             variant="destructive"
             onClick={() => void onConfirm()}
             aria-disabled={pending}
-            className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10"
           >
             {pending && <Spinner className="size-4" />}
             Leeren
