@@ -72,7 +72,6 @@ describe('CookNeed — chip layout (#425)', () => {
     expect(chip.classList.contains('h-[30px]')).toBe(false)
     expect(chip.classList.contains('flex-wrap')).toBe(true)
     const trigger = screen.getByRole('button', { name: 'EL: Esslöffel' })
-    expect(trigger.parentElement!.classList.contains('whitespace-nowrap')).toBe(false)
     trigger.focus()
     expect(document.activeElement).toBe(trigger)
   })

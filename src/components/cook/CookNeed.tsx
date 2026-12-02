@@ -32,14 +32,12 @@ export function CookNeed({
               checked && 'line-through opacity-50',
             )}
           >
-            {/* Only the name truncates: the unit's tooltip trigger must stay visible and reachable (#378), and clipping
-                the amount would also clip the trigger's focus ring. So an amount wider than the chip wraps instead
-                (#425). The name's basis-12 keeps it on the first line, truncated as before, unless less than 3rem is
-                left there; max-w-max stops that basis from widening short names. gap-1 draws the space; a bare text
-                node between flex items is dropped from layout and possibly from the accessibility tree, so the spoken
-                space is an sr-only span. */}
+            {/* Amount and unit never truncate: the unit's tooltip trigger and its focus ring must stay visible (#378), so
+                a too-wide amount wraps instead (#425). basis-12 keeps the name on line 1 unless less than 3rem is left;
+                max-w-max stops it widening short names. gap-1 draws the space; a bare text node between flex items is
+                dropped from layout and possibly from the accessibility tree, so the spoken space is an sr-only span. */}
             {hasQuantity && (
-              <span className="max-w-full shrink-0">
+              <span className="max-w-full shrink-0 wrap-break-word">
                 <TagText value={amountText} />
                 {amountText && unit && ' '}
                 {unit && <UnitHint unit={unit} />}
