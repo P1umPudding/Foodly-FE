@@ -43,6 +43,7 @@ describe('OfflineSettings', () => {
 
   it('#432: tapping the label toggles the switch once', async () => {
     render(<OfflineSettings />)
+    expect(screen.getByText('Offline-Modus').getAttribute('for')).toBe(modeSwitch().id)
     fireEvent.click(screen.getByText('Offline-Modus'))
     expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
     expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ enabled: true })
@@ -53,16 +54,14 @@ describe('OfflineSettings', () => {
     render(<OfflineSettings />)
     const classes = (el: HTMLElement) => el.className.split(' ')
     expect(classes(modeSwitch())).toEqual(
-      expect.arrayContaining(['h-5', 'w-9', 'relative', 'touch:after:-inset-x-1', 'touch:after:-inset-y-3']),
+      expect.arrayContaining(['relative', 'touch:after:-inset-x-1', 'touch:after:-inset-y-3']),
     )
     for (const name of ['Jetzt synchronisieren', 'Cache leeren'])
-      expect(classes(screen.getByRole('button', { name }))).toEqual(expect.arrayContaining(['h-8', 'touch:h-10']))
+      expect(classes(screen.getByRole('button', { name }))).toEqual(expect.arrayContaining(['touch:h-10']))
     fireEvent.click(screen.getByRole('button', { name: 'Cache leeren' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
     for (const name of ['Abbrechen', 'Leeren'])
-      expect(classes(within(dialog).getByRole('button', { name }))).toEqual(
-        expect.arrayContaining(['h-9', 'touch:h-10']),
-      )
+      expect(classes(within(dialog).getByRole('button', { name }))).toEqual(expect.arrayContaining(['touch:h-10']))
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 

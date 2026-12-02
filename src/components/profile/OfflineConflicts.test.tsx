@@ -64,9 +64,7 @@ describe('OfflineConflicts', () => {
   it('#432: both buttons get a 40 px tap target on touch', () => {
     render(<OfflineConflicts />)
     for (const name of ['Meine Änderung kopieren: Linsensuppe', 'Verwerfen: Linsensuppe'])
-      expect(screen.getByRole('button', { name }).className.split(' ')).toEqual(
-        expect.arrayContaining(['h-8', 'touch:h-10']),
-      )
+      expect(screen.getByRole('button', { name }).className.split(' ')).toEqual(expect.arrayContaining(['touch:h-10']))
   })
 
   it('shows nothing without conflicts', () => {

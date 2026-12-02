@@ -45,7 +45,8 @@ const LABEL = 'min-w-0 flex-1 font-medium'
 const SECTION_HEADING = 'mb-2 text-xs font-semibold text-subtle-foreground'
 const SEGMENT_ITEM = 'h-8 touch:h-10'
 // Tap target ≥ 40 × 40 on touch (design.md §7) without growing the 36 × 20 switch: ::after sits on the padding box,
-// which border-2 shrinks to 32 × 16, so -inset-x-1/-inset-y-3 make it 40 × 40 and it ends at the row's p-3 edge.
+// which border-2 shrinks to 32 × 16, so -inset-x-1/-inset-y-3 make it 40 × 40; in the one-line row it ends at the
+// p-3 edge.
 const SWITCH_TOUCH = 'relative touch:after:absolute touch:after:-inset-x-1 touch:after:-inset-y-3'
 const INVALID_FLASH_MS = 600
 
