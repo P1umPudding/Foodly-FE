@@ -90,6 +90,21 @@ describe('offline store owner (native)', () => {
     warn.mockRestore()
   })
 
+  it('trusts a fallback copy over a stale Preferences value while saving fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    prefs.set(KEY, '7')
+    vi.mocked(savePref).mockRejectedValue(new Error('bridge'))
+    await claimOfflineCache(8)
+    expect(localStorage.getItem(KEY)).toBe('8')
+    await cacheRecipe(8, recipe, { opened: true })
+
+    await claimOfflineCache(8)
+
+    // Preferences still say 7, but the store isn't emptied again (it would take 8's queued changes with it).
+    expect(await readCachedRecipe(8, 1)).toBeDefined()
+    warn.mockRestore()
+  })
+
   it('a clear removes the owner from Preferences and localStorage', async () => {
     await claimOfflineCache(7)
     localStorage.setItem(KEY, '7')

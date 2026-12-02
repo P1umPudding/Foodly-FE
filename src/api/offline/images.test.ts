@@ -3,10 +3,11 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Recipe } from '../protocol'
 import { cacheImage, readCachedImage } from './cache'
-import { clearOfflineStore, offlineKeys } from './db'
+import { clearOfflineStore, offlineGet, offlineKeys } from './db'
 import { cacheRecipeImages } from './images'
 
 vi.mock('./cache', { spy: true })
+vi.mock('./db', { spy: true })
 vi.mock('./settings', () => ({ loadOfflineSettings: () => ({ images: 'always' }) }))
 vi.mock('../../native/network', () => ({ connectionType: async () => 'wifi' }))
 
@@ -18,6 +19,7 @@ beforeEach(async () => {
   await clearOfflineStore()
   vi.mocked(readCachedImage).mockClear()
   vi.mocked(cacheImage).mockClear()
+  vi.mocked(offlineGet).mockClear()
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -32,6 +34,7 @@ describe('cacheRecipeImages', () => {
 
     expect(fetchSpy).toHaveBeenCalledOnce()
     expect(readCachedImage).not.toHaveBeenCalled()
+    expect(vi.mocked(offlineGet).mock.calls.filter(([store]) => store === 'images')).toEqual([])
     expect(vi.mocked(cacheImage).mock.calls.map(([hash]) => hash)).toEqual(['new'])
     expect((await offlineKeys('images')).sort()).toEqual(['have', 'new'])
   })

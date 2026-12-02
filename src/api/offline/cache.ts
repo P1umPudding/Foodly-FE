@@ -81,25 +81,21 @@ async function saveOwnerPref(userId: string | null): Promise<boolean> {
   }
 }
 
-// An owner from before #420 that only sits in localStorage moves over once; the copy goes only after the move
-// succeeded. Without an answer from the bridge the localStorage copy (if any) still counts.
+// A localStorage copy is always the newer one: natively it is only written when Preferences couldn't be, or it is the
+// owner from before #420. Either way the claim's write that follows moves it over and drops the copy once that worked.
+// Without an answer from the bridge and without a copy, no owner is known: the store is kept rather than risk
+// emptying it (and its queued changes) for nothing; reads still filter by user.
 async function readNativeOwner(): Promise<string | null> {
-  let stored: string | null
+  const local = readLocalOwner()
+  if (local !== null) return local
   try {
-    stored = await withBridgeTimeout(loadPref(OWNER_KEY))
+    return await withBridgeTimeout(loadPref(OWNER_KEY))
   } catch {
-    return readLocalOwner()
+    return null
   }
-  if (stored !== null) {
-    writeLocalOwner(null)
-    return stored
-  }
-  const legacy = readLocalOwner()
-  if (legacy !== null && (await saveOwnerPref(legacy))) writeLocalOwner(null)
-  return legacy
 }
 
-// The localStorage copy is the fallback whenever Preferences can't be written, so a later failed read still agrees.
+// The localStorage copy is the fallback whenever Preferences can't be written, so the next read still agrees.
 async function writeNativeOwner(userId: string | null): Promise<void> {
   const saved = await saveOwnerPref(userId)
   writeLocalOwner(saved ? null : userId)

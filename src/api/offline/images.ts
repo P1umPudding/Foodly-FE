@@ -15,7 +15,8 @@ export async function mayCacheImages(): Promise<boolean> {
 export async function cacheRecipeImages(recipe: Recipe): Promise<void> {
   const all: ImageRef[] = recipe.mainImage ? [recipe.mainImage, ...recipe.images] : recipe.images
   if (!all.length || !(await mayCacheImages())) return
-  // The keys alone say what is there (#420); a recipe can name the same image twice, hence the additions below.
+  // The keys alone say what is there (#420); a recipe can name the same image twice, hence the additions below. An
+  // image evicted while this runs is fetched again by the next sync.
   const cached = new Set(await offlineKeys('images'))
   for (const image of all) {
     if (cached.has(image.hash)) continue
