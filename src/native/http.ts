@@ -10,7 +10,8 @@ export async function nativeGetText(url: string): Promise<{ status: number; data
 }
 
 // Recipe image for the import (#394). CapacitorHttp hands a binary body over the bridge as base64; the caller checks
-// type and size before decoding (decodeBase64). The timeouts are a backstop, the caller enforces its own.
+// header and size before decoding (decodeBase64) and the file signature after (sniffImageType, #417). The timeouts are
+// a backstop, the caller enforces its own.
 export async function nativeGetImage(
   url: string,
   timeoutMs: number,
