@@ -293,15 +293,19 @@ function requireOnline(): void {
 // level, or when the recipe (or category) already has changes waiting, so a live call can't overtake them. The
 // queued path answers with the local result at once; the upload follows when the settings allow.
 async function writeOrQueue<T>(
-  { recipeIds, categoryId }: { recipeIds: RecipeId[]; categoryId?: UserCategoryId },
+  { recipeIds, categoryId, signal }: { recipeIds: RecipeId[]; categoryId?: UserCategoryId; signal?: AbortSignal },
   live: () => Promise<T>,
   queued: (userId: number) => Promise<T>,
 ): Promise<T> {
   const userId = currentUserId()
-  if (userId === null || !offlineEnabled()) return live()
+  if (userId === null || !offlineEnabled()) {
+    signal?.throwIfAborted()
+    return live()
+  }
   await ensureQueueLoaded(userId)
   const mustQueue = isOffline() || recipeIds.some(isTempId) || hasPendingOps(recipeIds, categoryId)
   if (!mustQueue) {
+    signal?.throwIfAborted()
     try {
       const value = await live()
       markReachable(true)
@@ -316,13 +320,19 @@ async function writeOrQueue<T>(
   return value
 }
 
-async function queueRecipeWrite(userId: number, id: RecipeId, input: CreateRecipe, op: NewOp): Promise<Recipe> {
+async function queueRecipeWrite(
+  userId: number,
+  id: RecipeId,
+  input: CreateRecipe,
+  op: NewOp,
+  signal?: AbortSignal,
+): Promise<Recipe> {
   const [base, ingredients] = await Promise.all([
     readCachedRecipe(userId, id),
     readCatalog<Ingredient[]>(userId, 'ingredients'),
   ])
   // The op may land under the real id if the recipe's create finished uploading meanwhile; the copy follows it.
-  const queuedAs = (await enqueue(userId, op)) ?? id
+  const queuedAs = (await enqueue(userId, op, signal)) ?? id
   const recipe = toLocalRecipe(
     queuedAs,
     input,
@@ -654,12 +664,14 @@ export const foodly = {
       },
     ),
 
-  updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> => {
+  // `signal` drops a save its caller no longer wants (the editor after a conflict, #427) as long as it hasn't left
+  // yet: before the PUT, or before it changes the queue. A PUT already sent runs on.
+  updateRecipe: (id: RecipeId, input: CreateRecipe, { signal }: { signal?: AbortSignal } = {}): Promise<Recipe> => {
     const resolved = resolveRecipeId(id)
     return writeOrQueue(
-      { recipeIds: [resolved] },
+      { recipeIds: [resolved], signal },
       () => liveWrite.updateRecipe(resolved, input).then(updateCached),
-      (userId) => queueRecipeWrite(userId, resolved, input, { kind: 'update', id: resolved, input }),
+      (userId) => queueRecipeWrite(userId, resolved, input, { kind: 'update', id: resolved, input }, signal),
     )
   },
 

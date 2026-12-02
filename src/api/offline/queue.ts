@@ -207,9 +207,12 @@ function withAliases(op: NewOp): NewOp {
   return { ...op, id: resolveRecipeId(op.id) }
 }
 
-export async function enqueue(userId: number, op: NewOp): Promise<RecipeId | null> {
+// `signal`: a write whose caller dropped it meanwhile (the editor after a conflict, #427). Checked inside the serial
+// step, the last point before the queue changes, so it also catches a write that waited behind the rejection.
+export async function enqueue(userId: number, op: NewOp, signal?: AbortSignal): Promise<RecipeId | null> {
   await ensureQueueLoaded(userId)
   return serial(async () => {
+    signal?.throwIfAborted()
     let resolved = withAliases(op)
     const recipeId = recipeOf(resolved)
     // A temp id without its create: the server rejected the create, so every further write would be rejected too
@@ -397,6 +400,8 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
     return entry
   })
   if (!conflict) return
+  // Emitted before the next serial step starts (serial() chains through a .catch, one tick later), so a listener
+  // aborting a write still waiting for the queue stops it in enqueue. No await may go in between.
   emit({ type: 'conflict', conflict, kind: op.kind })
 }
 

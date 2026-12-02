@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import { ApiError, NetworkError } from '../http'
 import type { CreateRecipe, Recipe } from '../protocol'
 import { cacheRecipe, readCachedRecipe, writeCatalog } from './cache'
@@ -309,6 +309,28 @@ describe('flushQueue', () => {
       resetQueueState()
       await ensureQueueLoaded(ME)
       expect(queueConflicts()).toEqual([])
+    })
+
+    it('a write aborted by a conflict listener while it waits behind the rejection changes nothing (#427)', async () => {
+      await enqueue(ME, { kind: 'update', id: 1, input: body('abgelehnt') })
+      deps.updateRecipe.mockRejectedValueOnce(conflict())
+      const editor = new AbortController()
+      let late: Promise<unknown> | undefined
+      // Started right before the rejection is handled, so its queue step waits behind the rejection's.
+      const isConflict = () => {
+        late = enqueue(ME, { kind: 'update', id: 1, input: body('verworfen') }, editor.signal)
+        return true
+      }
+      const stop = onQueueEvent((e) => {
+        if (e.type === 'conflict') editor.abort()
+      })
+      onTestFinished(() => void stop())
+
+      await flushQueue(ME, { ...deps, isConflict })
+
+      await expect(late).rejects.toThrow()
+      expect(queueState().pending).toBe(0)
+      expect(queueConflicts()).toHaveLength(1)
     })
 
     it('a reset while the rejection is handled leaves no entry behind', async () => {

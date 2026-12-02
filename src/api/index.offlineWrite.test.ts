@@ -157,6 +157,21 @@ describe('offline editing (REST)', () => {
     expect(foodly.offline.queueState().pending).toBe(1)
   })
 
+  it('an edit dropped before it reaches the queue leaves neither an op nor a local change (#427)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+    online = false
+    const editor = new AbortController()
+
+    const save = foodly.updateRecipe(5, body('verworfen'), { signal: editor.signal })
+    editor.abort()
+
+    await expect(save).rejects.toThrow()
+    expect(foodly.offline.queueState().pending).toBe(0)
+    expect((await foodly.getRecipe(5)).name).toBe('R5')
+  })
+
   it('without offline mode, writes behave as before', async () => {
     const foodly = await load()
     fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'))
