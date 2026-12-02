@@ -813,3 +813,147 @@ describe('useAutosave · onUnmountFlush', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useAutosave · reset', () => {
+  const deferred = () => {
+    let resolve!: () => void
+    let reject!: (e: unknown) => void
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  it('does not report a save in flight as saved, and drops edits made during it', async () => {
+    const first = deferred()
+    const save = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined)
+    const { result, rerender } = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } })
+
+    rerender({ v: 'b' })
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    rerender({ v: 'c' }) // would be the follow-up
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    expect(result.current.status.state).toBe('saving')
+
+    act(() => result.current.reset())
+    expect(result.current.status.state).toBe('idle')
+    await act(async () => first.resolve())
+    await flushMicrotasks()
+
+    expect(result.current.status.state).toBe('idle')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a scheduled save', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const { result, rerender } = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } })
+
+    rerender({ v: 'b' })
+    act(() => result.current.reset())
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    await flushMicrotasks()
+
+    expect(save).not.toHaveBeenCalled()
+    expect(result.current.status.state).toBe('idle')
+  })
+
+  it('settles a waiting flush', async () => {
+    const first = deferred()
+    const save = vi.fn().mockReturnValueOnce(first.promise)
+    const { result, rerender } = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } })
+
+    rerender({ v: 'b' })
+    let settled = false
+    act(() => {
+      void result.current.flush().then(() => (settled = true))
+    })
+    act(() => result.current.reset())
+    await flushMicrotasks()
+
+    expect(settled).toBe(true)
+  })
+
+  it('saves an edit made after the reset once the old flight has ended, and reports it', async () => {
+    const first = deferred()
+    const save = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined)
+    const { result, rerender } = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } })
+
+    rerender({ v: 'b' })
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    act(() => result.current.reset())
+    rerender({ v: 'd' })
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    // Waits behind the old flight: single-flight holds, and the status no longer claims nothing is pending.
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(result.current.status.state).toBe('saving')
+
+    await act(async () => first.resolve())
+    await flushMicrotasks()
+
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenLastCalledWith('d')
+    expect(result.current.status.state).toBe('saved')
+  })
+
+  it('does not report a failing old flight after unmount', async () => {
+    const first = deferred()
+    const save = vi.fn().mockReturnValueOnce(first.promise)
+    const onFlushError = vi.fn()
+    const { result, rerender, unmount } = renderHook(({ v }) => useAutosave(v, save, { onFlushError }), {
+      initialProps: { v: 'a' },
+    })
+
+    rerender({ v: 'b' })
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    act(() => result.current.reset())
+    unmount()
+    await act(async () => first.reject(new Error('409')))
+    await flushMicrotasks()
+
+    expect(onFlushError).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useAutosave · reset, then flush', () => {
+  it('shows saving, not idle, while a flush waits behind the old flight', async () => {
+    let finish!: () => void
+    const save = vi
+      .fn()
+      .mockReturnValueOnce(new Promise<void>((r) => (finish = r)))
+      .mockResolvedValue(undefined)
+    const { result, rerender } = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } })
+
+    rerender({ v: 'b' })
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
+    act(() => result.current.reset())
+    rerender({ v: 'c' })
+    let done = false
+    act(() => {
+      void result.current.flush().then(() => (done = true))
+    })
+    expect(result.current.status.state).toBe('saving')
+
+    await act(async () => finish())
+    await flushMicrotasks()
+    await flushMicrotasks()
+    expect(save).toHaveBeenLastCalledWith('c')
+    expect(result.current.status.state).toBe('saved')
+    expect(done).toBe(true)
+  })
+})

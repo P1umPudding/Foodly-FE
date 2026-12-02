@@ -268,6 +268,7 @@ O2 (#355): Rezepte offline lesen (50 zuletzt geöffnete + „Offline behalten“
 O3 (#356): Bearbeiten offline (Warteschlange in IndexedDB, Zusammenfassen, temporäre ids, Hochladen vor Laden, Zähler „n Änderungen warten“, Warnung bei Abmelden/Cache leeren).
 O4 (#357): Konflikte melden (abgelehnte Änderungen als Eintrag im Profil, „Meine Änderung kopieren“/„Verwerfen“, Hinweis-Toast, Warteschlange läuft weiter).
 #392: Nach einem Konflikt verwirft der offene Editor den Entwurf und lädt neu (bzw. geht zur Liste, wenn das Rezept weg ist), die Detailseite eines abgelehnten Anlegens zeigt einen Leerzustand, der Sync entfernt Rezepte bei 404/403.
+#427: Ein Konflikt holt auch einen noch laufenden Editor-Save zurück, bevor er die Warteschlange erreicht, und der Header meldet für den verworfenen Entwurf kein „Gespeichert“ (`useAutosave.reset()`).
 
 - Daten **cachen**, solange online; offline bereitstellen (vermutlich lokale
   **SQLite**-DB).

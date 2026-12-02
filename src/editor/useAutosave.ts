@@ -30,7 +30,7 @@ export function useAutosave<T>(
     // unmount has finished, so reads elsewhere can wait for it.
     onUnmountFlush?: (done: Promise<void>) => void
   } = {},
-): { status: SaveStatus; retry: () => void; flush: () => Promise<void> } {
+): { status: SaveStatus; retry: () => void; flush: () => Promise<void>; reset: () => void } {
   const [status, setStatus] = useState<SaveStatus>(IDLE)
 
   // Refs, not state: these drive an imperative timer/flight machine and must not
@@ -57,6 +57,15 @@ export function useAutosave<T>(
   // The value the most recent save sent and how it ended, so settling can tell
   // "this exact value failed" from "a newer edit still needs saving".
   const lastAttempt = useRef<{ value: T; error: unknown } | null>(null)
+  // Bumped by reset(): a flight started before it may still be on the wire, but how it ends no longer means anything
+  // for the value now being edited, so it must neither report a status nor move the baseline.
+  const generation = useRef(0)
+  const flightGeneration = useRef(0) // the generation the flight in progress started in
+  const staleFlight = () => inFlight.current && flightGeneration.current !== generation.current
+  // An edit waiting behind a pre-reset flight: that flight never reports, so without this the status would sit at idle.
+  const showWaiting = () => {
+    if (staleFlight() && dirty()) updateStatus({ state: 'saving', at: null, error: null })
+  }
 
   latest.current = value
   saveRef.current = save
@@ -74,9 +83,12 @@ export function useAutosave<T>(
   const run = useCallback(() => {
     if (inFlight.current) {
       queued.current = true
+      showWaiting()
       return
     }
     const pending = latest.current
+    const startedIn = generation.current
+    flightGeneration.current = startedIn
     // Wrapped, since a rejection value may itself be undefined.
     let unmountedFailure: { error: unknown } | null = null
     inFlight.current = true
@@ -86,11 +98,13 @@ export function useAutosave<T>(
     saveRef
       .current(pending)
       .then(() => {
+        if (startedIn !== generation.current) return
         baseline.current = pending
         lastAttempt.current = { value: pending, error: null }
         updateStatus({ state: 'saved', at: Date.now(), error: null })
       })
       .catch((error: unknown) => {
+        if (startedIn !== generation.current) return
         lastAttempt.current = { value: pending, error }
         // This fires asynchronously (after the await), so if unmount happened
         // in between, `mounted` is already false and there's no status to set.
@@ -110,6 +124,9 @@ export function useAutosave<T>(
         // chain's last save — only its failure means the newest value was lost.
         // Reported before settling, so onUnmountFlush's promise ends after it.
         if (unmountedFailure && !followUp) onFlushErrorRef.current?.(unmountedFailure.error)
+        // An edit waiting behind a pre-reset flight showed 'saving'; reverted meanwhile, nothing follows to end that.
+        if (startedIn !== generation.current && !followUp && mounted.current && statusRef.current === 'saving')
+          updateStatus(IDLE)
         if (followUp) run()
         else settleWaiter()
       })
@@ -263,8 +280,28 @@ export function useAutosave<T>(
     // unmount cleanup it is created right next to run() or a queued in-flight save
     // (run() sets inFlight synchronously), so that flight's .finally() is sure to settle it.
     if (!inFlight.current) run()
+    else showWaiting()
     return promise
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- showWaiting reads refs only; flush keeps a stable identity like run
   }, [run])
 
-  return { status, retry, flush }
+  // Forgets everything pending: a scheduled save never runs, and a save in flight can't be called back but ends
+  // silently. The current value becomes the baseline, so only edits made after this are saved. `inFlight` stays set
+  // until that flight ends, keeping saves single-flight.
+  const reset = useCallback(() => {
+    generation.current++
+    if (timer.current) {
+      clearTimeout(timer.current)
+      timer.current = null
+    }
+    queued.current = false
+    baseline.current = latest.current
+    lastAttempt.current = null
+    const w = waiter.current
+    waiter.current = null
+    w?.resolve()
+    updateStatus(IDLE)
+  }, [])
+
+  return { status, retry, flush, reset }
 }

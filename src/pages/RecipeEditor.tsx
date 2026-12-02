@@ -108,6 +108,8 @@ export function RecipeEditor() {
   // saved, neither by the debounce nor by the unmount flush nor by a follow-up. Checked inside the save itself, since
   // the editor may unmount (navigation in the same batch) before autosave sees `enabled` go false.
   const discarding = useRef(false)
+  // Aborted with the draft, so a save already under way is dropped too; the next save starts a fresh one.
+  const saveAbort = useRef<AbortController | null>(null)
   const [rejectedNotice, setRejectedNotice] = useState(false)
   // Focus target after a section's "Entfernen": its menu trigger is gone.
   const addSection = useRef<HTMLButtonElement>(null)
@@ -118,35 +120,6 @@ export function RecipeEditor() {
     discarding.current = false
     setDraft(next)
   }, [loaded])
-
-  // A conflict for this recipe (also under its temp id): the draft goes, the server's state comes back. A recipe that
-  // is gone (rejected create, 404) leaves for the list; the shell's conflict toast says so and links the entry.
-  // Limits: a save already on the wire can't be called back, and edits queued after the refused one keep the local
-  // copy, so the reload shows that instead of the server's version.
-  useEffect(() => {
-    if (recipeId === null) return
-    return foodly.offline.onQueueEvent((event) => {
-      if (event.type !== 'conflict') return
-      const { conflict, kind } = event
-      const mine =
-        (kind === 'create' && conflict.tempId === recipeId) ||
-        (kind === 'update' && conflict.recipeId === foodly.offline.resolveId(recipeId))
-      if (!mine) return
-      discarding.current = true
-      // A 403 on a save means no more edit rights, not necessarily no access: the detail page shows what's left.
-      if (kind === 'update' && conflict.status === 403) {
-        void navigate(`/recipes/${foodly.offline.resolveId(recipeId)}`, { replace: true })
-        return
-      }
-      if (isRemovedConflict(conflict)) {
-        void navigate('/recipes', { replace: true })
-        return
-      }
-      setRejectedNotice(true)
-      setDraft(null)
-      reload()
-    })
-  }, [recipeId, navigate, reload])
 
   // The notice stays through the reload and goes with the user's first edit after it.
   useEffect(() => {
@@ -190,11 +163,19 @@ export function RecipeEditor() {
     status: saveStatus,
     retry,
     flush,
+    reset: resetAutosave,
   } = useAutosave(
     savable,
     async (value) => {
       if (discarding.current || value === null || recipeId === null) return
-      await foodly.updateRecipe(recipeId, toCreateRecipe(value))
+      saveAbort.current ??= new AbortController()
+      const { signal } = saveAbort.current
+      try {
+        await foodly.updateRecipe(recipeId, toCreateRecipe(value), { signal })
+      } catch (e) {
+        // Dropped by a conflict: autosave was reset with it and ignores how this save ends.
+        if (!signal.aborted) throw e
+      }
     },
     {
       enabled: draft !== null && recipeId !== null && editable,
@@ -208,6 +189,40 @@ export function RecipeEditor() {
       },
     },
   )
+
+  // A conflict for this recipe (also under its temp id): the draft goes, the server's state comes back. A recipe that
+  // is gone (rejected create, 404) leaves for the list; the shell's conflict toast says so and links the entry.
+  // A save still running is called back (#427): it neither reaches the queue nor reports „Gespeichert“. Limits: a PUT
+  // already on the wire (also one sent in the moment the refused op left the queue, just before this event) or a save
+  // whose queue step came before the rejection can't be. Such a queued edit, like any edit queued after the refused
+  // one, keeps the local copy, so the reload shows that instead of the server's.
+  useEffect(() => {
+    if (recipeId === null) return
+    return foodly.offline.onQueueEvent((event) => {
+      if (event.type !== 'conflict') return
+      const { conflict, kind } = event
+      const mine =
+        (kind === 'create' && conflict.tempId === recipeId) ||
+        (kind === 'update' && conflict.recipeId === foodly.offline.resolveId(recipeId))
+      if (!mine) return
+      discarding.current = true
+      saveAbort.current?.abort()
+      saveAbort.current = null
+      resetAutosave()
+      // A 403 on a save means no more edit rights, not necessarily no access: the detail page shows what's left.
+      if (kind === 'update' && conflict.status === 403) {
+        void navigate(`/recipes/${foodly.offline.resolveId(recipeId)}`, { replace: true })
+        return
+      }
+      if (isRemovedConflict(conflict)) {
+        void navigate('/recipes', { replace: true })
+        return
+      }
+      setRejectedNotice(true)
+      setDraft(null)
+      reload()
+    })
+  }, [recipeId, navigate, reload, resetAutosave])
 
   // StrictMode-safe: re-armed on every (re)mount, like `mounted` in useAutosave.
   const alive = useRef(true)
@@ -459,9 +474,11 @@ export function RecipeEditor() {
         ) : (
           <>
             {/* A save of the last valid draft still running, or failed with its retry, stays visible next to the hint. */}
-            {(sizeError === null || saveStatus.state === 'saving' || saveStatus.state === 'error') && (
-              <SaveStatusIndicator status={saveStatus} onRetry={retry} />
-            )}
+            {/* After a discarded draft, idle would read „Gespeichert“ for a change that was never saved. */}
+            {(sizeError === null || saveStatus.state === 'saving' || saveStatus.state === 'error') &&
+              !(rejectedNotice && saveStatus.state === 'idle') && (
+                <SaveStatusIndicator status={saveStatus} onRetry={retry} />
+              )}
             {/* Polite, not an alert: it flips while typing; the field's own error text waits for blur. Always mounted
                 (the header slot is too), since screen readers often skip a live region that appears together with its
                 text. (Old data invalid on load is the exception; there the field shows its error at once.) */}
