@@ -67,6 +67,7 @@ describe('RecipeComments', () => {
     expect(alert.textContent).toContain('Kommentare konnten nicht geladen werden')
     expect(alert.textContent).toContain('weg')
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    expect(screen.getByTestId('comments-skeleton')).toBeTruthy()
     expect(await screen.findByText('Von Mara')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Kommentare (1)' })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
