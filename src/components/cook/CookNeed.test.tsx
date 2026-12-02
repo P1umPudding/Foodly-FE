@@ -62,3 +62,23 @@ describe('CookNeed — unit tooltip', () => {
     expect(chip.textContent).toBe('2 EL (abgehakt)')
   })
 })
+
+describe('CookNeed — chip layout (#425)', () => {
+  // jsdom has no layout: the wrapping itself is checked in a real browser (PR screenshots); these pin the classes
+  // that do it.
+  it('lets a long amount wrap instead of outgrowing the chip', () => {
+    const chip = renderChip({ amountPrefix: 'ca. 2 gehäufte bis 3 gestrichene, je nach Geschmack', unit: 'EL' })
+    expect(chip.classList.contains('min-h-[30px]')).toBe(true)
+    expect(chip.classList.contains('h-[30px]')).toBe(false)
+    expect(chip.classList.contains('flex-wrap')).toBe(true)
+    const trigger = screen.getByRole('button', { name: 'EL: Esslöffel' })
+    trigger.focus()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('keeps the name on the first line without widening short names', () => {
+    renderChip({ text: 'Ei', amount: '1' })
+    const name = screen.getByText('Ei')
+    for (const cls of ['basis-12', 'max-w-max', 'min-w-0', 'truncate']) expect(name.classList.contains(cls)).toBe(true)
+  })
+})
