@@ -72,14 +72,38 @@ export class ImageImportError extends Error {
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 // Only what the editor's own photo upload accepts: no SVG (script-capable) or formats the app doesn't show elsewhere.
-const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+type ImageType = (typeof IMAGE_TYPES)[number]
 const IMAGE_TIMEOUT_MS = 15_000
+// Some S3/CDN hosts serve images untyped (#417); the bytes decide either way.
+const UNTYPED = ['', 'application/octet-stream', 'binary/octet-stream']
 
-function imageType(header: string | null | undefined): string {
+// The header is only a hint now: a clearly different type (text/html, SVG …) is skipped before reading the body.
+function checkHeader(header: string | null | undefined) {
   const type = (header ?? '').split(';')[0].trim().toLowerCase()
   const normalized = type === 'image/jpg' ? 'image/jpeg' : type
-  if (!IMAGE_TYPES.includes(normalized)) throw new ImageImportError('type')
-  return normalized
+  if (!(IMAGE_TYPES as readonly string[]).includes(normalized) && !UNTYPED.includes(normalized)) {
+    throw new ImageImportError('type')
+  }
+}
+
+function startsWith(bytes: Uint8Array, signature: number[], offset = 0): boolean {
+  return bytes.length >= offset + signature.length && signature.every((b, i) => bytes[offset + i] === b)
+}
+
+export function sniffImageType(bytes: Uint8Array): ImageType | null {
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return 'image/jpeg'
+  // RIFF is a container (also WAV, AVI): only the form type at bytes 8–11 makes it WebP.
+  if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp'
+  return null
+}
+
+// Typed by the signature, never by the header: the upload sends blob.type as its Content-Type (#417).
+function typedBlob(bytes: Uint8Array<ArrayBuffer>): Blob {
+  const type = sniffImageType(bytes)
+  if (!type) throw new ImageImportError('type')
+  return new Blob([bytes], { type })
 }
 
 function checkLength(header: string | null | undefined) {
@@ -101,11 +125,11 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   ]).finally(() => signal.removeEventListener('abort', onAbort))
 }
 
-function decodeBase64(data: string, type: string): Blob {
+function decodeBase64(data: string): Uint8Array<ArrayBuffer> {
   const binary = atob(data)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return new Blob([bytes], { type })
+  return bytes
 }
 
 async function download(url: string, signal: AbortSignal): Promise<Blob> {
@@ -116,15 +140,17 @@ async function download(url: string, signal: AbortSignal): Promise<Blob> {
       throw new ImageImportError('http')
     })
     if (response.status >= 400) throw new ImageImportError('http')
-    const type = imageType(response.headers['content-type'])
+    checkHeader(response.headers['content-type'])
     checkLength(response.headers['content-length'])
     if (typeof response.data !== 'string') throw new ImageImportError('type')
     if ((response.data.length * 3) / 4 > MAX_IMAGE_BYTES) throw new ImageImportError('tooLarge')
+    let bytes: Uint8Array<ArrayBuffer>
     try {
-      return decodeBase64(response.data, type)
+      bytes = decodeBase64(response.data)
     } catch {
       throw new ImageImportError('type')
     }
+    return typedBlob(bytes)
   }
 
   let response: Response
@@ -135,7 +161,7 @@ async function download(url: string, signal: AbortSignal): Promise<Blob> {
     throw new ImageImportError('blocked')
   }
   if (!response.ok) throw new ImageImportError('http')
-  const type = imageType(response.headers.get('content-type'))
+  checkHeader(response.headers.get('content-type'))
   checkLength(response.headers.get('content-length'))
   let body: ArrayBuffer
   try {
@@ -144,8 +170,7 @@ async function download(url: string, signal: AbortSignal): Promise<Blob> {
     if (signal.aborted) throw e
     throw new ImageImportError('blocked')
   }
-  // Typed by the checked header: the upload sends blob.type as its Content-Type.
-  return new Blob([body], { type })
+  return typedBlob(new Uint8Array(body))
 }
 
 // Download only: the upload afterwards isn't cancellable and must not count against these 15 s.

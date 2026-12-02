@@ -354,7 +354,7 @@ ein Import erzeugt einen Rezept-Entwurf, den man im Editier-Formular nachbessert
 - **Umgesetzt als Platzhalter (FE #358):** „Aus URL importieren“ im Editor für neue Rezepte; Abruf vom Gerät (nativ
   `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen; umschaltbar, Hinweis bei Sperre, #403), Parser `src/import/jsonLd.ts`, Nährwerte als
   Stub (ADR 0003). Das Rezeptbild wird mit übernommen, wo der Abruf klappt (nativ immer, im Web nur bei CORS-freiem
-  Bild-Server; png/jpeg/webp bis 10 MB, sonst Hinweis im Editor, #394). Die Adresse lässt sich per QR-Code scannen (im
+  Bild-Server; png/jpeg/webp bis 10 MB, Typ per Dateisignatur #417, sonst Hinweis im Editor, #394). Die Adresse lässt sich per QR-Code scannen (im
   Web live mit der Kamera oder aus einem Bild, nativ per Foto; Dekodieren mit `BarcodeDetector` oder lazy jsQR, #405).
   Server-Import (#28) folgt.
 

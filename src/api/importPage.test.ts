@@ -6,7 +6,21 @@ const isNative = vi.hoisted(() => vi.fn(() => false))
 vi.mock('../native/http', () => ({ nativeGetText, nativeGetImage }))
 vi.mock('../native/platform', () => ({ isNative }))
 
-import { fetchImportImage, fetchRecipePage, ImageImportError, ImportError, MAX_IMAGE_BYTES } from './importPage'
+import {
+  fetchImportImage,
+  fetchRecipePage,
+  ImageImportError,
+  ImportError,
+  MAX_IMAGE_BYTES,
+  sniffImageType,
+} from './importPage'
+
+const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d)
+const JPEG = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46)
+// RIFF, 4 size bytes, WEBP, then the first chunk id.
+const WEBP = Uint8Array.of(0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20)
+const HTML = new TextEncoder().encode('<!doctype html><html>')
+const b64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (c) => String.fromCharCode(c)).join(''))
 
 const kindOf = (promise: Promise<unknown>) =>
   promise.then(
@@ -69,6 +83,27 @@ describe('fetchRecipePage', () => {
   })
 })
 
+describe('sniffImageType', () => {
+  it.each([
+    ['PNG', PNG, 'image/png'],
+    ['JPEG', JPEG, 'image/jpeg'],
+    ['the bare JPEG marker', Uint8Array.of(0xff, 0xd8, 0xff), 'image/jpeg'],
+    ['WebP', WEBP, 'image/webp'],
+  ])('recognises %s', (_, bytes, type) => {
+    expect(sniffImageType(bytes)).toBe(type)
+  })
+
+  it.each([
+    ['HTML', HTML],
+    ['empty data', new Uint8Array(0)],
+    ['3 bytes of a PNG', Uint8Array.of(0x89, 0x50, 0x4e)],
+    ['a RIFF header cut short', WEBP.slice(0, 11)],
+    ['a RIFF file that is no WebP', Uint8Array.of(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45)],
+  ])('finds no image type in %s', (_, bytes) => {
+    expect(sniffImageType(bytes)).toBeNull()
+  })
+})
+
 describe('fetchImportImage', () => {
   const url = 'https://img.example.org/a.jpg'
   const imageKind = (promise: Promise<unknown>) =>
@@ -76,27 +111,55 @@ describe('fetchImportImage', () => {
       () => 'resolved',
       (e: unknown) => (e instanceof ImageImportError ? e.kind : String(e)),
     )
-  const image = (type: string, headers: Record<string, string> = {}, body: BlobPart = 'jpegbytes') =>
+  const image = (type: string, headers: Record<string, string> = {}, body: BlobPart = JPEG) =>
     new Response(body as BodyInit, { headers: { 'content-type': type, ...headers } })
+  const download = () => fetchImportImage(url, new AbortController().signal)
 
-  it('downloads an allowed image, typed by its header', async () => {
+  it('downloads an allowed image, typed by its signature', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('image/JPEG; charset=binary'))
 
     const blob = await fetchImportImage(url, new AbortController().signal)
 
     expect(blob.type).toBe('image/jpeg')
-    expect(blob.size).toBe(9)
+    expect(blob.size).toBe(JPEG.length)
     expect(fetchSpy).toHaveBeenCalledWith(url, expect.objectContaining({ credentials: 'omit' }))
   })
 
-  it('takes the common image/jpg as jpeg', async () => {
+  it('accepts the common image/jpg header', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('image/jpg'))
-    expect((await fetchImportImage(url, new AbortController().signal)).type).toBe('image/jpeg')
+    expect((await download()).type).toBe('image/jpeg')
   })
 
-  it.each(['image/svg+xml', 'text/html', 'application/octet-stream', ''])('skips the type %j', async (type) => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image(type))
-    expect(await imageKind(fetchImportImage(url, new AbortController().signal))).toBe('type')
+  it.each(['image/svg+xml', 'text/html'])('skips the type %j without reading it', async (type) => {
+    const response = image(type)
+    const read = vi.spyOn(response, 'arrayBuffer')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response)
+    expect(await imageKind(download())).toBe('type')
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it.each(['application/octet-stream', 'binary/octet-stream'])('takes a PNG served as %s', async (type) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image(type, {}, PNG))
+    const blob = await download()
+    expect(blob.type).toBe('image/png')
+    expect(blob.size).toBe(PNG.length)
+  })
+
+  it('takes a WebP served without a type', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(WEBP))
+    expect((await download()).type).toBe('image/webp')
+  })
+
+  it('skips anything that is no image by its bytes, whatever the header says', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('image/png', {}, HTML))
+    expect(await imageKind(download())).toBe('type')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('application/octet-stream', {}, HTML))
+    expect(await imageKind(download())).toBe('type')
+  })
+
+  it('trusts the bytes over a contradicting header', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('image/png', {}, JPEG))
+    expect((await download()).type).toBe('image/jpeg')
   })
 
   it('skips an image announced as over 10 MB without reading it', async () => {
@@ -109,7 +172,10 @@ describe('fetchImportImage', () => {
   })
 
   it('skips an image over 10 MB that came without a length', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('image/png', {}, new Uint8Array(MAX_IMAGE_BYTES + 1)))
+    // A valid signature, so it is the size that fails and not the type.
+    const body = new Uint8Array(MAX_IMAGE_BYTES + 1)
+    body.set(PNG)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(image('image/png', {}, body))
     expect(await imageKind(fetchImportImage(url, new AbortController().signal))).toBe('tooLarge')
   })
 
@@ -156,13 +222,25 @@ describe('fetchImportImage', () => {
   describe('natively', () => {
     beforeEach(() => isNative.mockReturnValue(true))
 
-    it('decodes the base64 body', async () => {
-      nativeGetImage.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, data: btoa('png') })
+    const native = (headers: Record<string, string>, bytes: Uint8Array) =>
+      nativeGetImage.mockResolvedValue({ status: 200, headers, data: b64(bytes) })
 
-      const blob = await fetchImportImage(url, new AbortController().signal)
+    it('decodes the base64 body', async () => {
+      native({ 'content-type': 'image/png' }, PNG)
+
+      const blob = await download()
 
       expect(blob.type).toBe('image/png')
-      expect(await blob.text()).toBe('png')
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PNG)
+    })
+
+    it('types the body by its signature', async () => {
+      native({ 'content-type': 'application/octet-stream' }, PNG)
+      expect((await download()).type).toBe('image/png')
+      native({}, JPEG)
+      expect((await download()).type).toBe('image/jpeg')
+      native({ 'content-type': 'image/png' }, HTML)
+      expect(await imageKind(download())).toBe('type')
     })
 
     it('skips a body that is not base64 image data', async () => {
