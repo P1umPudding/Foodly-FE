@@ -103,7 +103,8 @@ describe('ImportRecipeDialog · QR-Code, native', () => {
     await waitFor(() =>
       expect(fetchPage).toHaveBeenCalledWith('https://www.example.org/linsen', expect.any(AbortSignal)),
     )
-    expect(address().value).toBe('https://www.example.org/linsen')
+    // While scanning, the scanner replaces the form; under suite load the form can return after the fetch starts.
+    await waitFor(() => expect(address().value).toBe('https://www.example.org/linsen'))
     expect(tracks[0].stop).toHaveBeenCalled()
     expect(takeQrPhoto).not.toHaveBeenCalled()
   })
