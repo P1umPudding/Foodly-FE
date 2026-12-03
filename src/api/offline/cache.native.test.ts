@@ -7,10 +7,17 @@ import { cacheRecipe, claimOfflineCache, clearOfflineCache, readCachedRecipe } f
 import { clearOfflineStore } from './db'
 
 vi.mock('../../native/platform', () => ({ isNative: () => true }))
+// A short stand-in for the 3 s bridge timeout: the hanging-bridge tests would otherwise wait it out twice, and fake
+// timers stall fake-indexeddb. The real timeout is covered in storage.test.ts.
 vi.mock('../../native/storage', async (orig) => ({
   ...(await orig<typeof import('../../native/storage')>()),
   loadPref: vi.fn(),
   savePref: vi.fn(),
+  withBridgeTimeout: <T>(promise: Promise<T>) =>
+    Promise.race([
+      promise,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Preferences timed out')), 20)),
+    ]),
 }))
 
 const KEY = 'foodly.offline.owner'
@@ -103,6 +110,43 @@ describe('offline store owner (native)', () => {
     // Preferences still say 7, but the store isn't emptied again (it would take 8's queued changes with it).
     expect(await readCachedRecipe(8, 1)).toBeDefined()
     warn.mockRestore()
+  })
+
+  it('gives up on a bridge that never answers and keeps the store of an unknown owner', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      vi.mocked(loadPref).mockReturnValue(new Promise(() => {}))
+      vi.mocked(savePref).mockReturnValue(new Promise(() => {}))
+      await cacheRecipe(7, recipe, { opened: true })
+
+      await expect(claimOfflineCache(8)).resolves.toBeUndefined()
+
+      expect(await readCachedRecipe(7, 1)).toBeDefined()
+      expect(savePref).toHaveBeenCalledWith(KEY, '8')
+      expect(localStorage.getItem(KEY)).toBe('8')
+      // The write chain isn't held up by the hanging bridge.
+      await cacheRecipe(8, recipe, { opened: true })
+      expect(await readCachedRecipe(8, 1)).toBeDefined()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('a clear gives up on a bridge that never answers and still empties the store', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      vi.mocked(savePref).mockReturnValue(new Promise(() => {}))
+      localStorage.setItem(KEY, '7')
+      await cacheRecipe(7, recipe, { opened: true })
+
+      await expect(clearOfflineCache()).resolves.toBeUndefined()
+
+      expect(await readCachedRecipe(7, 1)).toBeUndefined()
+      expect(warn).toHaveBeenCalledWith('Could not save the offline store owner', expect.any(Error))
+      expect(localStorage.getItem(KEY)).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('a clear removes the owner from Preferences and localStorage', async () => {

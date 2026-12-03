@@ -78,4 +78,21 @@ describe('storage adapter', () => {
     await removePref('foodly.offline.settings')
     expect(m.store.has('foodly.offline.settings')).toBe(false)
   })
+
+  it('gives up on a bridge call that never answers after the bridge timeout', async () => {
+    const { BRIDGE_TIMEOUT_MS, withBridgeTimeout } = await load()
+    vi.useFakeTimers()
+    try {
+      const hanging = withBridgeTimeout(new Promise<never>(() => {}))
+      const assertion = expect(hanging).rejects.toThrow('Preferences timed out')
+      await vi.advanceTimersByTimeAsync(BRIDGE_TIMEOUT_MS)
+      await assertion
+
+      const answered = withBridgeTimeout(Promise.resolve('value'))
+      await expect(answered).resolves.toBe('value')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
