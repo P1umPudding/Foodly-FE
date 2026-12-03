@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Foodly nutzt die Kamera, damit du Fotos zu Rezepten aufnehmen kannst.</string>
+	<string>Foodly nutzt die Kamera, damit du Fotos zu Rezepten aufnehmen und QR-Codes scannen kannst.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Foodly greift auf deine Fotos zu, damit du Bilder zu Rezepten hinzufügen kannst.</string>
 	<key>UIApplicationSceneManifest</key>

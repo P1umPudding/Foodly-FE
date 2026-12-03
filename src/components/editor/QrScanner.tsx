@@ -1,25 +1,39 @@
-// The web QR scanner of the URL import (#405): the live camera, and a picture as the way out when there is no camera or
-// no access. Natively the import dialog takes a photo instead (no live camera in the native shell without a new plugin
-// and permission, see docs/native.md). Lazy, like the decoder behind it.
+// The QR scanner of the URL import (#405), on the web and in the app (#419): the live camera, and a picture as the way
+// out when there is no camera or no access. In the app that way out is the native photo prompt (`onPhoto`) instead of
+// the file picker. Lazy, like the decoder behind it.
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 import { Button, Spinner } from '@postxl/ui-components'
-import { ImagePlus, RotateCcw } from 'lucide-react'
+import { Camera as CameraIcon, ImagePlus, RotateCcw } from 'lucide-react'
 import { decodeQr, decodeQrFile, firstLink, QR_NO_LINK, QR_NOT_FOUND } from '../../import/qr'
 
 const NO_CAMERA = 'Keine Kamera verfügbar. Du kannst ein Bild mit dem QR-Code wählen.'
 const NO_ACCESS = 'Kein Zugriff auf die Kamera. Du kannst ein Bild mit dem QR-Code wählen.'
+const NO_CAMERA_NATIVE = 'Keine Kamera verfügbar. Du kannst ein Foto mit dem QR-Code aufnehmen oder wählen.'
+const NO_ACCESS_NATIVE =
+  'Kein Zugriff auf die Kamera. Du kannst ein Foto mit dem QR-Code aufnehmen oder wählen. Den Zugriff kannst du in den Einstellungen erlauben.'
 // Often enough for a held-up code, rarely enough that jsQR doesn't keep a phone busy.
 const SCAN_INTERVAL_MS = 200
 
 type View = { kind: 'camera' } | { kind: 'reading' } | { kind: 'result'; message: string }
-type Camera = { kind: 'starting' } | { kind: 'live' } | { kind: 'unavailable'; message: string }
+// The reason, not the text: the text depends on `onPhoto`, and a new `onPhoto` must not restart the camera.
+type Camera = { kind: 'starting' } | { kind: 'live' } | { kind: 'unavailable'; denied: boolean }
 
-export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void; onCancel: () => void }) {
+export function QrScanner({
+  onLink,
+  onCancel,
+  onPhoto,
+}: {
+  onLink: (url: string) => void
+  onCancel: () => void
+  onPhoto?: () => void
+}) {
   const [view, setView] = useState<View>({ kind: 'camera' })
   const [camera, setCamera] = useState<Camera>({ kind: 'starting' })
   const videoRef = useRef<HTMLVideoElement>(null)
   const statusRef = useRef<HTMLParagraphElement>(null)
   const mounted = useRef(false)
+  // Stops the running camera now. The photo prompt needs the camera itself, so it must not wait for the unmount.
+  const stopCamera = useRef<() => void>(() => undefined)
   const pickerId = useId()
   // The newest callback without restarting the camera when the parent re-renders.
   const onLinkRef = useRef(onLink)
@@ -56,6 +70,10 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
       stream = null
       video.srcObject = null
     }
+    stopCamera.current = () => {
+      cancelled = true
+      stop()
+    }
 
     const scan = async () => {
       let texts: string[] = []
@@ -85,7 +103,7 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
       // Missing outside a secure context (plain http), like a device without a camera.
       const media = navigator.mediaDevices as MediaDevices | undefined
       if (!media?.getUserMedia) {
-        setCamera({ kind: 'unavailable', message: NO_CAMERA })
+        setCamera({ kind: 'unavailable', denied: false })
         return
       }
       try {
@@ -110,13 +128,14 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
       } catch (e) {
         if (cancelled) return
         const denied = e instanceof Error && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
-        setCamera({ kind: 'unavailable', message: denied ? NO_ACCESS : NO_CAMERA })
+        setCamera({ kind: 'unavailable', denied })
       }
     }
 
     void start()
     return () => {
       cancelled = true
+      stopCamera.current = () => undefined
       stop()
     }
   }, [scanning])
@@ -147,7 +166,7 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
         : camera.kind === 'starting'
           ? 'Kamera wird gestartet …'
           : camera.kind === 'unavailable'
-            ? camera.message
+            ? unavailableMessage(camera.denied, onPhoto !== undefined)
             : 'Halte den QR-Code in den Rahmen.'
   const busy = view.kind === 'reading' || (view.kind === 'camera' && camera.kind === 'starting')
 
@@ -198,33 +217,55 @@ export function QrScanner({ onLink, onCancel }: { onLink: (url: string) => void;
             Erneut scannen
           </Button>
         )}
-        {/* No `capture`: phones would then open only the camera; without it they offer camera and gallery. */}
-        {/* eslint-disable-next-line react/forbid-elements -- native file picker, @postxl/ui-components has no file input */}
-        <input
-          id={pickerId}
-          type="file"
-          accept="image/*"
-          className="peer sr-only"
-          disabled={view.kind === 'reading'}
-          onChange={(e) => {
-            void onFile(e)
-          }}
-        />
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          className="peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50"
-        >
-          <label htmlFor={pickerId}>
-            <ImagePlus aria-hidden />
-            Bild mit QR-Code wählen
-          </label>
-        </Button>
+        {onPhoto ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              stopCamera.current()
+              onPhoto()
+            }}
+          >
+            <CameraIcon aria-hidden />
+            Foto aufnehmen oder wählen
+          </Button>
+        ) : (
+          <>
+            {/* No `capture`: phones would then open only the camera; without it they offer camera and gallery. */}
+            {/* eslint-disable-next-line react/forbid-elements -- native file picker, @postxl/ui-components has no file input */}
+            <input
+              id={pickerId}
+              type="file"
+              accept="image/*"
+              className="peer sr-only"
+              disabled={view.kind === 'reading'}
+              onChange={(e) => {
+                void onFile(e)
+              }}
+            />
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50"
+            >
+              <label htmlFor={pickerId}>
+                <ImagePlus aria-hidden />
+                Bild mit QR-Code wählen
+              </label>
+            </Button>
+          </>
+        )}
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           Scan abbrechen
         </Button>
       </div>
     </div>
   )
+}
+
+function unavailableMessage(denied: boolean, native: boolean): string {
+  if (native) return denied ? NO_ACCESS_NATIVE : NO_CAMERA_NATIVE
+  return denied ? NO_ACCESS : NO_CAMERA
 }

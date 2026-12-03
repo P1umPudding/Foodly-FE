@@ -44,4 +44,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Exact timer alarms where the user allows them (E4); not USE_EXACT_ALARM, which is reserved for alarm-clock apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Live QR scan in the WebView (getUserMedia, #419): Capacitor's BridgeWebChromeClient asks for it at runtime.
+         Not required hardware, so devices without a camera can still install the app. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Google Play would otherwise derive autofocus as required from CAMERA. -->
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

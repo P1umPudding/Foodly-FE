@@ -32,6 +32,7 @@ import { isNative } from '../../native/platform'
 
 // Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
+const CAMERA_FAILED = 'Die Kamera ließ sich nicht öffnen.'
 
 const TITLE = 'Aus URL importieren'
 const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
@@ -68,8 +69,8 @@ export function ImportRecipeDialog({
   // The field to focus once a fetch has ended: the url field was disabled meanwhile, or is gone after a refusal. A new
   // object each time, so a second refusal on the same address moves the focus again.
   const [focusAfterFetch, setFocusAfterFetch] = useState<{ id: string } | null>(null)
-  // Web: the live scanner replaces the address field. Native: the camera prompt runs, and a code without a link leaves
-  // a hint under the field.
+  // The live scanner replaces the address field (web and app, #419). In the app its way out is the photo prompt, whose
+  // result without a link leaves a hint under the field.
   const [scanning, setScanning] = useState(false)
   const [qrBusy, setQrBusy] = useState(false)
   const [qrHint, setQrHint] = useState<string | null>(null)
@@ -143,6 +144,7 @@ export function ImportRecipeDialog({
   }
 
   const scanNatively = async () => {
+    let importing = false
     setQrBusy(true)
     setQrHint(null)
     setError(null)
@@ -159,23 +161,33 @@ export function ImportRecipeDialog({
       }
       if (!alive.current) return
       const link = qr.firstLink(texts)
-      if (link !== null) importScanned(link)
-      else setQrHint(texts.length > 0 ? qr.QR_NO_LINK : qr.QR_NOT_FOUND)
+      if (link !== null) {
+        importing = true
+        importScanned(link)
+      } else setQrHint(texts.length > 0 ? qr.QR_NO_LINK : qr.QR_NOT_FOUND)
     } catch {
       // The plugin's own message is English and technical; the retry right below is what helps.
-      if (alive.current) setQrHint('Die Kamera ließ sich nicht öffnen.')
+      if (alive.current) setQrHint(CAMERA_FAILED)
     } finally {
-      if (alive.current) setQrBusy(false)
+      if (alive.current) {
+        setQrBusy(false)
+        // Only now, not on the tap that opened the prompt: focusing the field there would flash the keyboard first. An
+        // import moves the focus itself.
+        if (!importing) setFocusAfterFetch({ id: 'import-url' })
+      }
     }
   }
 
   const scan = () => {
-    if (isNative()) void scanNatively()
-    else {
-      setError(null)
-      setQrHint(null)
-      setScanning(true)
-    }
+    setError(null)
+    setQrHint(null)
+    setScanning(true)
+  }
+
+  // The scanner has already stopped its camera, which the photo prompt needs.
+  const photoInstead = () => {
+    setScanning(false)
+    void scanNatively()
   }
 
   // Only a web address becomes the source; anything else in the field leaves the page's own url.
@@ -250,6 +262,7 @@ export function ImportRecipeDialog({
         >
           <QrScanner
             onLink={importScanned}
+            onPhoto={isNative() ? photoInstead : undefined}
             onCancel={() => {
               setScanning(false)
               setFocusAfterFetch({ id: 'import-url' })
@@ -287,9 +300,10 @@ export function ImportRecipeDialog({
               {qrHint}
             </p>
             {qrHint !== null && (
-              <Button type="button" variant="ghost" size="sm" disabled={qrBusy} onClick={scan}>
+              // Only the app's photo prompt leaves a hint, so this retries the photo; the live scan is the button above.
+              <Button type="button" variant="ghost" size="sm" disabled={qrBusy} onClick={() => void scanNatively()}>
                 <RotateCcw aria-hidden />
-                Erneut scannen
+                {qrHint === CAMERA_FAILED ? 'Erneut versuchen' : 'Anderes Foto'}
               </Button>
             )}
           </div>
