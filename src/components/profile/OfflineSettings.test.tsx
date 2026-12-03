@@ -50,7 +50,7 @@ describe('OfflineSettings', () => {
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 
-  it("#439: the limit slider's thumb gets a 40 px tap target on touch", async () => {
+  it("#439: the limit slider's box carries the touch tap-target classes for its thumb", async () => {
     render(<OfflineSettings />)
     const box = slider().closest('[data-slot=slider]')!.parentElement!
     expect(box.className.split(' ')).toEqual(
