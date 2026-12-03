@@ -1,10 +1,11 @@
 // „Abkürzungen & Mengen“ (#350): what EL, Msp. or Pck. stand for and roughly how many grams a spoonful is. The
 // lists are static placeholders (src/glossary/, follow-up #379); only the "my recipes" filter asks the API.
 import { useMemo, useState } from 'react'
-import { Card, Input, Switch, cn } from '@postxl/ui-components'
+import { Card, Input, cn } from '@postxl/ui-components'
 import { foodly } from '../api'
 import { DemoHint } from '../components/DemoHint'
 import { ROW_DIVIDER } from '../components/rowDivider'
+import { TouchSwitch } from '../components/TouchSwitch'
 import { Page } from '../components/shell/Page'
 import { useRequest } from '../hooks/useRequest'
 import { ALL_ABBREVIATIONS, abbreviationsFor } from '../glossary/units'
@@ -64,7 +65,7 @@ function Abbreviations() {
           <span id="glossary-only-mine" className="min-w-0 flex-1 font-medium">
             Nur aus meinen Rezepten
           </span>
-          <Switch aria-labelledby="glossary-only-mine" checked={onlyMine} onCheckedChange={setChosen} />
+          <TouchSwitch aria-labelledby="glossary-only-mine" checked={onlyMine} onCheckedChange={setChosen} />
         </div>
         {onlyMine && (
           <div className="px-3 pt-2">

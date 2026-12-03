@@ -29,6 +29,7 @@ describe('Glossary', () => {
     renderGlossary(Promise.resolve(['g', 'Esslöffel', 'Prise', 'Handvoll', 'EL']))
     await within(abbrSection()).findByText('Gramm')
     expect(onlyMine().getAttribute('aria-checked')).toBe('true')
+    expect(onlyMine().className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'touch:after:-inset-y-3']))
     expect(shownAbbr()).toEqual(['EL', 'Pr.', 'g'])
 
     fireEvent.click(onlyMine())
