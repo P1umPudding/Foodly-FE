@@ -50,6 +50,20 @@ describe('OfflineSettings', () => {
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 
+  it("#439: the limit slider's box carries the touch tap-target classes for its thumb", async () => {
+    render(<OfflineSettings />)
+    const box = slider().closest('[data-slot=slider]')!.parentElement!
+    expect(box.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'touch:py-3',
+        '[&_[role=slider]]:touch:after:absolute',
+        '[&_[role=slider]]:touch:after:-inset-3',
+      ]),
+    )
+    expect(box.querySelectorAll('[role=slider]')).toHaveLength(1)
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+  })
+
   it('#432: switch and buttons get a 40 px tap target on touch', async () => {
     render(<OfflineSettings />)
     const classes = (el: HTMLElement) => el.className.split(' ')
