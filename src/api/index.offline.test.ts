@@ -51,7 +51,8 @@ beforeEach(async () => {
 })
 
 // Every instance load() made: their background writes must land before the next test empties the store (#442).
-// Settled before the mocks are restored, so those writes still see this test's fetch and network state.
+// Settled before the mocks are restored, so those writes still see this test's fetch and network state. A hook
+// timeout here means a background write never finished.
 const loaded: Array<() => Promise<void>> = []
 
 afterEach(async () => {

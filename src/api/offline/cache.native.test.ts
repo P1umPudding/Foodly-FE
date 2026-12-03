@@ -13,10 +13,10 @@ vi.mock('../../native/storage', async (orig) => ({
   ...(await orig<typeof import('../../native/storage')>()),
   loadPref: vi.fn(),
   savePref: vi.fn(),
-  withBridgeTimeout: <T>(promise: Promise<T>) =>
+  withBridgeTimeout: <T>(promise: Promise<T>, plugin = 'Preferences') =>
     Promise.race([
       promise,
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Preferences timed out')), 20)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${plugin} timed out`)), 20)),
     ]),
 }))
 

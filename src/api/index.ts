@@ -124,9 +124,9 @@ function inBackground(write: Promise<unknown>): void {
   backgroundWrites.add(settled)
 }
 
-// For tests only: resolves once this module instance has no background write open and its write chain is idle.
+// For tests only (see above). Loops so a background write that starts another is waited for, too.
 export async function settleOfflineWrites(): Promise<void> {
-  await Promise.all([...backgroundWrites])
+  while (backgroundWrites.size) await Promise.all([...backgroundWrites])
   await serial(() => Promise.resolve())
 }
 
