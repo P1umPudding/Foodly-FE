@@ -50,7 +50,13 @@ beforeEach(async () => {
   })
 })
 
-afterEach(() => {
+// Every instance load() made: their background writes must land before the next test empties the store (#442).
+// Settled before the mocks are restored, so those writes still see this test's fetch and network state. A hook
+// timeout here means a background write never finished.
+const loaded: Array<() => Promise<void>> = []
+
+afterEach(async () => {
+  await Promise.all(loaded.splice(0).map((settle) => settle()))
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
@@ -59,6 +65,7 @@ async function load(mode: '' | '1' = '') {
   vi.stubEnv('VITE_MOCK', mode)
   vi.resetModules()
   const api = await import('./index')
+  loaded.push(api.settleOfflineWrites)
   if (mode === '1') await api.bootstrap()
   return api.foodly
 }
