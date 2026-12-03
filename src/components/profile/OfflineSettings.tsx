@@ -44,6 +44,10 @@ const SEGMENT_ROW = cn(ROW, 'flex-wrap gap-y-2')
 const LABEL = 'min-w-0 flex-1 font-medium'
 const SECTION_HEADING = 'mb-2 text-xs font-semibold text-subtle-foreground'
 const SEGMENT_ITEM = 'h-8 touch:h-10'
+// Limit knob ≥ 40 × 40 on touch (design.md §7): the postxl Slider takes no classes for its 16 px thumb, so a descendant
+// variant puts ::after on it. No `relative` on the thumb: Radix' wrapper is already positioned, and the border would
+// shrink the box to 38. py-3 keeps the area off the number field and inside this row (the next row would cover it).
+const SLIDER_THUMB_TOUCH = 'touch:py-3 [&_[role=slider]]:touch:after:absolute [&_[role=slider]]:touch:after:-inset-3'
 const INVALID_FLASH_MS = 600
 
 const TRANSFER_OPTIONS: { value: Transfer; label: string }[] = [
@@ -192,7 +196,7 @@ export function OfflineSettings() {
           }}
         >
           {/* px: room for the knob's hover ring at both ends (as in the duration filter). */}
-          <div ref={sliderBoxRef} className="px-2">
+          <div ref={sliderBoxRef} className={cn('px-2', SLIDER_THUMB_TOUCH)}>
             <Slider
               aria-labelledby="offline-limit"
               sliderVariant="gray"
