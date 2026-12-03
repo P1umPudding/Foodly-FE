@@ -33,6 +33,7 @@ import {
   readCachedRecipe,
   readCatalog,
   removeCachedRecipe,
+  serial,
   subscribeOffline,
   withOfflineFallback,
   writeCatalog,
@@ -113,15 +114,32 @@ function resetSessionCaches(): void {
   resetTagIconCache()
   setStubUser(null)
 }
+
+// Fire-and-forget writes to the offline store, so tests can wait for them (#442): one still running would otherwise
+// land in the next test's store after it was emptied.
+const backgroundWrites = new Set<Promise<void>>()
+const noop = () => {}
+function inBackground(write: Promise<unknown>): void {
+  const settled: Promise<void> = write.then(noop, noop).finally(() => backgroundWrites.delete(settled))
+  backgroundWrites.add(settled)
+}
+
+// For tests only: resolves once this module instance has no background write open and its write chain is idle.
+export async function settleOfflineWrites(): Promise<void> {
+  await Promise.all([...backgroundWrites])
+  await serial(() => Promise.resolve())
+}
+
 if (!USE_MOCKS) {
   let cachesFor = session.session()?.userId ?? null
   // The offline copy outlives an expiry (the same user signs in again), not a sign-out or another user.
-  if (cachesFor !== null) void claimOfflineCache(cachesFor, resetQueueState).catch(() => {})
+  if (cachesFor !== null) inBackground(claimOfflineCache(cachesFor, resetQueueState).catch(() => {}))
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    if (event?.reason === 'signed-out') void clearOfflineCache(resetQueueState).catch(() => {})
-    else if (userId !== null && userId !== cachesFor) void claimOfflineCache(userId, resetQueueState).catch(() => {})
+    if (event?.reason === 'signed-out') inBackground(clearOfflineCache(resetQueueState).catch(() => {}))
+    else if (userId !== null && userId !== cachesFor)
+      inBackground(claimOfflineCache(userId, resetQueueState).catch(() => {}))
     cachesFor = userId
   })
 }
@@ -140,7 +158,7 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
-    void clearOfflineCache(resetQueueState).catch(() => {})
+    inBackground(clearOfflineCache(resetQueueState).catch(() => {}))
     return session.signOut()
   },
 }
@@ -248,7 +266,7 @@ const limitBytes = () => loadOfflineSettings().limitMb * 1_000_000
 async function cacheOpenedRecipe(userId: number, recipe: Recipe): Promise<void> {
   await cacheRecipe(userId, recipe, { opened: true })
   await enforceOfflineLimits(limitBytes())
-  void storeImagesOf(userId, recipe)
+  inBackground(storeImagesOf(userId, recipe))
 }
 
 function storeImagesOf(userId: number, recipe: Recipe): Promise<void> {
@@ -274,7 +292,8 @@ function updateCached(fromServer: Recipe): Recipe {
   // A PUT response has no stub data; caching it bare would drop the imported nutrition offline.
   const recipe = withStubData(fromServer)
   const userId = currentUserId()
-  if (userId !== null && offlineEnabled()) void cacheRecipe(userId, recipe, { onlyIfCached: true }).catch(ignore)
+  if (userId !== null && offlineEnabled())
+    inBackground(cacheRecipe(userId, recipe, { onlyIfCached: true }).catch(ignore))
   return recipe
 }
 
@@ -316,7 +335,7 @@ async function writeOrQueue<T>(
     }
   }
   const value = await queued(userId)
-  void upload().catch(ignore)
+  inBackground(upload().catch(ignore))
   return value
 }
 
@@ -404,7 +423,7 @@ const offline = {
     if (userId === null) return
     await cacheRecipe(userId, recipe, { pinned })
     await enforceOfflineLimits(limitBytes())
-    if (pinned) void storeImagesOf(userId, recipe)
+    if (pinned) inBackground(storeImagesOf(userId, recipe))
   },
   syncedAt: (): Promise<number | undefined> => {
     const userId = currentUserId()
@@ -634,7 +653,7 @@ export const foodly = {
     const resolved = resolveRecipeId(id)
     const dropCopy = () => {
       const userId = currentUserId()
-      if (userId !== null) void removeCachedRecipe(userId, resolved).catch(ignore)
+      if (userId !== null) inBackground(removeCachedRecipe(userId, resolved).catch(ignore))
       if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(resolved)).catch(ignore)
     }
     return writeOrQueue(
