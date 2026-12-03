@@ -12,7 +12,6 @@ import {
   Input,
   Label,
   Spinner,
-  Switch,
   Textarea,
   toast,
 } from '@postxl/ui-components'
@@ -22,6 +21,7 @@ import { useIngredients } from '../catalog/CatalogProvider'
 import { DemoHint } from '../components/DemoHint'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { Page } from '../components/shell/Page'
+import { TouchSwitch } from '../components/TouchSwitch'
 import { importedState } from '../editor/imported'
 import { handOverPhoto } from '../editor/photoHandoff'
 import { draftFromFields, type RecognizedFields } from '../editor/recognized'
@@ -175,7 +175,7 @@ export function RecipeFromPhoto() {
               {photo !== null && (
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="photo-as-image">Foto als Rezeptbild verwenden</Label>
-                  <Switch id="photo-as-image" checked={usePhoto} onCheckedChange={setUsePhoto} />
+                  <TouchSwitch id="photo-as-image" checked={usePhoto} onCheckedChange={setUsePhoto} />
                 </div>
               )}
               <Button className="self-end" onClick={accept}>

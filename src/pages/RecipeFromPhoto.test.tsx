@@ -50,6 +50,7 @@ describe('RecipeFromPhoto', () => {
     choosePhoto()
     const toggle = await screen.findByRole('switch', { name: 'Foto als Rezeptbild verwenden' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'touch:after:-inset-y-3']))
 
     fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
     expect(await screen.findByText('Editor')).toBeTruthy()
