@@ -94,6 +94,11 @@ Platzhalter aus Phase 9 und den Feature-Vorschlägen (Notiz #348, Kommentare #34
 URL-/Foto-Import #358/#359). Offen: rund 25 `followup`-Issues, 6 agent-ready (#394, #403–#407), PWA #408 und die
 backend-blockierten #49, #289, #369. Backend `main` seit 13.11. nur mit Clippy-Commits (24.11.), nichts entsperrt.
 Für die neuen Platzhalter fehlen Backend-Issues (B21–B24 in `backend-questions.md`).
+
+**Stand 2026-12-07:** Beide Follow-up-Triagen (30.11., 02.12.) sind abgearbeitet (PRs #410–#449, u. a. QR-Scan live #448,
+„Kein Zugriff“ bei 403 #438, Netztyp nativ #431). Kein Issue ist mehr `agent-ready`. Offen sind nur der Gerätetest
+#395, PWA #408 (nach Hosting), geparkte Issues und die backend-blockierten #49, #289, #369, #398. Backend `main` seit
+24.11. unverändert; Backend-Issues für B19 und B21–B24 fehlen weiter.
 Details je Phase in `phases/`.
 
 ---
@@ -261,7 +266,7 @@ Standard, Timer-Benachrichtigung im Hintergrund). Nur Test-Builds, Store als eig
 2026-11-23): `io.github.p1umpudding.foodly`, Name „Foodly“; N1 (#323) ist damit frei. Gerätetest durch die Owner nach `docs/native.md`, Journeys in `docs/qa/journeys.md`.
 #419: „QR-Code scannen“ zeigt auch in der App die Live-Vorschau (`getUserMedia`, `CAMERA` im Android-Manifest); „Foto aufnehmen oder wählen“ bleibt der Ausweg. Gerätetest durch die Owner.
 
-## Phase 8 — Offline-Modus (native App)  ✅ erledigt (Folge-Issues offen)
+## Phase 8 — Offline-Modus (native App)  ✅ erledigt
 
 **Stand 2026-11-28:** O1 (#354): Offline-Einstellungen im Profil + IndexedDB-Speicher (`src/api/offline`), noch ohne Sync.
 O2 (#355): Rezepte offline lesen (50 zuletzt geöffnete + „Offline behalten“, Limit-Eviction, Katalog, Bilder, Sync bei Start/Reconnect/Button, Banner).
