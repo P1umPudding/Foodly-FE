@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { StickyNote } from 'lucide-react'
 import { foodly } from '../../api'
 import type { RecipeId } from '../../api/protocol'
@@ -7,12 +8,26 @@ import { NoteText } from '../recipe/NoteText'
 import { TriggerButton } from '../TriggerButton'
 
 // The private note in cook mode, read-only (edited on the detail page). Nothing shows while loading, on error or
-// without a note, so the header doesn't jump.
-export function CookNote({ recipeId }: { recipeId: RecipeId }) {
+// without a note, so the header doesn't jump. Its open state is cook mode's, which holds the arrow keys meanwhile.
+export function CookNote({
+  recipeId,
+  open,
+  onOpenChange,
+}: {
+  recipeId: RecipeId
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const { data: note } = useRequest(() => foodly.getMyNote(recipeId), [recipeId])
+  // Gone while open (cook mode's header changing): don't leave the arrow keys held.
+  const openChange = useRef(onOpenChange)
+  openChange.current = onOpenChange
+  useEffect(() => () => openChange.current(false), [])
   if (!note?.trim()) return null
   return (
     <ResponsivePanel
+      open={open}
+      onOpenChange={onOpenChange}
       trigger={
         <TriggerButton variant="outline" size="sm" className="gap-1.5 touch:h-10">
           <StickyNote className="size-4" aria-hidden />
