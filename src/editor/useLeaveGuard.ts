@@ -40,8 +40,11 @@ export function useLeaveGuard(active: boolean, onBlocked?: () => void) {
   useEffect(() => {
     if (!active) return
     const hold = (proceed: () => void) => {
-      if (blockedRef.current) blockedRef.current()
-      else setHeld(() => proceed)
+      if (blockedRef.current) {
+        // A way out held by the dialog earlier mustn't pop up again once the upload is done.
+        setHeld(null)
+        blockedRef.current()
+      } else setHeld(() => proceed)
     }
     release.current = setLeaveGuard(hold)
     const onClick = (e: MouseEvent) => {

@@ -336,7 +336,9 @@ export function RecipeEditor() {
   // „Entwurf verwerfen?“ wins over waiting for photos: discarding drops them anyway.
   const leave = useLeaveGuard(
     draftAtRisk || uploading,
-    uploading && !draftAtRisk ? () => toast.info('Fotos werden noch hochgeladen – bitte warten.') : undefined,
+    uploading && !draftAtRisk
+      ? () => toast.info('Fotos werden noch hochgeladen – bitte warten.', { id: 'photos-uploading' })
+      : undefined,
   )
 
   // The shell header shows the title visibly; the sr-only h1 keeps one page heading for screen readers,

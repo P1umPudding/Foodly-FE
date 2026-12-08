@@ -252,7 +252,7 @@ describe('RecipeEditor · Fotos laden noch hoch', () => {
     await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
 
     fireEvent.click(screen.getByText('elsewhere'))
-    expect(info).toHaveBeenCalledWith('Fotos werden noch hochgeladen – bitte warten.')
+    expect(info).toHaveBeenCalledWith('Fotos werden noch hochgeladen – bitte warten.', { id: 'photos-uploading' })
     fireEvent.click(screen.getByLabelText('Zurück'))
     expect(info).toHaveBeenCalledTimes(2)
     // The Android back button asks the same guard.
@@ -281,7 +281,7 @@ describe('RecipeEditor · Fotos laden noch hoch', () => {
     await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
 
     fireEvent.click(screen.getByText('elsewhere'))
-    expect(info).toHaveBeenCalledWith('Fotos werden noch hochgeladen – bitte warten.')
+    expect(info).toHaveBeenCalledWith('Fotos werden noch hochgeladen – bitte warten.', { id: 'photos-uploading' })
     expect(screen.queryByText('Elsewhere')).toBeNull()
 
     await finish(7)
