@@ -201,7 +201,13 @@ function CommentInput({ recipeId, onAdded }: { recipeId: RecipeId; onAdded: (com
         rows={3}
         maxLength={COMMENT_MAX}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        // Read-only while sending (#453): the reply clears the field, which would drop text typed meanwhile. Focus
+        // stays (disabled would drop it); the guard also stops autofill or IME input, which can still fire a change.
+        readOnly={pending}
+        aria-busy={pending}
+        onChange={(e) => {
+          if (!pending) setText(e.target.value)
+        }}
       />
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">

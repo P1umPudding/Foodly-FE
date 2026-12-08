@@ -142,16 +142,21 @@ export function RecipeEditor() {
   useEffect(() => {
     unsavedInvalidRef.current = unsavedInvalid
   })
-  // A new draft that isn't created yet (#400), set below.
+  // A new draft that isn't created yet (#400) and photos still uploading (#453), set below. An upload that lands after
+  // the editor left is dropped: in-app ways out wait for it (useLeaveGuard), the browser's back button can't, so that
+  // one gets a toast. Not after „Verwerfen“: the draft and its photos are meant to go.
   const draftAtRiskRef = useRef(false)
+  const uploadingRef = useRef(false)
+  const leavingByDiscard = useRef(false)
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (unsavedInvalidRef.current || draftAtRiskRef.current) e.preventDefault()
+      if (unsavedInvalidRef.current || draftAtRiskRef.current || uploadingRef.current) e.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload)
       if (unsavedInvalidRef.current) toast.error('Änderungen nicht gespeichert – Portionen prüfen.')
+      if (uploadingRef.current && !leavingByDiscard.current) toast.error('Fotos nicht gespeichert – Upload lief noch.')
     }
   }, [])
 
@@ -244,6 +249,10 @@ export function RecipeEditor() {
   }
 
   const [uploading, setUploading] = useState(false)
+  // Updated only while mounted: ImageManager's own unmount reports „not uploading“, which mustn't reach the toast.
+  useEffect(() => {
+    uploadingRef.current = uploading
+  })
 
   // "Fertig" waits for the save: the detail page re-fetches on mount, and a GET
   // that overtakes a still-running PUT would show the old recipe.
@@ -324,7 +333,13 @@ export function RecipeEditor() {
   useEffect(() => {
     draftAtRiskRef.current = draftAtRisk
   })
-  const leave = useLeaveGuard(draftAtRisk)
+  // „Entwurf verwerfen?“ wins over waiting for photos: discarding drops them anyway.
+  const leave = useLeaveGuard(
+    draftAtRisk || uploading,
+    uploading && !draftAtRisk
+      ? () => toast.info('Fotos werden noch hochgeladen – bitte warten.', { id: 'photos-uploading' })
+      : undefined,
+  )
 
   // The shell header shows the title visibly; the sr-only h1 keeps one page heading for screen readers,
   // also while loading and on error.
@@ -505,7 +520,14 @@ export function RecipeEditor() {
         )}
       </HeaderActions>
 
-      <DiscardDraftDialog open={leave.asking} onStay={leave.stay} onDiscard={leave.discard} />
+      <DiscardDraftDialog
+        open={leave.asking}
+        onStay={leave.stay}
+        onDiscard={() => {
+          leavingByDiscard.current = true
+          leave.discard()
+        }}
+      />
 
       {importOpen > 0 && (
         <ImportRecipeDialog key={importOpen} open onClose={() => setImportOpen(0)} onImported={onImported} />

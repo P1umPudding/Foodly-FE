@@ -91,6 +91,43 @@ describe('RecipeComments', () => {
     expect(await screen.findByText('Super!')).toBeTruthy()
   })
 
+  // #453: the reply cleared the field, dropping whatever was typed while sending.
+  it('keeps the field read-only while sending and clears it on success', async () => {
+    let reply!: (c: RecipeComment) => void
+    vi.mocked(foodly.addComment).mockReturnValueOnce(
+      new Promise((r) => {
+        reply = r
+      }),
+    )
+    renderComments(2)
+    await screen.findByText('Von Mara')
+    const field = screen.getByRole('textbox', { name: 'Kommentar schreiben' }) as HTMLTextAreaElement
+    fireEvent.change(field, { target: { value: 'Super!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }))
+
+    await waitFor(() => expect(field.readOnly).toBe(true))
+    expect(field.getAttribute('aria-busy')).toBe('true')
+    fireEvent.change(field, { target: { value: 'Super! Und noch' } })
+    expect(field.value).toBe('Super!')
+
+    reply({ id: 'n', user: 1, createdAt: '2026-12-08T10:00:00Z', text: 'Super!' })
+    await waitFor(() => expect(field.readOnly).toBe(false))
+    expect(field.value).toBe('')
+  })
+
+  it('keeps the text when sending fails', async () => {
+    vi.mocked(foodly.addComment).mockRejectedValueOnce(new Error('kaputt'))
+    renderComments(2)
+    await screen.findByText('Von Mara')
+    const field = screen.getByRole('textbox', { name: 'Kommentar schreiben' }) as HTMLTextAreaElement
+    fireEvent.change(field, { target: { value: 'Super!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('kaputt')
+    expect(field.value).toBe('Super!')
+    expect(field.readOnly).toBe(false)
+  })
+
   it('offers delete on my own comment only, unless I own the recipe', async () => {
     stored.push({ id: 'k', user: 1, createdAt: '2026-11-21T10:00:00Z', text: 'Von mir' })
     const { unmount } = renderComments(2)

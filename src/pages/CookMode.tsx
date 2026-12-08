@@ -89,11 +89,14 @@ export function CookMode() {
   }
 
   const panelOpen = timerPanel?.open ?? false
+  // Owned here, not by the note: while it is open, ←/→ must not page the steps behind it (#453).
+  const [noteOpen, setNoteOpen] = useState(false)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // Radix handles Escape for its open layers first and marks it handled: an open popover, sheet or tooltip
       // (hovered ✕) closes on the first Esc, cook mode on the next.
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || panelOpen || sheet.open) return
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || panelOpen || sheet.open || noteOpen)
+        return
       if (isEditable(e.target)) return
       if (e.key === 'Escape') close()
       // No steps yet (loading, error): paging now would leave the index outside the list once they arrive.
@@ -213,7 +216,7 @@ export function CookMode() {
             close={closeButton}
             actions={
               <>
-                {currentUserId !== null && <CookNote recipeId={recipe.id} />}
+                {currentUserId !== null && <CookNote recipeId={recipe.id} open={noteOpen} onOpenChange={setNoteOpen} />}
                 {!wide && withIngredients && (
                   <CookIngredientsSheet open={sheet.open} onOpenChange={sheet.setOpen} {...ingredientProps} />
                 )}

@@ -1,5 +1,5 @@
 // The private note (#348) is readable in cook mode, but not editable there.
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -71,5 +71,26 @@ describe('CookMode note', () => {
 
     await screen.findByText('Kochen')
     expect(screen.queryByRole('button', { name: 'Meine Notiz' })).toBeNull()
+  })
+
+  // #453: ←/→ used to page the steps behind the open note.
+  it('holds the arrow keys while the note is open', async () => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue({
+      ...RECIPE,
+      sections: [{ id: 1, name: null, ingredients: [], steps: ['Kochen', 'Servieren'] }],
+    })
+    vi.spyOn(foodly, 'getMyNote').mockResolvedValue('Ofen auf 180 °C')
+    renderCook()
+    const subtitle = () => screen.getByText(/Schritt \d+ von \d+$/).textContent
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Meine Notiz' }))
+    await screen.findByText('Ofen auf 180 °C')
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowRight' })
+    expect(subtitle()).toContain('Schritt 1 von 2')
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('Ofen auf 180 °C')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(subtitle()).toContain('Schritt 2 von 2')
   })
 })
