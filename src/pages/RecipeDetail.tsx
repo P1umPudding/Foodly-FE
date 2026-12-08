@@ -136,6 +136,7 @@ export function RecipeDetail() {
     // The lock used to end with the toggle's unmount on a recipe switch; keep it that way.
     setWakeLock(false)
     return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not a node: the cleanup must invalidate the attempt running now
       cloneAttempt.current++
     }
   }, [recipeId, setWakeLock])

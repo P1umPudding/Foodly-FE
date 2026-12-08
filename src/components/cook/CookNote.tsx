@@ -22,7 +22,9 @@ export function CookNote({
   // Gone while open (cook mode's header changing): don't leave the arrow keys held.
   const openChange = useRef(onOpenChange)
   openChange.current = onOpenChange
-  useEffect(() => () => openChange.current(false), [])
+  useEffect(() => {
+    return () => openChange.current(false)
+  }, [])
   if (!note?.trim()) return null
   return (
     <ResponsivePanel
