@@ -247,7 +247,11 @@ export function RecipeList() {
             categories={categories}
             categoriesStatus={categoriesCatalog.status}
             tags={tagOptions}
+            tagsStatus={tags.status}
+            onRetryTags={tags.retry}
             ingredients={ingredientOptions}
+            ingredientsStatus={ingredients.status}
+            onRetryIngredients={ingredients.retry}
             labelIngredients={ingredientCatalog}
           />
         </div>
