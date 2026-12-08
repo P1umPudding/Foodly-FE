@@ -77,7 +77,7 @@ export function stubUserId(): UserId | null {
 
 type RatingStore = Record<string, unknown>
 
-const RATINGS_KEY = 'ratings'
+export const RATINGS_KEY = 'ratings'
 
 function myStoredRatings(store: RatingStore): Record<string, unknown> {
   const mine = currentUserId === null ? undefined : store[currentUserId]
@@ -155,4 +155,65 @@ export function mergeStubNutrition<R extends Pick<Recipe, 'id' | 'nutrition'>>(r
   if (recipe.nutrition != null) return recipe
   const stored = readStubNutrition(recipe.id)
   return stored === null ? recipe : { ...recipe, nutrition: stored }
+}
+
+// --- Recipes created offline (#452). Until the upload they only have a negative temp id, so rating, note and comments
+// written meanwhile sit under it. The upload moves them to the real id; a clear (sign-out, „Cache leeren“, user switch)
+// drops them, because the temp-id counter starts again at -1 and the next offline recipe would show them.
+
+export const MY_NOTES_KEY = 'myNotes'
+export const COMMENTS_KEY = 'comments'
+const PER_USER_KEYS = [RATINGS_KEY, MY_NOTES_KEY]
+
+const commentIdOf = (value: unknown) => (isRecord(value) && typeof value.id === 'string' ? value.id : null)
+
+// `overwrite`: the temp entry wins over one the real id already holds (the move at upload). A late re-run, after a
+// write that was already in flight, only fills gaps so it can't undo a newer write under the real id.
+export function moveTempStubData(
+  userId: UserId,
+  tempId: RecipeId,
+  realId: RecipeId,
+  { overwrite }: { overwrite: boolean },
+): void {
+  for (const key of PER_USER_KEYS) {
+    const store = stubStore.read<Record<string, unknown>>(key, {})
+    const mine = store[userId]
+    if (!isRecord(mine) || !(tempId in mine)) continue
+    const { [tempId]: moved, ...rest } = mine
+    const next = overwrite || !(realId in rest) ? { ...rest, [realId]: moved } : rest
+    stubStore.write(key, { ...store, [userId]: next })
+  }
+
+  const comments = stubStore.read<Record<string, unknown>>(COMMENTS_KEY, {})
+  const { [tempId]: tempList, ...others } = comments
+  if (tempList === undefined) return
+  const realList = Array.isArray(others[realId]) ? (others[realId] as unknown[]) : []
+  const known = new Set(realList.map(commentIdOf))
+  const added = Array.isArray(tempList) ? tempList.filter((c) => !known.has(commentIdOf(c))) : []
+  stubStore.write(COMMENTS_KEY, { ...others, [realId]: [...realList, ...added] })
+}
+
+// Every user's: the comments aren't kept per user, and the store may hold another user's leftovers.
+export function dropTempStubData(): void {
+  const isTempKey = (key: string) => Number(key) < 0
+  const withoutTemp = (record: Record<string, unknown>) => {
+    const kept = Object.entries(record).filter(([key]) => !isTempKey(key))
+    return kept.length === Object.keys(record).length ? null : Object.fromEntries(kept)
+  }
+
+  for (const key of PER_USER_KEYS) {
+    const store = stubStore.read<Record<string, unknown>>(key, {})
+    let changed = false
+    const next = Object.fromEntries(
+      Object.entries(store).map(([user, mine]) => {
+        const cleaned = isRecord(mine) ? withoutTemp(mine) : null
+        if (cleaned) changed = true
+        return [user, cleaned ?? mine]
+      }),
+    )
+    if (changed) stubStore.write(key, next)
+  }
+
+  const comments = withoutTemp(stubStore.read<Record<string, unknown>>(COMMENTS_KEY, {}))
+  if (comments) stubStore.write(COMMENTS_KEY, comments)
 }

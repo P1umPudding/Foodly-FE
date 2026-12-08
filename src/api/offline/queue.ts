@@ -109,6 +109,7 @@ let conflicts: Conflict[] = []
 const conflictListeners = new Set<() => void>()
 const stateListeners = new Set<() => void>()
 const eventListeners = new Set<(event: QueueEvent) => void>()
+const tempIdListeners = new Set<(userId: number, tempId: RecipeId, realId: RecipeId) => void>()
 
 function setState(next: Partial<QueueState>) {
   const merged = { ...state, ...next }
@@ -136,6 +137,13 @@ export function subscribeConflicts(fn: () => void): () => void {
 export function onQueueEvent(fn: (event: QueueEvent) => void): () => void {
   eventListeners.add(fn)
   return () => eventListeners.delete(fn)
+}
+
+// Called inside the upload step, right as the alias appears (unlike `idChanged`, which follows after awaits): a
+// listener moving data from the temp id to the real one runs before anything can already write under the real id.
+export function onTempIdResolved(fn: (userId: number, tempId: RecipeId, realId: RecipeId) => void): () => void {
+  tempIdListeners.add(fn)
+  return () => tempIdListeners.delete(fn)
 }
 
 // Null when the mirror is already loaded, so callers can stay synchronous on the common path.
@@ -338,6 +346,14 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
     if (created && tempId !== null) {
       next = rewriteTempId(next, tempId, created.id)
       aliases.set(tempId, created.id)
+      // No await before this. Should the alias write below fail, the moved data already waits under the real id.
+      tempIdListeners.forEach((fn) => {
+        try {
+          fn(userId, tempId, created.id)
+        } catch {
+          // Best effort: stub data must never stop the upload.
+        }
+      })
       await offlinePut('meta', aliasKey(userId), Object.fromEntries(aliases))
     }
     inFlight = null

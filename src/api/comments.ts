@@ -2,15 +2,15 @@
 // so src/api/index.ts loads it on demand and keeps it out of the entry chunk. All users share one key, so in REST
 // mode a browser only shows the comments written in it.
 
-import { isRecord, stubStore, stubUserId } from './stubs'
+import { COMMENTS_KEY, isRecord, stubStore, stubUserId } from './stubs'
 import type { RecipeId, UserId } from './protocol'
 
 export type RecipeComment = { id: string; user: UserId; createdAt: string; text: string }
 
 export const COMMENT_MAX = 2000
 
-// { [recipeId]: RecipeComment[] }. A recipe whose comments were all deleted keeps `[]`, so the mock doesn't re-seed it.
-const COMMENTS_KEY = 'comments'
+// { [recipeId]: RecipeComment[] } under COMMENTS_KEY. A recipe whose comments were all deleted keeps `[]`, so the mock
+// doesn't re-seed it.
 
 type CommentStore = Record<string, unknown>
 
