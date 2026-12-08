@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { DEFAULT_STATE, clearedState, type ListState } from './state'
-import { fromSearchParams, toSearchParams } from './url'
+import { fromSearchParams, hasListParams, toSearchParams } from './url'
 import { loadPersisted, savePersisted } from './persistence'
-
-const OUR_KEYS = ['cat', 'tag', 'ing', 'dmax', 'role', 'collab', 'q', 'sort', 'dir', 'view', 'group']
 
 // Router location state marking the history entry a search started; typing on it replaces instead of pushing.
 const SEARCH_ENTRY_STATE = { listSearch: true } as const
@@ -25,7 +23,7 @@ export function useListState(): {
   const currentUserId = useCurrentUserId()
   const hydrated = useRef(false)
 
-  const urlHasOurParams = useMemo(() => OUR_KEYS.some((k) => params.has(k)), [params])
+  const urlHasOurParams = useMemo(() => hasListParams(params), [params])
 
   const state = useMemo<ListState>(() => fromSearchParams(params), [params])
 
