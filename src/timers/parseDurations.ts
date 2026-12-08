@@ -4,7 +4,7 @@
 // A later `Step.duration` from the backend (B10) takes precedence over this regex: once a step carries its own
 // duration, use that and only fall back to parsing for steps without one.
 
-import { tagTokenRanges } from '../components/tagTokens'
+import { tagTokenRanges } from '../lib/tagTokens'
 
 export type DurationMatch = { start: number; end: number; durationMs: number; label: string }
 

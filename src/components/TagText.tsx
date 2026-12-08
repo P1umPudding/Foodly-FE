@@ -4,7 +4,7 @@ import { useTags } from '../catalog/CatalogProvider'
 import { useTagIcon } from '../hooks/useTagIcon'
 import { markTagIconBroken } from '../api/assets'
 import type { Tag } from '../api/protocol'
-import { TAG_TOKEN } from './tagTokens'
+import { TAG_TOKEN } from '../lib/tagTokens'
 
 // Tag icons are sized per context (body text vs. the larger meta vs. the title),
 // but always through this one component so the dimensions live in one place and

@@ -197,6 +197,7 @@ Altlasten in `eslint-suppressions.json`):
 | `@typescript-eslint/no-floating-promises`, `no-misused-promises` | Promises behandeln (§4), keine async-Handler, deren Fehler verloren gehen |
 | `react-hooks/rules-of-hooks`, `exhaustive-deps` | Hook-Regeln |
 | `import-x/no-extraneous-dependencies` | jeder Import steht in `package.json`, devDependencies nur in Tests/Configs |
+| `import-x/no-restricted-paths` | `src/lib`, `src/api`, `src/list`, `src/import`, `src/nutrition` importieren nichts aus `src/components`; Geteiltes gehört nach `src/lib` (Tests ausgenommen) |
 | `no-restricted-imports` (`@capacitor/*`, `@capacitor-community/*`) | Native APIs nur in `src/native/` (ADR [0005](decisions/0005-native-shell.md)); gilt für statische Importe, `import()` bleibt Konvention |
 
 Tests (`*.test.ts(x)`, `src/test/`) dürfen rohe Elemente und `style` nutzen.

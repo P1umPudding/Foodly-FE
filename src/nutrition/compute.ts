@@ -4,7 +4,7 @@ import NUTRIENTS from './nutrients.json'
 import { ALL_QUANTITIES } from '../glossary/quantities'
 import { findAbbreviation, normalizeUnit } from '../glossary/units'
 import { amountValue, hasPortions } from '../api/views'
-import { TAG_TOKEN } from '../components/tagTokens'
+import { TAG_TOKEN } from '../lib/tagTokens'
 import type { Nutrition, Recipe, RecipeIngredient } from '../api/protocol'
 
 export type NutrientKey = keyof Nutrition
