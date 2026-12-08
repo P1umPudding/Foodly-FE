@@ -12,6 +12,7 @@ const MESSAGES: Record<ImportErrorKind, string> = {
   http: 'Die Seite konnte nicht geladen werden.',
 }
 
+// Its own budget: the image download after it gets a fresh 15 s (IMAGE_TIMEOUT_MS).
 const PAGE_TIMEOUT_MS = 15_000
 
 export class ImportError extends Error {
