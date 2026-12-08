@@ -80,7 +80,8 @@ let nativeSettings: OfflineSettings | null = null
 // Set by the first native save: a load that finishes after it must not overwrite the user's choice.
 let written = false
 
-// Web only: the last choice localStorage refused (quota, blocked storage), so it still holds for this visit.
+// Web only: the last choice localStorage refused (quota, blocked storage), so it still holds for this visit. It wins
+// over localStorage until a save succeeds again.
 let unsavedWebSettings: OfflineSettings | null = null
 
 export function loadOfflineSettings(): OfflineSettings {
@@ -90,7 +91,8 @@ export function loadOfflineSettings(): OfflineSettings {
 }
 
 // For useSyncExternalStore: the same object until the settings change. Keyed by the stored value itself rather than
-// invalidated on save, so a write that bypasses saveOfflineSettings (tests, another code path) is still seen.
+// invalidated on save, so a write that bypasses saveOfflineSettings (tests, another code path) is still seen, unless
+// a refused write is pending (see above).
 // Shared between callers, so never mutate it.
 const NOT_READ = Symbol('not read')
 let snapshotKey: OfflineSettings | string | null | typeof NOT_READ = NOT_READ

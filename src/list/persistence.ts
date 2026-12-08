@@ -21,7 +21,7 @@ export function loadPersisted(userId: UserId | null): Persisted | null {
     const s = parsed.state
     const merged: ListState = {
       ...DEFAULT_STATE,
-      ...(s as Partial<ListState>), // unchecked here; the guards below and the round trip validate every field
+      ...(s as Partial<ListState>),
       categories: Array.isArray(s.categories) ? (s.categories as number[]) : [],
       tags: Array.isArray(s.tags) ? s.tags.filter((t): t is string => typeof t === 'string') : [],
       ingredients: Array.isArray(s.ingredients) ? (s.ingredients as number[]) : [],
