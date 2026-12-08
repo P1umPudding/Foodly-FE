@@ -12,6 +12,8 @@ const MESSAGES: Record<ImportErrorKind, string> = {
   http: 'Die Seite konnte nicht geladen werden.',
 }
 
+const PAGE_TIMEOUT_MS = 15_000
+
 export class ImportError extends Error {
   constructor(readonly kind: ImportErrorKind) {
     super(MESSAGES[kind])
@@ -35,14 +37,27 @@ export async function fetchRecipePage(input: string, signal?: AbortSignal): Prom
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ImportError('offline')
 
   if (isNative()) {
-    const { nativeGetText } = await import('../native/http')
-    const response = await nativeGetText(url).catch(() => {
-      throw new ImportError('http')
-    })
-    // CapacitorHttp can't be aborted; a cancelled import just drops its result.
-    signal?.throwIfAborted()
-    if (response.status >= 400) throw new ImportError('http')
-    return response.data
+    // CapacitorHttp can't be cancelled (#451): we stop waiting when the caller aborts (with the caller's reason, as on
+    // the web) or after PAGE_TIMEOUT_MS. A host that never answers is a page that couldn't be loaded, so the timeout
+    // surfaces as 'http' with its existing message.
+    const controller = new AbortController()
+    const forward = () => controller.abort(signal?.reason)
+    if (signal?.aborted) forward()
+    else signal?.addEventListener('abort', forward, { once: true })
+    const timer = setTimeout(() => controller.abort(new ImportError('http')), PAGE_TIMEOUT_MS)
+    try {
+      const { nativeGetText } = await import('../native/http')
+      controller.signal.throwIfAborted()
+      const response = await abortable(nativeGetText(url, PAGE_TIMEOUT_MS), controller.signal).catch((e: unknown) => {
+        if (controller.signal.aborted) throw e
+        throw new ImportError('http')
+      })
+      if (response.status >= 400) throw new ImportError('http')
+      return response.data
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', forward)
+    }
   }
 
   let response: Response
