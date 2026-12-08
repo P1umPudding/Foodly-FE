@@ -2,7 +2,8 @@
 // ways out that pass through app code: a click on an in-app link (a capture listener on the document runs before React
 // Router's Link and the header's back arrow, which both skip a prevented click) and the Android back button
 // (leaveGuard). On "Verwerfen" the held way out is replayed: the same link clicked again, so it does exactly what it
-// would have done.
+// would have done. While photos upload (#453) the same ways out are held with `onBlocked` (a toast) instead of the
+// dialog, and nothing is replayed: the user leaves again once the upload is done.
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, type To } from 'react-router'
 import { setLeaveGuard } from './leaveGuard'
@@ -17,7 +18,7 @@ export function routerPath(url: URL, basename: string): To {
   return { pathname: inside.startsWith('/') ? inside : `/${inside}`, search: url.search, hash: url.hash }
 }
 
-export function useLeaveGuard(active: boolean) {
+export function useLeaveGuard(active: boolean, onBlocked?: () => void) {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   // This page as the address bar has it, to tell a jump within it from a way out. Encoded like `URL.pathname`.
@@ -25,6 +26,11 @@ export function useLeaveGuard(active: boolean) {
   const hereRef = useRef(here)
   useEffect(() => {
     hereRef.current = here
+  })
+  // Read when a way out is held, so switching between the dialog and the toast doesn't re-register the guard.
+  const blockedRef = useRef(onBlocked)
+  useEffect(() => {
+    blockedRef.current = onBlocked
   })
   const [held, setHeld] = useState<(() => void) | null>(null)
   const release = useRef<(() => void) | null>(null)
@@ -34,7 +40,8 @@ export function useLeaveGuard(active: boolean) {
   useEffect(() => {
     if (!active) return
     const hold = (proceed: () => void) => {
-      setHeld(() => proceed)
+      if (blockedRef.current) blockedRef.current()
+      else setHeld(() => proceed)
     }
     release.current = setLeaveGuard(hold)
     const onClick = (e: MouseEvent) => {
@@ -77,5 +84,5 @@ export function useLeaveGuard(active: boolean) {
     }
   }
 
-  return { asking: active && held !== null, stay: () => setHeld(null), discard }
+  return { asking: active && onBlocked === undefined && held !== null, stay: () => setHeld(null), discard }
 }

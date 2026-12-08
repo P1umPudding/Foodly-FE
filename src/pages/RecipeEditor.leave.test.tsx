@@ -1,11 +1,12 @@
 // "Entwurf verwerfen?" (#400): leaving a new recipe that isn't created yet asks first, through a real router.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes, useNavigate, type InitialEntry } from 'react-router'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, toast } from '@postxl/ui-components'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditorRoute } from '../App'
 import { foodly } from '../api'
-import type { Recipe } from '../api/protocol'
+import type { ImageRef, Recipe } from '../api/protocol'
+import { guardLeave } from '../editor/leaveGuard'
 import { importedState } from '../editor/imported'
 import { routerPath } from '../editor/useLeaveGuard'
 import { lazyPageLoaded } from '../test/lazyRoutes'
@@ -52,6 +53,13 @@ function BackArrow() {
   )
 }
 
+// A way out that passes no app code, like the browser's own back button.
+let browserNavigate: ReturnType<typeof useNavigate>
+function BrowserNavigation() {
+  browserNavigate = useNavigate()
+  return null
+}
+
 async function renderAt(entries: InitialEntry[]) {
   render(
     <TooltipProvider>
@@ -62,6 +70,7 @@ async function renderAt(entries: InitialEntry[]) {
           new tab
         </a>
         <BackArrow />
+        <BrowserNavigation />
         <Routes>
           <Route path="/elsewhere" element={<p>Elsewhere</p>} />
           <Route path="/recipes" element={<p>List</p>} />
@@ -74,6 +83,29 @@ async function renderAt(entries: InitialEntry[]) {
   )
   await lazyPageLoaded()
 }
+
+const PASTA = {
+  id: 5,
+  owner: 1,
+  editors: [],
+  viewers: [],
+  createdAt: null,
+  updatedAt: null,
+  myAccessSince: null,
+  rating: [],
+  name: 'Pasta',
+  tags: [],
+  source: null,
+  time: null,
+  workMinutes: null,
+  overallMinutes: null,
+  sizeNumber: 2,
+  sizeText: '{Portionen}',
+  notes: [],
+  mainImage: null,
+  images: [],
+  sections: [{ id: 1, name: null, ingredients: [], steps: ['Kochen.'] }],
+} as Recipe
 
 const title = () => (screen.getByLabelText('Titel') as HTMLInputElement).value
 const dialog = () => screen.queryByRole('alertdialog', { name: 'Entwurf verwerfen?' })
@@ -193,6 +225,116 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Weiter bearbeiten' }))
     await waitFor(() => expect(dialog()).toBeNull())
     expect(title()).toBe('Linsensuppe')
+  })
+})
+
+// #453: a photo still uploading was dropped when the editor was left (sidebar, back arrow, browser back).
+describe('RecipeEditor · Fotos laden noch hoch', () => {
+  function hangUpload() {
+    let done!: (image: ImageRef) => void
+    vi.spyOn(foodly, 'uploadImage').mockReturnValue(
+      new Promise((r) => {
+        done = r
+      }),
+    )
+    return (id: number) => act(async () => done({ id } as unknown as ImageRef))
+  }
+  const pickPhoto = () =>
+    fireEvent.change(screen.getByLabelText('Fotos hinzufügen'), {
+      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
+    })
+
+  it('holds in-app ways out with a toast while a new recipe uploads its first photo', async () => {
+    const info = vi.spyOn(toast, 'info')
+    const finish = hangUpload()
+    await renderAt(['/recipes', '/recipes/new'])
+    pickPhoto()
+    await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByText('elsewhere'))
+    expect(info).toHaveBeenCalledWith('Fotos werden noch hochgeladen – bitte warten.')
+    fireEvent.click(screen.getByLabelText('Zurück'))
+    expect(info).toHaveBeenCalledTimes(2)
+    // The Android back button asks the same guard.
+    const go = vi.fn()
+    expect(guardLeave(go)).toBe(true)
+    expect(go).not.toHaveBeenCalled()
+    expect(info).toHaveBeenCalledTimes(3)
+    expect(screen.queryByText('Elsewhere')).toBeNull()
+    expect(screen.queryByText('List')).toBeNull()
+    expect(dialog()).toBeNull()
+
+    await finish(7)
+    // The photo is in the draft now, so it's a draft at risk: the usual question.
+    fireEvent.click(screen.getByText('elsewhere'))
+    expect(dialog()).toBeTruthy()
+  })
+
+  it('holds an existing recipe until the upload is done, then lets the link through', async () => {
+    const info = vi.spyOn(toast, 'info')
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(PASTA)
+    vi.spyOn(foodly, 'updateRecipe').mockResolvedValue({} as Recipe)
+    const finish = hangUpload()
+    await renderAt(['/recipes/5/edit'])
+    await waitFor(() => expect(title()).toBe('Pasta'))
+    pickPhoto()
+    await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByText('elsewhere'))
+    expect(info).toHaveBeenCalledWith('Fotos werden noch hochgeladen – bitte warten.')
+    expect(screen.queryByText('Elsewhere')).toBeNull()
+
+    await finish(7)
+    fireEvent.click(screen.getByText('elsewhere'))
+    expect(await screen.findByText('Elsewhere')).toBeTruthy()
+  })
+
+  it('says the photos are lost when the browser leaves mid-upload', async () => {
+    const info = vi.spyOn(toast, 'info')
+    const error = vi.spyOn(toast, 'error')
+    hangUpload()
+    await renderAt(['/recipes', '/recipes/new'])
+    pickPhoto()
+    await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
+
+    await act(async () => {
+      void browserNavigate(-1)
+    })
+    expect(await screen.findByText('List')).toBeTruthy()
+    expect(error).toHaveBeenCalledWith('Fotos nicht gespeichert – Upload lief noch.')
+    expect(info).not.toHaveBeenCalled()
+  })
+
+  it('Verwerfen during an upload leaves without the photo toast', async () => {
+    const error = vi.spyOn(toast, 'error')
+    hangUpload()
+    await renderAt(['/recipes', imported])
+    pickPhoto()
+    await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByText('elsewhere'))
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    expect(await screen.findByText('Elsewhere')).toBeTruthy()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('warns when the tab closes mid-upload', async () => {
+    const finish = hangUpload()
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(PASTA)
+    vi.spyOn(foodly, 'updateRecipe').mockResolvedValue({} as Recipe)
+    await renderAt(['/recipes/5/edit'])
+    await waitFor(() => expect(title()).toBe('Pasta'))
+    const close = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(close()).toBe(false)
+    pickPhoto()
+    await waitFor(() => expect(foodly.uploadImage).toHaveBeenCalled())
+    expect(close()).toBe(true)
+    await finish(7)
+    await waitFor(() => expect(close()).toBe(false))
   })
 })
 
