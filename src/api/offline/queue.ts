@@ -2,7 +2,7 @@
 // network land here and take effect locally at once; the upload replays them in order. PUT is a full replace, so
 // consecutive edits of one recipe collapse into one op. A recipe created offline gets a negative temp id until the
 // server assigns the real one, which an alias map then resolves everywhere.
-import { NetworkError } from '../http'
+import { isBareHttpStatus, NetworkError, userErrorText } from '../http'
 import type { CreateRecipe, Ingredient, Recipe, RecipeId, UserCategory, UserCategoryId } from '../protocol'
 import {
   renameCachedRecipe,
@@ -310,7 +310,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
           inFlight = null
           const network = e instanceof NetworkError
           markReachable(!network)
-          if (!network) setState({ failed: e instanceof Error ? e.message : String(e) })
+          if (!network) setState({ failed: userErrorText(e) ?? String(e) })
           if (sent.length) emit({ type: 'uploaded', kinds: sent })
           return sent.length > 0
         }
@@ -376,7 +376,8 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
       }),
       id: `${now}-${op.seq}`,
       recipeId: tempId !== null ? null : recipeId,
-      message: error instanceof Error ? error.message : String(error),
+      // A rejection is final, so the server text's "try again later" would mislead.
+      message: isBareHttpStatus(error) ? 'Vom Server abgelehnt.' : (userErrorText(error) ?? String(error)),
       at: now,
       ...(tempId !== null && { tempId }),
       ...(status !== undefined && { status }),

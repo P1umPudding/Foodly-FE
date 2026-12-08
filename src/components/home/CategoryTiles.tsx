@@ -8,6 +8,7 @@ import { CategoryMark } from '../category/CategoryMark'
 import { categoryPageHref } from '../shell/nav'
 import { HomeSection } from './HomeSection'
 import type { SectionState } from './HomeSections'
+import { userErrorText } from '../../lib/errorMessage'
 
 // The strip bleeds to the screen edge (Home's phone:px-4); py-1 keeps the focus ring clear of the scroll clip.
 // relative: the tiles' sr-only counts are absolute and would otherwise escape the scroll clip and widen the page (#299).
@@ -28,7 +29,7 @@ export function CategoryTiles() {
       link={{ label: 'Verwalten', to: '/categories' }}
       state={state}
       onRetry={categories.retry}
-      errorMessage={categories.error?.message}
+      errorMessage={userErrorText(categories.error)}
       skeleton={
         <div className={LAYOUT}>
           {Array.from({ length: 4 }, (_, i) => (

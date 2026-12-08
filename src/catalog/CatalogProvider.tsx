@@ -8,6 +8,7 @@ import { useRequest } from '../hooks/useRequest'
 import { ErrorState } from '../components/StateCard'
 import { toError } from '../lib/toError'
 import type { Ingredient, IngredientId, Tag, TagId, User, UserCategory, UserCategoryId, UserId } from '../api/protocol'
+import { userErrorText } from '../lib/errorMessage'
 
 export type CatalogStatus = 'ready' | 'error'
 export type CategoriesStatus = 'loading' | 'ready' | 'error'
@@ -235,7 +236,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         <h1 className="sr-only">Foodly</h1>
         <ErrorState
           title="Profil konnte nicht geladen werden"
-          description={meReq.error?.message}
+          description={userErrorText(meReq.error)}
           onRetry={meReq.reload}
         />
       </main>

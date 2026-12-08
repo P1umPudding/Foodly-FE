@@ -13,6 +13,7 @@ import { ROW_DIVIDER } from '../rowDivider'
 import { Skeleton } from '../Skeleton'
 import { TagText } from '../TagText'
 import { HomeSection } from './HomeSection'
+import { userErrorText } from '../../lib/errorMessage'
 
 const SHOWN = 6
 const SKELETON_ROWS = 3
@@ -39,7 +40,7 @@ export function SharedWithYou() {
       title="Geteilt mit dir"
       state={state}
       onRetry={reload}
-      errorMessage={error?.message}
+      errorMessage={userErrorText(error)}
       skeleton={
         <Card data-testid="shared-skeleton" className="p-1">
           {Array.from({ length: SKELETON_ROWS }, (_, i) => (

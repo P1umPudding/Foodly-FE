@@ -11,6 +11,7 @@ import { RecipeTile } from '../recipe/RecipeTile'
 import { listHref, navPrefs } from '../shell/nav'
 import { HomeSection } from './HomeSection'
 import { HomeTileGrid } from './HomeTileGrid'
+import { userErrorText } from '../../lib/errorMessage'
 
 const SHOWN = 6
 
@@ -35,7 +36,7 @@ export function RecentlyEdited() {
       link={{ label: 'Alle Rezepte', to: allHref }}
       state={state}
       onRetry={reload}
-      errorMessage={error?.message}
+      errorMessage={userErrorText(error)}
       skeleton={
         <HomeTileGrid>
           {Array.from({ length: SHOWN }, (_, i) => (

@@ -26,6 +26,7 @@ import { fromSearchParams, toSearchParams } from '../list/url'
 import { isShellNavState } from '../components/shell/nav'
 import { Page } from '../components/shell/Page'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { userErrorText } from '../lib/errorMessage'
 
 const SCROLL_KEY = 'recipeList:scroll'
 
@@ -280,7 +281,7 @@ export function RecipeList() {
           <div className="pb-4">
             <ErrorState
               title="Kategorien konnten nicht geladen werden"
-              description={categoriesCatalog.error?.message}
+              description={userErrorText(categoriesCatalog.error)}
               onRetry={categoriesCatalog.retry}
             />
           </div>
@@ -298,7 +299,7 @@ export function RecipeList() {
         {search.status === 'error' && (
           <ErrorState
             title="Rezepte konnten nicht geladen werden"
-            description={search.error?.message}
+            description={userErrorText(search.error)}
             onRetry={search.reload}
           />
         )}
@@ -377,7 +378,7 @@ export function RecipeList() {
             <ErrorState
               compact
               title="Weitere Rezepte konnten nicht geladen werden"
-              description={search.loadMoreError?.message}
+              description={userErrorText(search.loadMoreError)}
               onRetry={search.retryLoadMore}
             />
           </div>
