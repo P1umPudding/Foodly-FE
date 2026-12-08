@@ -3,6 +3,9 @@ import { DEFAULT_STATE } from './state'
 
 beforeEach(() => localStorage.clear())
 
+const store = (state: Record<string, unknown>) =>
+  localStorage.setItem('foodly:list-state:1', JSON.stringify({ version: 1, state }))
+
 describe('persistence', () => {
   it('round-trips everything except search', () => {
     savePersisted(1, { ...DEFAULT_STATE, tags: ['Vegan'], search: 'secret', detail: 'compact' })
@@ -31,7 +34,38 @@ describe('persistence', () => {
       'foodly:list-state:1',
       JSON.stringify({ version: 1, state: { tags: ['X'], grouped: false, detail: 'nonsense' } }),
     )
-    expect(loadPersisted(1)).toEqual({ tags: ['X'], grouped: false, detail: 'detailed' })
+    expect(loadPersisted(1)).toMatchObject({ tags: ['X'], grouped: false, detail: 'detailed' })
+  })
+  it('replaces unknown sort, direction, role and collab with defaults and keeps the rest', () => {
+    store({ sortKey: 'date', sortDir: 'up', role: 'boss', collab: 7, tags: ['X'], detail: 'tiles' })
+    expect(loadPersisted(1)).toMatchObject({
+      sortKey: 'name',
+      sortDir: 'asc',
+      role: 'any',
+      collab: 'any',
+      tags: ['X'],
+      detail: 'tiles',
+    })
+  })
+  it.each([['x'], ['12'], [5], [null], [{}]])('drops non-array categories %j instead of crashing', (categories) => {
+    store({ categories, tags: ['X'] })
+    expect(loadPersisted(1)).toMatchObject({ categories: [], tags: ['X'] })
+  })
+  it('drops non-array tags and ingredients and keeps only valid entries', () => {
+    store({ tags: 'abc', ingredients: {} })
+    expect(loadPersisted(1)).toMatchObject({ tags: [], ingredients: [] })
+    store({ tags: ['A', 3, { a: 1 }], categories: [1, 'x', 2.5, 3], ingredients: [4] })
+    expect(loadPersisted(1)).toMatchObject({ tags: ['A'], categories: [1, 3], ingredients: [4] })
+  })
+  it('replaces a non-boolean grouped and a non-number duration with defaults', () => {
+    store({ grouped: 'no', durationMax: '5' })
+    expect(loadPersisted(1)).toMatchObject({ grouped: true, durationMax: null })
+    store({ grouped: false, durationMax: 30 })
+    expect(loadPersisted(1)).toMatchObject({ grouped: false, durationMax: 30 })
+  })
+  it.each([['x'], [[]], [null]])('discards a stored state %j that is not an object', (state) => {
+    localStorage.setItem('foodly:list-state:1', JSON.stringify({ version: 1, state }))
+    expect(loadPersisted(1)).toBeNull()
   })
   it('discards unparseable data', () => {
     localStorage.setItem('foodly:list-state:1', '{not json')

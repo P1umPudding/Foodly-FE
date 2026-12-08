@@ -69,16 +69,19 @@ describe('navPrefs', () => {
 // useNavState feeds loadPersisted straight into navPrefs/listHref when the list isn't open.
 describe('nav links from the stored list state', () => {
   beforeEach(() => localStorage.clear())
-  const storedHref = (detail: string) => {
-    localStorage.setItem('foodly:list-state:1', JSON.stringify({ version: 1, state: { detail } }))
+  const storedHref = (state: Record<string, unknown>) => {
+    localStorage.setItem('foodly:list-state:1', JSON.stringify({ version: 1, state }))
     return listHref([], navPrefs('/recipes/5', new URLSearchParams(), loadPersisted(1)))
   }
 
   it('carries a stored tiles view', () => {
-    expect(storedHref('tiles')).toBe('/recipes?view=tiles&group=1')
+    expect(storedHref({ detail: 'tiles' })).toBe('/recipes?view=tiles&group=1')
   })
   it('drops a stored unknown view', () => {
-    expect(storedHref('nonsense')).toBe('/recipes?group=1')
+    expect(storedHref({ detail: 'nonsense' })).toBe('/recipes?group=1')
+  })
+  it('drops a stored unknown sort key', () => {
+    expect(storedHref({ sortKey: 'date', sortDir: 'desc' })).toBe('/recipes?dir=desc&group=1')
   })
 })
 
