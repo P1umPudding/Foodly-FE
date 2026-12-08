@@ -89,6 +89,30 @@ describe('extractRecipe', () => {
     expect(recipe.nutrition).toEqual({ kcal: 1200, fat: 12.5, carbs: 0.5, protein: 1250 })
   })
 
+  it('takes JSON numbers as they are, never as thousands', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({
+        '@type': 'Recipe',
+        name: 'X',
+        aggregateRating: { ratingValue: 4.667, ratingCount: 1234 },
+        nutrition: { calories: 1200, fatContent: 1.125, carbohydrateContent: 0.5, proteinContent: 12 },
+      }),
+    )
+    expect(recipe.rating).toEqual({ value: 4.667, count: 1234 })
+    expect(recipe.nutrition).toEqual({ kcal: 1200, fat: 1.125, carbs: 0.5, protein: 12 })
+  })
+
+  it.each([
+    ['4.667', '1.234', { value: 4.667, count: 1234 }],
+    ['4,5', '12', { value: 4.5, count: 12 }],
+    [-1, 3, null],
+  ])('reads ratingValue %j as a decimal (count %j)', (ratingValue, ratingCount, rating) => {
+    const recipe = extractRecipe(
+      JSON.stringify({ '@type': 'Recipe', name: 'X', aggregateRating: { ratingValue, ratingCount } }),
+    )
+    expect(recipe.rating).toEqual(rating)
+  })
+
   it('keeps loose steps and sections in source order', () => {
     const recipe = extractRecipe(
       JSON.stringify({
