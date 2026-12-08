@@ -22,7 +22,7 @@ import {
 } from '../components/cook/CookIngredients'
 import { CookNeed } from '../components/cook/CookNeed'
 import { CookNote } from '../components/cook/CookNote'
-import { plainTagText } from '../components/tagTokens'
+import { plainTagText } from '../lib/tagTokens'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
 import { parseSize, sizeOnly, withSize } from '../cook/size'
 import { flattenSteps, nextStep, type CookStep } from '../cook/steps'

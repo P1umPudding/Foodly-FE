@@ -29,7 +29,11 @@ export default tseslint.config(
       react,
       'import-x': importX,
     },
-    settings: { react: { version: 'detect' } },
+    settings: {
+      react: { version: 'detect' },
+      // Lets import-x resolve extensionless .ts/.tsx imports (no-restricted-paths needs the resolved file).
+      'import-x/resolver': { node: { extensions: ['.ts', '.tsx', '.js'] } },
+    },
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
@@ -37,6 +41,17 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'error',
       // Every import must be declared in package.json; devDependencies only in tests.
       'import-x/no-extraneous-dependencies': ['error', { devDependencies: false }],
+      // Logic layers stay UI-free: they must not import from src/components (architecture §6).
+      'import-x/no-restricted-paths': [
+        'error',
+        {
+          zones: ['src/lib', 'src/api', 'src/list', 'src/import', 'src/nutrition'].map((target) => ({
+            target,
+            from: 'src/components',
+            message: 'logic modules must not depend on UI; move the shared code to src/lib (docs/architecture.md §6).',
+          })),
+        },
+      ],
       // CLAUDE.md: Tailwind instead of inline styles, postxl Tooltip instead of title="".
       // (The --cat-* helper is spread as props, which this rule does not see.)
       'react/forbid-dom-props': ['error', { forbid: ['style', 'title'] }],
@@ -92,6 +107,8 @@ export default tseslint.config(
       'import-x/no-extraneous-dependencies': ['error', { devDependencies: true }],
       'react/forbid-dom-props': 'off',
       'react/forbid-elements': 'off',
+      // Integration tests next to logic (e.g. list state + filter UI) may render components.
+      'import-x/no-restricted-paths': 'off',
     },
   },
 
