@@ -311,6 +311,6 @@ restating its name and signature. Don't do that.
   drops it, so a bare `border` would fall back to `currentColor` — too bright in
   dark, too dark in light). Add explicit `border-*` only to override.
 - **Animations & `prefers-reduced-motion`:** decide per animation whether it
-  should be gated. The theme-switch reveal (`ThemeMenu`) is intentionally
+  should be gated. The theme-switch reveal (`ThemeSegment` in `src/components/ThemeMenu.tsx`) is intentionally
   user-initiated and runs regardless; gate larger/automatic motion behind
   reduced-motion.
