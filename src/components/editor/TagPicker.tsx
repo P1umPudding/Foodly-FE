@@ -61,6 +61,14 @@ export function TagPicker({
     }
   }
 
+  // The retry button gives way to the loading hint: keep the keyboard in the field, without popping the list open.
+  const retryTags = () => {
+    retry()
+    skipOpen.current = true
+    inputRef.current?.focus()
+    skipOpen.current = false
+  }
+
   const expanded = open && options.length > 0
   const noMatch = open && options.length === 0 && q !== ''
 
@@ -164,11 +172,14 @@ export function TagPicker({
           )}
         </p>
       </div>
-      {/* Below the field, so chips already on the recipe can still be removed while the catalog is missing. */}
-      {status === 'error' && (
-        <CatalogLoadError className="mt-1.5 px-0" text="Tags konnten nicht geladen werden." onRetry={retry} />
-      )}
-      {status === 'loading' && <p className="mt-1.5 text-sm text-muted-foreground">Tags werden geladen …</p>}
+      {/* Below the field, so chips already on the recipe can still be removed while the catalog is missing. A live
+          region, so the retry's loading and its outcome are announced. */}
+      <div role="status">
+        {status === 'error' && (
+          <CatalogLoadError className="mt-1.5 px-0" text="Tags konnten nicht geladen werden." onRetry={retryTags} />
+        )}
+        {status === 'loading' && <p className="mt-1.5 text-sm text-muted-foreground">Tags werden geladen …</p>}
+      </div>
     </>
   )
 }

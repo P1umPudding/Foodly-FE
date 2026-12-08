@@ -310,7 +310,8 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
           inFlight = null
           const network = e instanceof NetworkError
           markReachable(!network)
-          if (!network) setState({ failed: userErrorText(e) ?? String(e) })
+          // Shown after "Hochladen fehlgeschlagen:", so a bare status gets a short word, not the full server sentence.
+          if (!network) setState({ failed: isBareHttpStatus(e) ? 'Serverfehler' : (userErrorText(e) ?? String(e)) })
           if (sent.length) emit({ type: 'uploaded', kinds: sent })
           return sent.length > 0
         }

@@ -71,7 +71,7 @@ export function FilterBar({
         {tagsStatus === 'loading' ? (
           <OptionsSkeleton testId="tag-skeleton" />
         ) : tagsStatus === 'error' ? (
-          <CatalogLoadError text="Tags konnten nicht geladen werden." onRetry={() => onRetryTags?.()} />
+          <CatalogLoadError text="Tags konnten nicht geladen werden." onRetry={onRetryTags} />
         ) : tags.length === 0 ? (
           <NoMatches>Keine Tags</NoMatches>
         ) : (
@@ -87,7 +87,7 @@ export function FilterBar({
         {ingredientsStatus === 'loading' ? (
           <OptionsSkeleton testId="ingredient-skeleton" />
         ) : ingredientsStatus === 'error' ? (
-          <CatalogLoadError text="Zutaten konnten nicht geladen werden." onRetry={() => onRetryIngredients?.()} />
+          <CatalogLoadError text="Zutaten konnten nicht geladen werden." onRetry={onRetryIngredients} />
         ) : ingredients.length === 0 ? (
           <NoMatches>Keine Zutaten</NoMatches>
         ) : (

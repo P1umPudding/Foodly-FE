@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
-import { ApiError, NetworkError, SERVER_ERROR_TEXT } from '../http'
+import { ApiError, NetworkError } from '../http'
 import type { CreateRecipe, Recipe } from '../protocol'
 import { cacheRecipe, readCachedRecipe, writeCatalog } from './cache'
 import { clearOfflineStore } from './db'
@@ -237,7 +237,7 @@ describe('flushQueue', () => {
       await enqueue(ME, { kind: 'delete', id: 2 })
       deps.deleteRecipe.mockRejectedValueOnce(new ApiError('HTTP 500', 500))
       await flushQueue(ME, deps)
-      expect(queueState().failed).toBe(SERVER_ERROR_TEXT)
+      expect(queueState().failed).toBe('Serverfehler')
       await cacheRecipe(ME, recipe(1, 'Linsensuppe'))
       await enqueue(ME, { kind: 'update', id: 1, input: body('Linsensuppe scharf') })
       deps.deleteRecipe.mockResolvedValueOnce(undefined)

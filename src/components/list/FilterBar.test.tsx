@@ -122,8 +122,20 @@ describe('FilterBar', () => {
     const popover = screen.getByRole('dialog', { name: 'Tags' })
     expect(within(popover).getByText('Tags konnten nicht geladen werden.')).toBeTruthy()
     expect(within(popover).queryByText('Keine Tags')).toBeNull()
-    fireEvent.click(within(popover).getByRole('button', { name: 'Erneut versuchen' }))
+    const retry = within(popover).getByRole('button', { name: 'Erneut versuchen' })
+    retry.focus()
+    fireEvent.click(retry)
     expect(onRetryTags).toHaveBeenCalledTimes(1)
+    // The button gives way to a skeleton: focus stays in the panel, not on <body>.
+    expect(document.activeElement).toBe(popover)
+  })
+
+  it('offers no retry without a handler', () => {
+    renderBar(DEFAULT_STATE, { tagsStatus: 'error' })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Tags' }))
+    const popover = screen.getByRole('dialog', { name: 'Tags' })
+    expect(within(popover).getByText('Tags konnten nicht geladen werden.')).toBeTruthy()
+    expect(within(popover).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
   })
 
   it('says when the ingredients failed to load and retries them', () => {

@@ -32,8 +32,14 @@ describe('TagPicker when the tag catalog failed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vegan entfernen' }))
     expect(onChange).toHaveBeenCalledWith([])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    const retry = screen.getByRole('button', { name: 'Erneut versuchen' })
+    retry.focus()
+    fireEvent.click(retry)
     await screen.findByText('Tags werden geladen …')
+    // Focus goes back to the field instead of <body>, without opening the suggestions.
+    expect(document.activeElement).toBe(screen.getByRole('combobox'))
+    expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByText('Tags werden geladen …').closest('[role=status]')).not.toBeNull()
     expect(screen.getByRole('combobox')).toBeTruthy()
     await act(async () => answer([{ id: 'Scharf', svg: null }]))
     expect(screen.queryByText('Tags konnten nicht geladen werden.')).toBeNull()
