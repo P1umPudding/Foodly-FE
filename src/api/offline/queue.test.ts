@@ -233,6 +233,19 @@ describe('flushQueue', () => {
       expect(queueConflicts()).toEqual([])
     })
 
+    it('never stores a bare HTTP status as the text', async () => {
+      await enqueue(ME, { kind: 'delete', id: 2 })
+      deps.deleteRecipe.mockRejectedValueOnce(new ApiError('HTTP 500', 500))
+      await flushQueue(ME, deps)
+      expect(queueState().failed).toBe('Serverfehler')
+      await cacheRecipe(ME, recipe(1, 'Linsensuppe'))
+      await enqueue(ME, { kind: 'update', id: 1, input: body('Linsensuppe scharf') })
+      deps.deleteRecipe.mockResolvedValueOnce(undefined)
+      deps.updateRecipe.mockRejectedValueOnce(conflict(422, 'HTTP 422'))
+      await flushQueue(ME, deps)
+      expect(queueConflicts()).toEqual([expect.objectContaining({ message: 'Vom Server abgelehnt.', status: 422 })])
+    })
+
     it('a delete of a recipe that is already gone counts as uploaded', async () => {
       await enqueue(ME, { kind: 'delete', id: 2, name: 'Alt' })
       deps.deleteRecipe.mockRejectedValueOnce(new ApiError('not found', 404))

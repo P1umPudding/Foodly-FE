@@ -37,6 +37,7 @@ import { hasDisplayableImages } from '../list/rowData'
 import { matchesSearch } from '../list/search'
 import { useCategoryPageState } from '../list/useCategoryPageState'
 import type { UserCategory } from '../api/protocol'
+import { userErrorText } from '../lib/errorMessage'
 
 const recipeCount = (n: number) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`
 
@@ -68,7 +69,7 @@ export function CategoryPage() {
       {catalog.status === 'error' && (
         <ErrorState
           title="Kategorien konnten nicht geladen werden"
-          description={catalog.error?.message}
+          description={userErrorText(catalog.error)}
           onRetry={catalog.retry}
         />
       )}
@@ -256,7 +257,7 @@ function CategoryRecipes({ category, allCategories }: { category: UserCategory; 
         {search.status === 'error' && (
           <ErrorState
             title="Rezepte konnten nicht geladen werden"
-            description={search.error?.message}
+            description={userErrorText(search.error)}
             onRetry={search.reload}
           />
         )}
@@ -320,7 +321,7 @@ function CategoryRecipes({ category, allCategories }: { category: UserCategory; 
             <ErrorState
               compact
               title="Weitere Rezepte konnten nicht geladen werden"
-              description={search.loadMoreError?.message}
+              description={userErrorText(search.loadMoreError)}
               onRetry={search.retryLoadMore}
             />
           </div>

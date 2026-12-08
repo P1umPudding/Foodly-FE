@@ -13,6 +13,7 @@ import { ROW_DIVIDER } from '../rowDivider'
 import { SectionHeader } from '../SectionHeader'
 import { Skeleton } from '../Skeleton'
 import { HomeSection } from './HomeSection'
+import { userErrorText } from '../../lib/errorMessage'
 
 const SKELETON_ROWS = 2
 const TITLE = 'Gruppen'
@@ -31,7 +32,7 @@ function GroupsTile() {
       title={TITLE}
       state={state}
       onRetry={reload}
-      errorMessage={error?.message}
+      errorMessage={userErrorText(error)}
       skeleton={
         <Card data-testid="groups-skeleton" className="p-1">
           {Array.from({ length: SKELETON_ROWS }, (_, i) => (

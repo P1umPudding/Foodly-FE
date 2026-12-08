@@ -1,8 +1,11 @@
 import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import {
   CatalogProvider,
   useCategories,
+  useIngredients,
+  useTags,
   useIngredient,
   useMe,
   useRefreshCategories,
@@ -13,14 +16,16 @@ import {
 
 vi.mock('../api', () => ({
   foodly: {
-    listTags: () => Promise.resolve([]),
+    listTags: () => tags(),
     getUsers: (ids: number[]) => getUsers(ids),
     me: () => me(),
-    listIngredients: () => Promise.resolve([{ id: 5, name: 'Zwiebel' }]),
+    listIngredients: () => ingredients(),
     listCategories: () => categories(),
   },
 }))
 
+let tags: () => Promise<unknown[]> = () => Promise.resolve([])
+let ingredients: () => Promise<unknown[]> = () => Promise.resolve([{ id: 5, name: 'Zwiebel' }])
 // Swapped per test: categories must not hold back the rest of the catalog.
 let categories: () => Promise<unknown[]> = () => Promise.resolve([])
 const kolja = { id: 1, name: 'Kolja', profilePicture: null }
@@ -35,6 +40,8 @@ afterEach(() => {
   getUsers.mockImplementation((ids) => Promise.resolve(knownUsers.filter((u) => ids.includes(u.id))))
   categories = () => Promise.resolve([])
   me = () => Promise.resolve(kolja)
+  tags = () => Promise.resolve([])
+  ingredients = () => Promise.resolve([{ id: 5, name: 'Zwiebel' }])
 })
 
 function Probe() {
@@ -202,6 +209,96 @@ it('shows an error with a retry instead of the app when /users/me fails', async 
   await screen.findByText(/me:Kolja/)
   expect(calls).toHaveBeenCalledTimes(2)
   expect(screen.queryByText('Profil konnte nicht geladen werden')).toBeNull()
+})
+
+describe('retrying the tag and ingredient catalogs', () => {
+  let mounts = 0
+  function CatalogProbe() {
+    const t = useTags()
+    const i = useIngredients()
+    useEffect(() => {
+      mounts++
+    }, [])
+    return (
+      <>
+        <span>
+          tags:{t.status}:{Object.keys(t.byId).join(',')} ing:{i.status}
+        </span>
+        <button onClick={t.retry}>tags</button>
+        <button onClick={i.retry}>ingredients</button>
+      </>
+    )
+  }
+  beforeEach(() => {
+    mounts = 0
+  })
+
+  it('reloads only the failed tags, keeping the app mounted', async () => {
+    let answer: (value: unknown[]) => void = () => {}
+    const tagCalls = vi.fn()
+    const ingredientCalls = vi.fn()
+    tags = () => {
+      tagCalls()
+      return tagCalls.mock.calls.length === 1
+        ? Promise.reject(new Error('HTTP 503'))
+        : new Promise((resolve) => (answer = resolve))
+    }
+    ingredients = () => {
+      ingredientCalls()
+      return Promise.resolve([{ id: 5, name: 'Zwiebel' }])
+    }
+    render(
+      <CatalogProvider>
+        <CatalogProbe />
+      </CatalogProvider>,
+    )
+    await screen.findByText(/tags:error: ing:ready/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'tags' }))
+    await screen.findByText(/tags:loading:/)
+    await act(async () => answer([{ id: 'Vegan', svg: null }]))
+    await screen.findByText(/tags:ready:Vegan/)
+    expect(mounts).toBe(1)
+    expect(tagCalls).toHaveBeenCalledTimes(2)
+    expect(ingredientCalls).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads only the failed ingredients', async () => {
+    let fail = true
+    const tagCalls = vi.fn(() => Promise.resolve([]))
+    tags = tagCalls
+    ingredients = () => (fail ? Promise.reject(new Error('HTTP 500')) : Promise.resolve([{ id: 5, name: 'Zwiebel' }]))
+    render(
+      <CatalogProvider>
+        <CatalogProbe />
+      </CatalogProvider>,
+    )
+    await screen.findByText(/ing:error/)
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'ingredients' }))
+    await screen.findByText(/ing:ready/)
+    expect(mounts).toBe(1)
+    expect(tagCalls).toHaveBeenCalledTimes(1)
+  })
+
+  it('still waits for the current user after a catalog retry', async () => {
+    tags = () => Promise.reject(new Error('HTTP 503'))
+    let meFails = true
+    let answerMe: (value: unknown) => void = () => {}
+    me = () => (meFails ? Promise.reject(new Error('down')) : new Promise((resolve) => (answerMe = resolve)))
+    render(
+      <CatalogProvider>
+        <CatalogProbe />
+      </CatalogProvider>,
+    )
+    await screen.findByText('Profil konnte nicht geladen werden')
+    meFails = false
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => expect(screen.queryByText('Profil konnte nicht geladen werden')).toBeNull())
+    expect(screen.queryByText(/tags:/)).toBeNull()
+    await act(async () => answerMe(kolja))
+    await screen.findByText(/tags:error/)
+  })
 })
 
 it('keeps a successful first load when a refresh started meanwhile fails', async () => {

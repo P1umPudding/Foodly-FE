@@ -6,6 +6,7 @@ import type { Recipe, RecipeId } from '../../api/protocol'
 import { savePersisted } from '../../list/persistence'
 import { DEFAULT_STATE } from '../../list/state'
 import { RecentlyEdited } from './RecentlyEdited'
+import { ApiError, SERVER_ERROR_TEXT } from '../../api/http'
 
 vi.mock('../../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
@@ -113,5 +114,12 @@ describe('RecentlyEdited', () => {
     await screen.findByText('Server nicht erreichbar')
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
     await waitFor(() => expect(tileHrefs()).toEqual(['/recipes/2']))
+  })
+
+  it('shows a German text instead of a bare HTTP status', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockRejectedValue(new ApiError('HTTP 500', 500))
+    renderSection()
+    await screen.findByText(SERVER_ERROR_TEXT)
+    expect(screen.queryByText('HTTP 500')).toBeNull()
   })
 })

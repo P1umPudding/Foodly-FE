@@ -30,6 +30,7 @@ import { useFlip } from '../hooks/useFlip'
 import { useGripReorder } from '../hooks/useGripReorder'
 import { moveCategory } from '../lib/moveCategory'
 import type { UserCategory, UserCategoryId } from '../api/protocol'
+import { userErrorText } from '../lib/errorMessage'
 
 // `target` outlives `open`, so a closing dialog keeps its title and name during the exit animation. `key` is new per
 // opening: the dialog (and the inline editor) starts from scratch every time, even when reopened mid-animation.
@@ -188,7 +189,7 @@ export function Categories() {
         {categories.status === 'error' && (
           <ErrorState
             title="Kategorien konnten nicht geladen werden"
-            description={categories.error?.message}
+            description={userErrorText(categories.error)}
             onRetry={categories.retry}
           />
         )}

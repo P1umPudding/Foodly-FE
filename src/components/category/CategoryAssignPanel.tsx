@@ -12,6 +12,7 @@ import type { useCategories } from '../../catalog/CatalogProvider'
 import type { PanelVariant } from '../ResponsivePanel'
 import type { CategoryAssign } from './RecipeCategoryChips'
 import type { RecipeId, UserCategory } from '../../api/protocol'
+import { userErrorText } from '../../lib/errorMessage'
 
 // The name limit of the categories spec (same as the category dialog, K3).
 const MAX_NAME = 60
@@ -54,7 +55,7 @@ export function CategoryAssignPanel({
         <ErrorState
           compact
           title="Kategorien konnten nicht geladen werden"
-          description={error?.message}
+          description={userErrorText(error)}
           onRetry={onRetry}
         />
       ) : (

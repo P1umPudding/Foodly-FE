@@ -29,6 +29,7 @@ import { extractRecipe, MAX_SOURCE_LENGTH } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
 import type { ImportErrorKind } from '../../api/importPage'
 import { isNative } from '../../native/platform'
+import { errorMessage } from '../../lib/errorMessage'
 
 // Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
@@ -123,7 +124,7 @@ export function ImportRecipeDialog({
         setMode('source')
         setFocusAfterFetch({ id: 'import-source' })
       } else {
-        setError(e instanceof Error ? e.message : 'Import fehlgeschlagen.')
+        setError(errorMessage(e, 'Import fehlgeschlagen.'))
         setFocusAfterFetch({ id: 'import-url' })
       }
     } finally {
@@ -198,7 +199,7 @@ export function ImportRecipeDialog({
     try {
       finish(source, typedUrl)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import fehlgeschlagen.')
+      setError(errorMessage(e, 'Import fehlgeschlagen.'))
     }
   }
 

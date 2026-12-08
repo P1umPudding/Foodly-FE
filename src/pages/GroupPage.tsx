@@ -16,6 +16,7 @@ import { Skeleton } from '../components/Skeleton'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { useRequest } from '../hooks/useRequest'
 import { NotFound } from './NotFound'
+import { userErrorText } from '../lib/errorMessage'
 
 function GroupPageSkeleton() {
   return (
@@ -44,7 +45,7 @@ function MockGroupPage() {
       {status === 'error' && (
         <>
           <PageTitle>Gruppe</PageTitle>
-          <ErrorState title="Gruppe konnte nicht geladen werden" description={error?.message} onRetry={reload} />
+          <ErrorState title="Gruppe konnte nicht geladen werden" description={userErrorText(error)} onRetry={reload} />
         </>
       )}
       {status === 'ready' && group && (

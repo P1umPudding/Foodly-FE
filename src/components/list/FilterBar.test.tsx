@@ -23,6 +23,10 @@ const mehl: Ingredient = { id: 1, name: 'Mehl' }
 
 type Props = Partial<{
   categoriesStatus: 'loading' | 'ready' | 'error'
+  tagsStatus: 'loading' | 'ready' | 'error'
+  onRetryTags: () => void
+  ingredientsStatus: 'loading' | 'ready' | 'error'
+  onRetryIngredients: () => void
   tags: Tag[]
   ingredients: Ingredient[]
   labelIngredients: Ingredient[]
@@ -109,6 +113,48 @@ describe('FilterBar', () => {
     const popover = screen.getByRole('dialog', { name: 'Kategorie' })
     expect(within(popover).getByText('Kategorien nicht verfügbar')).toBeTruthy()
     expect(within(popover).queryByRole('checkbox')).toBeNull()
+  })
+
+  it('says when the tags failed to load and retries them', () => {
+    const onRetryTags = vi.fn()
+    renderBar(DEFAULT_STATE, { tagsStatus: 'error', onRetryTags })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Tags' }))
+    const popover = screen.getByRole('dialog', { name: 'Tags' })
+    expect(within(popover).getByText('Tags konnten nicht geladen werden.')).toBeTruthy()
+    expect(within(popover).queryByText('Keine Tags')).toBeNull()
+    const retry = within(popover).getByRole('button', { name: 'Erneut versuchen' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(onRetryTags).toHaveBeenCalledTimes(1)
+    // The button gives way to a skeleton: focus stays in the panel, not on <body>.
+    expect(document.activeElement).toBe(popover)
+  })
+
+  it('offers no retry without a handler', () => {
+    renderBar(DEFAULT_STATE, { tagsStatus: 'error' })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Tags' }))
+    const popover = screen.getByRole('dialog', { name: 'Tags' })
+    expect(within(popover).getByText('Tags konnten nicht geladen werden.')).toBeTruthy()
+    expect(within(popover).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+  })
+
+  it('says when the ingredients failed to load and retries them', () => {
+    const onRetryIngredients = vi.fn()
+    renderBar(DEFAULT_STATE, { ingredientsStatus: 'error', onRetryIngredients })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Zutaten' }))
+    const popover = screen.getByRole('dialog', { name: 'Zutaten' })
+    expect(within(popover).getByText('Zutaten konnten nicht geladen werden.')).toBeTruthy()
+    fireEvent.click(within(popover).getByRole('button', { name: 'Erneut versuchen' }))
+    expect(onRetryIngredients).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows skeletons while tags or ingredients load again', () => {
+    renderBar(DEFAULT_STATE, { tagsStatus: 'loading', ingredientsStatus: 'loading' })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Tags' }))
+    expect(within(screen.getByRole('dialog', { name: 'Tags' })).getByTestId('tag-skeleton')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Tags' }), { key: 'Escape' })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Zutaten' }))
+    expect(within(screen.getByRole('dialog', { name: 'Zutaten' })).getByTestId('ingredient-skeleton')).toBeTruthy()
   })
 
   it('opens a filter as a bottom sheet on phones', () => {

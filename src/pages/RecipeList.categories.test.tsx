@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,11 +9,12 @@ import type { Recipe, UserCategory } from '../api/protocol'
 // The categories state is swapped per test (loading / ready / error); rerendering picks up the change.
 const catalog = vi.hoisted(() => ({
   categories: { list: [] as unknown[], status: 'loading', error: null as Error | null, retry: () => {} },
+  tags: { byId: {}, status: 'ready', retry: () => {} },
 }))
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useUser: () => undefined,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => catalog.tags,
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCategories: () => catalog.categories,
 }))
@@ -82,6 +83,7 @@ class CapturingIO {
 
 beforeEach(() => {
   catalog.categories = { list: [], status: 'loading', error: null, retry: () => {} }
+  catalog.tags = { byId: {}, status: 'ready', retry: () => {} }
   intersect = null
   vi.stubGlobal('IntersectionObserver', CapturingIO)
 })
@@ -179,5 +181,21 @@ describe('RecipeList when the categories fail', () => {
 
     await waitFor(() => screen.getByText('Noch keine Rezepte'))
     expect(screen.queryByText(/Keine Rezepte gefunden|Nichts gefunden/)).toBeNull()
+  })
+})
+
+describe('RecipeList when the tag catalog failed', () => {
+  it('says so in the tag filter and retries the tags from there', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [rec(1, 'Pancakes')], cursor: null })
+    const retry = vi.fn()
+    catalog.categories = { ...catalog.categories, status: 'ready' }
+    catalog.tags = { byId: {}, status: 'error', retry }
+    list('/recipes')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tags' }))
+    const popover = screen.getByRole('dialog', { name: 'Tags' })
+    expect(within(popover).getByText('Tags konnten nicht geladen werden.')).toBeTruthy()
+    fireEvent.click(within(popover).getByRole('button', { name: 'Erneut versuchen' }))
+    expect(retry).toHaveBeenCalledTimes(1)
   })
 })

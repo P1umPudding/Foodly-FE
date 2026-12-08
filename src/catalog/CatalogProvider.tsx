@@ -8,15 +8,17 @@ import { useRequest } from '../hooks/useRequest'
 import { ErrorState } from '../components/StateCard'
 import { toError } from '../lib/toError'
 import type { Ingredient, IngredientId, Tag, TagId, User, UserCategory, UserCategoryId, UserId } from '../api/protocol'
+import { userErrorText } from '../lib/errorMessage'
 
-export type CatalogStatus = 'ready' | 'error'
-export type CategoriesStatus = 'loading' | 'ready' | 'error'
+// 'loading' only on the first load and while a retry runs.
+export type CatalogStatus = 'loading' | 'ready' | 'error'
+export type CategoriesStatus = CatalogStatus
 
 type Catalog = {
-  tags: { byId: Record<TagId, Tag>; status: CatalogStatus }
+  tags: { byId: Record<TagId, Tag>; status: CatalogStatus; retry: () => void }
   users: { byId: Record<UserId, User>; missing: ReadonlySet<UserId>; request: (id: UserId) => void }
   me: User | null
-  ingredients: { byId: Record<IngredientId, Ingredient>; status: CatalogStatus }
+  ingredients: { byId: Record<IngredientId, Ingredient>; status: CatalogStatus; retry: () => void }
   categories: { list: UserCategory[]; status: CategoriesStatus; error: Error | null; retry: () => void }
   refreshCategories: () => void
   categoryWriter: CategoryWriter
@@ -215,11 +217,27 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   // Not part of the settled gate below: the sidebar and the list show their own loading state.
   const categories = useCategoriesState()
 
+  // A retry of tags or ingredients reloads only that catalog and must not unmount the pages (an editor with
+  // unsaved changes): the full-screen loader is for the first load only. Set in the retry itself, which only
+  // exists once the first load has settled.
+  const [pastFirstLoad, setPastFirstLoad] = useState(false)
+  const { reload: reloadTags } = tagsReq
+  const { reload: reloadIngredients } = ingredientsReq
+  const retryTags = useCallback(() => {
+    setPastFirstLoad(true)
+    reloadTags()
+  }, [reloadTags])
+  const retryIngredients = useCallback(() => {
+    setPastFirstLoad(true)
+    reloadIngredients()
+  }, [reloadIngredients])
+
   // Graceful degrade: render children once every load has *settled* (ready or
   // error). A failed catalog just yields an empty map + 'error' status; the UI
   // degrades (tokens stay literal) rather than crashing. Users aren't waited for: names fill in as they arrive.
+  // Reloading `me` (its retry below) shows the loader again: nothing works without the current user.
   const settled = [tagsReq, meReq, ingredientsReq].every((r) => r.status !== 'loading')
-  if (!settled) {
+  if (meReq.status === 'loading' || (!pastFirstLoad && !settled)) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <Loader />
@@ -235,7 +253,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         <h1 className="sr-only">Foodly</h1>
         <ErrorState
           title="Profil konnte nicht geladen werden"
-          description={meReq.error?.message}
+          description={userErrorText(meReq.error)}
           onRetry={meReq.reload}
         />
       </main>
@@ -243,12 +261,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }
 
   const value: Catalog = {
-    tags: { byId: indexBy(tagsReq.data, (t) => t.id), status: tagsReq.status === 'error' ? 'error' : 'ready' },
+    tags: { byId: indexBy(tagsReq.data, (t) => t.id), status: tagsReq.status, retry: retryTags },
     users,
     me: meReq.data,
     ingredients: {
       byId: indexBy(ingredientsReq.data, (i) => i.id),
-      status: ingredientsReq.status === 'error' ? 'error' : 'ready',
+      status: ingredientsReq.status,
+      retry: retryIngredients,
     },
     categories: { list: categories.list, status: categories.status, error: categories.error, retry: categories.retry },
     refreshCategories: categories.refresh,

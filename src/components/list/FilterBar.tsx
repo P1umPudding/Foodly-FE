@@ -4,7 +4,8 @@ import type { ListState } from '../../list/state'
 import { filterLabels } from '../../list/filterLabels'
 import { UNCATEGORIZED_ID } from '../../list/filter'
 import type { Ingredient, Tag, UserCategory } from '../../api/protocol'
-import type { CategoriesStatus } from '../../catalog/CatalogProvider'
+import type { CatalogStatus, CategoriesStatus } from '../../catalog/CatalogProvider'
+import { CatalogLoadError } from '../CatalogLoadError'
 import { FilterButton } from './FilterButton'
 import { CategoryFilter } from './filters/CategoryFilter'
 import { TagFilter } from './filters/TagFilter'
@@ -23,7 +24,11 @@ export function FilterBar({
   categories,
   categoriesStatus = 'ready',
   tags,
+  tagsStatus = 'ready',
+  onRetryTags,
   ingredients,
+  ingredientsStatus = 'ready',
+  onRetryIngredients,
   labelIngredients,
 }: {
   state: ListState
@@ -31,10 +36,14 @@ export function FilterBar({
   categories: UserCategory[]
   categoriesStatus?: CategoriesStatus
   tags: Tag[]
+  tagsStatus?: CatalogStatus
+  onRetryTags?: () => void
   // Options to pick from (may be only those on the loaded recipes).
   ingredients: Ingredient[]
   // Full catalog, so a selected ingredient that no loaded recipe uses still reads by name.
   labelIngredients: Ingredient[]
+  ingredientsStatus?: CatalogStatus
+  onRetryIngredients?: () => void
 }) {
   const labels = filterLabels(state, { categories, ingredients: labelIngredients })
   // While the categories load, a filter from the URL would flash "#3" (the other catalogs load before the page
@@ -50,11 +59,7 @@ export function FilterBar({
     >
       <FilterButton label="Kategorie" icon={Folder} value={categoryValue} onClear={() => set({ categories: [] })}>
         {categoriesStatus === 'loading' ? (
-          <div data-testid="category-skeleton" className="flex flex-col gap-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-8 w-full rounded-md" />
-            ))}
-          </div>
+          <OptionsSkeleton testId="category-skeleton" />
         ) : categoriesStatus === 'error' ? (
           // The list shows the error with its retry; offering a selection here would write a filter that is ignored.
           <NoMatches>Kategorien nicht verfügbar</NoMatches>
@@ -63,7 +68,11 @@ export function FilterBar({
         )}
       </FilterButton>
       <FilterButton label="Tags" icon={TagIcon} value={labels.tags} onClear={() => set({ tags: [] })}>
-        {tags.length === 0 ? (
+        {tagsStatus === 'loading' ? (
+          <OptionsSkeleton testId="tag-skeleton" />
+        ) : tagsStatus === 'error' ? (
+          <CatalogLoadError text="Tags konnten nicht geladen werden." onRetry={onRetryTags} />
+        ) : tags.length === 0 ? (
           <NoMatches>Keine Tags</NoMatches>
         ) : (
           <TagFilter tags={tags} selected={state.tags} set={set} />
@@ -75,7 +84,11 @@ export function FilterBar({
         value={labels.ingredients}
         onClear={() => set({ ingredients: [] })}
       >
-        {ingredients.length === 0 ? (
+        {ingredientsStatus === 'loading' ? (
+          <OptionsSkeleton testId="ingredient-skeleton" />
+        ) : ingredientsStatus === 'error' ? (
+          <CatalogLoadError text="Zutaten konnten nicht geladen werden." onRetry={onRetryIngredients} />
+        ) : ingredients.length === 0 ? (
           <NoMatches>Keine Zutaten</NoMatches>
         ) : (
           <IngredientFilter ingredients={ingredients} selected={state.ingredients} set={set} />
@@ -92,6 +105,16 @@ export function FilterBar({
       >
         <AccessFilter role={state.role} collab={state.collab} set={set} />
       </FilterButton>
+    </div>
+  )
+}
+
+function OptionsSkeleton({ testId }: { testId: string }) {
+  return (
+    <div data-testid={testId} className="flex flex-col gap-2">
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-8 w-full rounded-md" />
+      ))}
     </div>
   )
 }
