@@ -102,13 +102,29 @@ export function isoMinutes(value: unknown): number | null {
   return minutes > 0 ? Math.round(minutes) : null
 }
 
-// "12,5 g" and "4.6" are decimals; "1.200 kcal" / "1,200 kcal" (groups of exactly three) are thousands.
+// A JSON number is taken as it is (4.667 is no 4667); undefined means "not a number, read the text". Negative or
+// non-finite values give null, as the text path never reads a sign either.
+const jsonNumber = (value: unknown): number | null | undefined =>
+  typeof value !== 'number' ? undefined : Number.isFinite(value) && value >= 0 ? value : null
+
+// In text, "12,5 g" and "4.6" are decimals; "1.200 kcal" / "1,200 kcal" (groups of exactly three) are thousands.
 const firstNumber = (value: unknown): number | null => {
+  const n = jsonNumber(value)
+  if (n !== undefined) return n
   const m = /\d+(?:[.,]\d+)*/.exec(plainText(value))
   if (!m) return null
   const raw = m[0]
   if (/^\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/.test(raw) && !/^0[.,]/.test(raw)) return Number(raw.replace(/[.,]/g, ''))
   return Number(raw.replace(',', '.'))
+}
+
+// A rating is never in the thousands: "4.667" is 4.667.
+const firstDecimal = (value: unknown): number | null => {
+  const n = jsonNumber(value)
+  if (n !== undefined) return n
+  const m = /\d+(?:[.,]\d+)*/.exec(plainText(value))
+  const decimal = m ? Number(m[0].replace(',', '.')) : NaN
+  return Number.isNaN(decimal) ? null : decimal
 }
 
 function readYield(value: unknown): { yieldText: string | null; portions: number | null } {
@@ -192,7 +208,7 @@ function readKeywords(recipe: Json): string[] {
 
 function readRating(value: unknown): ImportedRecipe['rating'] {
   if (!isObject(value)) return null
-  const rating = firstNumber(value.ratingValue)
+  const rating = firstDecimal(value.ratingValue)
   if (rating === null) return null
   return { value: rating, count: firstNumber(value.ratingCount ?? value.reviewCount) }
 }

@@ -72,7 +72,7 @@ describe('fetchRecipePage', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     nativeGetText.mockResolvedValue({ status: 200, data: '<html>nativ</html>' })
     await expect(fetchRecipePage('https://example.com/r')).resolves.toBe('<html>nativ</html>')
-    expect(nativeGetText).toHaveBeenCalledWith('https://example.com/r')
+    expect(nativeGetText).toHaveBeenCalledWith('https://example.com/r', 15000)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -80,6 +80,53 @@ describe('fetchRecipePage', () => {
     isNative.mockReturnValue(true)
     nativeGetText.mockResolvedValue({ status: 500, data: '' })
     expect(await kindOf(fetchRecipePage('https://example.com/r'))).toBe('http')
+  })
+
+  it('reports a failed native call as http', async () => {
+    isNative.mockReturnValue(true)
+    nativeGetText.mockRejectedValue(new Error('bridge'))
+    expect(await kindOf(fetchRecipePage('https://example.com/r'))).toBe('http')
+  })
+
+  it('gives up natively after 15 s, and a late failure of the native call stays quiet', async () => {
+    isNative.mockReturnValue(true)
+    vi.useFakeTimers()
+    try {
+      let fail: (e: Error) => void = () => {}
+      nativeGetText.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+
+      const result = kindOf(fetchRecipePage('https://example.com/r'))
+      await vi.advanceTimersByTimeAsync(15_000)
+
+      expect(await result).toBe('http')
+      fail(new Error('late'))
+      await vi.advanceTimersByTimeAsync(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops waiting natively as soon as the caller aborts', async () => {
+    isNative.mockReturnValue(true)
+    nativeGetText.mockReturnValue(new Promise(() => {}))
+    const controller = new AbortController()
+    const reason = new Error('cancelled')
+
+    const result = fetchRecipePage('https://example.com/r', controller.signal)
+    await vi.waitFor(() => expect(nativeGetText).toHaveBeenCalled())
+    controller.abort(reason)
+
+    await expect(result).rejects.toBe(reason)
+  })
+
+  it('does not start the native call when already aborted', async () => {
+    isNative.mockReturnValue(true)
+    const controller = new AbortController()
+    const reason = new Error('cancelled')
+    controller.abort(reason)
+
+    await expect(fetchRecipePage('https://example.com/r', controller.signal)).rejects.toBe(reason)
+    expect(nativeGetText).not.toHaveBeenCalled()
   })
 })
 
