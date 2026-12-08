@@ -60,6 +60,32 @@ describe('category actions offline', () => {
     expect(actions.create).toHaveBeenCalled()
   })
 
+  it('a form opened online blocks its save once the connection drops, and keeps the draft', () => {
+    network.offline = false
+    const { rerender } = render(<CategoryEditorCard category={pasta} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Nudeln' } })
+    network.offline = true
+    rerender(<CategoryEditorCard category={pasta} onClose={vi.fn()} />)
+    const save = screen.getByRole('button', { name: 'Speichern' })
+    expect(save.getAttribute('aria-disabled')).toBe('true')
+    expect(description(save)).toBe('Speichern ist offline nicht möglich.')
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Nudeln')
+    fireEvent.click(save)
+    expect(actions.update).not.toHaveBeenCalled()
+  })
+
+  it('a delete dialog opened online blocks its confirm once the connection drops', () => {
+    network.offline = false
+    const { rerender } = render(<DeleteCategoryDialog open onClose={vi.fn()} category={pasta} />)
+    expect(screen.getByRole('button', { name: 'Löschen' }).getAttribute('aria-disabled')).toBe('false')
+    network.offline = true
+    rerender(<DeleteCategoryDialog open onClose={vi.fn()} category={pasta} />)
+    const confirm = screen.getByRole('button', { name: 'Löschen' })
+    expect(confirm.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(confirm)
+    expect(actions.remove).not.toHaveBeenCalled()
+  })
+
   it('the delete dialog does not delete, and says why', () => {
     render(<DeleteCategoryDialog open onClose={vi.fn()} category={pasta} />)
     const confirm = screen.getByRole('button', { name: 'Löschen' })

@@ -9,9 +9,6 @@ export type RecipeComment = { id: string; user: UserId; createdAt: string; text:
 
 export const COMMENT_MAX = 2000
 
-// { [recipeId]: RecipeComment[] } under COMMENTS_KEY. A recipe whose comments were all deleted keeps `[]`, so the mock
-// doesn't re-seed it.
-
 type CommentStore = Record<string, unknown>
 
 function isComment(value: unknown): value is RecipeComment {

@@ -1,5 +1,5 @@
 // One category: its tinted head and the recipes in it, with the list's search, sort and view but no filters or layout.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router'
 import {
   Button,
@@ -98,6 +98,7 @@ function CategoryHead({ category }: { category: UserCategory }) {
   const isDesktop = useIsDesktop()
   // Editing needs the server (docs/architecture.md §1).
   const offline = useOffline()
+  const offlineHintId = useId()
   // `key` is new per opening: the dialog starts from scratch every time, even when reopened mid-animation.
   const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
   const openings = useRef(0)
@@ -126,7 +127,7 @@ function CategoryHead({ category }: { category: UserCategory }) {
           {recipeCount(category.recipes.length)} · nur für dich sichtbar
         </p>
         {offline && (
-          <p id="category-offline" className="text-sm text-cat-ink dark:opacity-75">
+          <p id={offlineHintId} className="text-sm text-cat-ink dark:opacity-75">
             Bearbeiten ist offline nicht möglich.
           </p>
         )}
@@ -137,7 +138,7 @@ function CategoryHead({ category }: { category: UserCategory }) {
           variant="outline"
           size="sm"
           aria-disabled={offline || undefined}
-          aria-describedby={offline ? 'category-offline' : undefined}
+          aria-describedby={offline ? offlineHintId : undefined}
           onClick={(e) => {
             if (!offline) openDialog(e.currentTarget)
           }}

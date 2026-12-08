@@ -138,7 +138,7 @@ export function CategorySaveButton({ draft }: { draft: CategoryDraft }) {
     <Button
       type="submit"
       disabled={!draft.canSave}
-      aria-disabled={draft.pending || draft.offline}
+      aria-disabled={draft.pending || draft.offline || undefined}
       aria-describedby={draft.offline ? draft.offlineHintId : undefined}
       className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
     >

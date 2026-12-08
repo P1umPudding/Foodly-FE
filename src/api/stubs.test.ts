@@ -204,7 +204,7 @@ describe('stub data of recipes created offline (#452)', () => {
     writeNote(7, -1, 'offline notiert')
     writeNote(8, -1, 'andere Person')
 
-    moveTempStubData(7, -1, 42, { overwrite: true })
+    moveTempStubData(7, -1, 42)
     expect(readMyRating(42)).toBe(4)
     expect(readMyRating(-1)).toBeNull()
     expect(readNote(7, 42)).toBe('offline notiert')
@@ -212,16 +212,12 @@ describe('stub data of recipes created offline (#452)', () => {
     expect(readNote(8, -1)).toBe('andere Person')
   })
 
-  it('lets the temp entry win at upload, but not on a late re-run', () => {
+  it('lets the temp entry win over one the real id already holds', () => {
     writeNote(7, -1, 'temp')
     writeNote(7, 42, 'real')
-    moveTempStubData(7, -1, 42, { overwrite: false })
-    expect(readNote(7, 42)).toBe('real')
-    expect(readNote(7, -1)).toBe('')
-
-    writeNote(7, -1, 'temp')
-    moveTempStubData(7, -1, 42, { overwrite: true })
+    moveTempStubData(7, -1, 42)
     expect(readNote(7, 42)).toBe('temp')
+    expect(readNote(7, -1)).toBe('')
   })
 
   it('merges the comments into the real id without duplicates', () => {
@@ -229,14 +225,14 @@ describe('stub data of recipes created offline (#452)', () => {
     const offline = addCommentAs(7, -1, 'offline', new Date('2026-01-02'))
     stubStore.write('comments', { ...stubStore.read('comments', {}), [-1]: [before, offline] })
 
-    moveTempStubData(7, -1, 42, { overwrite: true })
+    moveTempStubData(7, -1, 42)
     expect(readComments(42).map((c) => c.text)).toEqual(['schon da', 'offline'])
     expect(stubStore.read<Record<string, unknown>>('comments', {})[-1]).toBeUndefined()
   })
 
   it('writes nothing when the temp id holds no data', () => {
     const write = vi.spyOn(stubStore, 'write')
-    moveTempStubData(7, -1, 42, { overwrite: true })
+    moveTempStubData(7, -1, 42)
     expect(write).not.toHaveBeenCalled()
   })
 

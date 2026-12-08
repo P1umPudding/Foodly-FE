@@ -162,26 +162,22 @@ export function mergeStubNutrition<R extends Pick<Recipe, 'id' | 'nutrition'>>(r
 // drops them, because the temp-id counter starts again at -1 and the next offline recipe would show them.
 
 export const MY_NOTES_KEY = 'myNotes'
+// { [recipeId]: RecipeComment[] } (comments.ts). A recipe whose comments were all deleted keeps `[]`, so the mock
+// doesn't re-seed it.
 export const COMMENTS_KEY = 'comments'
 const PER_USER_KEYS = [RATINGS_KEY, MY_NOTES_KEY]
 
 const commentIdOf = (value: unknown) => (isRecord(value) && typeof value.id === 'string' ? value.id : null)
 
-// `overwrite`: the temp entry wins over one the real id already holds (the move at upload). A late re-run, after a
-// write that was already in flight, only fills gaps so it can't undo a newer write under the real id.
-export function moveTempStubData(
-  userId: UserId,
-  tempId: RecipeId,
-  realId: RecipeId,
-  { overwrite }: { overwrite: boolean },
-): void {
+// The temp entry wins over one the real id already holds (Dispatcher decision on #452; it shouldn't exist anyway).
+// Comments are merged instead: they are several people's.
+export function moveTempStubData(userId: UserId, tempId: RecipeId, realId: RecipeId): void {
   for (const key of PER_USER_KEYS) {
     const store = stubStore.read<Record<string, unknown>>(key, {})
     const mine = store[userId]
     if (!isRecord(mine) || !(tempId in mine)) continue
     const { [tempId]: moved, ...rest } = mine
-    const next = overwrite || !(realId in rest) ? { ...rest, [realId]: moved } : rest
-    stubStore.write(key, { ...store, [userId]: next })
+    stubStore.write(key, { ...store, [userId]: { ...rest, [realId]: moved } })
   }
 
   const comments = stubStore.read<Record<string, unknown>>(COMMENTS_KEY, {})
