@@ -30,6 +30,7 @@ import { TriggerButton } from '../components/TriggerButton'
 import { isShellNavState, parseCategoryId } from '../components/shell/nav'
 import { categoryColorVars } from '../lib/categoryColor'
 import { useIsDesktop } from '../hooks/useIsDesktop'
+import { useOffline } from '../hooks/useOffline'
 import { useRecipeSearch } from '../hooks/useRecipeSearch'
 import { canViewRecipe } from '../api/views'
 import { buildSearchQuery } from '../list/query'
@@ -95,6 +96,8 @@ export function CategoryPage() {
 
 function CategoryHead({ category }: { category: UserCategory }) {
   const isDesktop = useIsDesktop()
+  // Editing needs the server (docs/architecture.md §1).
+  const offline = useOffline()
   // `key` is new per opening: the dialog starts from scratch every time, even when reopened mid-animation.
   const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
   const openings = useRef(0)
@@ -122,13 +125,23 @@ function CategoryHead({ category }: { category: UserCategory }) {
         <p className="text-sm text-cat-ink tabular-nums dark:opacity-75">
           {recipeCount(category.recipes.length)} · nur für dich sichtbar
         </p>
+        {offline && (
+          <p id="category-offline" className="text-sm text-cat-ink dark:opacity-75">
+            Bearbeiten ist offline nicht möglich.
+          </p>
+        )}
       </div>
       {isDesktop && (
+        // aria-disabled offline, not disabled: the closing dialog returns focus here.
         <TriggerButton
           variant="outline"
           size="sm"
-          onClick={(e) => openDialog(e.currentTarget)}
-          className="gap-1.5 touch:h-10"
+          aria-disabled={offline || undefined}
+          aria-describedby={offline ? 'category-offline' : undefined}
+          onClick={(e) => {
+            if (!offline) openDialog(e.currentTarget)
+          }}
+          className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
           <Pencil aria-hidden className="size-4" />
           Bearbeiten
@@ -166,6 +179,7 @@ function CategoryHead({ category }: { category: UserCategory }) {
           >
             <DropdownMenuItem
               className="gap-2 touch:min-h-10"
+              disabled={offline}
               onSelect={() => {
                 openingDialog.current = true
                 openDialog(moreTrigger.current)

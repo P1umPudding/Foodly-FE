@@ -28,6 +28,7 @@ import { Page } from '../components/shell/Page'
 import { categoryPageHref } from '../components/shell/nav'
 import { useFlip } from '../hooks/useFlip'
 import { useGripReorder } from '../hooks/useGripReorder'
+import { useOffline } from '../hooks/useOffline'
 import { moveCategory } from '../lib/moveCategory'
 import type { UserCategory, UserCategoryId } from '../api/protocol'
 
@@ -38,6 +39,8 @@ type DialogState = { target: UserCategory; open: boolean; key: number }
 type EditorState = { target: UserCategory | null; key: number }
 
 const recipeCount = (n: number) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`
+
+const OFFLINE_HINT_ID = 'categories-offline'
 
 export function Categories() {
   const categories = useCategories()
@@ -103,7 +106,9 @@ export function Categories() {
     shown.map((c) => c.id),
     drag.draggingId,
   )
-  const canDrag = ordered.length > 1
+  // Create, edit, sort and delete need the server (docs/architecture.md §1); assigning recipes still works offline.
+  const offline = useOffline()
+  const canDrag = ordered.length > 1 && !offline
 
   // Opening another one replaces an open editor and drops its draft.
   const openEditor = (target: UserCategory | null) => {
@@ -152,13 +157,18 @@ export function Categories() {
   }, [editedGone])
 
   const newCategoryButton = (
+    // aria-disabled offline, not disabled: focus falls back to this button when the editor closes or a row goes.
     <TriggerButton
       ref={newButton}
       variant="outline"
       size="sm"
-      className="touch:h-10"
+      className="touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       disabled={editorSaving}
-      onClick={() => openEditor(null)}
+      aria-disabled={offline || undefined}
+      aria-describedby={offline ? OFFLINE_HINT_ID : undefined}
+      onClick={() => {
+        if (!offline) openEditor(null)
+      }}
     >
       <Plus aria-hidden className="size-4" />
       Neue Kategorie
@@ -182,6 +192,11 @@ export function Categories() {
         <p className="-mt-1 text-sm text-muted-foreground">
           Kategorien sind deine persönlichen Sammlungen. Ein Rezept kann in mehreren sein, andere sehen sie nicht.
         </p>
+        {offline && (
+          <p id={OFFLINE_HINT_ID} className="text-sm text-muted-foreground">
+            Kategorien anlegen, bearbeiten, sortieren und löschen ist offline nicht möglich.
+          </p>
+        )}
 
         {categories.status === 'loading' && <CategoryRowsSkeleton rowTestId="category-row-skeleton" />}
 
@@ -302,7 +317,7 @@ export function Categories() {
                     >
                       <DropdownMenuItem
                         className="gap-2 touch:min-h-10"
-                        disabled={editorSaving}
+                        disabled={editorSaving || offline}
                         onSelect={() => {
                           menuHandsOffFocus.current = true
                           openEditor(c)
@@ -312,13 +327,21 @@ export function Categories() {
                         Bearbeiten
                       </DropdownMenuItem>
                       {position.get(c.id)! > 0 && (
-                        <DropdownMenuItem className="gap-2 touch:min-h-10" onSelect={() => move(c, -1)}>
+                        <DropdownMenuItem
+                          className="gap-2 touch:min-h-10"
+                          disabled={offline}
+                          onSelect={() => move(c, -1)}
+                        >
                           <ArrowUp aria-hidden className="size-4" />
                           Nach oben
                         </DropdownMenuItem>
                       )}
                       {position.get(c.id)! < ordered.length - 1 && (
-                        <DropdownMenuItem className="gap-2 touch:min-h-10" onSelect={() => move(c, 1)}>
+                        <DropdownMenuItem
+                          className="gap-2 touch:min-h-10"
+                          disabled={offline}
+                          onSelect={() => move(c, 1)}
+                        >
                           <ArrowDown aria-hidden className="size-4" />
                           Nach unten
                         </DropdownMenuItem>
@@ -326,7 +349,7 @@ export function Categories() {
                       <DropdownMenuItem
                         variant="destructive"
                         className="gap-2 touch:min-h-10"
-                        disabled={editorSaving}
+                        disabled={editorSaving || offline}
                         onSelect={() => openDelete(c)}
                       >
                         <Trash2 aria-hidden className="size-4" />

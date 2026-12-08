@@ -1,6 +1,6 @@
 // Panel content behind the "+" chip of the recipe detail: tick the categories the recipe sits in, or create one.
 // Every toggle saves at once; the state lives in RecipeCategoryChips (see there).
-import { useEffect, useRef, type FormEvent } from 'react'
+import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, Input, cn } from '@postxl/ui-components'
 import { Skeleton } from '../Skeleton'
@@ -8,6 +8,7 @@ import { ErrorState } from '../StateCard'
 import { FilterCheckRow } from '../list/filters/FilterCheckRow'
 import { CategoryLabel } from '../list/filters/CategoryFilter'
 import { categoryColorVars } from '../../lib/categoryColor'
+import { useOffline } from '../../hooks/useOffline'
 import type { useCategories } from '../../catalog/CatalogProvider'
 import type { PanelVariant } from '../ResponsivePanel'
 import type { CategoryAssign } from './RecipeCategoryChips'
@@ -107,8 +108,11 @@ function AssignList({
 
 function CreateCategoryForm({ assign }: { assign: CategoryAssign }) {
   const input = useRef<HTMLInputElement>(null)
+  // Creating needs the server (docs/architecture.md §1); assigning existing categories above is queued offline.
+  const offline = useOffline()
+  const offlineHintId = useId()
   // aria-disabled and readOnly instead of disabled: a disabled control under the focus would drop it to <body>.
-  const blocked = assign.newName.trim() === '' || assign.creating
+  const blocked = assign.newName.trim() === '' || assign.creating || offline
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -117,27 +121,36 @@ function CreateCategoryForm({ assign }: { assign: CategoryAssign }) {
   }
 
   return (
-    <form className="flex items-center gap-2" onSubmit={(e) => void onSubmit(e)}>
-      <Input
-        ref={input}
-        value={assign.newName}
-        onChange={(e) => assign.setNewName(e.target.value)}
-        readOnly={assign.creating}
-        maxLength={MAX_NAME}
-        placeholder="Neue Kategorie"
-        aria-label="Neue Kategorie"
-        className="min-w-0 flex-1"
-      />
-      <Button
-        type="submit"
-        size="sm"
-        aria-disabled={blocked || undefined}
-        // postxl only dims `disabled:`; aria-disabled needs the same look.
-        className="gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      >
-        {assign.creating && <Loader2 aria-hidden className="size-4 animate-spin" />}
-        Anlegen
-      </Button>
-    </form>
+    <div className="space-y-1.5">
+      <form className="flex items-center gap-2" onSubmit={(e) => void onSubmit(e)}>
+        <Input
+          ref={input}
+          value={assign.newName}
+          onChange={(e) => assign.setNewName(e.target.value)}
+          readOnly={assign.creating || offline}
+          aria-describedby={offline ? offlineHintId : undefined}
+          maxLength={MAX_NAME}
+          placeholder="Neue Kategorie"
+          aria-label="Neue Kategorie"
+          className="min-w-0 flex-1"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          aria-disabled={blocked || undefined}
+          aria-describedby={offline ? offlineHintId : undefined}
+          // postxl only dims `disabled:`; aria-disabled needs the same look.
+          className="gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
+          {assign.creating && <Loader2 aria-hidden className="size-4 animate-spin" />}
+          Anlegen
+        </Button>
+      </form>
+      {offline && (
+        <p id={offlineHintId} className="px-1 text-sm text-muted-foreground">
+          Kategorie anlegen ist offline nicht möglich.
+        </p>
+      )}
+    </div>
   )
 }

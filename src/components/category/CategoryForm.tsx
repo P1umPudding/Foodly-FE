@@ -6,6 +6,7 @@ import { CategoryColorPicker } from './CategoryColorPicker'
 import { CategoryMark } from './CategoryMark'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
+import { useOffline } from '../../hooks/useOffline'
 import { firstFreeColor } from '../../lib/categoryColor'
 import { errorMessage } from '../../lib/errorMessage'
 import type { UserCategory } from '../../api/protocol'
@@ -25,10 +26,13 @@ export function useCategoryDraft(category: UserCategory | null, onSaved: () => v
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
   const trimmed = name.trim()
+  // Creating and editing need the server (docs/architecture.md §1); a form opened online stays, its save waits.
+  const offline = useOffline()
+  const offlineHintId = useId()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (trimmed === '' || inFlight.current) return
+    if (trimmed === '' || inFlight.current || offline) return
     inFlight.current = true
     setPending(true)
     setError(null)
@@ -54,7 +58,20 @@ export function useCategoryDraft(category: UserCategory | null, onSaved: () => v
     }
   }
 
-  return { category, list, name, setName, color, setColor, pending, error, canSave: trimmed !== '', submit }
+  return {
+    category,
+    list,
+    name,
+    setName,
+    color,
+    setColor,
+    pending,
+    error,
+    canSave: trimmed !== '',
+    offline,
+    offlineHintId,
+    submit,
+  }
 }
 
 export type CategoryDraft = ReturnType<typeof useCategoryDraft>
@@ -68,7 +85,7 @@ export function CategoryFormFields({
 }) {
   const id = useId()
   const inputId = `${id}-name`
-  const { category, list, name, setName, color, setColor, error } = draft
+  const { category, list, name, setName, color, setColor, error, offline, offlineHintId } = draft
 
   return (
     <div className="flex flex-col gap-4">
@@ -87,6 +104,8 @@ export function CategoryFormFields({
             maxLength={NAME_MAX}
             required
             autoComplete="off"
+            // Enter in the field submits too: the hint says why nothing happens offline.
+            aria-describedby={offline ? offlineHintId : undefined}
             // The label is visually hidden (mockup), so the placeholder names the empty field.
             placeholder="Name"
             // As tall as the symbol field beside it (mockup `.ce-row`); the Input has no size prop for that.
@@ -98,6 +117,11 @@ export function CategoryFormFields({
         </p>
       </div>
       <CategoryColorPicker value={color} onChange={setColor} name={name} categories={list} exceptId={category?.id} />
+      {offline && (
+        <p id={offlineHintId} className="text-sm text-muted-foreground">
+          Speichern ist offline nicht möglich.
+        </p>
+      )}
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
@@ -107,13 +131,15 @@ export function CategoryFormFields({
   )
 }
 
-// aria-disabled instead of disabled while saving keeps focus on the button (see DeleteRecipeButton).
+// aria-disabled instead of disabled while saving or offline keeps focus on the button (see DeleteRecipeButton): both
+// can change under it. An empty name can't, so that one is a plain disabled.
 export function CategorySaveButton({ draft }: { draft: CategoryDraft }) {
   return (
     <Button
       type="submit"
       disabled={!draft.canSave}
-      aria-disabled={draft.pending}
+      aria-disabled={draft.pending || draft.offline}
+      aria-describedby={draft.offline ? draft.offlineHintId : undefined}
       className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
     >
       {draft.pending && <Spinner className="size-4" />}

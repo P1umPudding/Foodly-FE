@@ -1,6 +1,6 @@
 // The page against a catalog that changes under it: the mock-mode tests can only remount the page.
 import { StrictMode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,8 @@ const CATEGORY: UserCategory = {
   colorDark: null,
 }
 const catalog = vi.hoisted(() => ({ categories: { status: 'ready', list: [] as unknown[] } }))
+const network = vi.hoisted(() => ({ offline: false }))
+vi.mock('../hooks/useOffline', () => ({ useOffline: () => network.offline }))
 
 vi.mock('../catalog/CatalogProvider', () => ({
   useCategories: () => catalog.categories,
@@ -61,7 +63,25 @@ const effectReturnWarnings = () =>
     )
 
 describe('CategoryPage', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    network.offline = false
+  })
+
+  it('offline, Bearbeiten is blocked with a hint (#452)', async () => {
+    network.offline = true
+    catalog.categories = { status: 'ready', list: [CATEGORY] }
+    render(page())
+    const edit = screen.getByRole('button', { name: 'Bearbeiten' })
+    expect(edit.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(edit.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Bearbeiten ist offline nicht möglich.',
+    )
+    fireEvent.click(edit)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    expect((await screen.findByRole('menuitem', { name: 'Bearbeiten' })).getAttribute('aria-disabled')).toBe('true')
+  })
 
   it('turns into "Kategorie nicht gefunden" when the open category leaves the catalog', () => {
     catalog.categories = { status: 'ready', list: [CATEGORY] }

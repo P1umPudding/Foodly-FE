@@ -15,6 +15,8 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCategories: () => catalog.categories,
   useCurrentUserId: () => 1,
 }))
+const network = vi.hoisted(() => ({ offline: false }))
+vi.mock('../hooks/useOffline', () => ({ useOffline: () => network.offline }))
 vi.mock('../catalog/useCategoryActions', () => ({
   useCategoryActions: () => ({
     create: vi.fn(),
@@ -38,6 +40,7 @@ function renderPage() {
 
 beforeEach(() => {
   catalog.categories = { list: [], status: 'ready', error: null, retry: vi.fn() }
+  network.offline = false
 })
 
 describe('Categories page states', () => {
@@ -161,6 +164,49 @@ describe('Categories page states', () => {
       catalog.categories.list = [category(1, 'Einzige', 0)]
       renderPage()
       expect(await itemsFor('Einzige')).toEqual(['Bearbeiten', 'Löschen'])
+    })
+  })
+
+  describe('offline (#452)', () => {
+    const category = (id: number, name: string, order: number): UserCategory => ({
+      id,
+      user: 1,
+      name,
+      recipes: [],
+      order,
+      color: '#16a34a',
+      colorLight: null,
+      colorDark: null,
+    })
+
+    it('blocks creating, editing, sorting and deleting with a hint', async () => {
+      network.offline = true
+      catalog.categories.list = [category(1, 'Erste', 0), category(2, 'Zweite', 1)]
+      renderPage()
+      const create = screen.getByRole('button', { name: 'Neue Kategorie' })
+      expect(create.getAttribute('aria-disabled')).toBe('true')
+      expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe(
+        'Kategorien anlegen, bearbeiten, sortieren und löschen ist offline nicht möglich.',
+      )
+      fireEvent.click(create)
+      expect(screen.queryByLabelText('Name')).toBeNull()
+      expect(screen.queryByTestId('category-grip')).toBeNull()
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Aktionen für „Erste“' }), { key: 'Enter' })
+      const items = await screen.findAllByRole('menuitem')
+      expect(items.map((item) => [item.textContent, item.getAttribute('aria-disabled')])).toEqual([
+        ['Bearbeiten', 'true'],
+        ['Nach unten', 'true'],
+        ['Löschen', 'true'],
+      ])
+    })
+
+    it('online, nothing is blocked', () => {
+      catalog.categories.list = [category(1, 'Erste', 0), category(2, 'Zweite', 1)]
+      renderPage()
+      expect(screen.getByRole('button', { name: 'Neue Kategorie' }).hasAttribute('aria-disabled')).toBe(false)
+      expect(screen.queryByText(/offline nicht möglich/)).toBeNull()
+      expect(screen.getAllByTestId('category-grip')).toHaveLength(2)
     })
   })
 })
