@@ -82,7 +82,8 @@ export function RecipeDetail() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const moreTrigger = useRef<HTMLButtonElement>(null)
   const openingDelete = useRef(false)
-  // Bumped per clone attempt and on every recipe switch, so a late failure of an outdated clone is ignored.
+  // Bumped per clone attempt, on every recipe switch and on leaving the page, so a late result of an outdated clone is
+  // ignored: a failure shows nothing, a success doesn't pull the user to the copy (#453).
   const cloneAttempt = useRef(0)
 
   const onClone = async () => {
@@ -93,6 +94,7 @@ export function RecipeDetail() {
     try {
       const copy = await foodly.copyRecipe(recipe.id)
       refreshCategories() // the copy joins the original's categories
+      if (attempt !== cloneAttempt.current) return
       void navigate(`/recipes/${copy.id}`)
     } catch (e) {
       if (attempt !== cloneAttempt.current) return
@@ -133,6 +135,9 @@ export function RecipeDetail() {
     cloneAttempt.current++
     // The lock used to end with the toggle's unmount on a recipe switch; keep it that way.
     setWakeLock(false)
+    return () => {
+      cloneAttempt.current++
+    }
   }, [recipeId, setWakeLock])
 
   // Timer labels are plain text, so tag tokens in the name become the tag's name.
