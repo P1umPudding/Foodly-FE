@@ -6,8 +6,10 @@ import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
 import { previewToRecipe } from './adapters'
 import {
+  dropTempStubData,
   isStubbed,
   mergeMyRating,
+  moveTempStubData,
   mergeStubNutrition,
   setStubUser,
   sortByRating,
@@ -50,6 +52,7 @@ import {
   isTempId,
   nextTempId,
   onQueueEvent,
+  onTempIdResolved,
   queueConflicts,
   queueState,
   resetQueueState,
@@ -130,16 +133,28 @@ export async function settleOfflineWrites(): Promise<void> {
   await serial(() => Promise.resolve())
 }
 
+// Stub data (rating, note, comments) of a recipe created offline follows it to the real id (#452) and goes with the
+// offline store, whose temp-id counter starts again at -1.
+onTempIdResolved(moveTempStubData)
+function resetOfflineState(): void {
+  resetQueueState()
+  try {
+    dropTempStubData()
+  } catch {
+    // Blocked storage: nothing to drop then either.
+  }
+}
+
 if (!USE_MOCKS) {
   let cachesFor = session.session()?.userId ?? null
   // The offline copy outlives an expiry (the same user signs in again), not a sign-out or another user.
-  if (cachesFor !== null) inBackground(claimOfflineCache(cachesFor, resetQueueState).catch(() => {}))
+  if (cachesFor !== null) inBackground(claimOfflineCache(cachesFor, resetOfflineState).catch(() => {}))
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    if (event?.reason === 'signed-out') inBackground(clearOfflineCache(resetQueueState).catch(() => {}))
+    if (event?.reason === 'signed-out') inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
     else if (userId !== null && userId !== cachesFor)
-      inBackground(claimOfflineCache(userId, resetQueueState).catch(() => {}))
+      inBackground(claimOfflineCache(userId, resetOfflineState).catch(() => {}))
     cachesFor = userId
   })
 }
@@ -158,7 +173,7 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
-    inBackground(clearOfflineCache(resetQueueState).catch(() => {}))
+    inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
     return session.signOut()
   },
 }
@@ -447,7 +462,7 @@ const offline = {
     if (userId !== null) await ensureQueueLoaded(userId)
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
-  clear: () => clearOfflineCache(resetQueueState),
+  clear: () => clearOfflineCache(resetOfflineState),
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)
@@ -576,11 +591,12 @@ export const foodly = {
           () => socket.request<Recipe>('ratings.set', { id: resolveRecipeId(id), rating }).then(updateCached),
           (userId) => queueRating(userId, resolveRecipeId(id), rating),
         )
-      : Promise.resolve().then(() => {
-          assertRating(rating)
-          writeMyRating(id, rating)
-          return refetchAfterStubWrite(id)
-        }),
+      : Promise.resolve()
+          .then(() => {
+            assertRating(rating)
+            return withStubId(id, (rid) => writeMyRating(rid, rating))
+          })
+          .then(() => refetchAfterStubWrite(id)),
 
   // Private note per user and recipe. No backend endpoint yet: the REST branch is a localStorage stub.
   // URL import (#358): the page as text, from the device until the backend can fetch it (#28). Lazy, not in the entry chunk.
@@ -607,28 +623,32 @@ export const foodly = {
   },
 
   getMyNote: (id: RecipeId): Promise<string> =>
-    USE_MOCKS ? socket.request<string>('myNote.get', { id }) : import('./myNotes').then((m) => m.readMyNote(id)),
+    USE_MOCKS
+      ? withStubId(id, (rid) => socket.request<string>('myNote.get', { id: rid }))
+      : import('./myNotes').then((m) => withStubId(id, m.readMyNote)),
   setMyNote: (id: RecipeId, text: string): Promise<void> =>
     USE_MOCKS
-      ? socket.request<void>('myNote.set', { id, text })
-      : import('./myNotes').then((m) => m.writeMyNote(id, text)),
+      ? withStubId(id, (rid) => settleMockTempWrite(rid, socket.request<void>('myNote.set', { id: rid, text })))
+      : import('./myNotes').then((m) => withStubId(id, (rid) => m.writeMyNote(rid, text))),
   // Units of the user's own recipes, for the glossary. No backend source yet (#379): REST is a stub (myUnits.ts).
   listMyUnits: (): Promise<string[]> =>
     USE_MOCKS ? socket.request<string[]>('units.mine') : import('./myUnits').then((m) => m.readMyUnits()),
   // Public comments. No backend endpoint yet (#371): the REST branch is a localStorage stub (comments.ts).
   listComments: (id: RecipeId): Promise<RecipeComment[]> =>
     USE_MOCKS
-      ? socket.request<RecipeComment[]>('comments.list', { id })
-      : import('./comments').then((m) => m.readComments(id)),
+      ? withStubId(id, (rid) => socket.request<RecipeComment[]>('comments.list', { id: rid }))
+      : import('./comments').then((m) => withStubId(id, m.readComments)),
   addComment: (id: RecipeId, text: string): Promise<RecipeComment> =>
     USE_MOCKS
-      ? socket.request<RecipeComment>('comments.add', { id, text })
-      : import('./comments').then((m) => m.addMyComment(id, text)),
+      ? withStubId(id, (rid) =>
+          settleMockTempWrite(rid, socket.request<RecipeComment>('comments.add', { id: rid, text })),
+        )
+      : import('./comments').then((m) => withStubId(id, (rid) => m.addMyComment(rid, text))),
   // `recipeOwner` only feeds the REST stub's permission check; the mock looks the owner up itself.
   deleteComment: (id: RecipeId, commentId: string, recipeOwner: UserId): Promise<void> =>
     USE_MOCKS
-      ? socket.request<void>('comments.delete', { id, commentId })
-      : import('./comments').then((m) => m.deleteMyComment(id, commentId, recipeOwner)),
+      ? withStubId(id, (rid) => socket.request<void>('comments.delete', { id: rid, commentId }))
+      : import('./comments').then((m) => withStubId(id, (rid) => m.deleteMyComment(rid, commentId, recipeOwner))),
   clearMyRating: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS
       ? writeOrQueue(
@@ -636,10 +656,7 @@ export const foodly = {
           () => socket.request<Recipe>('ratings.clear', { id: resolveRecipeId(id) }).then(updateCached),
           (userId) => queueRating(userId, resolveRecipeId(id), null),
         )
-      : Promise.resolve().then(() => {
-          writeMyRating(id, null)
-          return refetchAfterStubWrite(id)
-        }),
+      : withStubId(id, (rid) => writeMyRating(rid, null)).then(() => refetchAfterStubWrite(id)),
 
   copyRecipe: async (id: RecipeId): Promise<Recipe> => {
     requireOnline()
@@ -726,6 +743,27 @@ async function getUsersInChunks(ids: UserId[]): Promise<User[]> {
   const failed = results.filter((r) => r.status === 'rejected')
   if (failed.length === results.length) throw failed[0].reason
   return results.flatMap((r) => (r.status === 'fulfilled' ? r.value.data : []))
+}
+
+// Stub data is keyed by the real id once a recipe created offline is uploaded. A temp id can have its real one before
+// the alias map is loaded (upload, then reload), so that is waited for; an unusable IndexedDB must not fail a note or
+// comment read, the id then stays as it is. `use` runs in the same step as the lookup: an upload landing in between
+// would leave a write under the temp id after its data moved.
+function withStubId<T>(id: RecipeId, use: (id: RecipeId) => T | PromiseLike<T>): Promise<T> {
+  const userId = isTempId(id) ? currentUserId() : null
+  const loaded = userId === null ? null : ensureQueueLoaded(userId)?.catch(() => {})
+  return Promise.resolve(loaded).then(() => use(resolveRecipeId(id)))
+}
+
+// Mock only: the mock handler writes after its delay, so an upload in between leaves the write under the temp id. It
+// is the newest write, so it moves over whatever the upload moved.
+function settleMockTempWrite<T>(id: RecipeId, write: Promise<T>): Promise<T> {
+  return write.then((result) => {
+    const realId = resolveRecipeId(id)
+    const userId = currentUserId()
+    if (realId !== id && userId !== null) moveTempStubData(userId, id, realId)
+    return result
+  })
 }
 
 // The write already landed in localStorage; a failed refetch must not read as

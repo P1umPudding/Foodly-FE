@@ -1,15 +1,13 @@
 // Personal notes (stub storage, no backend endpoint yet, follow-up #360). Own module so src/api/index.ts can load it
 // on demand and keep it out of the entry chunk.
 
-import { isRecord, stubStore, stubUserId } from './stubs'
+import { MY_NOTES_KEY, isRecord, stubStore, stubUserId } from './stubs'
 import type { RecipeId, UserId } from './protocol'
 
 // Private per user and recipe, stored as
 // { [userId]: { [recipeId]: text } }. Empty or whitespace-only removes the entry.
 
 export const MY_NOTE_MAX = 5000
-
-const MY_NOTES_KEY = 'myNotes'
 
 export function readNote(user: UserId, recipeId: RecipeId): string {
   const mine = stubStore.read<Record<string, unknown>>(MY_NOTES_KEY, {})[user]

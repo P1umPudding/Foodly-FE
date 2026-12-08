@@ -186,3 +186,62 @@ describe('offline editing (REST)', () => {
     await expect(foodly.copyRecipe(5)).rejects.toThrow('Offline nicht möglich')
   })
 })
+
+describe('stub data of a recipe created offline (REST, #452)', () => {
+  async function loadAsMe() {
+    const foodly = await load()
+    ;(await import('./stubs')).setStubUser(ME)
+    return foodly
+  }
+
+  it('note, rating and comments written under the temp id belong to the real id after the upload', async () => {
+    enableOffline()
+    const foodly = await loadAsMe()
+    online = false
+    const created = await foodly.createRecipe(body('neu'))
+    await foodly.setMyNote(created.id, 'offline notiert')
+    await foodly.setMyRating(created.id, 4)
+    const comment = await foodly.addComment(created.id, 'offline kommentiert')
+
+    online = true
+    await foodly.offline.sync()
+    expect(foodly.offline.resolveId(created.id)).toBe(42)
+    expect(await foodly.getMyNote(42)).toBe('offline notiert')
+    expect((await foodly.getRecipe(42)).rating).toEqual([{ user: ME, rating: 4 }])
+    expect((await foodly.listComments(42)).map((c) => c.text)).toEqual(['offline kommentiert'])
+    // The old id (an open page, a stale link) reads and writes the same data.
+    expect(await foodly.getMyNote(created.id)).toBe('offline notiert')
+    await foodly.deleteComment(created.id, comment.id, ME)
+    expect(await foodly.listComments(42)).toEqual([])
+  })
+
+  it('after a reload the old id still finds the moved data', async () => {
+    enableOffline()
+    let foodly = await loadAsMe()
+    online = false
+    const created = await foodly.createRecipe(body('neu'))
+    await foodly.setMyNote(created.id, 'offline notiert')
+    online = true
+    await foodly.offline.sync()
+
+    foodly = await loadAsMe()
+    expect(await foodly.getMyNote(created.id)).toBe('offline notiert')
+  })
+
+  it('after „Cache leeren“ a new offline recipe shows no note or rating of an earlier one', async () => {
+    enableOffline()
+    const foodly = await loadAsMe()
+    online = false
+    const first = await foodly.createRecipe(body('alt'))
+    await foodly.setMyNote(first.id, 'alte Notiz')
+    await foodly.setMyRating(first.id, 5)
+    await foodly.addComment(first.id, 'alter Kommentar')
+
+    await foodly.offline.clear()
+    const next = await foodly.createRecipe(body('neu'))
+    expect(next.id).toBe(first.id)
+    expect(await foodly.getMyNote(next.id)).toBe('')
+    expect((await foodly.getRecipe(next.id)).rating).toEqual([])
+    expect(await foodly.listComments(next.id)).toEqual([])
+  })
+})

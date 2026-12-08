@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mergeMyRating, readMyRating, setStubUser, sortByRating, stubStore, writeMyRating } from './stubs'
+import {
+  dropTempStubData,
+  mergeMyRating,
+  moveTempStubData,
+  readMyRating,
+  setStubUser,
+  sortByRating,
+  stubStore,
+  writeMyRating,
+} from './stubs'
 import { MY_NOTE_MAX, readMyNote, readNote, writeMyNote, writeNote } from './myNotes'
+import { addCommentAs, readComments } from './comments'
 import { assertRating } from './views'
 import type { Recipe } from './protocol'
 
@@ -184,5 +194,65 @@ describe('personal note stub', () => {
     setStubUser(3)
     writeMyNote(5, 'x')
     expect(readMyNote(5)).toBe('x')
+  })
+})
+
+describe('stub data of recipes created offline (#452)', () => {
+  it('moves rating and note of that user from the temp id to the real id', () => {
+    setStubUser(7)
+    writeMyRating(-1, 4)
+    writeNote(7, -1, 'offline notiert')
+    writeNote(8, -1, 'andere Person')
+
+    moveTempStubData(7, -1, 42)
+    expect(readMyRating(42)).toBe(4)
+    expect(readMyRating(-1)).toBeNull()
+    expect(readNote(7, 42)).toBe('offline notiert')
+    expect(readNote(7, -1)).toBe('')
+    expect(readNote(8, -1)).toBe('andere Person')
+  })
+
+  it('lets the temp entry win over one the real id already holds', () => {
+    writeNote(7, -1, 'temp')
+    writeNote(7, 42, 'real')
+    moveTempStubData(7, -1, 42)
+    expect(readNote(7, 42)).toBe('temp')
+    expect(readNote(7, -1)).toBe('')
+  })
+
+  it('merges the comments into the real id without duplicates', () => {
+    const before = addCommentAs(8, 42, 'schon da', new Date('2026-01-01'))
+    const offline = addCommentAs(7, -1, 'offline', new Date('2026-01-02'))
+    stubStore.write('comments', { ...stubStore.read('comments', {}), [-1]: [before, offline] })
+
+    moveTempStubData(7, -1, 42)
+    expect(readComments(42).map((c) => c.text)).toEqual(['schon da', 'offline'])
+    expect(stubStore.read<Record<string, unknown>>('comments', {})[-1]).toBeUndefined()
+  })
+
+  it('writes nothing when the temp id holds no data', () => {
+    const write = vi.spyOn(stubStore, 'write')
+    moveTempStubData(7, -1, 42)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('drops every temp-id entry of every user, and keeps the real ones', () => {
+    setStubUser(7)
+    writeMyRating(-1, 3)
+    writeMyRating(5, 2)
+    writeNote(7, -1, 'a')
+    writeNote(8, -2, 'b')
+    writeNote(8, 5, 'c')
+    addCommentAs(7, -1, 'weg')
+    addCommentAs(7, 5, 'bleibt')
+
+    dropTempStubData()
+    expect(readMyRating(-1)).toBeNull()
+    expect(readMyRating(5)).toBe(2)
+    expect(readNote(7, -1)).toBe('')
+    expect(readNote(8, -2)).toBe('')
+    expect(readNote(8, 5)).toBe('c')
+    expect(readComments(-1)).toEqual([])
+    expect(readComments(5).map((c) => c.text)).toEqual(['bleibt'])
   })
 })

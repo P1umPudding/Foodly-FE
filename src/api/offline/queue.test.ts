@@ -12,6 +12,7 @@ import {
   flushQueue,
   nextTempId,
   onQueueEvent,
+  onTempIdResolved,
   queueConflicts,
   queueState,
   resetQueueState,
@@ -130,6 +131,36 @@ describe('flushQueue', () => {
     expect(await nextTempId(ME)).toBe(-2)
     // An op queued through the old id lands on the real recipe.
     expect(await enqueue(ME, { kind: 'update', id: tempId, input: body('später') })).toBe(42)
+  })
+
+  it('reports the real id of an offline-created recipe as soon as the alias exists (#452)', async () => {
+    await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
+    const resolved: unknown[] = []
+    onTestFinished(
+      onTempIdResolved((userId, tempId, realId) => resolved.push([userId, tempId, realId, resolveRecipeId(tempId)])),
+    )
+
+    await flushQueue(ME, deps)
+    expect(resolved).toEqual([[ME, -1, 42, 42]])
+  })
+
+  it('does not report a real id when the store was cleared while the create was on the wire', async () => {
+    await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
+    let release!: () => void
+    deps.createRecipe.mockImplementation(async (input: CreateRecipe) => {
+      await new Promise<void>((r) => {
+        release = r
+      })
+      return recipe(42, input.name)
+    })
+    const listener = vi.fn()
+    onTestFinished(onTempIdResolved(listener))
+    const run = flushQueue(ME, deps)
+    await vi.waitFor(() => expect(deps.createRecipe).toHaveBeenCalled())
+    resetQueueState()
+    release()
+    await run
+    expect(listener).not.toHaveBeenCalled()
   })
 
   it('an edit made while the create is on the wire is not lost', async () => {
