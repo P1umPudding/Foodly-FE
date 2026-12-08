@@ -80,9 +80,29 @@ let nativeSettings: OfflineSettings | null = null
 // Set by the first native save: a load that finishes after it must not overwrite the user's choice.
 let written = false
 
+// Web only: the last choice localStorage refused (quota, blocked storage), so it still holds for this visit.
+let unsavedWebSettings: OfflineSettings | null = null
+
 export function loadOfflineSettings(): OfflineSettings {
   if (isNative() && nativeSettings) return { ...nativeSettings }
+  if (unsavedWebSettings) return { ...unsavedWebSettings }
   return parseSettings(readLocal())
+}
+
+// For useSyncExternalStore: the same object until the settings change. Keyed by the stored value itself rather than
+// invalidated on save, so a write that bypasses saveOfflineSettings (tests, another code path) is still seen.
+// Shared between callers, so never mutate it.
+const NOT_READ = Symbol('not read')
+let snapshotKey: OfflineSettings | string | null | typeof NOT_READ = NOT_READ
+let snapshot: Readonly<OfflineSettings> = DEFAULT_OFFLINE_SETTINGS
+
+export function offlineSettingsSnapshot(): Readonly<OfflineSettings> {
+  const key = (isNative() && nativeSettings) || unsavedWebSettings || readLocal()
+  if (key !== snapshotKey) {
+    snapshotKey = key
+    snapshot = loadOfflineSettings()
+  }
+  return snapshot
 }
 
 // Native only, never rejects. Settings that only sit in localStorage (from before #364) move over once; the
@@ -131,8 +151,10 @@ export function saveOfflineSettings(settings: OfflineSettings): void {
   } else {
     try {
       localStorage.setItem(KEY, json)
+      unsavedWebSettings = null
     } catch {
       // Quota or a blocked storage: the choice still holds for this visit.
+      unsavedWebSettings = parseSettings(json)
     }
   }
   settingsListeners.forEach((notify) => notify())

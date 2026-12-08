@@ -80,6 +80,20 @@ describe('offline settings in the native app', () => {
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
+  it('gives a new snapshot after the load and after each save, the same one in between', async () => {
+    m.store.set(KEY, JSON.stringify({ images: 'off' }))
+    const s = await load()
+    const before = s.offlineSettingsSnapshot()
+    expect(before.images).toBe('wifi')
+    await s.loadNativeOfflineSettings()
+    const loaded = s.offlineSettingsSnapshot()
+    expect(loaded.images).toBe('off')
+    expect(s.offlineSettingsSnapshot()).toBe(loaded)
+    s.saveOfflineSettings({ ...loaded, enabled: true })
+    expect(s.offlineSettingsSnapshot()).not.toBe(loaded)
+    expect(s.offlineSettingsSnapshot().enabled).toBe(true)
+  })
+
   it('keeps a choice made before the load finished', async () => {
     let answer!: (v: { value: string | null }) => void
     m.get.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))

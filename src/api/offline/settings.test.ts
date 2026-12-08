@@ -4,6 +4,7 @@ import {
   LIMIT_MAX_MB,
   LIMIT_MIN_MB,
   loadOfflineSettings,
+  offlineSettingsSnapshot,
   saveOfflineSettings,
 } from './settings'
 
@@ -39,5 +40,16 @@ describe('offline settings', () => {
     expect(loadOfflineSettings()).toEqual({ ...DEFAULT_OFFLINE_SETTINGS, images: 'always' })
     localStorage.setItem(KEY, '{not json')
     expect(loadOfflineSettings()).toEqual(DEFAULT_OFFLINE_SETTINGS)
+  })
+
+  it('hands out the same snapshot until the stored value changes', () => {
+    const first = offlineSettingsSnapshot()
+    expect(offlineSettingsSnapshot()).toBe(first)
+    saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
+    const saved = offlineSettingsSnapshot()
+    expect(saved).not.toBe(first)
+    expect(saved.enabled).toBe(true)
+    localStorage.setItem(KEY, JSON.stringify({ images: 'off' }))
+    expect(offlineSettingsSnapshot().images).toBe('off')
   })
 })
