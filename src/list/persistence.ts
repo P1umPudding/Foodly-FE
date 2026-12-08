@@ -1,5 +1,6 @@
 import type { UserId } from '../api/protocol'
-import { DETAIL_VIEWS, type ListState } from './state'
+import { DEFAULT_STATE, type ListState } from './state'
+import { fromSearchParams, toSearchParams } from './url'
 
 const VERSION = 1
 const keyFor = (userId: UserId | null) => `foodly:list-state:${userId ?? 'anon'}`
@@ -7,20 +8,35 @@ const keyFor = (userId: UserId | null) => `foodly:list-state:${userId ?? 'anon'}
 // search is deliberately never persisted (it starts empty on each open).
 type Persisted = Omit<ListState, 'search'>
 
-export function loadPersisted(userId: UserId | null): Partial<ListState> | null {
+export function loadPersisted(userId: UserId | null): Persisted | null {
   try {
     const raw = localStorage.getItem(keyFor(userId))
     if (!raw) return null
-    const parsed = JSON.parse(raw) as { version?: number; state?: Persisted }
-    if (parsed.version !== VERSION || !parsed.state) return null
-    // An unknown view (another build, hand-edited storage) would otherwise leak into nav links as ?view=….
-    const { detail } = parsed.state
-    if (detail !== undefined && !DETAIL_VIEWS.includes(detail)) return { ...parsed.state, detail: 'detailed' }
-    return parsed.state
+    const parsed = JSON.parse(raw) as { version?: number; state?: unknown }
+    if (parsed.version !== VERSION || !isRecord(parsed.state)) return null
+    // Stored state may come from another build or hand-edited storage. It goes through the same validation as a URL,
+    // so an unknown value falls back to its default instead of leaking into nav links (?sort=date) or crashing the
+    // list. The type guards cover what the round trip can't: toSearchParams iterates arrays (a string would split
+    // into letters) and stringifies everything else.
+    const s = parsed.state
+    const merged: ListState = {
+      ...DEFAULT_STATE,
+      ...(s as Partial<ListState>),
+      categories: Array.isArray(s.categories) ? (s.categories as number[]) : [],
+      tags: Array.isArray(s.tags) ? s.tags.filter((t): t is string => typeof t === 'string') : [],
+      ingredients: Array.isArray(s.ingredients) ? (s.ingredients as number[]) : [],
+      durationMax: typeof s.durationMax === 'number' ? s.durationMax : null,
+      grouped: typeof s.grouped === 'boolean' ? s.grouped : DEFAULT_STATE.grouped,
+      search: '',
+    }
+    const { search: _search, ...rest } = fromSearchParams(toSearchParams(merged))
+    return rest
   } catch {
     return null // corrupt/unavailable storage → fall back to defaults
   }
 }
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function savePersisted(userId: UserId | null, state: ListState): void {
   try {
