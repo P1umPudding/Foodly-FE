@@ -34,19 +34,13 @@ export function TagIcon({
   const src = useTagIcon(tag)
   if (!src) return <>{fallback}</>
   const { height, align } = TAG_ICON_SIZE[size]
-  // Backend SVGs keep their own colours (currentColor doesn't reach into an <img>), so a dark icon gets a light disc
-  // in dark mode (#388). It sits on a wrapper because rounding the <img> would crop the icon, and it is a ring rather
-  // than padding so the icon keeps its size and lines don't move. The wrapper has no line box, so its baseline is
-  // its bottom edge, as the <img>'s was: the align classes behave the same.
   return (
-    <span
-      className={cn(
-        'inline-block shrink-0 dark:rounded-full dark:bg-tag-icon-bg dark:ring-2 dark:ring-tag-icon-bg',
-        align,
-      )}
-    >
-      <img src={src} alt={alt} onError={() => markTagIconBroken(tag)} className={`block w-auto ${height}`} />
-    </span>
+    <img
+      src={src}
+      alt={alt}
+      onError={() => markTagIconBroken(tag)}
+      className={cn('inline-block w-auto shrink-0', height, align)}
+    />
   )
 }
 

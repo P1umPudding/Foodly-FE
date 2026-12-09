@@ -57,7 +57,6 @@
   /* quiet fills of the redesign building blocks (dir-a.css) */
   --hover: oklch(0.955 0 0); /* hover fill of filter and link buttons */
   --tag-bg: oklch(0.95 0 0);
-  --tag-icon-bg: oklch(0.95 0 0); /* only applied in dark (dark:bg-tag-icon-bg); here for symmetry */
   --seg-bg: oklch(0.94 0 0); /* segment track */
   --seg-shadow: 0 1px 2px rgb(0 0 0 / 0.08); /* active segment */
 
@@ -137,7 +136,6 @@
 
   --hover: oklch(0.235 0 0);
   --tag-bg: oklch(0.25 0 0);
-  --tag-icon-bg: oklch(0.8 0 0); /* muted light disc behind tag icons: backend SVGs may be dark (#388) */
   --seg-bg: oklch(0.25 0 0);
   /* Flat, not `none`: `none` inside Tailwind's combined box-shadow list voids it, focus ring included. */
   --seg-shadow: 0 0 #0000;
