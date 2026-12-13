@@ -102,7 +102,7 @@ Für die neuen Platzhalter fehlen Backend-Issues (B21–B24 in `backend-question
 
 **Stand 2026-12-13:** Neuer Kurs (Daniel): Wir bauen das Backend selbst im Fork `Stortox/foodly-backend` weiter und
 hosten FE + Backend auf einer Oracle-Cloud-Free-ARM-VM (`decisions/0006-backend-fork-oracle.md`, Anleitung
-`deployment.md`). Backend-Arbeit läuft als FE-Issue mit Label `backend`. Erster Block „Hosting“ BH0–BH5
+`deployment.md`). Backend-Arbeit läuft als FE-Issue mit Label `backend`. Erster Block „Hosting“ BH0–BH5 (#466–#471)
 (`superpowers/plans/2026-12-13-backend-hosting.md`): Worker-Zugang zum Fork → Produktions-Stack, Einladungscodes,
 Backups, FE-Deploy. Danach die Backend-Funktionen aus `backend-questions.md` (#16 → #29 → #11 → B19 → #12 → #13 →
 #28 → B21–B24), die die backend-blockierten FE-Issues entsperren.

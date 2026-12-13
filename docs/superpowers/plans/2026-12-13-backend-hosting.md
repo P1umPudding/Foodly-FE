@@ -13,12 +13,12 @@ Alle Issues liegen im FE-Repo. Backend-Issues tragen das Label `backend`; ihr PR
 
 | # | Titel | Repo | Labels | Hängt an |
 |---|---|---|---|---|
-| BH0 | Worker-Zugang zum Backend-Fork einrichten | – (Owner) | `setup` | – |
-| BH1 | Backend: Produktions-Stack (Dockerfile arm64, /health, Compose mit Caddy) | BE | `agent-ready`, `backend` | BH0 |
-| BH2 | Backend: Registrierung nur mit Einladungscode | BE | `agent-ready`, `backend` | BH0 (parallel zu BH1, andere Dateien) |
-| BH3 | Registrieren: Feld „Einladungscode“ | FE | `agent-ready`, `ui` | BH2 |
-| BH4 | Backend: Nächtliches Backup nach Cloudflare R2 mit Restore-Probe | BE | `agent-ready`, `backend` | BH1 |
-| BH5 | Frontend auf die VM ausliefern (Deploy-Skript, native REST-Build) | FE | `agent-ready` | BH1 |
+| BH0 (#466) | Worker-Zugang zum Backend-Fork einrichten | – (Owner) | `setup` | – |
+| BH1 (#467) | Backend: Produktions-Stack (Dockerfile arm64, /health, Compose mit Caddy) | BE | `agent-ready`, `backend` | BH0 |
+| BH2 (#468) | Backend: Registrierung nur mit Einladungscode | BE | `agent-ready`, `backend` | BH0 (parallel zu BH1, andere Dateien) |
+| BH3 (#469) | Registrieren: Feld „Einladungscode“ | FE | `agent-ready`, `ui` | BH2 |
+| BH4 (#470) | Backend: Nächtliches Backup nach Cloudflare R2 mit Restore-Probe | BE | `agent-ready`, `backend` | BH1 |
+| BH5 (#471) | Frontend auf die VM ausliefern (Deploy-Skript, native REST-Build) | FE | `agent-ready` | BH1 |
 
 Danach (eigener Breakdown): die Backend-Funktionen aus `docs/backend-questions.md` in dieser Reihenfolge:
 #16 Sortierung nach Datum (→ FE #369), #29 Favoriten (→ #289), #11 Bewertungen (→ #49), B19 Rezeptzahl, #12 Teilen,
