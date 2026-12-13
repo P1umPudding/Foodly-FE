@@ -12,6 +12,8 @@ Postgres). FE-PRs: die üblichen lokalen Checks aus `CLAUDE.md`. Keine `Co-Autho
 
 ## Fragen an die Owner (eine Karte)
 
+**Entschieden (Daniel, 2026-12-13, `dec_c05b7f73`): F1–F6 jeweils (a), wie empfohlen.**
+
 Jede Frage mit Empfehlung. Die Issue-Texte unten sind für die Empfehlung geschrieben; weicht eine Antwort ab, passt der
 Lead das betroffene Issue vor dem Start an.
 
