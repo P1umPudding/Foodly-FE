@@ -3,6 +3,9 @@
 > **Seit 2026-12-13 bauen wir das Backend selbst** im Fork `Stortox/foodly-backend` (`decisions/0006-backend-fork-oracle.md`).
 > Die Liste ist damit unsere Arbeitsliste: Ein offener Punkt wird als FE-Issue mit Label `backend` umgesetzt; die
 > Verweise auf Issues bei klassenserver7b bleiben als Vorschlagstexte gültig.
+> **Stand 2026-12-13:** B3, B4, B5, B12, B15, B16 (nur `total`), B17 (nur URL), B18, B19, B21, B22, B24 sind in
+> `superpowers/plans/2026-12-13-backend-features.md` geschnitten (Ketten A–C, BF1–BF7, Fragen F1–F6). B23 wartet auf F6.
+> F1–F6 entschieden (Daniel, 2026-12-13): alle (a). Damit B12 = (a) Gruppe als Vorauswahl, B23 später.
 
 Lebende Liste aller Fragen an den Backend-Vertrag (`klassenserver7b/Foodly-backend`,
 Branch `main`, `resources/md/02_API_Design.md` + `03_Data_Models.md`), je mit
