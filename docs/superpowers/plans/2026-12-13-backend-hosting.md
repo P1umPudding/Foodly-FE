@@ -14,11 +14,11 @@ Alle Issues liegen im FE-Repo. Backend-Issues tragen das Label `backend`; ihr PR
 | # | Titel | Repo | Labels | Hängt an |
 |---|---|---|---|---|
 | BH0 (#466) | Worker-Zugang zum Backend-Fork einrichten | – (Owner) | `setup` | – |
-| BH1 (#467) | Backend: Produktions-Stack (Dockerfile arm64, /health, Compose mit Caddy) | BE | `agent-ready`, `backend` | BH0 |
+| BH1 (#467) | Backend: Produktions-Stack (Dockerfile arm64, /health, Compose mit Caddy für api.<domain>) | BE | `agent-ready`, `backend` | BH0 |
 | BH2 (#468) | Backend: Registrierung nur mit Einladungscode | BE | `agent-ready`, `backend` | BH0 (parallel zu BH1, andere Dateien) |
 | BH3 (#469) | Registrieren: Feld „Einladungscode“ | FE | `agent-ready`, `ui` | BH2 |
 | BH4 (#470) | Backend: Nächtliches Backup nach Cloudflare R2 mit Restore-Probe | BE | `agent-ready`, `backend` | BH1 |
-| BH5 (#471) | Frontend auf die VM ausliefern (Deploy-Skript, native REST-Build) | FE | `agent-ready` | BH1 |
+| BH5 (#471) | Frontend auf Cloudflare Pages ausliefern (Deploy-Skript, native REST-Build) | FE | `agent-ready` | BH1 |
 
 Danach (eigener Breakdown): die Backend-Funktionen aus `docs/backend-questions.md` in dieser Reihenfolge:
 #16 Sortierung nach Datum (→ FE #369), #29 Favoriten (→ #289), #11 Bewertungen (→ #49), B19 Rezeptzahl, #12 Teilen,
@@ -43,13 +43,13 @@ Erledigt, wenn 4. geklappt hat; dann Kommentar im Issue und schließen.
 ## BH1 — Backend: Produktions-Stack (Dockerfile arm64, /health, Compose mit Caddy)
 
 **Context.** Das Backend läuft bisher nur lokal (`cargo run`, `docker-compose.yml` nur mit Postgres). Ziel-Host ist
-eine Oracle-ARM-VM (Ubuntu 24.04, arm64, `docs/deployment.md` im FE-Repo). Caddy liefert dort das statische FE und
-leitet `/api` weiter, damit FE und API auf einem Origin liegen. Relevanter Code: `src/main.rs` (Bind-Adresse aus
+eine Oracle-ARM-VM (Ubuntu 24.04, arm64, `docs/deployment.md` im FE-Repo). Das FE liegt auf Cloudflare Pages unter
+`<domain>`; die API läuft unter `api.<domain>` auf der VM, Caddy macht dort HTTPS (Entscheidung Daniel, 2026-12-13). Relevanter Code: `src/main.rs` (Bind-Adresse aus
 `SERVER_ADDRESS`/`SERVER_PORT`, Default `127.0.0.1`), `src/secrets.rs` (erzeugt fehlende Secrets und schreibt sie in
 `.env`, im Container nicht gewollt), `src/lib.rs` (`RATE_LIMIT_MODE`, `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS`).
 
 **Goal.** `docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build` startet auf
-einer arm64- oder x86-Maschine Caddy, Backend und Postgres mit HTTPS für eine Domain.
+einer arm64- oder x86-Maschine Caddy, Backend und Postgres mit HTTPS für `api.<domain>`.
 
 **Behaviour.**
 - `Dockerfile` im Repo-Root, mehrstufig: Build mit dem offiziellen Rust-Image, Laufzeit-Image schlank (z. B.
@@ -62,17 +62,14 @@ einer arm64- oder x86-Maschine Caddy, Backend und Postgres mit HTTPS für eine D
   - `backend` aus dem `Dockerfile`, `SERVER_ADDRESS=0.0.0.0`, `IMAGE_STORAGE_PATH=/data/images` auf benanntem
     Volume, `RATE_LIMIT_MODE=proxy`, `TRUSTED_PROXIES` = das Compose-Netz, startet nach gesundem Postgres,
     Healthcheck auf `/api/v1/health`, kein veröffentlichter Port.
-  - `caddy` (offizielles Image) mit Ports 80/443, Volumes für Zertifikate, `deploy/Caddyfile` und `./fe-dist`
-    (read-only).
+  - `caddy` (offizielles Image) mit Ports 80/443, Volumes für Zertifikate und `deploy/Caddyfile`.
   - `restart: unless-stopped` für alle.
-- `deploy/Caddyfile`: `{$FOODLY_DOMAIN}`; `/api/*` → `backend:8080`; alles andere aus `/srv/fe` mit SPA-Fallback auf
-  `index.html`; `index.html` und `sw.js` mit `Cache-Control: no-cache`, gehashte Assets unter `/assets/` lange cachebar;
-  gzip/zstd an.
-- `deploy/.env.prod.example`: `FOODLY_DOMAIN`, `POSTGRES_*`, `DATABASE_URL` passend zum Compose-Dienst, `JWT_SECRET` und
-  `PASSWORD_PEPPER` leer mit Hinweis `openssl rand -hex 32`, `CORS_ALLOWED_ORIGINS=capacitor://localhost,https://localhost`
-  (native App, B20). In Produktion müssen beide Secrets gesetzt sein: Ist `.env` nicht beschreibbar, bricht der Start
+- `deploy/Caddyfile`: Site `{$API_DOMAIN}`, alles → `backend:8080`; gzip/zstd an; Request-Body-Limit passend zum
+  Upload-Limit des Backends. Kein FE-Hosting auf der VM.
+- `deploy/.env.prod.example`: `API_DOMAIN` (z. B. `api.example.de`), `POSTGRES_*`, `DATABASE_URL` passend zum
+  Compose-Dienst, `JWT_SECRET` und `PASSWORD_PEPPER` leer mit Hinweis `openssl rand -hex 32`,
+  `CORS_ALLOWED_ORIGINS=https://example.de,capacitor://localhost,https://localhost` (FE auf Pages + native App, B20). In Produktion müssen beide Secrets gesetzt sein: Ist `.env` nicht beschreibbar, bricht der Start
   mit klarer Meldung ab, statt still Secrets zu erzeugen, die beim nächsten Neustart weg wären.
-- `deploy/fe-dist/` mit `.gitkeep`, Inhalt in `.gitignore`.
 - `.github/workflows/` und Dependabot-Konfiguration für Actions entfernen (0004); in `CONTRIBUTING.md` die drei
   lokalen Checks als Pflicht vor jedem PR.
 - `scripts/check.sh` führt die drei Checks nacheinander aus und bricht beim ersten Fehler ab.
@@ -82,8 +79,9 @@ einer arm64- oder x86-Maschine Caddy, Backend und Postgres mit HTTPS für eine D
 1. `docker build .` läuft durch; das Image startet mit `DATABASE_URL` auf ein Postgres und antwortet auf `/api/v1/health` mit 200.
 2. Ohne erreichbare Datenbank antwortet `/api/v1/health` mit 503 (Integrationstest oder Unit-Test des Handlers).
 3. `docker compose -f deploy/docker-compose.prod.yml config` ist gültig; nur Caddy veröffentlicht Ports.
-4. Mit `FOODLY_DOMAIN=localhost` und einer `index.html` in `fe-dist` liefert `curl -k https://localhost/` die Datei,
-   `https://localhost/recipes/1` ebenfalls (SPA-Fallback), `https://localhost/api/v1/health` 200.
+4. Mit `API_DOMAIN=localhost` liefert `curl -k https://localhost/api/v1/health` 200; ein Preflight
+   (`OPTIONS` mit `Origin: https://example.de` und `Access-Control-Request-Headers: authorization`) wird erlaubt, einer mit
+   fremdem Origin nicht.
 5. Rate-Limit sieht hinter Caddy die echte Client-IP (Test für `RATE_LIMIT_MODE=proxy` mit `TRUSTED_PROXIES`
    existiert oder wird ergänzt).
 6. Fehlen `JWT_SECRET`/`PASSWORD_PEPPER` und ist `.env` nicht beschreibbar, beendet sich der Prozess mit einer Meldung,
@@ -193,29 +191,34 @@ Restore.
 
 ---
 
-## BH5 — Frontend auf die VM ausliefern (Deploy-Skript, native REST-Build)
+## BH5 — Frontend auf Cloudflare Pages ausliefern (Deploy-Skript, native REST-Build)
 
-**Context.** Nach BH1 liefert Caddy auf der VM `deploy/fe-dist/` aus; das Web-FE spricht `/api/v1` auf demselben
-Origin (Default von `VITE_API_URL`, keine Env nötig). Die native App braucht eine absolute `VITE_API_URL`
-(`.env.native.local`, `src/nativeBuild.ts`).
+**Context.** Das FE läuft auf Cloudflare Pages (Free) unter der eigenen Domain, die API nach BH1 unter
+`https://api.<domain>/api/v1` (Entscheidung Daniel, 2026-12-13). Der Produktions-Build braucht deshalb eine absolute
+`VITE_API_URL`; CORS erlaubt das Backend für `https://<domain>`. SPA-Fallback: `public/_redirects` (`/* /index.html 200`)
+gilt auch auf Pages. Die native App braucht dieselbe URL (`.env.native.local`, `src/nativeBuild.ts`).
 
-**Goal.** Ein Kommando baut das Web-FE und legt es auf der VM ab; die native App lässt sich gegen die echte Adresse
-bauen.
+**Goal.** Ein Kommando baut das Web-FE gegen die echte API und veröffentlicht es auf Pages; die native App lässt sich
+gegen dieselbe API bauen.
 
 **Behaviour.**
-- `scripts/deploy-fe.sh <ssh-ziel> [<pfad>]`: prüft, dass der Arbeitsbaum sauber ist, `npm ci && npm run build`
-  (REST, ohne `VITE_MOCK`), dann `rsync -a --delete dist/ <ssh-ziel>:<pfad>/` (Default
-  `~/foodly-backend/deploy/fe-dist`). Bricht ab, wenn `dist/` Mock-Code enthält (Prüfung wie der Entry-Check in
-  `docs/native.md`).
+- `scripts/deploy-fe.sh`: liest `FOODLY_API_URL` (z. B. `https://api.example.de/api/v1`) und `CF_PAGES_PROJECT` aus der
+  Umgebung oder `.env.deploy.local` (gitignored), prüft sauberen Arbeitsbaum, baut mit `VITE_API_URL=$FOODLY_API_URL`
+  und ohne `VITE_MOCK`, dann `npx wrangler pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main`.
+  `wrangler` nur per `npx`, **nicht** in `package.json`. Bricht ab, wenn `FOODLY_API_URL` fehlt, nicht mit `https://`
+  beginnt oder `dist/` Mock-Code enthält (Prüfung wie der Entry-Check in `docs/native.md`). `--dry-run` baut und
+  prüft, lädt aber nicht hoch.
+- Kein Auto-Deploy über die Git-Integration von Pages (ein Push auf `main` deployt weiterhin nichts, CLAUDE.md).
+- `.env.deploy.example` mit den zwei Variablen.
 - `docs/native.md`: Abschnitt „REST-Build gegen den Server“ mit `.env.native.local` (`VITE_MOCK=`,
-  `VITE_API_URL=https://<domain>/api/v1`).
-- `docs/deployment.md` Schritt 4 verweist auf das Skript.
+  `VITE_API_URL=https://api.<domain>/api/v1`).
+- `docs/deployment.md` Abschnitt 3 verweist auf das Skript (einmalig `npx wrangler login`).
 
 **Acceptance criteria.**
-1. Das Skript bricht bei unsauberem Arbeitsbaum und bei fehlendem Ziel mit Meldung ab (Shell-Test oder dokumentierter
-   Probelauf mit `--dry-run`, das `rsync -n` nutzt).
+1. Ohne `FOODLY_API_URL`, mit `http://…` oder bei unsauberem Arbeitsbaum bricht das Skript mit Meldung ab.
 2. Ein Build mit `VITE_MOCK=1` in der Umgebung wird abgelehnt.
-3. Doku-Änderungen wie oben; die fünf lokalen Checks grün.
+3. `--dry-run` erzeugt `dist/`, in dessen JS die API-URL steht, und lädt nichts hoch.
+4. `package.json` bleibt ohne `wrangler`; Doku wie oben; die fünf lokalen Checks grün.
 
-**Non-goals.** Kein CI-Deploy, keine Store-Veröffentlichung, PWA-Install (#408) bleibt eigenes Issue (jetzt
-entsperrt, sobald die Domain steht).
+**Non-goals.** Kein CI-Deploy, keine Store-Veröffentlichung. PWA-Install (#408) ist eigenes Issue und mit der Domain
+entsperrt.

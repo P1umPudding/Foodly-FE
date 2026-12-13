@@ -19,11 +19,12 @@ echte Daten.
 - **Keine GitHub Actions** auch im Fork (wie 0004). Lokale Checks vor jedem Backend-PR: `cargo fmt --check`,
   `cargo clippy --all-targets -- -D warnings`, `cargo test` gegen ein lokales Postgres.
 - **Hosting:** eine ARM-VM (Ampere A1) im Oracle Cloud Free Tier, EU-Region, Konto auf Pay As You Go mit
-  Budget-Alarm. Auf der VM laufen per `docker compose` Caddy (HTTPS, liefert das FE aus und leitet `/api` weiter),
-  das Backend und Postgres. Bilder und Datenbank liegen auf der VM. Jede Nacht geht ein verschlüsseltes Backup nach
+  Budget-Alarm. Auf der VM laufen per `docker compose` Caddy (HTTPS für `api.<domain>`), das Backend und Postgres. Bilder und Datenbank liegen auf der VM. Jede Nacht geht ein verschlüsseltes Backup nach
   Cloudflare R2. Gebaut wird auf der VM (`git pull` + `docker compose up -d --build`).
-- **Eine Domain für FE und API:** Das Web-FE ruft `/api/v1` auf demselben Origin auf (Standard von `VITE_API_URL`),
-  CORS braucht es nur für die native App (B20).
+- **Frontend auf Cloudflare Pages (Free), API auf einer Subdomain** (Daniel, 2026-12-13): `<domain>` → Cloudflare
+  Pages, `api.<domain>` → VM. Das FE wird mit `VITE_API_URL=https://api.<domain>/api/v1` gebaut; das Backend erlaubt
+  `https://<domain>` plus die nativen Origins (B20) in `CORS_ALLOWED_ORIGINS` (`Authorization` ist dort schon explizit
+  erlaubt). Kein Proxy über Pages, damit Uploads und Limits nicht über Cloudflare Functions laufen.
 - **Vor dem öffentlichen Start:** Registrierung nur mit Einladungscode.
 
 ## Konsequenzen

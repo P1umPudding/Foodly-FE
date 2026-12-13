@@ -10,12 +10,12 @@ Issues aus `docs/superpowers/plans/2026-12-13-backend-hosting.md`.
 ## Aufbau
 
 ```
-Browser / native App
-        │ HTTPS (443)
-        ▼
+Browser ── https://<domain> ──────────▶ Cloudflare Pages (FE, statisch, Free)
+   │
+   └─ https://api.<domain>/api/v1 ─┐   (auch die native App)
+                                   ▼
 ┌──────────── Oracle ARM-VM (Ubuntu 24.04, arm64) ────────────┐
-│  caddy      :80/:443  → /            FE (dist/, statisch)   │
-│                       → /api/*       backend:8080           │
+│  caddy      :80/:443  api.<domain> → backend:8080           │
 │  backend    Rust/Axum, Volume: Bilder                       │
 │  postgres   Volume: Daten                                    │
 │  Backup-Timer (nachts) → Cloudflare R2 (verschlüsselt)      │
@@ -45,21 +45,23 @@ Browser / native App
 3. Docker installieren (`curl -fsSL https://get.docker.com | sh`, dann `sudo usermod -aG docker ubuntu`).
 4. Automatische Sicherheitsupdates: `sudo apt install unattended-upgrades`.
 
-## 3. Domain
+## 3. Domain und Cloudflare Pages
 
-Caddy holt das HTTPS-Zertifikat selbst, braucht dafür aber einen Namen, der auf die öffentliche IP der VM zeigt:
+Die eigene Domain bleibt beim Frontend auf Cloudflare Pages. Für das Backend kommt eine Subdomain dazu:
 
-- kostenlos: eine DuckDNS-Subdomain (`foodly-xyz.duckdns.org`), A-Record auf die VM-IP,
-- oder eine eigene Domain (ein paar Euro im Jahr), A-Record auf die VM-IP.
+- DNS: `api.<domain>` als **A-Record auf die öffentliche IP der VM**. Liegt das DNS bei Cloudflare, den Eintrag auf
+  „DNS only“ (graue Wolke) stellen, damit Caddy das Zertifikat selbst holen kann und Uploads nicht durch den
+  Cloudflare-Proxy laufen.
+- Cloudflare Pages: Projekt für das FE mit der Hauptdomain als Custom Domain. SPA-Fallback liefert schon
+  `public/_redirects`. Wie das FE dorthin kommt, regelt BH5 (`scripts/deploy-fe.sh`, `wrangler pages deploy`).
 
-## 4. Foodly starten (nach BH1)
+## 4. Backend starten (nach BH1)
 
 ```bash
 git clone https://github.com/Stortox/foodly-backend.git && cd foodly-backend/deploy
-cp .env.prod.example .env.prod   # Domain, Postgres-Passwort, Secrets eintragen (siehe Datei)
-# FE-Build nach ./fe-dist kopieren (BH5: scripts/deploy-fe.sh im FE-Repo)
+cp .env.prod.example .env.prod   # API_DOMAIN, CORS_ALLOWED_ORIGINS, Postgres-Passwort, Secrets eintragen (siehe Datei)
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-curl https://<domain>/api/v1/health
+curl https://api.<domain>/api/v1/health
 ```
 
 Secrets (`JWT_SECRET`, `PASSWORD_PEPPER`) einmal mit `openssl rand -hex 32` erzeugen und in `.env.prod` eintragen.

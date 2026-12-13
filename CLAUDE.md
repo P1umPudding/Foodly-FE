@@ -50,8 +50,8 @@ land in `package.json`).
 ## What this is
 
 **Foodly** — a **frontend-only** React SPA (Vite + React Router + TypeScript)
-that builds to static files, served by Caddy next to the backend on one host
-(Oracle Cloud ARM VM, [`docs/deployment.md`](docs/deployment.md)). The backend
+that builds to static files, hosted on Cloudflare Pages; the backend runs on an
+Oracle Cloud ARM VM under `api.<domain>` ([`docs/deployment.md`](docs/deployment.md)). The backend
 lives in a separate repo, our fork
 [`Stortox/foodly-backend`](https://github.com/Stortox/foodly-backend) (upstream
 `klassenserver7b/Foodly-backend`; see
