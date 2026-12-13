@@ -1,5 +1,9 @@
 # Offene Backend-/Protokollfragen
 
+> **Seit 2026-12-13 bauen wir das Backend selbst** im Fork `Stortox/foodly-backend` (`decisions/0006-backend-fork-oracle.md`).
+> Die Liste ist damit unsere Arbeitsliste: Ein offener Punkt wird als FE-Issue mit Label `backend` umgesetzt; die
+> Verweise auf Issues bei klassenserver7b bleiben als Vorschlagstexte gültig.
+
 Lebende Liste aller Fragen an den Backend-Vertrag (`klassenserver7b/Foodly-backend`,
 Branch `main`, `resources/md/02_API_Design.md` + `03_Data_Models.md`), je mit
 Vorschlag und Status. Gepflegt vom Lead.
