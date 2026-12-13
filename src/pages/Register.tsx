@@ -7,14 +7,18 @@ import { AuthCard, AuthLink } from '../components/auth/AuthCard'
 import { AuthField } from '../components/auth/AuthField'
 import {
   EMPTY_EMAIL,
+  EMPTY_INVITE_CODE,
   EMPTY_NAME,
+  INVITE_CODE_HINT,
+  INVITE_INVALID,
   PASSWORD_HINT,
   PASSWORD_MIN_LENGTH,
+  REGISTRATION_CLOSED,
   TOO_MANY_ATTEMPTS,
 } from '../components/auth/texts'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
-const FIELDS = ['name', 'email', 'password'] as const
+const FIELDS = ['inviteCode', 'name', 'email', 'password'] as const
 type Field = (typeof FIELDS)[number]
 type Errors = Partial<Record<Field, string>>
 
@@ -22,6 +26,7 @@ const GENERIC = 'Registrieren hat nicht geklappt. Bitte versuch es noch einmal.'
 
 function validate(values: Record<Field, string>): Errors {
   const errors: Errors = {}
+  if (!values.inviteCode.trim()) errors.inviteCode = EMPTY_INVITE_CODE
   if (!values.name.trim()) errors.name = EMPTY_NAME
   if (!values.email.trim()) errors.email = EMPTY_EMAIL
   if (values.password.length < PASSWORD_MIN_LENGTH) errors.password = PASSWORD_HINT
@@ -36,6 +41,9 @@ function errorText(err: unknown): string {
   return GENERIC
 }
 
+// Codes are handed out in capitals; whatever case is typed or in the link, it is sent like that.
+const normalizeCode = (code: string) => code.toUpperCase()
+
 const withParams = (path: string, params: Record<string, string | null>) => {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) if (value) search.set(key, value)
@@ -47,22 +55,31 @@ export function Register() {
   useDocumentTitle('Konto anlegen · Foodly')
   const [params] = useSearchParams()
   const next = params.get('next')
-  const [values, setValues] = useState({ name: '', email: '', password: '' })
+  const [values, setValues] = useState(() => ({
+    inviteCode: normalizeCode(params.get('code')?.trim() ?? ''),
+    name: '',
+    email: '',
+    password: '',
+  }))
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [errors, setErrors] = useState<Errors>({})
   const [takenEmail, setTakenEmail] = useState<string | null>(null)
+  const [rejectedCode, setRejectedCode] = useState(false)
+  const [closed, setClosed] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const refs = {
+    inviteCode: useRef<HTMLInputElement>(null),
     name: useRef<HTMLInputElement>(null),
     email: useRef<HTMLInputElement>(null),
     password: useRef<HTMLInputElement>(null),
   }
 
   const change = (field: Field) => (value: string) => {
-    setValues((v) => ({ ...v, [field]: value }))
+    setValues((v) => ({ ...v, [field]: field === 'inviteCode' ? normalizeCode(value) : value }))
     setTouched((t) => ({ ...t, [field]: true }))
     if (field === 'email') setTakenEmail(null)
+    if (field === 'inviteCode') setRejectedCode(false)
   }
   // Like Login: checked on leaving only once edited.
   const blur = (field: Field) => () => {
@@ -85,17 +102,23 @@ export function Register() {
     setBusy(true)
     setFailure(null)
     setTakenEmail(null)
+    setRejectedCode(false)
+    setClosed(false)
     try {
       // On success RedirectIfSignedIn leaves the page as soon as the session is stored.
-      await foodly.auth.signUp(values.name.trim(), email, values.password)
+      await foodly.auth.signUp(values.name.trim(), email, values.password, values.inviteCode.trim())
     } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined
       const taken = err instanceof ApiError && err.status === 409
       flushSync(() => {
         setBusy(false)
-        if (taken) setTakenEmail(email)
+        if (code === 'INVITE_INVALID') setRejectedCode(true)
+        else if (code === 'REGISTRATION_CLOSED') setClosed(true)
+        else if (taken) setTakenEmail(email)
         else setFailure(errorText(err))
       })
-      if (taken) refs.email.current?.focus()
+      if (code === 'INVITE_INVALID') refs.inviteCode.current?.focus()
+      else if (taken) refs.email.current?.focus()
     }
   }
 
@@ -118,11 +141,28 @@ export function Register() {
       }
     >
       <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+        {closed && (
+          <Alert variant="destructive">
+            <AlertDescription>{REGISTRATION_CLOSED}</AlertDescription>
+          </Alert>
+        )}
+        <AuthField
+          id="register-invite-code"
+          label="Einladungscode"
+          autoComplete="off"
+          autoFocus={!values.inviteCode}
+          value={values.inviteCode}
+          onChange={change('inviteCode')}
+          onBlur={blur('inviteCode')}
+          error={rejectedCode ? INVITE_INVALID : errors.inviteCode}
+          hint={INVITE_CODE_HINT}
+          inputRef={refs.inviteCode}
+        />
         <AuthField
           id="register-name"
           label="Name"
           autoComplete="name"
-          autoFocus
+          autoFocus={!!values.inviteCode}
           value={values.name}
           onChange={change('name')}
           onBlur={blur('name')}

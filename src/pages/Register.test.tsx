@@ -22,7 +22,8 @@ const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const noteOf = (input: HTMLInputElement) => document.getElementById(input.getAttribute('aria-describedby') ?? '')
 const reply = (respond: () => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => respond())
 
-function fill(name: string, email: string, password: string) {
+function fill(name: string, email: string, password: string, inviteCode = ' k7m2qx9pab') {
+  fireEvent.change(field('Einladungscode'), { target: { value: inviteCode } })
   fireEvent.change(field('Name'), { target: { value: name } })
   fireEvent.change(field('E-Mail'), { target: { value: email } })
   fireEvent.change(field('Passwort'), { target: { value: password } })
@@ -115,7 +116,7 @@ describe('Register', () => {
     await submit()
     expect(await screen.findByText('app /recipes/5')).toBeTruthy()
     expect(fetchSpy.mock.calls[0][1]?.body).toBe(
-      JSON.stringify({ name: 'Kim', email: 'kim@example.com', password: 'password123' }),
+      JSON.stringify({ name: 'Kim', email: 'kim@example.com', password: 'password123', inviteCode: 'K7M2QX9PAB' }),
     )
     expect(foodly.auth.session()).toEqual({ userId: 7 })
   })
@@ -130,6 +131,77 @@ describe('Register', () => {
     fill('Kim', 'kim@example.com', 'password123')
     await submit()
     expect(screen.getByRole('alert').textContent).toBe(text)
+  })
+
+  describe('invite code', () => {
+    it('sits above the name with the hint and gets the focus', () => {
+      renderAuthRoutes('/register', { register: <Register /> })
+      const code = field('Einladungscode')
+      const inputs = screen.getAllByRole('textbox')
+      expect(inputs.indexOf(code)).toBeLessThan(inputs.indexOf(field('Name')))
+      expect(noteOf(code)?.textContent).toBe('Foodly ist noch geschlossen. Den Code bekommst du von uns.')
+      expect(document.activeElement).toBe(code)
+    })
+
+    it('is required: without it no request and the field shows the error', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      renderAuthRoutes('/register', { register: <Register /> })
+      fill('Kim', 'kim@example.com', 'password123', '   ')
+      await submit()
+      expect(fetchSpy).not.toHaveBeenCalled()
+      const code = field('Einladungscode')
+      expect(code.getAttribute('aria-invalid')).toBe('true')
+      expect(noteOf(code)?.textContent).toBe('Bitte gib deinen Einladungscode ein.')
+      expect(document.activeElement).toBe(code)
+    })
+
+    it('is prefilled in capitals from ?code= and the name gets the focus', () => {
+      renderAuthRoutes('/register?code=abc12', { register: <Register /> })
+      expect(field('Einladungscode').value).toBe('ABC12')
+      expect(document.activeElement).toBe(field('Name'))
+    })
+
+    it('shows typed letters in capitals', () => {
+      renderAuthRoutes('/register', { register: <Register /> })
+      fireEvent.change(field('Einladungscode'), { target: { value: 'k7m2' } })
+      expect(field('Einladungscode').value).toBe('K7M2')
+    })
+
+    it('on 403 INVITE_INVALID marks the code field and focuses it', async () => {
+      reply(() => jsonResponse(403, { error: { code: 'INVITE_INVALID', message: 'invite code is missing' } }))
+      renderAuthRoutes('/register', { register: <Register /> })
+      fill('Kim', 'kim@example.com', 'password123')
+      await submit()
+      const code = field('Einladungscode')
+      expect(code.getAttribute('aria-invalid')).toBe('true')
+      expect(noteOf(code)?.textContent).toBe('Dieser Code ist ungültig oder schon benutzt.')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(document.activeElement).toBe(code)
+
+      fireEvent.change(code, { target: { value: 'OTHER2CODE' } })
+      expect(code.getAttribute('aria-invalid')).toBeNull()
+    })
+
+    it('on 403 REGISTRATION_CLOSED shows the notice above the form', async () => {
+      reply(() => jsonResponse(403, { error: { code: 'REGISTRATION_CLOSED', message: 'registration is closed' } }))
+      renderAuthRoutes('/register', { register: <Register /> })
+      fill('Kim', 'kim@example.com', 'password123')
+      await submit()
+      const alert = screen.getByRole('alert')
+      expect(alert.textContent).toBe('Registrieren ist gerade nicht möglich.')
+      expect(alert.compareDocumentPosition(field('Einladungscode')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('branches on the error code, not the message', async () => {
+      reply(() => jsonResponse(403, { error: { code: 'FORBIDDEN', message: 'Dieser Code ist ungültig' } }))
+      renderAuthRoutes('/register', { register: <Register /> })
+      fill('Kim', 'kim@example.com', 'password123')
+      await submit()
+      expect(field('Einladungscode').getAttribute('aria-invalid')).toBeNull()
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Registrieren hat nicht geklappt. Bitte versuch es noch einmal.',
+      )
+    })
   })
 
   it('links to /login and keeps next', () => {

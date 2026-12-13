@@ -30,7 +30,7 @@ letzte ist eine spätere Profil-Option. Profilseite und Profilbild sind ebenfall
 
 | Aufruf | Body | Antwort |
 |---|---|---|
-| `POST /auth/register` | `{ name, email, password }` | 201 `{ user, accessToken, refreshToken }` · 409 E-Mail vergeben · 422 Validierung (Passwort < 8 Zeichen, leerer Name/E-Mail) |
+| `POST /auth/register` | `{ name, email, password, inviteCode }` | 201 `{ user, accessToken, refreshToken }` · 403 `INVITE_INVALID` (Code fehlt, unbekannt, benutzt) bzw. `REGISTRATION_CLOSED` (#469) · 409 E-Mail vergeben · 422 Validierung (Passwort < 8 Zeichen, leerer Name/E-Mail) |
 | `POST /auth/login` | `{ email, password }` | 200 wie oben · 401 falsche Daten (keine Unterscheidung, ob die E-Mail existiert) |
 | `POST /auth/refresh` | `{ refreshToken }` | 200 `{ accessToken, refreshToken }` · 401 abgelaufen/benutzt |
 | `POST /auth/logout` | `{ refreshToken }`, mit Bearer | 204 |
