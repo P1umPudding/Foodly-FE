@@ -317,7 +317,7 @@ async function refreshLocked(sent: { refreshToken: string; userId: UserId }): Pr
 
 async function startSession(
   path: string,
-  body: { name?: string; email: string; password: string },
+  body: { name?: string; email: string; password: string; inviteCode?: string },
 ): Promise<AuthSession> {
   const res = await fetch(apiUrl(path), {
     method: 'POST',
@@ -339,8 +339,8 @@ export function signIn(email: string, password: string): Promise<AuthSession> {
   return startSession('/auth/login', { email, password })
 }
 
-export function signUp(name: string, email: string, password: string): Promise<AuthSession> {
-  return startSession('/auth/register', { name, email, password })
+export function signUp(name: string, email: string, password: string, inviteCode: string): Promise<AuthSession> {
+  return startSession('/auth/register', { name, email, password, inviteCode })
 }
 
 // Clears locally first, so the guard and other tabs follow at once and a hanging or failing logout

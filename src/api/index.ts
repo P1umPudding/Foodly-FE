@@ -166,8 +166,11 @@ const auth = {
   canSignOut: !USE_MOCKS,
   signIn: (email: string, password: string): Promise<AuthSession> =>
     USE_MOCKS ? Promise.resolve(MOCK_SESSION) : session.signIn(email, password),
-  signUp: (name: string, email: string, password: string): Promise<AuthSession> =>
-    USE_MOCKS ? Promise.resolve(MOCK_SESSION) : session.signUp(name, email, password),
+  // The mock checks the invite code like the backend (src/mocks, `auth.register`) and then stays the mock user.
+  signUp: (name: string, email: string, password: string, inviteCode: string): Promise<AuthSession> =>
+    USE_MOCKS
+      ? socket.request('auth.register', { inviteCode }).then(() => MOCK_SESSION)
+      : session.signUp(name, email, password, inviteCode),
   // Caches go first, so listeners reacting to the sign-out already see them empty (the subscription
   // above resets them once more; harmless).
   signOut: (): Promise<void> => {

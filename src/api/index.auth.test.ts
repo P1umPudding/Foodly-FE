@@ -105,15 +105,28 @@ describe('foodly.auth in REST mode', () => {
 })
 
 describe('foodly.auth in mock mode', () => {
+  it('rejects the invite code UNGUELTIG with INVITE_INVALID, like the backend', async () => {
+    const { foodly, bootstrap } = await load('mock')
+    await bootstrap()
+    await expect(foodly.auth.signUp('X', 'x@example.com', 'password123', 'UNGUELTIG')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 403,
+      code: 'INVITE_INVALID',
+    })
+  })
+
   it('is always signed in as the mock user and never calls the backend', async () => {
-    const { foodly } = await load('mock')
+    const { foodly, bootstrap } = await load('mock')
+    await bootstrap()
     const { CURRENT_USER_ID } = await import('../mocks')
     const spy = vi.spyOn(globalThis, 'fetch')
 
     expect(foodly.auth.session()).toEqual({ userId: CURRENT_USER_ID })
     expect(foodly.auth.session()).toBe(foodly.auth.session())
     await expect(foodly.auth.signIn('x@example.com', 'whatever')).resolves.toEqual({ userId: CURRENT_USER_ID })
-    await expect(foodly.auth.signUp('X', 'x@example.com', 'whatever')).resolves.toEqual({ userId: CURRENT_USER_ID })
+    await expect(foodly.auth.signUp('X', 'x@example.com', 'whatever', 'ANY2CODE')).resolves.toEqual({
+      userId: CURRENT_USER_ID,
+    })
     await foodly.auth.signOut()
     expect(foodly.auth.session()).toEqual({ userId: CURRENT_USER_ID })
     const listener = vi.fn()

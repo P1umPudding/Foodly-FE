@@ -1,7 +1,7 @@
 // Label above, help or error text below (the error replaces the help text), wired with aria-invalid and
 // aria-describedby. `revealable` adds the show-password button inside the field.
 import { useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
-import { Input, Label, Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { cn, Input, Label, Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
 import { Eye, EyeOff } from 'lucide-react'
 import { TriggerButton } from '../TriggerButton'
 
@@ -19,6 +19,8 @@ type Props = {
   describedBy?: string
   revealable?: boolean
   inputRef?: Ref<HTMLInputElement>
+  // For codes typed by hand: no autocorrect or spellcheck, capitals on mobile keyboards and on screen.
+  code?: boolean
 }
 
 export function AuthField({
@@ -35,6 +37,7 @@ export function AuthField({
   describedBy,
   revealable,
   inputRef,
+  code,
 }: Props) {
   const [revealed, setRevealed] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -62,7 +65,10 @@ export function AuthField({
           autoFocus={autoFocus}
           aria-invalid={error ? true : undefined}
           aria-describedby={[note && noteId, describedBy].filter(Boolean).join(' ') || undefined}
-          className={revealable ? 'min-h-10 pr-10' : 'min-h-10'}
+          autoCapitalize={code ? 'characters' : undefined}
+          autoCorrect={code ? 'off' : undefined}
+          spellCheck={code ? false : undefined}
+          className={cn('min-h-10', revealable && 'pr-10', code && 'uppercase')}
         />
         {revealable && (
           <Tooltip>

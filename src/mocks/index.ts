@@ -18,6 +18,7 @@ import type {
   UserId,
 } from '../api/protocol'
 import { applyQuery, PAGE_SIZE } from '../list/query'
+import { ApiError } from '../api/http'
 import { assertRating } from '../api/views'
 import { readNote, writeNote } from '../api/myNotes'
 import { addCommentAs, deleteCommentAs, hasCommentEntry, readComments, writeComments } from '../api/comments'
@@ -45,6 +46,9 @@ export const mockData = {
 }
 
 export const CURRENT_USER_ID = 1
+// The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
+// never shows it there; it serves tests of the mock contract.
+export const INVALID_INVITE_CODE = 'UNGUELTIG'
 
 // Latency so loading states are actually visible in dev.
 const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms))
@@ -125,6 +129,14 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
   const id = (payload as { id?: number } | undefined)?.id
 
   switch (type) {
+    case 'auth.register': {
+      // Like the backend in REGISTRATION_MODE=invite; every other code is accepted.
+      const { inviteCode } = payload as { inviteCode: string }
+      if (inviteCode === INVALID_INVITE_CODE) {
+        throw new ApiError('invite code is missing, unknown or already used', 403, 'INVITE_INVALID', true)
+      }
+      return null
+    }
     case 'recipes.list':
       return mockData.recipes
     case 'recipes.get': {

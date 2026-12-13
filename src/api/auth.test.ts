@@ -311,9 +311,11 @@ describe('signIn / signUp / signOut', () => {
     [409, 'CONFLICT'],
     [422, 'VALIDATION_ERROR'],
     [429, 'TOO_MANY_REQUESTS'],
+    [403, 'INVITE_INVALID'],
+    [403, 'REGISTRATION_CLOSED'],
   ])('keeps status %i and the error code on a failed sign-in', async (status, code) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(status, { error: { code, message: 'nope' } }))
-    await expect(auth.signUp('Kim', 'kim@example.com', 'password123')).rejects.toMatchObject({
+    await expect(auth.signUp('Kim', 'kim@example.com', 'password123', 'K7M2QX9PAB')).rejects.toMatchObject({
       name: 'ApiError',
       status,
       code,
@@ -335,14 +337,16 @@ describe('signIn / signUp / signOut', () => {
     })
   })
 
-  it('signUp posts to /auth/register and signs in', async () => {
+  it('signUp posts to /auth/register with the invite code and signs in', async () => {
     const spy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(jsonResponse(201, { user, accessToken: jwt(900), refreshToken: 'r1' }))
-    await expect(auth.signUp('Kim', 'kim@example.com', 'password123')).resolves.toEqual({ userId: 7 })
+    await expect(auth.signUp('Kim', 'kim@example.com', 'password123', 'K7M2QX9PAB')).resolves.toEqual({ userId: 7 })
     const [url, init] = spy.mock.calls[0]
     expect(String(url)).toMatch(/\/auth\/register$/)
-    expect(init?.body).toBe(JSON.stringify({ name: 'Kim', email: 'kim@example.com', password: 'password123' }))
+    expect(init?.body).toBe(
+      JSON.stringify({ name: 'Kim', email: 'kim@example.com', password: 'password123', inviteCode: 'K7M2QX9PAB' }),
+    )
   })
 
   it('signOut sends the logout with bearer and refresh token, then clears', async () => {

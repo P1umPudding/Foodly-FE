@@ -53,7 +53,16 @@ Die eigene Domain bleibt beim Frontend auf Cloudflare Pages. Für das Backend ko
   „DNS only“ (graue Wolke) stellen, damit Caddy das Zertifikat selbst holen kann und Uploads nicht durch den
   Cloudflare-Proxy laufen.
 - Cloudflare Pages: Projekt für das FE mit der Hauptdomain als Custom Domain. SPA-Fallback liefert schon
-  `public/_redirects`. Wie das FE dorthin kommt, regelt BH5 (`scripts/deploy-fe.sh`, `wrangler pages deploy`).
+  `public/_redirects`. Die Git-Integration von Pages bleibt aus: Ein Push auf `main` deployt nichts.
+- FE veröffentlichen mit `scripts/deploy-fe.sh` (BH5, #471):
+  ```bash
+  npx wrangler login                          # einmal pro Rechner
+  cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://api.<domain>/api/v1, CF_PAGES_PROJECT
+  scripts/deploy-fe.sh --dry-run              # baut und prüft nur (kein Mock-Code, API-URL im Bundle)
+  scripts/deploy-fe.sh                        # baut, prüft, lädt per wrangler pages deploy hoch
+  ```
+  Das Skript verlangt einen sauberen Arbeitsbaum und eine `https://`-URL. `wrangler` läuft nur über `npx` und steht
+  nicht in `package.json`. Die native App gegen denselben Server: `docs/native.md`, „REST-Build gegen den Server“.
 
 ## 4. Backend starten (nach BH1)
 
