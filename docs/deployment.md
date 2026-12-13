@@ -10,12 +10,12 @@ Issues aus `docs/superpowers/plans/2026-12-13-backend-hosting.md`.
 ## Aufbau
 
 ```
-Browser ── https://<domain> ──────────▶ Cloudflare Pages (FE, statisch, Free)
+Browser ── https://foodly.kolja-kempe.com ──▶ Cloudflare Pages (FE, statisch, Free)
    │
-   └─ https://api.<domain>/api/v1 ─┐   (auch die native App)
-                                   ▼
+   └─ https://foodly-api.kolja-kempe.com/api/v1 ─┐   (auch die native App)
+                                                 ▼
 ┌──────────── Oracle ARM-VM (Ubuntu 24.04, arm64) ────────────┐
-│  caddy      :80/:443  api.<domain> → backend:8080           │
+│  caddy  :80/:443  foodly-api.kolja-kempe.com → backend:8080  │
 │  backend    Rust/Axum, Volume: Bilder                       │
 │  postgres   Volume: Daten                                    │
 │  Backup-Timer (nachts) → Cloudflare R2 (verschlüsselt)      │
@@ -47,17 +47,24 @@ Browser ── https://<domain> ──────────▶ Cloudflare Pag
 
 ## 3. Domain und Cloudflare Pages
 
-Die eigene Domain bleibt beim Frontend auf Cloudflare Pages. Für das Backend kommt eine Subdomain dazu:
+Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-13:
 
-- DNS: `api.<domain>` als **A-Record auf die öffentliche IP der VM**. Liegt das DNS bei Cloudflare, den Eintrag auf
+| Was | Adresse |
+|---|---|
+| Frontend (Cloudflare Pages) | `https://foodly.kolja-kempe.com` |
+| API (VM, Caddy) | `https://foodly-api.kolja-kempe.com/api/v1` |
+
+
+- DNS: `foodly-api` als **A-Record auf die öffentliche IP der VM**. Liegt das DNS bei Cloudflare, den Eintrag auf
   „DNS only“ (graue Wolke) stellen, damit Caddy das Zertifikat selbst holen kann und Uploads nicht durch den
   Cloudflare-Proxy laufen.
-- Cloudflare Pages: Projekt für das FE mit der Hauptdomain als Custom Domain. SPA-Fallback liefert schon
+- Cloudflare Pages: Projekt für das FE mit `foodly.kolja-kempe.com` als Custom Domain (eine Ebene, damit das
+  kostenlose Cloudflare-Zertifikat greift). SPA-Fallback liefert schon
   `public/_redirects`. Die Git-Integration von Pages bleibt aus: Ein Push auf `main` deployt nichts.
 - FE veröffentlichen mit `scripts/deploy-fe.sh` (BH5, #471):
   ```bash
   npx wrangler login                          # einmal pro Rechner
-  cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://api.<domain>/api/v1, CF_PAGES_PROJECT
+  cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://foodly-api.kolja-kempe.com/api/v1, CF_PAGES_PROJECT
   scripts/deploy-fe.sh --dry-run              # baut und prüft nur (kein Mock-Code, API-URL im Bundle)
   scripts/deploy-fe.sh                        # baut, prüft, lädt per wrangler pages deploy hoch
   ```
@@ -68,9 +75,11 @@ Die eigene Domain bleibt beim Frontend auf Cloudflare Pages. Für das Backend ko
 
 ```bash
 git clone https://github.com/Stortox/foodly-backend.git && cd foodly-backend/deploy
-cp .env.prod.example .env.prod   # API_DOMAIN, CORS_ALLOWED_ORIGINS, Postgres-Passwort, Secrets eintragen (siehe Datei)
+cp .env.prod.example .env.prod   # Postgres-Passwort und Secrets eintragen (siehe Datei), dazu:
+#   API_DOMAIN=foodly-api.kolja-kempe.com
+#   CORS_ALLOWED_ORIGINS=https://foodly.kolja-kempe.com,capacitor://localhost,https://localhost
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-curl https://api.<domain>/api/v1/health
+curl https://foodly-api.kolja-kempe.com/api/v1/health   # {"status":"ok"}
 ```
 
 Secrets (`JWT_SECRET`, `PASSWORD_PEPPER`) einmal mit `openssl rand -hex 32` erzeugen und in `.env.prod` eintragen.
