@@ -3,7 +3,7 @@
 > Auftrag Daniel (2026-12-13, 23:34 UTC, über den Dispatcher): „alle Backend Issues vom Original Repo umsetzen, sodass das
 > FE die auch unblocken kann“, mit möglichst wenigen Läufen. Grundlage: `docs/backend-questions.md` (B3–B5, B15–B19,
 > B21–B24), `docs/decisions/0006-backend-fork-oracle.md`, Fork `Stortox/foodly-backend` @ `7d90aad`.
-> Die Abschnitte BF1–BF7 sind die Issue-Texte; der Titel ist jeweils die Überschrift ohne „BFx —“.
+> Die Abschnitte BF1–BF7 sind die Issue-Texte (angelegt als #475–#481, Docs-PR #474, Karte F1–F6 `dec_c05b7f73`); der Titel ist jeweils die Überschrift ohne „BFx —“.
 
 Alle Issues liegen im FE-Repo. Backend-Issues tragen das Label `backend`; ihr PR geht an `Stortox/foodly-backend`
 (Branch `agent/issue-<n>` von `main`), das Issue verlinkt ihn. Lokale Checks für Backend-PRs (statt CI):
@@ -39,19 +39,19 @@ Backend-PR.
 
 | Kette | Issues | Inhalt | Schließt | Start |
 |---|---|---|---|---|
-| **A** Suche, Bewertungen, Favoriten | BF1 (BE), BF2 (FE) | Sortierung nach Datum, `total`, Bewertungen, „Favoriten“ bei Registrierung, Nährwerte importierter Rezepte | #369, #49, #289 | sofort möglich (F4 nur Detail) |
-| **B** Notizen, Kommentare, Einheiten, Import | BF3 (BE), BF4 (FE) | Notiz, Kommentare, eigene Einheiten, Seitenabruf und Bild-Download für den URL-Import | #360, #371, #379, #398 | nach F2, F5 |
-| **C** Teilen und Gruppen | BF5 (BE), BF6 (FE), BF7 (FE) | Teilen-Endpunkte, Gruppen-Endpunkte, Teilen-Dialog, Gruppen anlegen und anzeigen | – (neue Funktion) | nach F1, F3; Designer-Notiz für BF6/BF7 vorab sinnvoll |
+| **A** Suche, Bewertungen, Favoriten | BF1 #475 (BE), BF2 #476 (FE) | Sortierung nach Datum, `total`, Bewertungen, „Favoriten“ bei Registrierung, Nährwerte importierter Rezepte | #369, #49, #289 | sofort möglich (F4 nur Detail) |
+| **B** Notizen, Kommentare, Einheiten, Import | BF3 #477 (BE), BF4 #478 (FE) | Notiz, Kommentare, eigene Einheiten, Seitenabruf und Bild-Download für den URL-Import | #360, #371, #379, #398 | nach F2, F5 |
+| **C** Teilen und Gruppen | BF5 #479 (BE), BF6 #480 (FE), BF7 #481 (FE) | Teilen-Endpunkte, Gruppen-Endpunkte, Teilen-Dialog, Gruppen anlegen und anzeigen | – (neue Funktion) | nach F1, F3; Designer-Notiz für BF6/BF7 vorab sinnvoll |
 
 | # | Titel | Repo | Labels | Hängt an |
 |---|---|---|---|---|
-| BF1 | Backend: Sortierung nach Datum, Gesamtzahl, Bewertungen, „Favoriten“, Nährwerte am Rezept | BE | `agent-ready`, `backend` | – |
-| BF2 | Bewertungen, Datums-Sortierung, Rezeptzahl und Nährwerte gegen das Backend | FE | `agent-ready` | BF1 |
-| BF3 | Backend: Notiz, Kommentare, eigene Einheiten, Seitenabruf für den Import | BE | `agent-ready`, `backend` | – |
-| BF4 | Notiz, Kommentare, Einheiten und URL-Import gegen das Backend | FE | `agent-ready` | BF3 |
-| BF5 | Backend: Teilen (Editoren/Viewer) und Gruppen | BE | `agent-ready`, `backend` | – |
-| BF6 | Teilen-Dialog im Rezept | FE | `agent-ready`, `ui` | BF5 |
-| BF7 | Gruppen: anlegen, bearbeiten, Rezepte der Gruppe | FE | `agent-ready`, `ui` | BF5, BF6 (nutzt die Personenauswahl) |
+| BF1 (#475) | Backend: Sortierung nach Datum, Gesamtzahl, Bewertungen, „Favoriten“, Nährwerte am Rezept | BE | `agent-ready`, `backend` | – |
+| BF2 (#476) | Bewertungen, Datums-Sortierung, Rezeptzahl und Nährwerte gegen das Backend | FE | `agent-ready` | BF1 (#475) |
+| BF3 (#477) | Backend: Notiz, Kommentare, eigene Einheiten, Seitenabruf für den Import | BE | `agent-ready`, `backend` | – |
+| BF4 (#478) | Notiz, Kommentare, Einheiten und URL-Import gegen das Backend | FE | `agent-ready` | BF3 (#477) |
+| BF5 (#479) | Backend: Teilen (Editoren/Viewer) und Gruppen | BE | `agent-ready`, `backend` | – |
+| BF6 (#480) | Teilen-Dialog im Rezept | FE | `agent-ready`, `ui` | BF5 (#479) |
+| BF7 (#481) | Gruppen: anlegen, bearbeiten, Rezepte der Gruppe | FE | `agent-ready`, `ui` | BF5, BF6 (nutzt die Personenauswahl) |
 
 **Konflikte vermeiden.** Alle drei Backend-PRs berühren `src/db/mod.rs`, `src/schema.rs`, `02_API_Design.md` und
 `tests/api_tests.rs`; alle FE-PRs `src/api/index.ts`, `src/api/stubs.ts`, `src/api/protocol.ts` und den Mock-Responder.
@@ -66,7 +66,7 @@ Darum:
 
 ---
 
-## BF1 — Backend: Sortierung nach Datum, Gesamtzahl, Bewertungen, „Favoriten“, Nährwerte am Rezept
+## BF1 (#475) — Backend: Sortierung nach Datum, Gesamtzahl, Bewertungen, „Favoriten“, Nährwerte am Rezept
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette A). Vorlagen: klassenserver7b/Foodly-backend#16, #11 (mit Kommentar-Entwurf in `docs/backend-questions.md`, B3), #29, #17 (nur `total`).
 > Backend-PR an `Stortox/foodly-backend` (Branch `agent/issue-<n>` von `main`), Issue verlinkt ihn. Lokale Checks: `scripts/check.sh` gegen lokales Postgres. Keine GitHub Actions.
@@ -114,7 +114,7 @@ Bewertungen im Browser und sortiert danach pro Seite (#49), kennt keine Gesamtza
 
 ---
 
-## BF2 — Bewertungen, Datums-Sortierung, Rezeptzahl und Nährwerte gegen das Backend
+## BF2 (#476) — Bewertungen, Datums-Sortierung, Rezeptzahl und Nährwerte gegen das Backend
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette A).
 > Depends on: BF1 (Backend-PR gemergt und deployt, bevor dieser PR gemergt wird)
@@ -157,7 +157,7 @@ Bewertungen im Browser und sortiert danach pro Seite (#49), kennt keine Gesamtza
 
 ---
 
-## BF3 — Backend: Notiz, Kommentare, eigene Einheiten, Seitenabruf für den Import
+## BF3 (#477) — Backend: Notiz, Kommentare, eigene Einheiten, Seitenabruf für den Import
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette B). Vorlagen: B21, B22, B24 in `docs/backend-questions.md`, klassenserver7b/Foodly-backend#28 Teil 1 (angepasst, siehe unten). Entscheidungen F2 (a), F5 (a).
 > Backend-PR an `Stortox/foodly-backend` (Branch `agent/issue-<n>` von `main`), Issue verlinkt ihn. Lokale Checks: `scripts/check.sh` gegen lokales Postgres. Keine GitHub Actions.
@@ -214,7 +214,7 @@ Kommentaren, kein Bearbeiten von Kommentaren.
 
 ---
 
-## BF4 — Notiz, Kommentare, Einheiten und URL-Import gegen das Backend
+## BF4 (#478) — Notiz, Kommentare, Einheiten und URL-Import gegen das Backend
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette B).
 > Depends on: BF3 (Backend-PR gemergt und deployt, bevor dieser PR gemergt wird)
@@ -257,7 +257,7 @@ Kommentaren, kein Bearbeiten von Kommentaren.
 
 ---
 
-## BF5 — Backend: Teilen (Editoren/Viewer) und Gruppen
+## BF5 (#479) — Backend: Teilen (Editoren/Viewer) und Gruppen
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette C). Vorlagen: klassenserver7b/Foodly-backend#12, #13. Entscheidungen F1 (a), F3 (a).
 > Backend-PR an `Stortox/foodly-backend` (Branch `agent/issue-<n>` von `main`), Issue verlinkt ihn. Lokale Checks: `scripts/check.sh` gegen lokales Postgres. Keine GitHub Actions.
@@ -302,7 +302,7 @@ Editoren dürfen nicht teilen.
 
 ---
 
-## BF6 — Teilen-Dialog im Rezept
+## BF6 (#480) — Teilen-Dialog im Rezept
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette C).
 > Depends on: BF5 (Backend-PR gemergt und deployt, bevor dieser PR gemergt wird)
@@ -346,7 +346,7 @@ hat einen eigenen Dialog (nicht im Editor). Bausteine: `ResponsivePanel` (Sheet 
 
 ---
 
-## BF7 — Gruppen: anlegen, bearbeiten, Rezepte der Gruppe
+## BF7 (#481) — Gruppen: anlegen, bearbeiten, Rezepte der Gruppe
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-13-backend-features.md` (Kette C).
 > Depends on: BF5, BF6 (nutzt die Personenauswahl aus BF6)
