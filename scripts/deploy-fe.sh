@@ -23,41 +23,56 @@ case "${1:-}" in
   *) die "unknown argument $1 (only --dry-run)" ;;
 esac
 
+# KEY=value from .env.deploy.local, tolerating `export `, quotes, spaces around `=` and CRLF.
+read_var() {
+  sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env.deploy.local |
+    tail -n1 | tr -d '\r' | sed -E "s/[[:space:]]+$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/"
+}
+
 # The environment wins over the file, like Vite's own env handling.
 if [ -f .env.deploy.local ]; then
-  file_api_url=$(sed -n 's/^FOODLY_API_URL=//p' .env.deploy.local | tail -n1)
-  file_project=$(sed -n 's/^CF_PAGES_PROJECT=//p' .env.deploy.local | tail -n1)
-  FOODLY_API_URL=${FOODLY_API_URL:-$file_api_url}
-  CF_PAGES_PROJECT=${CF_PAGES_PROJECT:-$file_project}
+  FOODLY_API_URL=${FOODLY_API_URL:-$(read_var FOODLY_API_URL)}
+  CF_PAGES_PROJECT=${CF_PAGES_PROJECT:-$(read_var CF_PAGES_PROJECT)}
 fi
 FOODLY_API_URL=${FOODLY_API_URL:-}
 CF_PAGES_PROJECT=${CF_PAGES_PROJECT:-}
 
 [ -n "$FOODLY_API_URL" ] || die "FOODLY_API_URL is not set (environment or .env.deploy.local)"
 case "$FOODLY_API_URL" in
-  https://*) ;;
+  *[[:space:]]*) die "FOODLY_API_URL contains whitespace" ;;
+  */) die "FOODLY_API_URL must not end with / (paths are appended to it)" ;;
+  https://?*) ;;
   *) die "FOODLY_API_URL must start with https:// (got $FOODLY_API_URL)" ;;
 esac
 $dry_run || [ -n "$CF_PAGES_PROJECT" ] || die "CF_PAGES_PROJECT is not set (environment or .env.deploy.local)"
 
 [ "${VITE_MOCK:-}" = "1" ] && die "VITE_MOCK=1 is set in the environment; a production build must not use mock data"
 
-[ -z "$(git status --porcelain)" ] || die "working tree is not clean; commit or stash first (the deploy must match a commit)"
+tree_status=$(git status --porcelain) || die "git status failed"
+[ -z "$tree_status" ] || die "working tree is not clean; commit or stash first (the deploy must match a commit)"
+# Pages' production branch is main; publishing a feature branch there would replace the live site.
+if ! $dry_run; then
+  branch=$(git rev-parse --abbrev-ref HEAD) || die "git rev-parse failed"
+  [ "$branch" = main ] || die "deploy only from main (on $branch); --dry-run works on any branch"
+fi
 
 echo "==> build against $FOODLY_API_URL"
+# An empty VITE_MOCK in the environment beats any .env*.local file (shell variables win in Vite).
 # SKAILE_PREVIEW_BASE would serve the app under a sub-path and default to mock data (vite.config.ts).
-env -u VITE_MOCK -u SKAILE_PREVIEW_BASE VITE_API_URL="$FOODLY_API_URL" npm run build
+env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" npm run build
 
 echo "==> check dist/"
-# A .env*.local file can still switch the build to mock mode. The mock transport's request types
-# ("recipes.list", …) only survive in a mock build; the REST build drops that branch.
+# Second line of defence: the mock transport's request types ("recipes.list", …) only survive in a
+# mock build; the REST build drops that branch.
 if grep -qE '"(recipes|categories)\.list"' dist/assets/*.js; then
   die "dist/ contains mock code (VITE_MOCK=1 from a .env file?); not deploying"
 fi
 grep -qF "$FOODLY_API_URL" dist/assets/*.js || die "dist/ does not contain $FOODLY_API_URL (VITE_API_URL overridden?)"
 entry=$(grep -oE 'src="/assets/index-[^"]+\.js"' dist/index.html | sed 's/^src="\///; s/"$//')
 [ -n "$entry" ] || die "no entry chunk in dist/index.html"
-! grep -qE '@capacitor|registerPlugin' "dist/$entry" || die "entry chunk contains Capacitor code (docs/native.md, Entry-Check)"
+if grep -qE '@capacitor|registerPlugin' "dist/$entry"; then
+  die "entry chunk contains Capacitor code (docs/native.md, Entry-Check)"
+fi
 
 if $dry_run; then
   echo "==> dry run: dist/ is ready, nothing uploaded"
@@ -65,4 +80,6 @@ if $dry_run; then
 fi
 
 echo "==> upload to Cloudflare Pages ($CF_PAGES_PROJECT)"
-npx wrangler pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main
+echo "    commit $(git rev-parse --short HEAD)"
+# Major version pinned so a new wrangler release can't change the command under us.
+npx --yes wrangler@4 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main

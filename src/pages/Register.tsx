@@ -41,8 +41,9 @@ function errorText(err: unknown): string {
   return GENERIC
 }
 
-// Codes are handed out in capitals; whatever case is typed or in the link, it is sent like that.
-const normalizeCode = (code: string) => code.toUpperCase()
+// Codes are handed out in capitals. The field shows them that way (CSS) but keeps what was typed, so
+// editing mid-string doesn't move the caret; the request gets the normalized code.
+const normalizeCode = (code: string) => code.trim().toUpperCase()
 
 const withParams = (path: string, params: Record<string, string | null>) => {
   const search = new URLSearchParams()
@@ -56,7 +57,7 @@ export function Register() {
   const [params] = useSearchParams()
   const next = params.get('next')
   const [values, setValues] = useState(() => ({
-    inviteCode: normalizeCode(params.get('code')?.trim() ?? ''),
+    inviteCode: normalizeCode(params.get('code') ?? ''),
     name: '',
     email: '',
     password: '',
@@ -76,7 +77,7 @@ export function Register() {
   }
 
   const change = (field: Field) => (value: string) => {
-    setValues((v) => ({ ...v, [field]: field === 'inviteCode' ? normalizeCode(value) : value }))
+    setValues((v) => ({ ...v, [field]: value }))
     setTouched((t) => ({ ...t, [field]: true }))
     if (field === 'email') setTakenEmail(null)
     if (field === 'inviteCode') setRejectedCode(false)
@@ -106,7 +107,7 @@ export function Register() {
     setClosed(false)
     try {
       // On success RedirectIfSignedIn leaves the page as soon as the session is stored.
-      await foodly.auth.signUp(values.name.trim(), email, values.password, values.inviteCode.trim())
+      await foodly.auth.signUp(values.name.trim(), email, values.password, normalizeCode(values.inviteCode))
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
       const taken = err instanceof ApiError && err.status === 409
@@ -157,6 +158,7 @@ export function Register() {
           error={rejectedCode ? INVITE_INVALID : errors.inviteCode}
           hint={INVITE_CODE_HINT}
           inputRef={refs.inviteCode}
+          code
         />
         <AuthField
           id="register-name"

@@ -41,9 +41,9 @@ VITE_MOCK=
 VITE_API_URL=https://api.<domain>/api/v1
 ```
 
-Dieselbe URL nutzt das Web-FE auf Cloudflare Pages (`scripts/deploy-fe.sh`, `FOODLY_API_URL`). Das Backend erlaubt die
-App-Origins schon in `CORS_ALLOWED_ORIGINS` (`deploy/.env.prod.example`, siehe [CORS](#cors)). Danach
-`npm run cap:sync`.
+Dieselbe URL nutzt das Web-FE auf Cloudflare Pages (`scripts/deploy-fe.sh`, `FOODLY_API_URL`). `CORS_ALLOWED_ORIGINS`
+auf dem Server muss die Web-Origin `https://<domain>` und die App-Origins enthalten (siehe [CORS](#cors)); die Vorlage
+dafür ist `deploy/.env.prod.example` im Backend-Repo. Danach `npm run cap:sync`.
 
 ## Synchronisieren, öffnen, starten
 

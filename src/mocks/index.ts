@@ -46,7 +46,8 @@ export const mockData = {
 }
 
 export const CURRENT_USER_ID = 1
-// The one invite code the mock rejects (INVITE_INVALID), to try the error in mock mode.
+// The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
+// never shows it there; it serves tests of the mock contract.
 export const INVALID_INVITE_CODE = 'UNGUELTIG'
 
 // Latency so loading states are actually visible in dev.

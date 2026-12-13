@@ -161,10 +161,31 @@ describe('Register', () => {
       expect(document.activeElement).toBe(field('Name'))
     })
 
-    it('shows typed letters in capitals', () => {
+    it('shows the code in capitals without autocorrect, keeping what was typed', () => {
       renderAuthRoutes('/register', { register: <Register /> })
-      fireEvent.change(field('Einladungscode'), { target: { value: 'k7m2' } })
-      expect(field('Einladungscode').value).toBe('K7M2')
+      const code = field('Einladungscode')
+      fireEvent.change(code, { target: { value: 'k7m2' } })
+      expect(code.value).toBe('k7m2')
+      expect(code.className.split(/\s+/)).toContain('uppercase')
+      expect(code.getAttribute('autocapitalize')).toBe('characters')
+      expect(code.getAttribute('autocorrect')).toBe('off')
+      expect(code.getAttribute('spellcheck')).toBe('false')
+    })
+
+    it('keeps next next to a prefilled code', async () => {
+      vi.spyOn(foodly, 'me').mockResolvedValue(user)
+      vi.spyOn(foodly, 'listTags').mockResolvedValue([])
+      vi.spyOn(foodly, 'getUsers').mockResolvedValue([])
+      vi.spyOn(foodly, 'listIngredients').mockResolvedValue([])
+      vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
+      const fetchSpy = reply(() => jsonResponse(201, { user, accessToken: jwt(900), refreshToken: 'r1' }))
+      renderAuthRoutes('/register?code=abc23&next=%2Frecipes%2F5', { register: <Register /> })
+      fireEvent.change(field('Name'), { target: { value: 'Kim' } })
+      fireEvent.change(field('E-Mail'), { target: { value: 'kim@example.com' } })
+      fireEvent.change(field('Passwort'), { target: { value: 'password123' } })
+      await submit()
+      expect(await screen.findByText('app /recipes/5')).toBeTruthy()
+      expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).inviteCode).toBe('ABC23')
     })
 
     it('on 403 INVITE_INVALID marks the code field and focuses it', async () => {
