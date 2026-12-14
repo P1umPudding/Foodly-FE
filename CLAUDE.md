@@ -134,7 +134,7 @@ There's no server code and no secrets in the repo.
   `--vv-inset`, for `BottomSheet`). `useSocketStatus` belongs to the future live editing: `ConnectionDot`
   (not rendered in the shell today) shows connected whenever the mock responder
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
-- `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `recipe/`, `shell/`
+- `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `recipe/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Profile`, `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind

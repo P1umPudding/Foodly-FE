@@ -1,0 +1,136 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { TooltipProvider } from '@postxl/ui-components'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RecipeDetail } from './RecipeDetail'
+import { foodly } from '../api'
+import { setViewport } from '../test/viewport'
+import type { Recipe } from '../api/protocol'
+
+vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
+vi.mock('react-router', () => ({
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useLocation: () => ({ key: 'default' }),
+  useParams: () => ({ id: '5' }),
+  useNavigate: () => vi.fn(),
+  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+}))
+
+const me = vi.hoisted(() => ({ id: 1 }))
+const USERS = [
+  { id: 1, name: 'Kolja', profilePicture: null },
+  { id: 2, name: 'Mara', profilePicture: null },
+]
+vi.mock('../catalog/CatalogProvider', () => ({
+  useRefreshCategories: () => vi.fn(),
+  useTags: () => ({ byId: {}, status: 'ready' }),
+  useCurrentUserId: () => me.id,
+  useUsers: () => [],
+  useUserLookup: (id: number) => ({ user: USERS.find((u) => u.id === id), unknown: false }),
+  useUsersSettled: (ids: number[]) => ({ users: USERS.filter((u) => ids.includes(u.id)), settled: true }),
+}))
+
+const offline = vi.hoisted(() => ({ value: false }))
+vi.mock('../hooks/useOffline', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../hooks/useOffline')>()),
+  useOffline: () => offline.value,
+}))
+
+function recipe(over: Partial<Recipe> = {}): Recipe {
+  return {
+    id: 5,
+    owner: 1,
+    editors: [],
+    viewers: [],
+    createdAt: null,
+    updatedAt: null,
+    myAccessSince: null,
+    name: 'Suppe',
+    tags: [],
+    source: null,
+    rating: [],
+    time: null,
+    workMinutes: null,
+    overallMinutes: null,
+    sizeNumber: null,
+    sizeText: null,
+    notes: [],
+    mainImage: null,
+    images: [],
+    sections: [],
+    ...over,
+  }
+}
+
+function renderDetail() {
+  render(
+    <TooltipProvider>
+      <RecipeDetail />
+    </TooltipProvider>,
+  )
+}
+
+beforeEach(() => {
+  setViewport(1200)
+  me.id = 1
+  offline.value = false
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('RecipeDetail Teilen (#480)', () => {
+  // AC 1
+  it.each([
+    ['editor', recipe({ owner: 2, editors: [1] })],
+    ['viewer', recipe({ owner: 2, viewers: [1] })],
+  ])('shows no Teilen button to an %s', async (_role, r) => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(r)
+    renderDetail()
+    await screen.findByRole('heading', { level: 1, name: 'Suppe' })
+    expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
+  })
+
+  it('puts Teilen first in the head for the owner and shows the new state after saving', async () => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+    vi.spyOn(foodly, 'searchUsers').mockResolvedValue([USERS[1]])
+    vi.spyOn(foodly, 'setEditors').mockResolvedValue({ editors: [2], viewers: [] })
+    vi.spyOn(foodly, 'setViewers').mockResolvedValue({ editors: [2], viewers: [] })
+    renderDetail()
+    const share = await screen.findByRole('button', { name: 'Teilen' })
+    const copy = screen.getByRole('button', { name: 'Kopie erstellen' })
+    expect(share.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('img', { name: 'kollaborativ' })).toBeNull()
+
+    fireEvent.click(share)
+    fireEvent.change(await screen.findByLabelText('Person hinzufügen'), { target: { value: 'ma' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Mara hinzufügen' }, { timeout: 2000 }))
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Rolle von Mara' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: /^Bearbeiter/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    screen.getByRole('img', { name: 'kollaborativ' })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Teilen' })))
+  })
+
+  it('keeps Teilen visible but inert offline, with the reason', async () => {
+    offline.value = true
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    renderDetail()
+    const share = await screen.findByRole('button', { name: 'Teilen' })
+    expect(share.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(share.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Teilen geht nur online.',
+    )
+    fireEvent.click(share)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('is an icon button on the phone', async () => {
+    setViewport(390)
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    renderDetail()
+    const share = await screen.findByRole('button', { name: 'Teilen' })
+    expect(share.className).toContain('phone:size-10')
+    expect(share.querySelector('.phone\\:hidden')?.textContent).toBe('Teilen')
+  })
+})

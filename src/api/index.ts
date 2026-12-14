@@ -70,6 +70,7 @@ import type {
   Recipe,
   RecipeId,
   RecipePreview,
+  RecipeMembers,
   RecipeSearchQuery,
   Tag,
   RecognizedRecipe,
@@ -709,9 +710,23 @@ export const foodly = {
     )
   },
 
-  // Groups have no backend yet (backend #13, plan.md B12) and creating them is out of scope, so there's no stub:
-  // REST has none. The UI checks groupsSupported and shows a "coming soon" placeholder instead.
-  listGroups: (): Promise<Group[]> => (USE_MOCKS ? socket.request<Group[]>('groups.list') : Promise.resolve([])),
+  // Sharing needs the server and only the owner may do it (#479, F3 a). Each call replaces one list; editors and
+  // viewers exclude each other, so the answer carries both. A cached copy takes the new lists.
+  setEditors: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> => shareRecipe(id, 'editors', userIds),
+  setViewers: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> => shareRecipe(id, 'viewers', userIds),
+
+  // Name search for the people picker. The server leaves the searching user out.
+  searchUsers: async (q: string): Promise<User[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<User[]>('users.search', { q })
+      : rest.get<{ data: User[] }>(`/users/search?q=${encodeURIComponent(q)}&limit=10`).then((r) => r.data)
+  },
+
+  // Groups the user owns or is a member of, by name (#479). The rest of the groups UI still checks groupsSupported
+  // until it runs against REST (#481).
+  listGroups: (): Promise<Group[]> =>
+    USE_MOCKS ? socket.request<Group[]>('groups.list') : rest.get<{ data: Group[] }>('/groups').then((r) => r.data),
   // null for an unknown group or one the user isn't in.
   getGroup: (id: GroupId): Promise<Group | null> =>
     USE_MOCKS ? socket.request<Group | null>('groups.get', { id }) : Promise.resolve(null),
@@ -727,6 +742,21 @@ export const foodly = {
     requireOnline()
     return USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file)
   },
+}
+
+async function shareRecipe(id: RecipeId, list: 'editors' | 'viewers', userIds: UserId[]): Promise<RecipeMembers> {
+  requireOnline()
+  const members = USE_MOCKS
+    ? await socket.request<RecipeMembers>('recipes.share', { id, list, userIds })
+    : await rest.put<RecipeMembers>(`/recipes/${id}/${list}`, { userIds })
+  const userId = currentUserId()
+  if (userId !== null && offlineEnabled())
+    inBackground(
+      readCachedRecipe(userId, id)
+        .then((cached) => cached && cacheRecipe(userId, { ...cached, ...members }, { onlyIfCached: true }))
+        .catch(ignore),
+    )
+  return members
 }
 
 // The backend answers 422 beyond 100 ids or a 2 KB query (100 ids of up to 19 digits stay just under).

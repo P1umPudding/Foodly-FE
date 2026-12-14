@@ -146,6 +146,10 @@ export type Group = {
   members: UserId[]
 }
 
+// PUT /recipes/:id/editors and /viewers take { userIds } and answer both lists: they exclude each other, so one PUT
+// can move a user out of the other list.
+export type RecipeMembers = { editors: UserId[]; viewers: UserId[] }
+
 // --- REST wire additions -------------------------------------------------
 
 // List projection returned by GET /recipes and POST /recipes/search. Carries no

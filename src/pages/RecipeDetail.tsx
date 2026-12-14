@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ChefHat, Clock, Copy, ListChecks, MoreHorizontal, Pencil, Trash2, Users } from 'lucide-react'
 import {
@@ -43,7 +43,9 @@ import { Lightbox } from '../components/recipe/Lightbox'
 import { TriggerButton } from '../components/TriggerButton'
 import { Page } from '../components/shell/Page'
 import { RecipeCategoryChips } from '../components/category/RecipeCategoryChips'
-import type { Recipe, UserId } from '../api/protocol'
+import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
+import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
+import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
 import { formatRecipeTimes } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
@@ -67,7 +69,14 @@ function isUrl(s: string): boolean {
 export function RecipeDetail() {
   const { id } = useParams()
   const recipeId = Number(id)
-  const { status, data: recipe, error, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
+  const { status, data: loaded, error, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
+  // The lists a share just saved (#480): the head shows them at once, without reloading the recipe. Tied to the
+  // loaded object, so the next load (another recipe, a retry) brings its own lists.
+  const [shared, setShared] = useState<{ base: Recipe; members: RecipeMembers } | null>(null)
+  const recipe = useMemo(
+    () => (loaded && shared?.base === loaded ? { ...loaded, ...shared.members } : loaded),
+    [loaded, shared],
+  )
   // A temp id (offline-created, < 0) whose create the server refused: only those conflict entries carry a tempId (#392).
   // The read loads the queue before it fails, so the entry is known by the time the error shows.
   const conflicts = useOfflineConflicts()
@@ -162,7 +171,14 @@ export function RecipeDetail() {
           <HeaderCrumbName name={plainName} />
           <HeaderActions>
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7). Editors get the pencil
-                there; viewers get "Kopie erstellen" in its place, their way to an editable version. */}
+                there; viewers get "Kopie erstellen" in its place, their way to an editable version. Order:
+                Teilen · Kopie erstellen · Bearbeiten (redesign README). */}
+            {owner && (
+              <ShareRecipeButton
+                recipe={recipe}
+                onSaved={(members) => loaded && setShared({ base: loaded, members })}
+              />
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton
@@ -380,6 +396,7 @@ export function RecipeDetail() {
                 <Rating recipe={ratedRecipe?.id === recipe.id ? ratedRecipe : recipe} onChange={setRatedRecipe} />
                 <RecipeTime recipe={recipe} />
                 <RecipeOrigin recipe={recipe} me={currentUserId} />
+                <RoleCollabIndicator recipe={recipe} />
               </div>
 
               {recipe.tags.length > 0 && (

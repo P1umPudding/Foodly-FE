@@ -310,6 +310,13 @@ export function useUsers(ids: readonly UserId[]): User[] {
   }, [key, request])
   return ids.flatMap((id) => (byId[id] ? [byId[id]] : []))
 }
+// Like useUsers, plus `settled`: every lookup has answered (found, not found or failed), so a caller can show
+// skeletons until then without waiting forever on an unknown id.
+export function useUsersSettled(ids: readonly UserId[]): { users: User[]; settled: boolean } {
+  const { byId, missing } = useCatalog().users
+  const users = useUsers(ids)
+  return { users, settled: ids.every((id) => byId[id] || missing.has(id)) }
+}
 export function useCurrentUserId(): UserId | null {
   return useCatalog().me?.id ?? null
 }

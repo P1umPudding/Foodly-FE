@@ -1,0 +1,48 @@
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { foodly } from './index'
+import { jsonResponse, seedSession } from '../test/auth'
+
+// The mode is read when the modules load, so pin REST before the imports run.
+vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
+afterAll(() => vi.unstubAllEnvs())
+
+beforeEach(() => {
+  seedSession()
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+const callsOf = (spy: { mock: { calls: unknown[][] } }) =>
+  spy.mock.calls.map(([url, init]) => {
+    const req = init as RequestInit | undefined
+    return { url: String(url), method: req?.method ?? 'GET', body: req?.body ? JSON.parse(String(req.body)) : null }
+  })
+
+it('setEditors and setViewers PUT the list and answer both lists', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(() => Promise.resolve(jsonResponse(200, { editors: [2], viewers: [3] })))
+  await expect(foodly.setEditors(5, [2])).resolves.toEqual({ editors: [2], viewers: [3] })
+  await foodly.setViewers(5, [3])
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/5/editors', method: 'PUT', body: { userIds: [2] } },
+    { url: '/api/v1/recipes/5/viewers', method: 'PUT', body: { userIds: [3] } },
+  ])
+})
+
+it('searchUsers asks /users/search with the encoded term', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(jsonResponse(200, { data: [{ id: 2, name: 'Mara', profilePicture: null }] }))
+  await expect(foodly.searchUsers('Ma ra')).resolves.toEqual([{ id: 2, name: 'Mara', profilePicture: null }])
+  expect(callsOf(fetchSpy)[0].url).toBe('/api/v1/users/search?q=Ma%20ra&limit=10')
+})
+
+it('listGroups reads GET /groups', async () => {
+  const group = { id: 1, name: 'WG', owner: 1, members: [2] }
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(200, { data: [group] }))
+  await expect(foodly.listGroups()).resolves.toEqual([group])
+  expect(callsOf(fetchSpy)[0].url).toBe('/api/v1/groups')
+})
