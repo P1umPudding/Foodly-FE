@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { TooltipProvider } from '@postxl/ui-components'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import { jsonResponse, jwt } from '../test/auth'
@@ -168,7 +168,11 @@ describe('Register', () => {
     function renderRegisterAt(path: string) {
       const Url = () => {
         const { pathname, search } = useLocation()
-        return <p data-testid="url">{pathname + search}</p>
+        return (
+          <p data-testid="url" data-navigation={useNavigationType()}>
+            {pathname + search}
+          </p>
+        )
       }
       return render(
         <TooltipProvider>
@@ -198,6 +202,8 @@ describe('Register', () => {
     it('shows the URL as /register after a link with only the code', () => {
       renderRegisterAt('/register?code=abc12')
       expect(screen.getByTestId('url').textContent).toBe('/register')
+      // Replaced, not pushed: Back must not lead to the URL with the code.
+      expect(screen.getByTestId('url').dataset.navigation).toBe('REPLACE')
     })
 
     it('still has the code after a reload without it in the URL', () => {

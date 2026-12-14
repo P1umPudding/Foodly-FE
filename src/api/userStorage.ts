@@ -1,7 +1,7 @@
 // Signing out leaves no per-user data in localStorage (#502): list state, timers, stub data and whatever comes next
 // under a `foodly` key. Device settings stay, and so do the keys their own code clears (session, offline owner).
 // An expired session keeps everything, so the same user can go on offline; another user's sign-in already resets
-// what is per-user (keyed by user id, or claimed anew like the offline store).
+// what is per-user (keyed by user id, or claimed anew like the offline store). Called by foodly.auth.signOut only.
 const KEEP = new Set([
   'foodly-theme',
   'foodly:sidebar-collapsed',

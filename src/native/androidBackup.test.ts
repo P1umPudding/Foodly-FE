@@ -1,5 +1,6 @@
 // The session tokens live in Capacitor Preferences (CapacitorStorage.xml) and must stay out of Android's cloud backup
-// and device transfer (#342), and so must the WebView data: offline store and localStorage (#502). Guards the hand-written rules against an edit or a regenerated Android project.
+// and device transfer (#342), and so must the WebView data: offline store and localStorage (#502). Guards the
+// hand-written rules against an edit or a regenerated Android project.
 import { describe, expect, it } from 'vitest'
 import manifestRaw from '../../android/app/src/main/AndroidManifest.xml?raw'
 import backupRulesRaw from '../../android/app/src/main/res/xml/backup_rules.xml?raw'

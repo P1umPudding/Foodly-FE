@@ -156,10 +156,8 @@ if (!USE_MOCKS) {
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    if (event?.reason === 'signed-out') {
-      clearUserStorage()
-      inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
-    } else if (userId !== null && userId !== cachesFor)
+    if (event?.reason === 'signed-out') inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
+    else if (userId !== null && userId !== cachesFor)
       inBackground(claimOfflineCache(userId, resetOfflineState).catch(() => {}))
     cachesFor = userId
   })
@@ -182,6 +180,8 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
+    // Only here, not for a sign-out reported by another tab: that may be an expiry there (auth.ts, onStorage), which
+    // keeps the user's data. localStorage is shared, so the tab that signs out clears it for all of them.
     clearUserStorage()
     inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
     return session.signOut()

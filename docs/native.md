@@ -296,16 +296,18 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
     `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
   - App starten, anmelden, im Profil das Theme auf Dunkel stellen, mit Home in den Hintergrund schicken und etwa
     10 s warten (die WebView schreibt verzögert). Nicht `am force-stop`: Eine gestoppte App überspringt das Backup.
-  - `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview` und `CapacitorStorage.xml` sind da.
+  - Vorher einen Timer stellen (dessen Benachrichtigungsdaten werden weiter gesichert und belegen die Wiederherstellung).
+    `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview`, `CapacitorStorage.xml` und
+    weitere Dateien in `shared_prefs` sind da (notieren).
   - `adb shell bmgr enable true`, `adb shell bmgr list transports`, dann
     `adb shell bmgr transport com.android.localtransport/.LocalTransport` (der Stern in `list transports` muss
     danach dort stehen), `adb shell bmgr backupnow io.github.p1umpudding.foodly` (meldet „Success“).
   - `adb uninstall io.github.p1umpudding.foodly`, `adb install android/app/build/outputs/apk/debug/app-debug.apk`
     (stellt automatisch wieder her; sonst `adb shell bmgr restore <token> io.github.p1umpudding.foodly`, Token aus
     `adb shell bmgr list sets`).
-  - Erwartet, vor dem ersten Start: `adb shell bmgr list sets` zeigt den Satz (die Sicherung lief), `run-as … ls .
-    shared_prefs` zeigt weder `app_webview` noch `CapacitorStorage.xml`. Beim Start: Anmeldeseite (abgemeldet), Theme
-    wieder hell (es liegt im WebView-Speicher).
+  - Erwartet, vor dem ersten Start: `run-as … ls . shared_prefs` zeigt die übrigen notierten Dateien in
+    `shared_prefs` wieder (die Wiederherstellung lief), aber weder `app_webview` noch `CapacitorStorage.xml`. Beim
+    Start: Anmeldeseite (abgemeldet), Theme wieder hell (es liegt im WebView-Speicher).
   - API ≥ 31, Geräteübertragung (auf API ≤ 30 deckt `backup_rules.xml` sie mit ab, kein eigener Test): vor
     `backupnow` `adb shell settings put secure backup_local_transport_parameters "is_encrypted=true,is_device_transfer=true"`,
     sonst gleich; danach `adb shell settings delete secure backup_local_transport_parameters`.

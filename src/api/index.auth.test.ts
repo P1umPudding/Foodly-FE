@@ -97,15 +97,13 @@ describe('foodly.auth in REST mode', () => {
     expect(keys()).toEqual([...deviceKeys, 'other-app'].sort())
   })
 
-  it('a sign-out in another tab removes them too', async () => {
+  it('a sign-out reported by another tab keeps them: it may be an expiry there', async () => {
     const { foodly } = await signedInWithCaches()
     seedKeys()
     localStorage.removeItem('foodly.auth')
     window.dispatchEvent(new StorageEvent('storage', { key: 'foodly.auth', newValue: null }))
     expect(foodly.auth.session()).toBeNull()
-    // The offline store (and with it its owner key) is cleared in the background.
-    await (await import('./index')).settleOfflineWrites()
-    expect(keys()).toEqual([...deviceKeys, 'other-app'].sort())
+    for (const key of userKeys) expect(localStorage.getItem(key)).toBe('1')
   })
 
   it('an expired session keeps them for the same user', async () => {
