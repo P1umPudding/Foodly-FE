@@ -1,17 +1,17 @@
 # Deploy über `production` — Issue-Plan (BD1, BD2)
 
 > Entscheidung: `docs/decisions/0007-production-branch-deploy.md` (Kolja, 2026-12-14). Anleitung: `docs/deployment.md`.
-> BD1 und BD2 sind Issue-Texte; der Titel ist jeweils die Überschrift ohne „BDx —“. BD1 und BD2 sind unabhängig und
+> BD1 und BD2 sind Issue-Texte (angelegt als #483, #484; Docs-PR #482); der Titel ist jeweils die Überschrift ohne „BDx —“. BD1 und BD2 sind unabhängig und
 > können parallel laufen. Abschnitt „Für Kolja“ ist kein Issue.
 
 | # | Titel | Repo | Labels | Hängt an |
 |---|---|---|---|---|
-| BD1 | Backend: Commit in /health und Auto-Update der VM aus `production` | BE | `agent-ready`, `backend` | – (bei Konflikt in `health.rs`/`02_API_Design.md` nach Kette A rebasen) |
-| BD2 | deploy-fe.sh: Deploy auch von `production`, für den Workflow vorbereitet | FE | `agent-ready` | – |
+| BD1 (#483) | Backend: Commit in /health und Auto-Update der VM aus `production` | BE | `agent-ready`, `backend` | – (bei Konflikt in `health.rs`/`02_API_Design.md` nach Kette A rebasen) |
+| BD2 (#484) | deploy-fe.sh: Deploy auch von `production`, für den Workflow vorbereitet | FE | `agent-ready` | – |
 
 ---
 
-## BD1 — Backend: Commit in /health und Auto-Update der VM aus `production`
+## BD1 (#483) — Backend: Commit in /health und Auto-Update der VM aus `production`
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-14-production-deploy.md`, Entscheidung 0007.
 > Backend-PR an `Stortox/foodly-backend` (Branch `agent/issue-<n>` von `main`), Issue verlinkt ihn. Lokale Checks: `scripts/check.sh`. Keine GitHub Actions.
@@ -55,7 +55,7 @@ welcher Commit läuft. Relevanter Code: `src/api/rest/health.rs`, `Dockerfile`, 
 
 ---
 
-## BD2 — deploy-fe.sh: Deploy auch von `production`, für den Workflow vorbereitet
+## BD2 (#484) — deploy-fe.sh: Deploy auch von `production`, für den Workflow vorbereitet
 
 > Aus dem Plan `docs/superpowers/plans/2026-12-14-production-deploy.md`, Entscheidung 0007.
 > **Keine Workflow-Datei anlegen** (`.github/workflows/` bleibt für Agenten tabu, die Datei committet Kolja).
@@ -96,7 +96,7 @@ Skript bei Push auf `production` auf (dort gibt es keine `.env.deploy.local`; We
    `CF_PAGES_PROJECT=<Projektname>`.
 3. **Branches anlegen:** in beiden Repos `production` auf dem aktuellen `main` (GitHub → Branches → New branch).
    Optional Branch-Schutz: nur per PR.
-4. **Workflow-Datei** (nach dem Merge von BD2) mit Claude auf dem Laptop auf `main` committen, Inhalt:
+4. **Workflow-Datei** (nach dem Merge von BD2 #484) mit Claude auf dem Laptop auf `main` committen, Inhalt:
 
 ```yaml
 # Only exception to decision 0004 (see 0007): deploys the frontend on push to production. No CI here.
@@ -129,4 +129,4 @@ jobs:
 
    Danach `main` nach `production`
    mergen, damit die Datei auch dort liegt (der Workflow läuft aus dem `production`-Stand).
-5. **VM:** nach dem Merge von BD1 einmal `deploy/README.md` folgen (Timer einschalten).
+5. **VM:** nach dem Merge von BD1 #483 einmal `deploy/README.md` folgen (Timer einschalten).
