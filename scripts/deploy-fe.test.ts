@@ -22,7 +22,11 @@ const sh = (args: string[], env: Record<string, string> = {}) =>
     },
   })
 const git = (...args: string[]) => {
-  const result = sh(['-c', `git ${args.map((a) => `'${a}'`).join(' ')}`])
+  const result = spawnSync('git', args, {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '', HOME: dir, GIT_CONFIG_NOSYSTEM: '1' },
+  })
   if (result.status !== 0) throw new Error(result.stderr)
   return result.stdout.trim()
 }
@@ -59,7 +63,9 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-describe('deploy-fe.sh', () => {
+// Runs under the default jsdom environment: the shared setup file needs DOM globals. Each case spawns bash and git, so
+// a generous timeout keeps slow machines from flaking.
+describe('deploy-fe.sh', { timeout: 15_000 }, () => {
   it('uploads from production to the Pages production branch with the real commit', () => {
     git('checkout', '-q', '-b', 'production')
     const result = deploy()
