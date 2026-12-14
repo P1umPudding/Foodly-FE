@@ -1,5 +1,5 @@
 // The shell's navigation model: which destinations exist and how nav links address the recipe list.
-import { BookOpen, House, type LucideIcon } from 'lucide-react'
+import { BookOpen, House, Users, type LucideIcon } from 'lucide-react'
 import { DEFAULT_STATE, type ListState, type RoleFilter } from '../../list/state'
 import { fromSearchParams, toSearchParams } from '../../list/url'
 
@@ -9,6 +9,7 @@ export type NavDestination = { label: string; path: string; icon: LucideIcon }
 export const NAV_DESTINATIONS: NavDestination[] = [
   { label: 'Start', path: '/', icon: House },
   { label: 'Rezepte', path: '/recipes', icon: BookOpen },
+  { label: 'Gruppen', path: '/groups', icon: Users },
 ]
 
 export type ViewPrefs = Pick<ListState, 'sortKey' | 'sortDir' | 'detail' | 'grouped'>
@@ -51,6 +52,18 @@ export function inRecipesSection(pathname: string): boolean {
   return pathname === '/recipes' || pathname.startsWith('/recipes/') || isCategoryPage(pathname)
 }
 
+// A group's page belongs to "Gruppen" (#495).
+export function inGroupsSection(pathname: string): boolean {
+  return pathname === '/groups' || pathname.startsWith('/groups/')
+}
+
+// Whether a destination is highlighted: its own page, or a page inside its section.
+export function inSection(pathname: string, path: string): boolean {
+  if (path === '/recipes') return inRecipesSection(pathname)
+  if (path === '/groups') return inGroupsSection(pathname)
+  return pathname === path
+}
+
 // A route id as a category id; anything but a plain positive integer is no category.
 export function parseNumericId(param: string | undefined): number | null {
   return param !== undefined && /^\d+$/.test(param) ? Number(param) : null
@@ -69,6 +82,7 @@ export function routeTitle(pathname: string): string {
   if (pathname === '/recipes/new/photo') return 'Rezept aus Foto'
   if (/^\/recipes\/[^/]+\/edit$/.test(pathname)) return 'Rezept bearbeiten'
   if (pathname === '/categories') return 'Kategorien'
+  if (pathname === '/groups') return 'Gruppen'
   if (pathname === '/profile') return 'Profil & Einstellungen'
   if (pathname === '/glossary') return 'Abkürzungen & Mengen'
   return ''

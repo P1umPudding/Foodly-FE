@@ -6,6 +6,7 @@ import {
   activeCategoryId,
   categoryPageHref,
   inRecipesSection,
+  inSection,
   listHref,
   navPrefs,
   parseCategoryId,
@@ -15,11 +16,28 @@ import {
 const defaults = { sortKey: 'name', sortDir: 'asc', detail: 'detailed', grouped: true } as const
 
 describe('NAV_DESTINATIONS', () => {
-  it('lists Start before Rezepte', () => {
+  it('lists Start, Rezepte, then Gruppen', () => {
     expect(NAV_DESTINATIONS.map((d) => [d.label, d.path])).toEqual([
       ['Start', '/'],
       ['Rezepte', '/recipes'],
+      ['Gruppen', '/groups'],
     ])
+  })
+})
+
+describe('inSection', () => {
+  it('highlights Gruppen on the overview and on a group page, nowhere else', () => {
+    expect(inSection('/groups', '/groups')).toBe(true)
+    expect(inSection('/groups/4', '/groups')).toBe(true)
+    expect(inSection('/groupsx', '/groups')).toBe(false)
+    expect(inSection('/recipes', '/groups')).toBe(false)
+  })
+
+  it('keeps Rezepte on its section and Start on / only', () => {
+    expect(inSection('/categories/2', '/recipes')).toBe(true)
+    expect(inSection('/groups/4', '/recipes')).toBe(false)
+    expect(inSection('/', '/')).toBe(true)
+    expect(inSection('/groups', '/')).toBe(false)
   })
 })
 
@@ -123,6 +141,8 @@ describe('routeTitle', () => {
   it('names the shell routes', () => {
     expect(routeTitle('/')).toBe('Start')
     expect(routeTitle('/recipes')).toBe('Rezepte')
+    expect(routeTitle('/groups')).toBe('Gruppen')
+    expect(routeTitle('/groups/3')).toBe('')
     expect(routeTitle('/recipes/new')).toBe('Neues Rezept')
     expect(routeTitle('/recipes/7')).toBe('')
     expect(routeTitle('/recipes/7/edit')).toBe('Rezept bearbeiten')

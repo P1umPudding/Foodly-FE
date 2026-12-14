@@ -42,13 +42,18 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Groups', () => {
   it('lists the groups from GET /groups by name; there is no „Gruppen kommen bald“ any more', async () => {
-    vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ ...group, id: 2, name: 'Zelt', members: [3] }, group])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([
+      { ...group, id: 2, name: 'Zelt', owner: 3, members: [3, 4] },
+      group,
+    ])
     renderTile()
     const region = await screen.findByRole('region', { name: 'Gruppen' })
-    const links = await within(region).findAllByRole('link')
-    // The owner counts once although also listed as member.
-    expect(links.map((l) => l.textContent)).toEqual(['WG Küche2 Mitglieder', 'Zelt2 Mitglieder'])
+    const list = await within(region).findByRole('list', { name: 'Meine Gruppen' })
+    const links = within(list).getAllByRole('link')
+    // The owner counts once although also listed as member. Mine say so; another owner's name shows once known.
+    expect(links.map((l) => l.textContent)).toEqual(['WG Küche2 Mitglieder · von dir', 'Zelt2 Mitglieder · von Kolja'])
     expect(links[0].getAttribute('href')).toBe('/groups/1')
+    expect(within(region).getByRole('link', { name: 'Alle Gruppen' }).getAttribute('href')).toBe('/groups')
     within(region).getByRole('button', { name: 'Neue Gruppe' })
     expect(screen.queryByText('Gruppen kommen bald.')).toBeNull()
     expect(screen.queryByText('Noch nichts zu sehen')).toBeNull()
@@ -72,7 +77,9 @@ describe('Groups', () => {
     renderTile()
     const region = await screen.findByRole('region', { name: 'Gruppen' })
     fireEvent.click(await within(region).findByRole('button', { name: /erneut/i }))
-    await waitFor(() => expect(within(region).getAllByRole('link')).toHaveLength(1))
+    await waitFor(() =>
+      expect(within(within(region).getByRole('list', { name: 'Meine Gruppen' })).getAllByRole('link')).toHaveLength(1),
+    )
     expect(list).toHaveBeenCalledTimes(2)
   })
 

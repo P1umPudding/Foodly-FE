@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,6 +56,8 @@ function renderAt(entry: string) {
                 <Route path="/categories" element={<p>categories page</p>} />
                 <Route path="/categories/:id" element={<p>category page</p>} />
                 <Route path="/profile" element={<p>profile page</p>} />
+                <Route path="/groups" element={<p>groups page</p>} />
+                <Route path="/groups/:id" element={<p>group page</p>} />
               </Routes>
             </AppShell>
           </MemoryRouter>
@@ -103,6 +105,19 @@ describe('AppShell on the desktop', () => {
     // phone-only pieces are absent
     expect(screen.getAllByRole('navigation', { name: 'Hauptnavigation' })).toHaveLength(1)
     expect(screen.queryByRole('link', { name: 'Profil & Einstellungen' })).toBeNull()
+  })
+
+  it('lists Gruppen after Rezepte, leading to /groups and current there and on a group page (#495)', () => {
+    renderAt('/groups/3')
+    const links = within(mainNav()).getAllByRole('link')
+    expect(links.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Gruppen'])
+    const groups = within(mainNav()).getByRole('link', { name: 'Gruppen' })
+    expect(groups.getAttribute('aria-current')).toBe('location')
+    expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBeNull()
+    fireEvent.click(groups)
+    screen.getByText('groups page')
+    expect(within(mainNav()).getByRole('link', { name: 'Gruppen' }).getAttribute('aria-current')).toBe('page')
+    expect(within(screen.getByRole('banner')).getByText('Gruppen'))
   })
 
   it('marks Start current on / only', () => {
@@ -458,6 +473,19 @@ describe('AppShell on the phone', () => {
     expect(banner.queryByText('Start')).toBeNull()
     banner.getByRole('link', { name: 'Profil & Einstellungen' })
     expect(screen.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
+  })
+
+  it('has three tabs plus the avatar; Gruppen is current on /groups and on a group page (#495)', () => {
+    renderAt('/groups')
+    const tabs = within(mainNav()).getAllByRole('link')
+    expect(tabs.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Gruppen'])
+    expect(tabs[2].getAttribute('href')).toBe('/groups')
+    expect(tabs[2].getAttribute('aria-current')).toBe('page')
+    screen.getByRole('link', { name: 'Profil & Einstellungen' })
+    cleanup()
+    renderAt('/groups/3')
+    expect(within(mainNav()).getByRole('link', { name: 'Gruppen' }).getAttribute('aria-current')).toBe('location')
+    expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBeNull()
   })
 
   it('does not mark Start current on the list', () => {

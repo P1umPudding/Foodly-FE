@@ -150,8 +150,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   „Kategorien ›“ und „Abmelden“ in Rot (nur REST). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
   `/profile` ist eine Hauptseite (kein Zurück-Pfeil, kein Avatar, Handy-Titel „Profil“);
   Elternseite von `/categories` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
-- **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`) und Rezepte (`/recipes`). Planer, Einkauf,
-  Gruppen kommen in Leiste und Tabs, wenn ihre Phase kommt – keine Platzhalter-Einträge.
+- **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`) und Gruppen (`/groups`,
+  #495; aktiv auch auf einer Gruppenseite). Planer und Einkauf kommen in Leiste und Tabs, wenn ihre Phase kommt –
+  keine Platzhalter-Einträge.
 - **Zurück folgt dem Verlauf;** ohne Verlauf (Direktlink) zur logischen Elternseite (Rezept → Rezepte).
 - **Ein Filter filtert nur**, er navigiert nie. Zur Kategorie-Seite führen Seitenleiste, Start-Kacheln und
   „Öffnen ›“ am Gruppenkopf.

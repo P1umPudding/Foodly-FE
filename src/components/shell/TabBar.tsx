@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { cn } from '@postxl/ui-components'
-import { SHELL_NAV_STATE, NAV_DESTINATIONS, currentFor, inRecipesSection } from './nav'
+import { SHELL_NAV_STATE, NAV_DESTINATIONS, currentFor, inSection } from './nav'
 import { useNavState } from './useNavState'
 
 // Phone navigation (below 761 px): the same destinations as the sidebar, icon + label.
@@ -16,7 +16,7 @@ export function TabBar() {
       {/* No category entries here, so unlike the sidebar "Rezepte" stays current on a category view. A plain Link:
           NavLink drops aria-current whenever its own route doesn't match, and /recipes doesn't match a category page. */}
       {NAV_DESTINATIONS.map(({ label, path, icon: Icon }) => {
-        const active = path === '/recipes' ? inRecipesSection(pathname) : pathname === path
+        const active = inSection(pathname, path)
         return (
           <Link
             key={path}
