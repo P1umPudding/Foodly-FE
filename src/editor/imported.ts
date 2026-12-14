@@ -12,8 +12,8 @@ export type ImportInfo = { kind: 'photo' | 'url'; source?: string }
 export type ImportedDraft = {
   // Only what the import found; the rest comes from an empty draft.
   draft: Partial<Draft>
-  // URL imports may bring it (schema.org), per portion; the editor has no field for it and saves it once after
-  // Anlegen (foodly.saveImportedNutrition).
+  // URL imports may bring it (schema.org), per portion; the editor has no field for it and sends it once with
+  // Anlegen (in the create body).
   nutrition?: Nutrition | null
   info: ImportInfo
   // The source's recipe image (#394): the editor downloads and uploads it after the dialog closed. Only on the direct
@@ -25,6 +25,14 @@ export type ImportedDraft = {
 }
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
+
+// What the backend accepts: every value a finite number >= 0. Anything else would fail the whole create (422).
+export function sendableNutrition(nutrition: Nutrition | null | undefined): nutrition is Nutrition {
+  if (!nutrition) return false
+  const values = [nutrition.kcal, nutrition.fat, nutrition.carbs, nutrition.protein]
+  for (const key of ['sugar', 'fiber', 'salt'] as const) if (nutrition[key] !== undefined) values.push(nutrition[key])
+  return values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

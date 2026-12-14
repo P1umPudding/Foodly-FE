@@ -27,18 +27,18 @@ Namen kommen seitdem über `foodly.getUsers` → `GET /users?ids=`.)
    Ausnahme: die persönliche Notiz (#348) und Kommentare (#349) haben gar kein Backend; der
    Mock-Handler speichert sie ebenfalls im Stub-Speicher, damit sie auch im Mock einen Reload überstehen.
 3. **Register:** `src/api/stubs.ts` exportiert `STUBBED` (Menge der Features,
-   z. B. `'ratings' | 'sharing' | 'groups' | 'addedAt'`) und
+   z. B. `'myNotes' | 'comments' | 'myUnits'`) und
    `isStubbed(feature)`. Im Mock-Modus ist nichts „gestubbt“ (alles ist Mock).
    `'myUnits'` (#350, Folge #379): Einheiten der eigenen Rezepte fürs Glossar, im REST-Modus beim Öffnen
    eigener Rezepte gemerkt plus Offline-Cache, also unvollständig.
-   `'nutrition'` (#358): Nährwerte aus einem URL-Import (`Recipe.nutrition`), einmal nach dem Anlegen unter
-   `foodly.stub.nutrition` nach Rezept-ID gespeichert und beim Lesen eingemischt (Server-Werte haben Vorrang); sie
-   landen auch im Offline-Cache und gehen mit dem lokalen Speicher verloren.
+   `'ratings'` und `'nutrition'` (#358) sind seit #476 keine Stubs mehr: Bewertungen gehen über
+   `PUT`/`DELETE /recipes/{id}/ratings/me`, Nährwerte eines Imports im `POST`-Body (Fork #475). Alte Daten unter
+   `foodly.stub.ratings` / `foodly.stub.nutrition` werden nicht mehr gelesen und nicht hochgeladen.
    `'recognizeRecipe'` (#359, Backend #28): Texterkennung auf Rezeptfotos; im REST-Modus ein leeres Ergebnis,
    die Prüf-Ansicht wird damit zum Formular für die manuelle Eingabe.
 4. **Sichtbar mit Hinweis:** Gestubbte Funktionen sind in der UI bedienbar und
    tragen einen kleinen Hinweis „Demo“ (eine gemeinsame Komponente, z. B.
-   `<DemoHint feature="ratings" />`, rendert nur bei `isStubbed`). Text: „Demo:
+   `<DemoHint feature="myNotes" />`, rendert nur bei `isStubbed`). Text: „Demo:
    wird noch nicht gespeichert“ bzw. „…nur in diesem Browser gespeichert“.
 5. **Bilder** (erledigt durch FE #144, 2026-11: Liste, Detail und Editor zeigen
    im REST-Modus die echten Bilder über `GET /images/{hash}`; der Stub ist entfernt):

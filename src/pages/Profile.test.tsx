@@ -37,11 +37,10 @@ describe('Profile', () => {
     screen.getByText('K')
   })
 
-  // #304: the mockup's „42 Rezepte“ needs a count no loaded data holds (B19), so the head shows none and the page
-  // must not fetch one. The catalog is mocked here, so this covers the page itself.
-  it('shows no recipe count and sends no request', async () => {
+  // B19 (F4 = own recipes): the head counts them with one request, and the page asks nothing else.
+  it('shows the own recipe count and sends no other request', async () => {
     const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter(
-      (k): k is RequestMethod => k !== 'auth' && k !== 'offline',
+      (k): k is RequestMethod => k !== 'auth' && k !== 'offline' && k !== 'countMyRecipes',
     )
     const spies = [
       ...methods.map((k) => vi.spyOn(foodly, k)),
@@ -50,10 +49,29 @@ describe('Profile', () => {
       vi.spyOn(foodly.auth, 'signOut'),
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected')),
     ]
+    const count = vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(12)
+    renderProfile()
+    expect(await screen.findByText('12 Rezepte')).toBeTruthy()
+    expect(count).toHaveBeenCalledTimes(1)
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [1, '1 Rezept'],
+    [0, 'Noch keine Rezepte'],
+    [1234, '1.234 Rezepte'],
+  ])('words a count of %i as „%s“', async (n, text) => {
+    vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(n)
+    renderProfile()
+    expect(await screen.findByText(text)).toBeTruthy()
+  })
+
+  it('leaves the line out when the count fails, without an error box', async () => {
+    vi.spyOn(foodly, 'countMyRecipes').mockRejectedValue(new Error('offline'))
     renderProfile()
     await flush()
-    expect(document.body.textContent).not.toMatch(/\d+\s*Rezept/)
-    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+    expect(document.body.textContent).not.toMatch(/Rezept/)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('switches the theme from the Design segment', async () => {

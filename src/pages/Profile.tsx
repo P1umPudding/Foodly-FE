@@ -1,6 +1,7 @@
 // „Profil & Einstellungen“ (mockup `#/profile`): who is signed in, the theme, the offline settings, the way to the
-// categories and the glossary, and Abmelden. Mockup entries with nothing behind them in the app are left out: the
-// recipe count (B19: none without an extra request, #304), the group count (B5), Timer-Ton, wake-lock (#245).
+// categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4: owned ones only, from the
+// search's `total`). Mockup entries with nothing behind them in the app are left out: the group count (B5), Timer-Ton,
+// wake-lock (#245).
 import { Link } from 'react-router'
 import { useState } from 'react'
 import {
@@ -28,6 +29,7 @@ import { Page } from '../components/shell/Page'
 import { profileName } from '../components/shell/profileName'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
 import { useOfflineQueue } from '../hooks/useOffline'
+import { useRequest } from '../hooks/useRequest'
 
 // Mockup `.card.set-card` and `.row.set`.
 const CARD = 'mb-5 gap-0 px-1 py-0.5'
@@ -37,6 +39,8 @@ const SECTION_HEADING = 'mb-2 text-xs font-semibold text-subtle-foreground'
 export function Profile() {
   const me = useMe()
   const { name, initial } = profileName(me)
+  // A failed count (offline, server error) just leaves the line out: it's a detail, not worth an error box.
+  const count = useRequest(() => foodly.countMyRecipes(), [me?.id])
 
   return (
     <Page className="pb-10">
@@ -47,7 +51,12 @@ export function Profile() {
           <Avatar aria-hidden className="size-14">
             <AvatarFallback className="text-[22px] font-semibold">{initial}</AvatarFallback>
           </Avatar>
-          <h2 className="min-w-0 truncate text-[22px] leading-[1.15] font-[650] tracking-[-0.025em]">{name}</h2>
+          <div className="min-w-0">
+            <h2 className="truncate text-[22px] leading-[1.15] font-[650] tracking-[-0.025em]">{name}</h2>
+            {count.status === 'ready' && count.data !== null && (
+              <p className="mt-1 text-sm text-muted-foreground">{recipeCountText(count.data)}</p>
+            )}
+          </div>
         </div>
 
         <section aria-labelledby="profile-appearance">
@@ -91,6 +100,11 @@ export function Profile() {
       </div>
     </Page>
   )
+}
+
+function recipeCountText(count: number): string {
+  if (count === 0) return 'Noch keine Rezepte'
+  return count === 1 ? '1 Rezept' : `${count.toLocaleString('de-DE')} Rezepte`
 }
 
 // No confirm, no toast: the guard takes over to /login at once (design spec „Abmelden“). The one exception: offline

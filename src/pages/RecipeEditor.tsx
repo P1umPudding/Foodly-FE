@@ -15,7 +15,7 @@ import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvid
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
-import { draftFromImported, readImported, type ImportedDraft } from '../editor/imported'
+import { draftFromImported, readImported, sendableNutrition, type ImportedDraft } from '../editor/imported'
 import { useLeaveGuard } from '../editor/useLeaveGuard'
 import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
 import { useAutosave } from '../editor/useAutosave'
@@ -66,7 +66,7 @@ export function RecipeEditor() {
   }, [incoming])
   // What a new recipe started with: any edit replaces the draft object, so "changed" is a reference check.
   const [startDraft] = useState(draft)
-  // Saved once after Anlegen (foodly.saveImportedNutrition); the editor never edits it.
+  // Sent once with Anlegen (the create body); the editor never edits it, so later saves leave it alone.
   const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(incoming?.nutrition ?? null)
   const [importOpen, setImportOpen] = useState(0)
   // The source's image (#394) follows the import: loading holds Anlegen, a failure leaves a hint in the image block.
@@ -301,20 +301,16 @@ export function RecipeEditor() {
         }
       }
       const withPhoto = uploadedPhoto.current === null ? draft : addImage(draft, uploadedPhoto.current)
-      const created = await foodly.createRecipe(toCreateRecipe(withPhoto))
+      // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's. Values the server would
+      // reject (e.g. unparsed text) are left out rather than blocking Anlegen.
+      const nutrition =
+        sendableNutrition(importedNutrition) && draft.sizeMode === 'portions' && draft.sizeNumber !== null
+          ? importedNutrition
+          : undefined
+      const created = await foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })
       // Also after a failed upload: the recipe exists now, the photo has had its chance.
       if (incoming?.photoId) releasePhoto(incoming.photoId)
       if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
-      // Before navigating: the detail page reads the recipe once on arrival, so the source's values must be saved.
-      // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's.
-      if (importedNutrition !== null && draft.sizeMode === 'portions' && draft.sizeNumber !== null) {
-        try {
-          const saved = await foodly.saveImportedNutrition(created.id, importedNutrition)
-          if (saved === 'skipped') toast.info('Offline angelegt: Die Nährwerte der Quelle werden nicht übernommen.')
-        } catch {
-          toast.error('Nährwerte der Quelle konnten nicht gespeichert werden.')
-        }
-      }
       // A new recipe can't be given a category yet, so this changes nothing today; keeps the sidebar right once it can.
       refreshCategories()
       // replace: Back leads to where the user came from, not to the empty new-recipe editor.

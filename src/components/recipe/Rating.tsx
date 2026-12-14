@@ -4,7 +4,6 @@ import { Avatar, AvatarFallback, AvatarImage, Button, Separator, cn } from '@pos
 import { RatingMeta, StarMeter, Stars } from './Stars'
 import { ResponsivePanel, type PanelVariant } from '../ResponsivePanel'
 import { TriggerButton } from '../TriggerButton'
-import { DemoHint } from '../DemoHint'
 import { foodly } from '../../api'
 import { errorMessage } from '../../lib/errorMessage'
 import { visibleRating, formatRating, ratingsByRole, collaborationState, type RatedRole } from '../../api/views'
@@ -146,7 +145,6 @@ function MyRatingInput({
           {error}
         </p>
       )}
-      <DemoHint feature="ratings" />
     </div>
   )
 }

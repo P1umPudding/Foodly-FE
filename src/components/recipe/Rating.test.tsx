@@ -6,9 +6,7 @@ import { foodly } from '../../api'
 import type { Recipe } from '../../api/protocol'
 import { setViewport } from '../../test/viewport'
 
-const stubbed = vi.hoisted(() => ({ value: true }))
 const currentUser = vi.hoisted(() => ({ id: 1 as number | null }))
-vi.mock('../../api/stubs', () => ({ isStubbed: () => stubbed.value }))
 vi.mock('../../api', () => ({ foodly: { setMyRating: vi.fn(), clearMyRating: vi.fn() } }))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => currentUser.id,
@@ -43,7 +41,6 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
 
 afterEach(() => {
   vi.clearAllMocks()
-  stubbed.value = true
   currentUser.id = 1
 })
 
@@ -67,7 +64,8 @@ describe('Rating', () => {
     fireEvent.click(await screen.findByRole('button', { name: '4 von 5' }))
     expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4)
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(updated))
-    expect(screen.getByText('Demo: nur in diesem Browser gespeichert')).toBeTruthy()
+    // Ratings are stored on the server now (#476): no demo hint.
+    expect(screen.queryByText(/^Demo:/)).toBeNull()
   })
 
   it('fills the stars once the parent passes the updated recipe back', async () => {
@@ -172,13 +170,6 @@ describe('Rating', () => {
     open(recipe())
     fireEvent.click(await screen.findByRole('button', { name: '2 von 5' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Bewertung konnte nicht gespeichert werden')
-  })
-
-  it('hides the demo hint when ratings are not stubbed', async () => {
-    stubbed.value = false
-    open(recipe())
-    await screen.findByText('Deine Bewertung')
-    expect(screen.queryByText(/^Demo:/)).toBeNull()
   })
 
   it('keeps average and raters in collaborative mode next to the editable row', async () => {
@@ -332,7 +323,7 @@ describe('Rating on a phone', () => {
     expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4)
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(updated))
     expect(within(sheet).getByRole('button', { name: 'Entfernen' })).toBeTruthy()
-    expect(within(sheet).getByText('Demo: nur in diesem Browser gespeichert')).toBeTruthy()
+    expect(within(sheet).queryByText(/^Demo:/)).toBeNull()
   })
 
   it('shows the shared collaborative content in the sheet', async () => {

@@ -1,43 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  dropTempStubData,
-  mergeMyRating,
-  moveTempStubData,
-  readMyRating,
-  setStubUser,
-  sortByRating,
-  stubStore,
-  writeMyRating,
-} from './stubs'
+import { dropTempStubData, moveTempStubData, setStubUser, stubStore } from './stubs'
 import { MY_NOTE_MAX, readMyNote, readNote, writeMyNote, writeNote } from './myNotes'
 import { addCommentAs, readComments } from './comments'
 import { assertRating } from './views'
-import type { Recipe } from './protocol'
-
-function recipe(id: number, rating: Recipe['rating'] = []): Recipe {
-  return {
-    id,
-    owner: 1,
-    editors: [],
-    viewers: [],
-    createdAt: null,
-    updatedAt: null,
-    myAccessSince: null,
-    name: `R${id}`,
-    tags: [],
-    source: null,
-    rating,
-    time: null,
-    workMinutes: null,
-    overallMinutes: null,
-    sizeNumber: null,
-    sizeText: null,
-    notes: [],
-    mainImage: null,
-    images: [],
-    sections: [],
-  }
-}
 
 beforeEach(() => {
   localStorage.clear()
@@ -51,12 +16,12 @@ afterEach(() => {
 })
 
 describe('STUBBED register', () => {
-  it('stubs ratings, personal notes, comments, my units, imported nutrition and recipe recognition in REST mode', async () => {
+  it('stubs personal notes, comments, my units and recipe recognition in REST mode', async () => {
     vi.stubEnv('VITE_MOCK', '')
     vi.resetModules()
     const { STUBBED, isStubbed } = await import('./stubs')
-    expect([...STUBBED].sort()).toEqual(['comments', 'myNotes', 'myUnits', 'nutrition', 'ratings', 'recognizeRecipe'])
-    expect(isStubbed('ratings')).toBe(true)
+    expect([...STUBBED].sort()).toEqual(['comments', 'myNotes', 'myUnits', 'recognizeRecipe'])
+    expect(isStubbed('myNotes')).toBe(true)
     expect(isStubbed('sharing')).toBe(false)
   })
 
@@ -65,7 +30,7 @@ describe('STUBBED register', () => {
     vi.resetModules()
     const { STUBBED, isStubbed } = await import('./stubs')
     expect(STUBBED.size).toBe(0)
-    expect(isStubbed('ratings')).toBe(false)
+    expect(isStubbed('myNotes')).toBe(false)
   })
 })
 
@@ -85,82 +50,11 @@ describe('stubStore', () => {
     }
   })
 
-  it('treats stored values of the wrong shape as unrated', () => {
-    setStubUser(7)
-    for (const raw of ['[]', '{"7":"abc"}', '{"7":{"5":"4"}}', '{"7":{"5":99}}', '{"7":{"5":2.5}}']) {
-      localStorage.setItem('foodly.stub.ratings', raw)
-      expect(readMyRating(5)).toBeNull()
-    }
-    localStorage.setItem('foodly.stub.ratings', '{"7":"abc"}')
-    writeMyRating(5, 4)
-    expect(JSON.parse(localStorage.getItem('foodly.stub.ratings')!)).toEqual({ '7': { '5': 4 } })
-  })
-
   it('turns a failed write into a readable error', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('quota', 'QuotaExceededError')
     })
     expect(() => stubStore.write('x', 1)).toThrow('Konnte nicht im Browser gespeichert werden')
-  })
-})
-
-describe('rating stub', () => {
-  it('keeps ratings per user', () => {
-    setStubUser(7)
-    writeMyRating(5, 4)
-    setStubUser(8)
-    expect(readMyRating(5)).toBeNull()
-    writeMyRating(5, 2)
-    expect(JSON.parse(localStorage.getItem('foodly.stub.ratings')!)).toEqual({ '7': { '5': 4 }, '8': { '5': 2 } })
-  })
-
-  it('clears only the own entry', () => {
-    setStubUser(7)
-    writeMyRating(5, 4)
-    writeMyRating(6, 3)
-    writeMyRating(5, null)
-    expect(readMyRating(5)).toBeNull()
-    expect(readMyRating(6)).toBe(3)
-  })
-
-  it('refuses to write without a current user', () => {
-    expect(() => writeMyRating(5, 4)).toThrow()
-  })
-
-  it('merges nothing without a current user', () => {
-    localStorage.setItem('foodly.stub.ratings', '{"7":{"5":4}}')
-    const r = recipe(5)
-    expect(mergeMyRating(r)).toBe(r)
-  })
-
-  it('merges nothing when there is no stored value', () => {
-    setStubUser(7)
-    const r = recipe(5, [{ user: 3, rating: 2 }])
-    expect(mergeMyRating(r)).toBe(r)
-  })
-
-  it('replaces the own entry and keeps other users', () => {
-    setStubUser(7)
-    writeMyRating(5, 4)
-    const merged = mergeMyRating(
-      recipe(5, [
-        { user: 3, rating: 2 },
-        { user: 7, rating: 1 },
-      ]),
-    )
-    expect(merged.rating).toEqual([
-      { user: 3, rating: 2 },
-      { user: 7, rating: 4 },
-    ])
-  })
-})
-
-describe('sortByRating', () => {
-  const items = [recipe(1), recipe(2, [{ user: 7, rating: 2 }]), recipe(3, [{ user: 7, rating: 5 }])]
-
-  it('sorts rated items by value, unrated last, in both directions', () => {
-    expect(sortByRating(items, 'desc').map((r) => r.id)).toEqual([3, 2, 1])
-    expect(sortByRating(items, 'asc').map((r) => r.id)).toEqual([2, 3, 1])
   })
 })
 
@@ -198,15 +92,11 @@ describe('personal note stub', () => {
 })
 
 describe('stub data of recipes created offline (#452)', () => {
-  it('moves rating and note of that user from the temp id to the real id', () => {
-    setStubUser(7)
-    writeMyRating(-1, 4)
+  it('moves the note of that user from the temp id to the real id', () => {
     writeNote(7, -1, 'offline notiert')
     writeNote(8, -1, 'andere Person')
 
     moveTempStubData(7, -1, 42)
-    expect(readMyRating(42)).toBe(4)
-    expect(readMyRating(-1)).toBeNull()
     expect(readNote(7, 42)).toBe('offline notiert')
     expect(readNote(7, -1)).toBe('')
     expect(readNote(8, -1)).toBe('andere Person')
@@ -237,9 +127,6 @@ describe('stub data of recipes created offline (#452)', () => {
   })
 
   it('drops every temp-id entry of every user, and keeps the real ones', () => {
-    setStubUser(7)
-    writeMyRating(-1, 3)
-    writeMyRating(5, 2)
     writeNote(7, -1, 'a')
     writeNote(8, -2, 'b')
     writeNote(8, 5, 'c')
@@ -247,8 +134,6 @@ describe('stub data of recipes created offline (#452)', () => {
     addCommentAs(7, 5, 'bleibt')
 
     dropTempStubData()
-    expect(readMyRating(-1)).toBeNull()
-    expect(readMyRating(5)).toBe(2)
     expect(readNote(7, -1)).toBe('')
     expect(readNote(8, -2)).toBe('')
     expect(readNote(8, 5)).toBe('c')

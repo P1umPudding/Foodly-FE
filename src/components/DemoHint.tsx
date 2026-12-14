@@ -4,11 +4,9 @@ import { isStubbed, type StubFeature } from '../api/stubs'
 // Marks a feature that runs on a REST-mode stub (ADR 0003 §4). Renders nothing
 // once the backend serves the feature, or with VITE_MOCK=1.
 const TEXT: Partial<Record<StubFeature, string>> = {
-  ratings: 'Demo: nur in diesem Browser gespeichert',
   myNotes: 'Demo: nur in diesem Browser gespeichert, noch nicht synchronisiert',
   comments: 'Kommentare sind noch nur auf diesem Gerät gespeichert',
   myUnits: 'Nur aus Rezepten, die du auf diesem Gerät geöffnet hast, noch nicht synchronisiert',
-  nutrition: 'Demo: nur in diesem Browser gespeichert',
   recognizeRecipe: 'Texterkennung kommt mit dem Backend – bitte selbst ausfüllen',
 }
 

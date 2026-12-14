@@ -1,7 +1,7 @@
 // "Aus URL importieren" (#358) in the new-recipe editor: the page's schema.org/Recipe fills the draft, and imported
-// nutrition is saved right after Anlegen.
+// nutrition goes out with the create (Anlegen).
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { TooltipProvider, toast } from '@postxl/ui-components'
+import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditor } from './RecipeEditor'
 import { foodly } from '../api'
@@ -123,13 +123,9 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(value('Titel')).toBe('')
   })
 
-  it('saves the imported nutrition right after Anlegen, before leaving', async () => {
+  it('sends the imported nutrition with Anlegen', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 42 } as Recipe)
-    let saved!: (r: 'saved') => void
-    const save = vi
-      .spyOn(foodly, 'saveImportedNutrition')
-      .mockImplementation(() => new Promise((resolve) => (saved = resolve)))
     view()
 
     openImport()
@@ -138,13 +134,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
-    // The detail page reads the recipe on arrival, so it may only open once the nutrition is stored.
-    await waitFor(() => expect(save).toHaveBeenCalled())
-    await act(async () => {
-      for (let i = 0; i < 10; i++) await Promise.resolve()
-    })
-    expect(navigate).not.toHaveBeenCalled()
-    await act(async () => saved('saved'))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42', { replace: true }))
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -152,35 +141,14 @@ describe('RecipeEditor · Aus URL importieren', () => {
         sizeNumber: 2,
         tags: ['Suppe'],
         source: 'https://www.example.org/linsen',
+        nutrition: { kcal: 380, fat: 4, carbs: 55, protein: 22, sugar: 6, fiber: 12, salt: 2 },
       }),
     )
-    expect(save).toHaveBeenCalledWith(42, { kcal: 380, fat: 4, carbs: 55, protein: 22, sugar: 6, fiber: 12, salt: 2 })
-    expect(save.mock.invocationCallOrder[0]).toBeLessThan(
-      navigate.mock.invocationCallOrder[navigate.mock.invocationCallOrder.length - 1],
-    )
-  })
-
-  it('still goes to the detail page when the nutrition is skipped offline, and says so', async () => {
-    vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
-    vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: -1 } as Recipe)
-    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('skipped')
-    const info = vi.spyOn(toast, 'info').mockImplementation(() => 0)
-    view()
-
-    openImport()
-    typeUrl('https://www.example.org/linsen')
-    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
-    await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/-1', { replace: true }))
-    expect(info).toHaveBeenCalledWith('Offline angelegt: Die Nährwerte der Quelle werden nicht übernommen.')
   })
 
   it('drops the imported nutrition when the recipe has no portion count at Anlegen', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
-    vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 43 } as Recipe)
-    const save = vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
+    const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 43 } as Recipe)
     view()
 
     openImport()
@@ -191,7 +159,7 @@ describe('RecipeEditor · Aus URL importieren', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/43', { replace: true }))
-    expect(save).not.toHaveBeenCalled()
+    expect(create.mock.calls[0][0]).not.toHaveProperty('nutrition')
   })
 
   it('takes only a web address from the field as the source of a pasted page', async () => {
@@ -393,7 +361,6 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
   it('takes the image as the main image and creates the recipe with it', async () => {
     const importImage = vi.spyOn(foodly, 'importImage').mockResolvedValue({ id: 77 } as ImageRef)
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 50 } as Recipe)
-    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
     await importFrom(chefkoch)
 
     expect(await screen.findByText('Hauptbild')).toBeTruthy()
@@ -422,7 +389,6 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
       .spyOn(foodly, 'importImage')
       .mockReturnValue(new Promise<ImageRef>((resolve) => (arrive = resolve)))
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 52 } as Recipe)
-    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
     await importFrom(chefkoch)
 
     fireEvent.click(screen.getByRole('button', { name: 'Ohne Bild weiter' }))
@@ -448,7 +414,6 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
 
   it('imports the rest and says so when the image fails', async () => {
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 51 } as Recipe)
-    vi.spyOn(foodly, 'saveImportedNutrition').mockResolvedValue('saved')
     await importFrom(chefkoch)
 
     const hint = await screen.findByText(/Bild konnte nicht übernommen werden\./)

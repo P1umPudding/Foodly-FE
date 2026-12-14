@@ -23,7 +23,6 @@ export type QueuedOp =
   // The name is kept for a conflict entry: the cached copy is gone by the time the delete is rejected.
   | { seq: number; kind: 'delete'; id: RecipeId; name?: string }
   | { seq: number; kind: 'categoryRecipes'; categoryId: UserCategoryId; recipeIds: RecipeId[] }
-  // Mock mode only: in REST mode ratings are a localStorage stub that works offline anyway.
   | { seq: number; kind: 'rating'; id: RecipeId; rating: number | null }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
@@ -46,9 +45,11 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
 
   if (op.kind === 'update') {
     const create = ops.find((o) => o.kind === 'create' && o.tempId === op.id && idle(o))
-    if (create) return ops.map((o) => (o === create ? { ...o, input: op.input } : o))
+    if (create)
+      return ops.map((o) => (o === create && o.kind === 'create' ? { ...o, input: mergedInput(o.input, op.input) } : o))
     const update = ops.find((o) => o.kind === 'update' && o.id === op.id && idle(o))
-    if (update) return ops.map((o) => (o === update ? { ...o, input: op.input } : o))
+    if (update)
+      return ops.map((o) => (o === update && o.kind === 'update' ? { ...o, input: mergedInput(o.input, op.input) } : o))
     return append(ops)
   }
   if (op.kind === 'rating') {
@@ -72,6 +73,14 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
     return append(ops.filter((o) => !ofRecipe(o)))
   }
   return append(ops)
+}
+
+// A later save replaces the earlier one, except for a `nutrition` it leaves out: absent means "keep" on the server, so
+// the import's values sent with the create must survive an autosave merged into it.
+function mergedInput(earlier: CreateRecipe, later: CreateRecipe): CreateRecipe {
+  return later.nutrition === undefined && earlier.nutrition !== undefined
+    ? { ...later, nutrition: earlier.nutrition }
+    : later
 }
 
 function rewriteTempId(ops: QueuedOp[], tempId: RecipeId, realId: RecipeId): QueuedOp[] {
