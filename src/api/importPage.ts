@@ -16,14 +16,14 @@ const MESSAGES: Record<ImportErrorKind, string> = {
   http: 'Die Seite konnte nicht geladen werden.',
 }
 
-// The backend's error codes (POST /import/page). A private address or an oversized page can't be helped by pasting;
-// a page the server couldn't reach or read may still open in the user's browser.
+// The backend's error codes (POST /import/page). A private address, an oversized or a non-HTML page can't be helped by
+// pasting; a page the server couldn't reach may still open in the user's browser.
 const SERVER_ERRORS: Record<string, ImportErrorKind> = {
   IMPORT_URL_INVALID: 'invalid',
   IMPORT_BLOCKED: 'http',
   IMPORT_TOO_LARGE: 'http',
   IMPORT_FETCH_FAILED: 'unreachable',
-  IMPORT_WRONG_TYPE: 'unreachable',
+  IMPORT_WRONG_TYPE: 'http',
 }
 
 // Its own budget: the image download after it gets a fresh 15 s (IMAGE_TIMEOUT_MS).
@@ -46,7 +46,8 @@ export function parseImportUrl(input: string): URL {
   throw new ImportError('invalid')
 }
 
-// `navigator.onLine` directly: isOffline() from ./offline only reports offline while offline mode is switched on.
+// Both fetchers check `navigator.onLine` directly: isOffline() from ./offline only reports offline while offline mode is
+// switched on.
 export async function fetchRecipePageFromServer(input: string, signal?: AbortSignal): Promise<string> {
   const url = parseImportUrl(input).href
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ImportError('offline')

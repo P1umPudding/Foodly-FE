@@ -630,31 +630,33 @@ export const foodly = {
     return image
   },
 
-  // Note and comments of a recipe created offline wait on the device until its upload (comments.ts, myNotes.ts).
+  // Note and comments of a recipe created offline wait on the device until its upload (comments.ts, myNotes.ts). The
+  // module loads before withStubId resolves the id, so a local write can't land under the temp id after the upload
+  // has already taken its data.
   getMyNote: (id: RecipeId): Promise<string> =>
-    withStubId(id, (rid) =>
-      isTempId(rid) ? import('./myNotes').then((m) => m.readTempNote(rid)) : live.getMyNote(rid),
+    import('./myNotes').then((m) =>
+      withStubId(id, (rid) => (isTempId(rid) ? m.readTempNote(rid) : live.getMyNote(rid))),
     ),
   setMyNote: (id: RecipeId, text: string): Promise<void> =>
-    withStubId(id, (rid) =>
-      isTempId(rid) ? import('./myNotes').then((m) => m.writeTempNote(rid, text)) : live.setMyNote(rid, text),
+    import('./myNotes').then((m) =>
+      withStubId(id, (rid) => (isTempId(rid) ? m.writeTempNote(rid, text) : live.setMyNote(rid, text))),
     ),
   // Units of the user's own recipes, for the glossary; offline the last list loaded.
   listMyUnits: (): Promise<string[]> => catalogRead('myUnits', live.listMyUnits),
   listComments: (id: RecipeId): Promise<RecipeComment[]> =>
-    withStubId(id, (rid) =>
-      isTempId(rid) ? import('./comments').then((m) => m.readTempComments(rid)) : live.listComments(rid),
+    import('./comments').then((m) =>
+      withStubId(id, (rid) => (isTempId(rid) ? m.readTempComments(rid) : live.listComments(rid))),
     ),
   addComment: (id: RecipeId, text: string): Promise<RecipeComment> =>
-    withStubId(id, (rid) =>
-      isTempId(rid) ? import('./comments').then((m) => m.addTempComment(rid, text)) : live.addComment(rid, text),
+    import('./comments').then((m) =>
+      withStubId(id, (rid) => (isTempId(rid) ? m.addTempComment(rid, text) : live.addComment(rid, text))),
     ),
   // The server lets the author and the recipe owner delete (403 otherwise).
   deleteComment: (id: RecipeId, commentId: string): Promise<void> =>
-    withStubId(id, (rid) =>
-      isTempId(rid)
-        ? import('./comments').then((m) => m.deleteTempComment(rid, commentId))
-        : live.deleteComment(rid, commentId),
+    import('./comments').then((m) =>
+      withStubId(id, (rid) =>
+        isTempId(rid) ? m.deleteTempComment(rid, commentId) : live.deleteComment(rid, commentId),
+      ),
     ),
   copyRecipe: async (id: RecipeId): Promise<Recipe> => {
     requireOnline()

@@ -138,7 +138,7 @@ describe('fetchRecipePageFromServer', () => {
     [422, 'IMPORT_BLOCKED', 'http'],
     [413, 'IMPORT_TOO_LARGE', 'http'],
     [502, 'IMPORT_FETCH_FAILED', 'unreachable'],
-    [422, 'IMPORT_WRONG_TYPE', 'unreachable'],
+    [422, 'IMPORT_WRONG_TYPE', 'http'],
     [500, 'INTERNAL_SERVER_ERROR', 'http'],
   ])('maps %i %s to %s', async (status, code, kind) => {
     failure(status, code)
