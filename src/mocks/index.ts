@@ -227,6 +227,12 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'me':
       return mockData.users.find((u) => u.id === CURRENT_USER_ID) ?? null
+    case 'users.search': {
+      // Like GET /users/search: case-insensitive substring of the name, never the searching user.
+      const q = (payload as { q: string }).q.trim().toLowerCase()
+      if (!q) throw new ApiError('q cannot be empty', 422, 'UNPROCESSABLE', true)
+      return mockData.users.filter((u) => u.id !== CURRENT_USER_ID && u.name.toLowerCase().includes(q)).slice(0, 10)
+    }
     // No groups backend yet (backend #13): the mock is their only source. Only groups the user belongs to.
     case 'groups.list':
       return mockData.groups.filter(isMyGroup)
@@ -315,6 +321,23 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       updated.nutrition = input.nutrition === undefined ? existing.nutrition : input.nutrition
       mockData.recipes[index] = updated
       return updated
+    }
+    case 'recipes.share': {
+      // Same rules as PUT /recipes/:id/editors|viewers (#479).
+      const { list, userIds } = payload as { list: 'editors' | 'viewers'; userIds: UserId[] }
+      const recipe = mockData.recipes.find((r) => r.id === id)
+      if (!recipe) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
+      if (recipe.owner !== CURRENT_USER_ID) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
+      const ids = [...new Set(userIds)]
+      if (ids.length > 100) throw new ApiError('userIds accepts at most 100 entries', 422, 'UNPROCESSABLE', true)
+      if (ids.includes(recipe.owner))
+        throw new ApiError('userIds must not contain the owner', 422, 'UNPROCESSABLE', true)
+      if (!ids.every((u) => mockData.users.some((user) => user.id === u)))
+        throw new ApiError('userIds contains unknown users', 422, 'UNPROCESSABLE', true)
+      const other = list === 'editors' ? 'viewers' : 'editors'
+      recipe[list] = [...ids].sort((a, b) => a - b)
+      recipe[other] = recipe[other].filter((u) => !ids.includes(u))
+      return { editors: [...recipe.editors], viewers: [...recipe.viewers] }
     }
     case 'comments.list':
       return [...commentsOf(id as RecipeId)]

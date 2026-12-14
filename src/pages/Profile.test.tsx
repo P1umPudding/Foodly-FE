@@ -43,7 +43,8 @@ describe('Profile', () => {
       (k): k is RequestMethod => k !== 'auth' && k !== 'offline' && k !== 'countMyRecipes',
     )
     const spies = [
-      ...methods.map((k) => vi.spyOn(foodly, k)),
+      // Typed loosely: spying on the full union of foodly's methods is too complex for tsc (TS2590).
+      ...methods.map((k) => vi.spyOn(foodly as unknown as Record<RequestMethod, () => unknown>, k)),
       vi.spyOn(foodly.auth, 'signIn'),
       vi.spyOn(foodly.auth, 'signUp'),
       vi.spyOn(foodly.auth, 'signOut'),

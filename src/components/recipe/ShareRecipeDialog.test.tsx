@@ -1,0 +1,389 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@postxl/ui-components'
+import { ShareRecipeDialog } from './ShareRecipeDialog'
+import { foodly, ApiError } from '../../api'
+import { setViewport } from '../../test/viewport'
+import type { Group, Recipe, User } from '../../api/protocol'
+
+const USERS: User[] = [
+  { id: 1, name: 'Kolja', profilePicture: null },
+  { id: 2, name: 'Mara', profilePicture: null },
+  { id: 3, name: 'Jonas', profilePicture: null },
+  { id: 4, name: 'Lena', profilePicture: null },
+]
+// The users the catalog has loaded; anyone else is still being looked up (no name, not settled).
+const catalog = vi.hoisted(() => ({ knows: new Set<number>() }))
+const userById = (id: number) => (catalog.knows.has(id) ? USERS.find((u) => u.id === id) : undefined)
+
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useUserLookup: (id: number) => ({ user: userById(id), unknown: false }),
+  useUsersSettled: (ids: number[]) => ({
+    users: ids.flatMap((id) => userById(id) ?? []),
+    settled: ids.every((id) => catalog.knows.has(id)),
+  }),
+}))
+
+const offline = vi.hoisted(() => ({ value: false }))
+vi.mock('../../hooks/useOffline', () => ({ useOffline: () => offline.value }))
+
+function recipe(over: Partial<Recipe> = {}): Recipe {
+  return {
+    id: 5,
+    owner: 1,
+    editors: [],
+    viewers: [],
+    createdAt: null,
+    updatedAt: null,
+    myAccessSince: null,
+    name: 'Suppe',
+    tags: [],
+    source: null,
+    rating: [],
+    time: null,
+    workMinutes: null,
+    overallMinutes: null,
+    sizeNumber: null,
+    sizeText: null,
+    notes: [],
+    mainImage: null,
+    images: [],
+    sections: [],
+    ...over,
+  }
+}
+
+function renderDialog(r: Recipe = recipe()) {
+  const onClose = vi.fn()
+  const onSaved = vi.fn()
+  render(
+    <TooltipProvider>
+      <ShareRecipeDialog open onClose={onClose} recipe={r} onSaved={onSaved} />
+    </TooltipProvider>,
+  )
+  return { onClose, onSaved }
+}
+
+const searchField = () => screen.getByLabelText('Person hinzufügen') as HTMLInputElement
+const saveButton = () => screen.getByRole('button', { name: 'Speichern' })
+const accessList = () => screen.getByText('Zugriff').parentElement!
+
+async function addPerson(term: string, name: string) {
+  fireEvent.change(searchField(), { target: { value: term } })
+  fireEvent.click(await screen.findByRole('button', { name: `${name} hinzufügen` }, { timeout: 2000 }))
+}
+
+// Radix Select opens on pointerdown, which jsdom can't drive; the keyboard opens it the same way.
+async function chooseRole(name: string, role: 'Bearbeiter' | 'Betrachter') {
+  const trigger = screen.getByRole('combobox', { name: `Rolle von ${name}` })
+  fireEvent.keyDown(trigger, { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${role}`) }))
+}
+
+let setEditors: ReturnType<typeof vi.spyOn>
+let setViewers: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  setViewport(1200)
+  offline.value = false
+  catalog.knows = new Set(USERS.map((u) => u.id))
+  vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+  vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
+    Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
+  )
+  setEditors = vi
+    .spyOn(foodly, 'setEditors')
+    .mockImplementation((_id, ids) => Promise.resolve({ editors: ids, viewers: [] }))
+  setViewers = vi
+    .spyOn(foodly, 'setViewers')
+    .mockImplementation((_id, ids) => Promise.resolve({ editors: [], viewers: ids }))
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('ShareRecipeDialog', () => {
+  it('shows the owner first and the empty hint', () => {
+    renderDialog()
+    expect(screen.getByRole('heading', { name: 'Rezept teilen' })).toBeTruthy()
+    const rows = within(accessList()).getAllByRole('listitem')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('Kolja (du)')
+    expect(rows[0].textContent).toContain('Besitzer')
+    screen.getByText('Noch mit niemandem geteilt.')
+  })
+
+  it('focuses the search on the desktop', async () => {
+    renderDialog()
+    await waitFor(() => expect(document.activeElement).toBe(searchField()))
+  })
+
+  // AC 2
+  it('adds a found person, makes them Bearbeiter and saves one PUT per list', async () => {
+    const { onClose, onSaved } = renderDialog(recipe({ viewers: [3] }))
+    await addPerson('ma', 'Mara')
+    expect(searchField().value).toBe('')
+    expect(document.activeElement).toBe(searchField())
+    await screen.findByText('Mara hinzugefügt')
+    // Picking a hit must not submit the form around it.
+    expect(onClose).not.toHaveBeenCalled()
+    await chooseRole('Mara', 'Bearbeiter')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setEditors).toHaveBeenCalledTimes(1)
+    expect(setEditors).toHaveBeenCalledWith(5, [2])
+    expect(setViewers).toHaveBeenCalledTimes(1)
+    expect(setViewers).toHaveBeenCalledWith(5, [3])
+    expect(setEditors.mock.invocationCallOrder[0]).toBeLessThan(setViewers.mock.invocationCallOrder[0])
+    expect(onSaved).toHaveBeenCalledWith({ editors: [], viewers: [3] })
+  })
+
+  it('shows a person picked from the search by name at once, without blanking the list', async () => {
+    catalog.knows.delete(4)
+    renderDialog(recipe({ viewers: [2] }))
+    await addPerson('le', 'Lena')
+    screen.getByRole('combobox', { name: 'Rolle von Lena' })
+    screen.getByRole('combobox', { name: 'Rolle von Mara' })
+    expect(screen.queryByText('Personen werden geladen')).toBeNull()
+  })
+
+  it('shows skeletons until the names of the people already in have loaded', () => {
+    catalog.knows.delete(2)
+    renderDialog(recipe({ viewers: [2] }))
+    screen.getByText('Personen werden geladen')
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('explains each role in the open select', async () => {
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Rolle von Mara' }), { key: 'Enter' })
+    expect((await screen.findByRole('option', { name: /^Bearbeiter/ })).textContent).toBe(
+      'BearbeiterKann das Rezept ändern',
+    )
+    expect(screen.getByRole('option', { name: /^Betrachter/ }).textContent).toBe(
+      'BetrachterKann das Rezept nur ansehen',
+    )
+  })
+
+  it('waits for 2 characters and hides people who are already in', async () => {
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.change(searchField(), { target: { value: 'a' } })
+    await act(() => new Promise((r) => setTimeout(r, 400)))
+    expect(foodly.searchUsers).not.toHaveBeenCalled()
+    fireEvent.change(searchField(), { target: { value: 'na' } })
+    await screen.findByRole('button', { name: 'Jonas hinzufügen' }, { timeout: 2000 })
+    expect(screen.queryByRole('button', { name: 'Mara hinzufügen' })).toBeNull()
+  })
+
+  it('says when nobody is found and offers a retry when the search fails', async () => {
+    renderDialog()
+    fireEvent.change(searchField(), { target: { value: 'zz' } })
+    await screen.findByText('Niemand gefunden', undefined, { timeout: 2000 })
+    vi.mocked(foodly.searchUsers).mockRejectedValueOnce(new Error('down'))
+    fireEvent.change(searchField(), { target: { value: 'le' } })
+    await screen.findByText('Suche fehlgeschlagen.', undefined, { timeout: 2000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await screen.findByRole('button', { name: 'Lena hinzufügen' }, { timeout: 2000 })
+  })
+
+  it('Enter in the search takes the first hit and never saves', async () => {
+    const { onClose } = renderDialog()
+    fireEvent.keyDown(searchField(), { key: 'Enter' })
+    fireEvent.change(searchField(), { target: { value: 'na' } })
+    await screen.findByRole('button', { name: 'Jonas hinzufügen' }, { timeout: 2000 })
+    fireEvent.keyDown(searchField(), { key: 'Enter' })
+    await screen.findByText('Jonas hinzugefügt')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+  })
+
+  it('moves through the hits with the arrow keys', async () => {
+    renderDialog()
+    fireEvent.change(searchField(), { target: { value: 'na' } })
+    const first = await screen.findByRole('button', { name: 'Jonas hinzufügen' }, { timeout: 2000 })
+    fireEvent.keyDown(searchField(), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Lena hinzufügen' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(searchField())
+  })
+
+  // AC 3
+  it('adds the missing people of a group as Betrachter, keeps existing roles and leaves me out', async () => {
+    const group: Group = { id: 7, name: 'WG', owner: 4, members: [1, 2, 3] }
+    vi.mocked(foodly.listGroups).mockResolvedValue([group])
+    const { onClose } = renderDialog(recipe({ editors: [2] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
+    await screen.findByText('2 Personen hinzugefügt')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Rolle von Mara' }).textContent).toBe('Bearbeiter')
+    expect(screen.getByRole('combobox', { name: 'Rolle von Jonas' }).textContent).toBe('Betrachter')
+    expect(screen.getByRole('combobox', { name: 'Rolle von Lena' }).textContent).toBe('Betrachter')
+    fireEvent.click(screen.getByRole('button', { name: 'WG' }))
+    await screen.findByText('Alle aus WG haben schon Zugriff')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setEditors).toHaveBeenCalledWith(5, [2])
+    expect(setViewers).toHaveBeenCalledWith(5, [4, 3])
+  })
+
+  it('announces a single person from a group', async () => {
+    vi.mocked(foodly.listGroups).mockResolvedValue([{ id: 8, name: 'Duo', owner: 1, members: [3] }])
+    renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Duo' }))
+    await screen.findByText('1 Person hinzugefügt')
+  })
+
+  it('has no group section while the groups fail to load', async () => {
+    vi.mocked(foodly.listGroups).mockRejectedValue(new Error('down'))
+    renderDialog()
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    expect(screen.queryByText('Gruppe hinzufügen')).toBeNull()
+  })
+
+  // AC 4
+  it('removes a person and saves lists without them', async () => {
+    const { onClose } = renderDialog(recipe({ editors: [2], viewers: [3, 4] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Jonas entfernen' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Lena entfernen' })))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setEditors).toHaveBeenCalledWith(5, [2])
+    expect(setViewers).toHaveBeenCalledWith(5, [4])
+  })
+
+  it('sorts Bearbeiter before Betrachter, by name, and keeps new people at the bottom', async () => {
+    renderDialog(recipe({ editors: [3], viewers: [2] }))
+    await addPerson('le', 'Lena')
+    const names = within(accessList())
+      .getAllByRole('listitem')
+      .map((li) => li.textContent ?? '')
+    expect(names.map((n) => /Kolja|Jonas|Mara|Lena/.exec(n)?.[0])).toEqual(['Kolja', 'Jonas', 'Mara', 'Lena'])
+  })
+
+  it('cancel sends nothing', () => {
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(onClose).toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+    expect(setViewers).not.toHaveBeenCalled()
+  })
+
+  it('Escape closes the dialog', () => {
+    const { onClose } = renderDialog()
+    fireEvent.keyDown(searchField(), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('Speichern without a change just closes', () => {
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(saveButton())
+    expect(onClose).toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+  })
+
+  it('keeps a demoted editor in the editors PUT so the viewers PUT moves them over', async () => {
+    const { onClose } = renderDialog(recipe({ editors: [2] }))
+    await chooseRole('Mara', 'Betrachter')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setEditors).toHaveBeenCalledWith(5, [2])
+    expect(setViewers).toHaveBeenCalledWith(5, [2])
+  })
+
+  // AC 5
+  it('shows an error and keeps the dialog and the input when saving fails', async () => {
+    setViewers.mockRejectedValueOnce(new Error('boom'))
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Speichern hat nicht geklappt. Bitte versuch es noch einmal.',
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByText('Mara')).toBeNull()
+    screen.getByText('Noch mit niemandem geteilt.')
+  })
+
+  it('after a half-done save, the next save compares against what the server holds', async () => {
+    const { onClose, onSaved } = renderDialog(recipe({ viewers: [2] }))
+    await chooseRole('Mara', 'Bearbeiter')
+    setEditors.mockResolvedValueOnce({ editors: [2], viewers: [] })
+    setViewers.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(saveButton())
+    await screen.findByRole('alert')
+    // The head already shows Mara as editor: that part is on the server.
+    expect(onSaved).toHaveBeenCalledWith({ editors: [2], viewers: [] })
+    // Back to Betrachter: a real change against the server, so both PUTs go out again (Mara keeps her date).
+    await chooseRole('Mara', 'Betrachter')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setEditors).toHaveBeenLastCalledWith(5, [2])
+    expect(setViewers).toHaveBeenLastCalledWith(5, [2])
+  })
+
+  it('offers only Schließen when the recipe is no longer mine', async () => {
+    setEditors.mockRejectedValueOnce(new ApiError('Access denied', 403, 'FORBIDDEN', true))
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    expect((await screen.findByRole('alert')).textContent).toBe('Du kannst dieses Rezept nicht mehr teilen.')
+    expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Schließen' })))
+  })
+
+  it('locks Speichern offline and says why', () => {
+    offline.value = true
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    screen.getByText('Teilen geht nur online.')
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    expect(saveButton().getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(saveButton())
+    expect(setEditors).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('stays open when the network drops and locks Speichern', () => {
+    const r = recipe({ viewers: [2] })
+    const { rerender } = render(
+      <TooltipProvider>
+        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} />
+      </TooltipProvider>,
+    )
+    expect(saveButton().getAttribute('aria-disabled')).toBeNull()
+    offline.value = true
+    rerender(
+      <TooltipProvider>
+        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} />
+      </TooltipProvider>,
+    )
+    screen.getByRole('heading', { name: 'Rezept teilen' })
+    screen.getByText('Teilen geht nur online.')
+    expect(saveButton().getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('locks everything while saving', async () => {
+    let finish!: () => void
+    setEditors.mockImplementationOnce(() => new Promise((r) => (finish = () => r({ editors: [], viewers: [] }))))
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(saveButton().getAttribute('aria-disabled')).toBe('true'))
+    expect(searchField().disabled).toBe(true)
+    fireEvent.keyDown(saveButton(), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    finish()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  // AC 6 (phone)
+  it('opens as a bottom sheet on the phone without focusing the search', async () => {
+    setViewport(390)
+    renderDialog()
+    const sheet = await screen.findByRole('dialog', { name: 'Rezept teilen' })
+    expect(sheet.querySelector('[aria-hidden].rounded-sm')).toBeTruthy() // the grip
+    expect(document.activeElement).not.toBe(searchField())
+    screen.getByRole('button', { name: 'Abbrechen' })
+  })
+})
