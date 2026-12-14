@@ -145,6 +145,8 @@ export type Group = {
   owner: UserId
   members: UserId[]
 }
+// POST /groups and PUT /groups/:id (there both optional). `members` never holds the owner.
+export type GroupInput = { name: string; members: UserId[] }
 
 // PUT /recipes/:id/editors and /viewers take { userIds } and answer both lists: they exclude each other, so one PUT
 // can move a user out of the other list.
@@ -178,6 +180,8 @@ export type RecipeFilters = {
   maxWorkTime?: number
   accessRights?: RecipeAccessRight[]
   shareStates?: RecipeShareStateWire[]
+  // Recipes every person of the group (owner and members) can see: "the group's recipes" (#479, F1 a).
+  group?: GroupId
 }
 export type RecipeSort = { field: RecipeSortField; order: SortOrder }
 export type RecipeSearchQuery = { filters?: RecipeFilters; sort?: RecipeSort }

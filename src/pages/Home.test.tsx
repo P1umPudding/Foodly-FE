@@ -68,6 +68,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 12, 12))
   // "Zuletzt bearbeitet" loads on mount; without recipes it hides itself.
   vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+  vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -153,12 +154,13 @@ describe('Home', () => {
       expect(screen.queryByText('Noch nichts zu sehen')).toBeNull()
     })
 
-    it('shows only the groups placeholder in the side column without shared recipes (REST)', async () => {
+    it('shows only the empty groups section in the side column without shared recipes', async () => {
       renderHome()
       await screen.findByText('Noch nichts zu sehen')
       await waitFor(() => expect(within(sideColumn()).queryByRole('region', { name: 'Geteilt mit dir' })).toBeNull())
-      within(sideColumn()).getByRole('region', { name: 'Gruppen' })
-      within(sideColumn()).getByText('Gruppen kommen bald.')
+      const groups = within(sideColumn()).getByRole('region', { name: 'Gruppen' })
+      within(groups).getByText('Noch keine Gruppen')
+      within(groups).getByRole('button', { name: 'Neue Gruppe' })
     })
   })
 })

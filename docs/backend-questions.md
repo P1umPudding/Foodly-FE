@@ -31,15 +31,15 @@ Kolja) · `später` (nicht blockierend).
 | B1  | Bild-URL: `ImageId` → Datei             | gelöst      | –                       | [#9](https://github.com/klassenserver7b/Foodly-backend/issues/9) |
 | B2  | User-Lookup für Namen (owner/editors)   | FE-Arbeit   | nein (FE #193)          | [#10](https://github.com/klassenserver7b/Foodly-backend/issues/10) |
 | B3  | Ratings-Endpoints fehlen im Code        | gelöst (Fork #475, FE #476) | –         | [#11](https://github.com/klassenserver7b/Foodly-backend/issues/11) |
-| B4  | Sharing-Endpoints fehlen im Code        | offen       | ja (Phase 4 Teilen)     | [#12](https://github.com/klassenserver7b/Foodly-backend/issues/12) |
-| B5  | Groups-Endpoints fehlen im Code         | offen       | ja (Phase 5 M2)         | [#13](https://github.com/klassenserver7b/Foodly-backend/issues/13) |
+| B4  | Sharing-Endpoints fehlen im Code        | gelöst (Fork, #479) | –               | [#12](https://github.com/klassenserver7b/Foodly-backend/issues/12) |
+| B5  | Groups-Endpoints fehlen im Code         | gelöst (Fork, #479) | –               | [#13](https://github.com/klassenserver7b/Foodly-backend/issues/13) |
 | B6  | „added-at" pro viewer/editor + Feed     | FE-Arbeit (Feed offen) | nein (FE #196) | [#14](https://github.com/klassenserver7b/Foodly-backend/issues/14) |
 | B7  | Echte Auth + CORS `Authorization`       | FE-Arbeit   | ja (REST-Modus braucht Login) | [#15](https://github.com/klassenserver7b/Foodly-backend/issues/15) |
 | B8  | Tags anlegen (Katalog read-only)        | Entscheidung | nein                   | –             |
 | B9  | `tagId = name`                          | später      | nein                    | –             |
 | B10 | Schritt-Timer (`Step.duration`)         | später      | nein                    | –             |
 | B11 | `UserCategory.icon`                     | später      | nein                    | –             |
-| B12 | Gruppen ↔ Rezepte-Modell                | Entscheidung | nein                   | –             |
+| B12 | Gruppen ↔ Rezepte-Modell                | gelöst (F1 a) | –                     | –             |
 | B13 | Verwaiste Bilder (GC)                   | später      | nein                    | –             |
 | B14 | Doku-Drift (Status-Codes, Pagination)   | später      | nein                    | –             |
 | B15 | Sortierung nach `created_at`/`updated_at` | gelöst (Fork #475, FE #476) | –     | [#16](https://github.com/klassenserver7b/Foodly-backend/issues/16) |
@@ -160,6 +160,9 @@ jemanden als Editor, fliegt er aus `viewers`) oder antwortet 422.
 
 **Entsperrt:** Phase 4 „Teilen"-Dialog (inkl. Gruppen-Vorauswahl).
 
+**Gelöst (2026-12-14):** im Fork umgesetzt (#479): nur der Owner teilt (F3 a), Editor und Viewer schließen sich aus, wer
+die Rolle wechselt, behält sein `added_at`. Beide PUTs antworten `{ editors, viewers }`. FE: Teilen-Dialog (#480).
+
 ### B5 — Groups-Endpoints
 
 **Problem.** `GET|POST /groups`, `PUT|DELETE /groups/{id}` dokumentiert, nicht
@@ -169,6 +172,9 @@ geroutet (Migration `011_create_groups.sql` existiert).
 
 **Entsperrt:** Phase 5 Gruppen-Seiten und Dashboard-Kachel gegen echte Daten (M1
 läuft vorerst auf Mocks).
+
+**Gelöst (2026-12-14):** im Fork umgesetzt (#479), dazu `GET /groups/{id}` und der Suchfilter `filters.group`. FE:
+Gruppen anlegen, bearbeiten, löschen, Gruppenseite mit Rezepten, Gruppenzahl im Profil (#481).
 
 ### B6 — „added-at" pro viewer/editor + Activity-Feed
 
@@ -291,6 +297,9 @@ Mitgliedern geteilt" ab.
 (`recipe_groups`-Tabelle, Zugriff = direkt ODER über Gruppe).
 **Empfehlung:** (a) für Phase 4/5; (b) erst, wenn Nutzer es vermissen — kostet
 Backend-Umbau der Zugriffsabfrage.
+
+**Gelöst:** Daniel hat (a) entschieden (F1 a, 2026-12-13, `dec_c05b7f73`). „Rezepte der Gruppe“ liefert das Backend
+über `filters.group` (#479), die Gruppenseite zeigt sie (#481).
 
 ---
 

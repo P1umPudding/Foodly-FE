@@ -1,4 +1,5 @@
-// A section heading of the mockup (`.section-h`): h2 15/600 with an optional quiet link on the right.
+// A section heading of the mockup (`.section-h`): h2 15/600 with an optional quiet link or an action on the right.
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { cn } from '@postxl/ui-components'
 import { FOCUS_RING } from './focusRing'
@@ -7,10 +8,12 @@ export function SectionHeader({
   id,
   title,
   link,
+  action,
 }: {
   id?: string
   title: string
   link?: { label: string; to: string }
+  action?: ReactNode
 }) {
   return (
     <div data-slot="section-header" className="flex items-baseline justify-between gap-3">
@@ -29,6 +32,7 @@ export function SectionHeader({
           {link.label}
         </Link>
       )}
+      {action}
     </div>
   )
 }
