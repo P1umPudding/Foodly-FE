@@ -61,7 +61,8 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
 - Cloudflare Pages: Projekt für das FE mit `foodly.kolja-kempe.com` als Custom Domain (eine Ebene, damit das
   kostenlose Cloudflare-Zertifikat greift). SPA-Fallback liefert schon
   `public/_redirects`. Die Git-Integration von Pages bleibt aus: Ein Push auf `main` deployt nichts.
-- FE veröffentlichen mit `scripts/deploy-fe.sh` (BH5, #471):
+- **Normalfall:** Release über den Branch `production` (Abschnitt 6, Entscheidung 0007).
+- Von Hand (Notfall, oder bevor der Workflow steht) mit `scripts/deploy-fe.sh` (BH5, #471):
   ```bash
   npx wrangler login                          # einmal pro Rechner
   cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://foodly-api.kolja-kempe.com/api/v1, CF_PAGES_PROJECT
@@ -85,13 +86,26 @@ curl https://foodly-api.kolja-kempe.com/api/v1/health   # {"status":"ok"}
 Secrets (`JWT_SECRET`, `PASSWORD_PEPPER`) einmal mit `openssl rand -hex 32` erzeugen und in `.env.prod` eintragen.
 **Den Pepper nie ändern**, sonst passen alle Passwort-Hashes nicht mehr. `.env.prod` gehört ins Backup.
 
-Update: `git pull && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`.
+Update: automatisch aus `production` per Timer (Abschnitt 6, nach BD1). Von Hand: `git pull && FOODLY_COMMIT=$(git rev-parse HEAD) docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`.
 
 ## 5. Backups (nach BH4)
 
 Nächtlich `pg_dump` plus Bilder-Volume plus `.env.prod`, verschlüsselt mit restic nach Cloudflare R2 (10 GB frei).
 Einrichtung und **Restore-Probe** stehen in `deploy/BACKUP.md` im Backend-Repo. Ohne erfolgreiche Restore-Probe gilt
 das Backup als nicht vorhanden.
+
+## 6. Release über `production` (Entscheidung 0007)
+
+`main` ist der Entwicklungsstand, `production` ist live. Einrichtung (Token, Secrets, Branches, Workflow, VM-Timer):
+`docs/superpowers/plans/2026-12-14-production-deploy.md`, Abschnitt „Für Kolja“.
+
+1. **Backend:** im Fork PR `main` → `production` mergen (Merge-Commit). Der Timer auf der VM baut innerhalb von
+   ~5 Minuten neu (`journalctl -u foodly-update`).
+2. **Prüfen:** `curl https://foodly-api.kolja-kempe.com/api/v1/health` zeigt `"commit"` = neuer SHA aus `production`.
+3. **Frontend:** im FE-Repo PR `main` → `production` mergen. Der Workflow `deploy-fe` baut und lädt hoch
+   (GitHub → Actions; Pages zeigt den Commit).
+
+Hat sich nur das FE geändert, entfallen 1 und 2.
 
 ## Umzug
 
