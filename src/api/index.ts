@@ -7,7 +7,7 @@ import { resetTagIconCache } from './assets'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { assertRating } from './views'
-import { NetworkError } from './http'
+import { ApiError, NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
@@ -62,6 +62,7 @@ import type {
   CreateRecipe,
   Group,
   GroupId,
+  GroupInput,
   Ingredient,
   PaginatedRecipes,
   MyNoteWire,
@@ -182,9 +183,6 @@ const auth = {
     return session.signOut()
   },
 }
-
-// Outside `foodly`, which holds only requests (tests spy on all of them).
-export const groupsSupported = USE_MOCKS
 
 // The plain fetchers without the offline cache; the sync uses them directly.
 const live = {
@@ -309,6 +307,8 @@ function storeImagesOf(userId: number, recipe: Recipe): Promise<void> {
 }
 
 async function cachedSearch(userId: number, query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> {
+  // The cache knows no groups; the group page can't load offline anyway (getGroup has no offline copy).
+  if (query.filters?.group !== undefined) throw new Error('Offline nicht verfügbar')
   if (page > 1) return { items: [], cursor: null }
   let recipes = await listCachedRecipes(userId)
   const wanted = query.filters?.categories ?? []
@@ -723,13 +723,32 @@ export const foodly = {
       : rest.get<{ data: User[] }>(`/users/search?q=${encodeURIComponent(q)}&limit=10`).then((r) => r.data)
   },
 
-  // Groups the user owns or is a member of, by name (#479). The rest of the groups UI still checks groupsSupported
-  // until it runs against REST (#481).
+  // Groups (#479, F1 a): lists of people for sharing quickly. Owner and members see one, only the owner changes it.
+  // The list comes sorted by name.
   listGroups: (): Promise<Group[]> =>
     USE_MOCKS ? socket.request<Group[]>('groups.list') : rest.get<{ data: Group[] }>('/groups').then((r) => r.data),
-  // null for an unknown group or one the user isn't in.
+  // null for an unknown group or one the user isn't in (the backend's 404); other failures throw.
   getGroup: (id: GroupId): Promise<Group | null> =>
-    USE_MOCKS ? socket.request<Group | null>('groups.get', { id }) : Promise.resolve(null),
+    USE_MOCKS
+      ? socket.request<Group | null>('groups.get', { id })
+      : rest.get<Group>(`/groups/${id}`).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) return null
+          throw e
+        }),
+  createGroup: async (input: GroupInput): Promise<Group> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<Group>('groups.create', { input }) : rest.post<Group>('/groups', input)
+  },
+  // Absent fields stay as they are; `members` replaces the whole list.
+  updateGroup: async (id: GroupId, input: Partial<GroupInput>): Promise<Group> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<Group>('groups.update', { id, input }) : rest.put<Group>(`/groups/${id}`, input)
+  },
+  // Recipe access stays: whoever got a recipe through the group keeps it.
+  deleteGroup: async (id: GroupId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('groups.delete', { id }) : rest.del(`/groups/${id}`)
+  },
 
   // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view
   // becomes a manual form (ADR 0003, DemoHint 'recognizeRecipe'). The mock only needs to know a photo came in.

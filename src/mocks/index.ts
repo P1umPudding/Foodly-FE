@@ -5,6 +5,7 @@ import type {
   CategoryInput,
   CreateRecipe,
   Group,
+  GroupInput,
   ImageId,
   Ingredient,
   Recipe,
@@ -18,7 +19,7 @@ import type {
 } from '../api/protocol'
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
-import { assertRating } from '../api/views'
+import { assertRating, sharedWithGroup } from '../api/views'
 import { MY_NOTE_MAX } from '../api/myNotes'
 import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
@@ -141,6 +142,31 @@ function findCategory(id: UserCategoryId | undefined): UserCategory {
   return category
 }
 
+// Same rules as the backend (422 there): name trimmed, 1–60 characters; members known, without the owner, max. 50.
+function groupName(name: string): string {
+  const trimmed = name.trim()
+  if (trimmed.length === 0 || [...trimmed].length > 60)
+    throw new ApiError('name must be 1 to 60 characters', 422, 'UNPROCESSABLE', true)
+  return trimmed
+}
+
+function groupMembers(members: UserId[], owner: UserId): UserId[] {
+  const ids = [...new Set(members)]
+  if (ids.length > 50) throw new ApiError('members accepts at most 50 entries', 422, 'UNPROCESSABLE', true)
+  if (ids.includes(owner)) throw new ApiError('members must not contain the owner', 422, 'UNPROCESSABLE', true)
+  if (!ids.every((u) => mockData.users.some((user) => user.id === u)))
+    throw new ApiError('members contains unknown users', 422, 'UNPROCESSABLE', true)
+  return ids.sort((a, b) => a - b)
+}
+
+// 404 for strangers, 403 for members: only the owner changes a group.
+function ownGroup(id: number | undefined): Group {
+  const group = mockData.groups.find((g) => g.id === id && isMyGroup(g))
+  if (!group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
+  if (group.owner !== CURRENT_USER_ID) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
+  return group
+}
+
 function isMyGroup(group: Group): boolean {
   return group.owner === CURRENT_USER_ID || group.members.includes(CURRENT_USER_ID)
 }
@@ -233,11 +259,35 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       if (!q) throw new ApiError('q cannot be empty', 422, 'UNPROCESSABLE', true)
       return mockData.users.filter((u) => u.id !== CURRENT_USER_ID && u.name.toLowerCase().includes(q)).slice(0, 10)
     }
-    // No groups backend yet (backend #13): the mock is their only source. Only groups the user belongs to.
+    // Like the backend (#479): only groups the user belongs to, by name; others are unknown (404).
     case 'groups.list':
-      return mockData.groups.filter(isMyGroup)
-    case 'groups.get':
-      return mockData.groups.find((g) => g.id === id && isMyGroup(g)) ?? null
+      return structuredClone(mockData.groups.filter(isMyGroup)).sort(
+        (a, b) => a.name.localeCompare(b.name, 'de') || a.id - b.id,
+      )
+    case 'groups.get': {
+      const group = mockData.groups.find((g) => g.id === id && isMyGroup(g))
+      return group ? structuredClone(group) : null
+    }
+    case 'groups.create': {
+      const { input } = payload as { input: GroupInput }
+      const created: Group = { id: nextId++, name: groupName(input.name), owner: CURRENT_USER_ID, members: [] }
+      created.members = groupMembers(input.members, created.owner)
+      mockData.groups.push(created)
+      return structuredClone(created)
+    }
+    case 'groups.update': {
+      const { input } = payload as { input: Partial<GroupInput> }
+      const group = ownGroup(id)
+      // Check everything first, so a bad field changes nothing.
+      const name = input.name === undefined ? group.name : groupName(input.name)
+      const members = input.members === undefined ? group.members : groupMembers(input.members, group.owner)
+      Object.assign(group, { name, members })
+      return structuredClone(group)
+    }
+    case 'groups.delete': {
+      mockData.groups.splice(mockData.groups.indexOf(ownGroup(id)), 1)
+      return undefined
+    }
     case 'recipes.search': {
       const { query, page } = payload as { query: RecipeSearchQuery; page: number }
       // The backend filters by category; applyQuery can't, it doesn't know the categories. A recipe in any of them
@@ -248,7 +298,11 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
             mockData.categories.some((c) => wanted.includes(c.id) && c.recipes.includes(r.id)),
           )
         : mockData.recipes
-      const all = applyQuery(inCategories, query, CURRENT_USER_ID)
+      const groupId = query.filters?.group
+      const group = groupId === undefined ? undefined : mockData.groups.find((g) => g.id === groupId && isMyGroup(g))
+      if (groupId !== undefined && !group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
+      const inGroup = group ? inCategories.filter((r) => sharedWithGroup(r, group)) : inCategories
+      const all = applyQuery(inGroup, query, CURRENT_USER_ID)
       const start = (page - 1) * PAGE_SIZE
       const items = all.slice(start, start + PAGE_SIZE)
       const cursor = start + PAGE_SIZE < all.length ? page + 1 : null

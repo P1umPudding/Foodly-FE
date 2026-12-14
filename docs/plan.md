@@ -39,8 +39,8 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 | ~~Rating abgeben~~ | entfällt: REST über `PUT`/`DELETE /recipes/{id}/ratings/me` (#476) | Fork #475 (B3) |
 | ~~Nährwerte importierter Rezepte~~ | entfällt: `nutrition` im `POST`-Body, Detail liefert es (#476) | Fork #475 |
 | ~~„Zuletzt bearbeitet“ nur Seite 1~~ | entfällt: Server sortiert nach `updatedAt` (#476, #369) | Fork #475 (B15) |
-| Teilen (Editoren/Viewer) | localStorage | #12 (B4) |
-| Gruppen-Kachel + `/groups/:id` (#347) | nur Mock; REST zeigt „Gruppen kommen bald“, Seite → NotFound | #13 (B5, Entscheidung B12) |
+| ~~Teilen (Editoren/Viewer)~~ | gegen REST seit #480 (Backend im Fork, #479) | #12 (B4) |
+| ~~Gruppen-Kachel + `/groups/:id` (#347)~~ | gegen REST seit #481 (Backend im Fork, #479; B12 = F1 a) | #13 (B5) |
 | „Kürzlich hinzugefügt“ | als „Geteilt mit dir“ (bis zu 6, nach `accessSince`, #347) | #14 (B6) / #22 |
 | Persönliche Notiz (#348) | ~~localStorage~~ → Backend seit #478 (nur offline angelegte Rezepte bis zum Hochladen lokal) | Fork #477 |
 | Kommentare (#349) | ~~localStorage~~ → Backend seit #478 (Mock: im Speicher, mit Beispielen) | Fork #477 |
@@ -248,8 +248,9 @@ Fehlerzustände ohne „HTTP 500“: feste deutsche Texte für Verbindungs- und 
 (rev. 3, 2026-11-12), Issues D1–D4 in `docs/superpowers/plans/2026-11-12-phase-5-dashboard.md`. Der Rest dieses
 Abschnitts ist der Stand von rev. 2. `createdAt`/`updatedAt` liefert das Backend inzwischen (G1);
 umsetzbar sind App-Shell, Dashboard (Kategorien, eigene kürzlich erstellte, „Jump back in"),
-Routing `/` → Dashboard, `/recipes` → Liste. **Blockiert:** Gruppen (B12 + Backend #13),
-„kürzlich hinzugefügt" (Backend #14).
+Routing `/` → Dashboard, `/recipes` → Liste. **Blockiert:** „kürzlich hinzugefügt" (Backend #14).
+**Gruppen** laufen seit #481 gegen REST (Backend im Fork, #479): Abschnitt auf Start mit „Neue Gruppe“, Gruppenseite
+`/groups/:id` mit den Rezepten, die mit allen Mitgliedern geteilt sind (F1 a), Bearbeiten und Löschen für den Besitzer.
 
 - Rezepte, zu denen man **kürzlich hinzugefügt** wurde (als viewer/editor),
 - **eigene kürzlich erstellte** Rezepte,

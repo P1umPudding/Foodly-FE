@@ -1,89 +1,444 @@
-// One group: a placeholder page (#347) with its name and members. Groups exist only in mock mode (no backend yet,
-// #13); on REST every group is unknown. The group's recipes follow once sharing with groups is designed (plan.md).
-import { useParams } from 'react-router'
-import { Card } from '@postxl/ui-components'
-import { Users } from 'lucide-react'
-import { foodly, groupsSupported } from '../api'
-import type { UserId } from '../api/protocol'
-import { groupMemberIds } from '../api/views'
-import { useCurrentUserId, useUserLookup } from '../catalog/CatalogProvider'
+// One group (#481): head like the category page, the members as an avatar row, and the group's recipes — those shared
+// with every person of the group (F1 a, `filters.group`), listed like on the category page. Only the owner edits or
+// deletes the group. Unknown or not mine → NotFound.
+import { useEffect, useId, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@postxl/ui-components'
+import { MoreHorizontal, Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
+import { foodly } from '../api'
+import { userImageSrc } from '../api/assets'
+import type { Group, UserId } from '../api/protocol'
+import { canViewRecipe, groupMemberIds } from '../api/views'
+import { useCategories, useCurrentUserId, useUsers } from '../catalog/CatalogProvider'
+import { DeleteGroupDialog } from '../components/group/DeleteGroupDialog'
+import { GroupEditDialog } from '../components/group/GroupEditDialog'
+import { memberCount } from '../components/home/Groups'
+import { DesktopListOptions } from '../components/list/DesktopListOptions'
+import { ListSkeleton, LoadMoreSkeleton } from '../components/list/ListSkeleton'
+import { MobileListOptions } from '../components/list/MobileListOptions'
+import { RecipeListView } from '../components/list/RecipeListView'
+import { ResultCount } from '../components/list/ResultCount'
+import { SearchInput } from '../components/list/SearchInput'
 import { PageTitle } from '../components/PageTitle'
-import { ROW_DIVIDER } from '../components/rowDivider'
-import { SectionHeader } from '../components/SectionHeader'
 import { Page } from '../components/shell/Page'
+import { HeaderActions } from '../components/shell/PageHeader'
 import { parseNumericId } from '../components/shell/nav'
 import { Skeleton } from '../components/Skeleton'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { TriggerButton } from '../components/TriggerButton'
+import { useIsDesktop } from '../hooks/useIsDesktop'
+import { useOffline } from '../hooks/useOffline'
+import { useRecipeSearch } from '../hooks/useRecipeSearch'
 import { useRequest } from '../hooks/useRequest'
-import { NotFound } from './NotFound'
+import { buildSearchQuery } from '../list/query'
+import { hasDisplayableImages } from '../list/rowData'
+import { matchesSearch } from '../list/search'
+// The category page's URL-only search/sort/view; the group page wants exactly the same.
+import { useCategoryPageState } from '../list/useCategoryPageState'
 import { userErrorText } from '../lib/errorMessage'
+import { NotFound } from './NotFound'
+
+const MAX_AVATARS = 8
+const recipeCount = (n: number) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`
 
 function GroupPageSkeleton() {
   return (
     <div data-testid="group-skeleton" className="flex flex-col gap-6">
-      <Skeleton className="h-8 w-[40%] rounded-sm" />
-      <Skeleton className="h-24 w-full rounded-md" />
+      <div className="flex items-center gap-4 rounded-lg bg-muted/50 p-5 phone:p-4">
+        <Skeleton className="size-14 rounded-lg phone:size-12" />
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-6 w-[40%] rounded-sm" />
+          <Skeleton className="h-3 w-[25%] rounded-sm" />
+        </div>
+      </div>
+      <ListSkeleton detail="compact" count={3} />
     </div>
   )
 }
 
-function MockGroupPage() {
+export function GroupPage() {
   const { id: idParam } = useParams()
   const id = parseNumericId(idParam)
   const userId = useCurrentUserId()
-  const {
-    status,
-    data: group,
-    error,
-    reload,
-  } = useRequest(() => (id === null ? Promise.resolve(null) : foodly.getGroup(id)), [id, userId])
+  // Edits come back from the dialog; they replace the loaded group without a refetch.
+  const [edited, setEdited] = useState<Group | null>(null)
+  const { status, data, error, reload } = useRequest(
+    () => (id === null ? Promise.resolve(null) : foodly.getGroup(id)),
+    [id, userId],
+  )
+  const group = edited ?? data
+  // The recipe count arrives from the list below once every page is loaded (the search has no total yet).
+  const [allRecipes, setAllRecipes] = useState<number | null>(null)
 
   if (status === 'ready' && !group) return <NotFound />
   return (
-    <Page className="flex flex-col gap-6 pb-10 phone:pb-24">
+    <Page className="flex flex-col pb-10 phone:pb-24">
+      {status !== 'ready' && <h1 className="sr-only">Gruppe</h1>}
       {status === 'loading' && <GroupPageSkeleton />}
       {status === 'error' && (
-        <>
-          <PageTitle>Gruppe</PageTitle>
-          <ErrorState title="Gruppe konnte nicht geladen werden" description={userErrorText(error)} onRetry={reload} />
-        </>
+        <ErrorState title="Gruppe konnte nicht geladen werden" description={userErrorText(error)} onRetry={reload} />
       )}
       {status === 'ready' && group && (
         <>
-          <PageTitle>{group.name}</PageTitle>
-          <section aria-labelledby="group-members" className="flex flex-col gap-3">
-            <SectionHeader id="group-members" title="Mitglieder" />
-            <Card className="p-1">
-              <ul aria-labelledby="group-members">
-                {groupMemberIds(group).map((member) => (
-                  <MemberRow key={member} id={member} isOwner={member === group.owner} />
-                ))}
-              </ul>
-            </Card>
-          </section>
-          <EmptyState icon={Users} title="Rezepte der Gruppe folgen" compact />
+          <GroupHead group={group} me={userId} recipes={allRecipes} onEdited={setEdited} />
+          <GroupRecipes group={group} onCount={setAllRecipes} />
         </>
       )}
     </Page>
   )
 }
 
-function MemberRow({ id, isOwner }: { id: UserId; isOwner: boolean }) {
-  const { user, unknown } = useUserLookup(id)
+function GroupHead({
+  group,
+  me,
+  recipes,
+  onEdited,
+}: {
+  group: Group
+  me: UserId | null
+  recipes: number | null
+  onEdited: (group: Group) => void
+}) {
+  const isDesktop = useIsDesktop()
+  const navigate = useNavigate()
+  // Editing and deleting need the server.
+  const offline = useOffline()
+  const offlineHintId = useId()
+  const isOwner = me !== null && group.owner === me
+  const members = groupMemberIds(group)
+
+  // `key` is new per opening: the dialog starts from the group as it is now.
+  const [dialog, setDialog] = useState<{ kind: 'edit' | 'delete'; open: boolean; key: number } | null>(null)
+  const openings = useRef(0)
+  const returnFocus = useRef<HTMLButtonElement | null>(null)
+  const moreTrigger = useRef<HTMLButtonElement>(null)
+  const openingDialog = useRef(false)
+  const openDialog = (kind: 'edit' | 'delete', opener: HTMLButtonElement | null) => {
+    returnFocus.current = opener
+    setDialog({ kind, open: true, key: ++openings.current })
+  }
+  const closeDialog = () => setDialog((d) => (d ? { ...d, open: false } : d))
+  const restoreFocus = (e: Event) => {
+    e.preventDefault()
+    returnFocus.current?.focus()
+  }
+
   return (
-    <li className={`${ROW_DIVIDER} flex items-center justify-between gap-3 px-3 py-2.5`}>
-      {/* While the name loads the line is reserved, so the row doesn't grow when it arrives. */}
-      {user || unknown ? (
-        <span className="truncate">{user?.name ?? 'Unbekannt'}</span>
-      ) : (
-        <span data-testid="member-loading" className="flex h-lh flex-1 items-center">
-          <Skeleton className="h-3 w-[40%] rounded-sm" />
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-4 rounded-lg bg-muted/50 p-5 phone:p-4">
+        {/* Grey, never a colour: groups aren't categories (design note #480). */}
+        <span
+          aria-hidden
+          className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-card phone:size-12"
+        >
+          <Users className="size-6 text-muted-foreground" />
         </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <PageTitle>{group.name}</PageTitle>
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {memberCount(members.length)}
+            {recipes !== null && ` · ${recipeCount(recipes)}`}
+          </p>
+          {isOwner && offline && (
+            <p id={offlineHintId} className="text-sm text-muted-foreground">
+              Bearbeiten ist offline nicht möglich.
+            </p>
+          )}
+        </div>
+        {isOwner && isDesktop && (
+          // aria-disabled offline, not disabled: the closing dialog returns focus here.
+          <TriggerButton
+            variant="outline"
+            size="sm"
+            aria-disabled={offline || undefined}
+            aria-describedby={offline ? offlineHintId : undefined}
+            onClick={(e) => {
+              if (!offline) openDialog('edit', e.currentTarget)
+            }}
+            className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          >
+            <Pencil aria-hidden className="size-4" />
+            Bearbeiten
+          </TriggerButton>
+        )}
+      </div>
+
+      <MemberAvatars ids={members} />
+
+      {isOwner && (
+        <HeaderActions>
+          {!isDesktop && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Bearbeiten"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? offlineHintId : undefined}
+                  onClick={(e) => {
+                    if (!offline) openDialog('edit', e.currentTarget)
+                  }}
+                  className="phone:size-10 aria-disabled:opacity-50"
+                >
+                  <Pencil aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Gruppe bearbeiten</TooltipContent>
+            </Tooltip>
+          )}
+          {/* Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body. */}
+          <DropdownMenu modal={false}>
+            <Tooltip>
+              {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs. */}
+              <DropdownMenuTrigger asChild>
+                <TooltipTrigger asChild>
+                  <TriggerButton
+                    ref={moreTrigger}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Weitere Aktionen"
+                    className="phone:size-10 touch:size-10"
+                  >
+                    <MoreHorizontal aria-hidden className="size-4" />
+                  </TriggerButton>
+                </TooltipTrigger>
+              </DropdownMenuTrigger>
+              <TooltipContent>Weitere Aktionen</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent
+              align="end"
+              onCloseAutoFocus={(e) => {
+                if (openingDialog.current) e.preventDefault()
+                openingDialog.current = false
+              }}
+            >
+              <DropdownMenuItem
+                variant="destructive"
+                className="gap-2 touch:min-h-10"
+                disabled={offline}
+                onSelect={() => {
+                  openingDialog.current = true
+                  openDialog('delete', moreTrigger.current)
+                }}
+              >
+                <Trash2 aria-hidden className="size-4" />
+                Löschen
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </HeaderActions>
       )}
-      {isOwner && <span className="text-sm text-muted-foreground">Gründer:in</span>}
-    </li>
+
+      {dialog?.kind === 'edit' && me !== null && (
+        <GroupEditDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          group={group}
+          me={me}
+          onSaved={onEdited}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteGroupDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          group={group}
+          onDeleted={() => void navigate('/')}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+    </div>
   )
 }
 
-// REST has no groups, so every /groups/:id is unknown there.
-export const GroupPage = groupsSupported ? MockGroupPage : NotFound
+function MemberAvatars({ ids }: { ids: UserId[] }) {
+  const users = useUsers(ids)
+  const shown = ids.slice(0, MAX_AVATARS)
+  const rest = ids.length - shown.length
+  const nameOf = (id: UserId) => users.find((u) => u.id === id)?.name ?? 'Unbekannte Person'
+  return (
+    <ul aria-label="Mitglieder" className="flex flex-wrap items-center gap-1.5">
+      {shown.map((id) => {
+        const user = users.find((u) => u.id === id)
+        return (
+          <li key={id}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {/* Focusable so the tooltip (the name) works without a mouse. */}
+                <TriggerButton variant="bare" aria-label={nameOf(id)} className="rounded-full">
+                  <Avatar className="size-8">
+                    {user?.profilePicture && <AvatarImage src={userImageSrc(user.profilePicture)} alt="" />}
+                    <AvatarFallback className="bg-muted text-xs">
+                      {user ? user.name.charAt(0).toUpperCase() : '?'}
+                    </AvatarFallback>
+                  </Avatar>
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>{nameOf(id)}</TooltipContent>
+            </Tooltip>
+          </li>
+        )
+      })}
+      {rest > 0 && (
+        <li>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <TriggerButton
+                variant="bare"
+                aria-label={`${rest} weitere: ${ids.slice(MAX_AVATARS).map(nameOf).join(', ')}`}
+                className="flex size-8 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground tabular-nums"
+              >
+                +{rest}
+              </TriggerButton>
+            </TooltipTrigger>
+            <TooltipContent>{ids.slice(MAX_AVATARS).map(nameOf).join(', ')}</TooltipContent>
+          </Tooltip>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+// Mounted once the group is known, so an unknown id sends no search.
+function GroupRecipes({ group, onCount }: { group: Group; onCount: (count: number | null) => void }) {
+  const { state, set, setSearch } = useCategoryPageState()
+  const currentUserId = useCurrentUserId()
+  const isDesktop = useIsDesktop()
+  const { list: categories } = useCategories()
+  const search = useRecipeSearch({ sort: buildSearchQuery(state).sort, filters: { group: group.id } })
+
+  const accessible = search.recipes.filter((r) => canViewRecipe(r, currentUserId))
+  const visible = accessible.filter((r) => matchesSearch(r, state.search))
+  const searching = state.search.trim() !== ''
+  const showImages = hasDisplayableImages(accessible)
+
+  const ready = search.status === 'ready'
+  const pending = ready && search.hasMore
+  const allLoaded = ready && !search.hasMore
+  const loadMoreFailed = ready && search.loadMoreError !== null
+  const loadingAnnounced = (ready && search.loadingMore) || (pending && visible.length === 0 && !loadMoreFailed)
+
+  useEffect(() => {
+    onCount(allLoaded ? accessible.length : null)
+  }, [allLoaded, accessible.length, onCount])
+
+  // Same infinite scroll as the category page.
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  const { hasMore, loadMore } = search
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el || !hasMore) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) loadMore()
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [hasMore, loadMore])
+
+  return (
+    <>
+      <div className="pt-6 pb-3">
+        <div className="flex items-center gap-2 phone:gap-3">
+          <SearchInput
+            value={state.search}
+            onChange={setSearch}
+            placeholder="Rezept suchen"
+            label={`In „${group.name}“ suchen`}
+            clearLabel="Suche leeren"
+            className="min-w-0 flex-1"
+            inputClassName="h-[38px]"
+          />
+          {isDesktop ? (
+            <DesktopListOptions state={state} set={set} showLayout={false} />
+          ) : (
+            <MobileListOptions state={state} set={set} showLayout={false} />
+          )}
+        </div>
+        <div className="mt-3 text-sm text-muted-foreground">
+          <ResultCount count={ready ? visible.length : 0} more={!ready || search.hasMore} />
+        </div>
+      </div>
+
+      <div className="pt-1">
+        {search.status === 'loading' && <ListSkeleton detail={state.detail} count={4} />}
+
+        {search.status === 'error' && (
+          <ErrorState
+            title="Rezepte konnten nicht geladen werden"
+            description={userErrorText(search.error)}
+            onRetry={search.reload}
+          />
+        )}
+
+        {pending && visible.length === 0 && !loadMoreFailed && (
+          <ListSkeleton detail={state.detail} count={1} testId="list-pending-skeleton" />
+        )}
+
+        {allLoaded && visible.length === 0 && !searching && (
+          <EmptyState
+            icon={Share2}
+            title="Noch keine Rezepte mit allen geteilt"
+            description="Teile ein Rezept über „Teilen“ → „Gruppe hinzufügen“."
+          />
+        )}
+
+        {allLoaded && visible.length === 0 && searching && (
+          <EmptyState
+            icon={Search}
+            title={`Nichts gefunden für „${state.search.trim()}“`}
+            description="Prüf die Schreibweise oder such nach etwas anderem."
+            action={
+              <Button variant="outline" size="sm" onClick={() => setSearch('')}>
+                Suche leeren
+              </Button>
+            }
+          />
+        )}
+
+        {ready && visible.length > 0 && (
+          <RecipeListView
+            recipes={visible}
+            categories={categories}
+            showImages={showImages}
+            detail={state.detail}
+            grouped={false}
+          />
+        )}
+
+        <div ref={sentinelRef} aria-hidden className="h-1" />
+        {ready && search.loadingMore && visible.length > 0 && (
+          <LoadMoreSkeleton detail={state.detail} grouped={false} />
+        )}
+        {loadMoreFailed && !search.loadingMore && (
+          <div className="pt-3">
+            <ErrorState
+              compact
+              title="Weitere Rezepte konnten nicht geladen werden"
+              description={userErrorText(search.loadMoreError)}
+              onRetry={search.retryLoadMore}
+            />
+          </div>
+        )}
+        <p role="status" aria-live="polite" className="sr-only">
+          {loadingAnnounced ? 'Weitere Rezepte werden geladen …' : ''}
+        </p>
+      </div>
+    </>
+  )
+}

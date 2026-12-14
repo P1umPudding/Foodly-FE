@@ -228,3 +228,10 @@ export function ratingsByRole(recipe: Recipe): { user: UserId; rating: number; r
 export function groupMemberIds(group: Group): UserId[] {
   return [...new Set([group.owner, ...group.members])]
 }
+
+// "The group's recipes" (#479, F1 a): every person of the group, owner and members, can see the recipe.
+export function sharedWithGroup(recipe: Recipe, group: Group): boolean {
+  return groupMemberIds(group).every(
+    (id) => recipe.owner === id || recipe.editors.includes(id) || recipe.viewers.includes(id),
+  )
+}

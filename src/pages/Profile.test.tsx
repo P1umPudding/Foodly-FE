@@ -37,11 +37,13 @@ describe('Profile', () => {
     screen.getByText('K')
   })
 
-  // B19 (F4 = own recipes): the head counts them with one request, and the page asks nothing else.
-  it('shows the own recipe count and sends no other request', async () => {
+  // B19 (F4 = own recipes) and B5: the head counts the own recipes and the groups, and the page asks nothing else.
+  it('shows the recipe and group counts and sends no other request', async () => {
     const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter(
-      (k): k is RequestMethod => k !== 'auth' && k !== 'offline' && k !== 'countMyRecipes',
+      (k): k is RequestMethod => k !== 'auth' && k !== 'offline' && k !== 'countMyRecipes' && k !== 'listGroups',
     )
+    const group = (id: number) => ({ id, name: `G${id}`, owner: 1, members: [] })
+    const groups = vi.spyOn(foodly, 'listGroups').mockResolvedValue([group(1), group(2)])
     const spies = [
       // Typed loosely: spying on the full union of foodly's methods is too complex for tsc (TS2590).
       ...methods.map((k) => vi.spyOn(foodly as unknown as Record<RequestMethod, () => unknown>, k)),
@@ -52,8 +54,9 @@ describe('Profile', () => {
     ]
     const count = vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(12)
     renderProfile()
-    expect(await screen.findByText('12 Rezepte')).toBeTruthy()
+    expect((await screen.findByText('12 Rezepte · 2 Gruppen')).className).toContain('tabular-nums')
     expect(count).toHaveBeenCalledTimes(1)
+    expect(groups).toHaveBeenCalledTimes(1)
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 
@@ -63,16 +66,37 @@ describe('Profile', () => {
     [1234, '1.234 Rezepte'],
   ])('words a count of %i as „%s“', async (n, text) => {
     vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(n)
+    vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('down'))
     renderProfile()
     expect(await screen.findByText(text)).toBeTruthy()
   })
 
-  it('leaves the line out when the count fails, without an error box', async () => {
+  it('leaves the line out when both counts fail, without an error box', async () => {
     vi.spyOn(foodly, 'countMyRecipes').mockRejectedValue(new Error('offline'))
+    vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('offline'))
     renderProfile()
     await flush()
-    expect(document.body.textContent).not.toMatch(/Rezept/)
+    expect(document.body.textContent).not.toMatch(/Rezept|Gruppe/)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    [1, '1 Gruppe'],
+    [2, '2 Gruppen'],
+  ])('shows the group count in the head (%i)', async (n, text) => {
+    const group = (id: number) => ({ id, name: `G${id}`, owner: 1, members: [] })
+    vi.spyOn(foodly, 'countMyRecipes').mockRejectedValue(new Error('down'))
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue(Array.from({ length: n }, (_, i) => group(i + 1)))
+    renderProfile()
+    expect((await screen.findByText(text)).className).toContain('tabular-nums')
+  })
+
+  it('shows only the recipe count while the groups fail', async () => {
+    vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(3)
+    vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('down'))
+    renderProfile()
+    expect(await screen.findByText('3 Rezepte')).toBeTruthy()
+    expect(screen.queryByText(/Gruppe/)).toBeNull()
   })
 
   it('switches the theme from the Design segment', async () => {

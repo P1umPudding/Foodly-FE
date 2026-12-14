@@ -1,7 +1,7 @@
 // „Profil & Einstellungen“ (mockup `#/profile`): who is signed in, the theme, the offline settings, the way to the
 // categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4: owned ones only, from the
-// search's `total`). Mockup entries with nothing behind them in the app are left out: the group count (B5), Timer-Ton,
-// wake-lock (#245).
+// search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the app are left out:
+// Timer-Ton, wake-lock (#245).
 import { Link } from 'react-router'
 import { useState } from 'react'
 import {
@@ -39,8 +39,13 @@ const SECTION_HEADING = 'mb-2 text-xs font-semibold text-subtle-foreground'
 export function Profile() {
   const me = useMe()
   const { name, initial } = profileName(me)
-  // A failed count (offline, server error) just leaves the line out: it's a detail, not worth an error box.
+  // A failed count (offline, server error) just leaves its part out: it's a detail, not worth an error box.
   const count = useRequest(() => foodly.countMyRecipes(), [me?.id])
+  const groups = useRequest(() => foodly.listGroups(), [me?.id])
+  const headCounts = [
+    count.status === 'ready' && count.data !== null ? recipeCountText(count.data) : null,
+    groups.data ? (groups.data.length === 1 ? '1 Gruppe' : `${groups.data.length} Gruppen`) : null,
+  ].filter((part) => part !== null)
 
   return (
     <Page className="pb-10">
@@ -53,8 +58,8 @@ export function Profile() {
           </Avatar>
           <div className="min-w-0">
             <h2 className="truncate text-[22px] leading-[1.15] font-[650] tracking-[-0.025em]">{name}</h2>
-            {count.status === 'ready' && count.data !== null && (
-              <p className="mt-1 text-sm text-muted-foreground">{recipeCountText(count.data)}</p>
+            {headCounts.length > 0 && (
+              <p className="mt-1 text-sm text-muted-foreground tabular-nums">{headCounts.join(' · ')}</p>
             )}
           </div>
         </div>

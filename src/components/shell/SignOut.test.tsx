@@ -30,6 +30,7 @@ function spyCatalogs() {
   vi.spyOn(foodly, 'listIngredients').mockResolvedValue([])
   vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
   vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(3)
+  vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   return vi.spyOn(foodly, 'me').mockResolvedValueOnce(kim).mockResolvedValue(lee)
 }
 
