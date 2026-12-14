@@ -36,6 +36,9 @@ the Dispatcher, hands issues to worker agents and relays merge requests):
 - **No GitHub Actions.** Never add `.github/workflows/` or any other
   GitHub-hosted CI to this repo (owner decision, see
   [`docs/decisions/0004-no-github-actions.md`](docs/decisions/0004-no-github-actions.md)).
+  Only exception: `.github/workflows/deploy-fe.yml` (FE deploy on push to `production`,
+  [`docs/decisions/0007-production-branch-deploy.md`](docs/decisions/0007-production-branch-deploy.md)); Kolja
+  maintains it, agents never create or edit workflow files.
   Checks run locally instead: `npm ci`, `npm run build`,
   `npm test -- --passWithNoTests`, `npm run format:check`, `npm run lint`. A PR
   is only "ready" once all five pass locally and the PR description says so.

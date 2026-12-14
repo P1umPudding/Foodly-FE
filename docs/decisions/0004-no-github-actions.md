@@ -27,6 +27,11 @@ läuft lokal als `npm run lint` und ist ab dem Merge der fünfte Pflicht-Check
 dafür gibt es keine GitHub-hosted CI. Altlasten stehen gezählt in
 `eslint-suppressions.json` und werden über Issues pro Regel abgebaut.
 
+### Nachtrag 2026-12-14: Ausnahme Deploy-Workflow
+
+Kolja erlaubt genau einen Workflow: `.github/workflows/deploy-fe.yml` deployt das FE bei Push auf `production`
+(`0007-production-branch-deploy.md`). Keine CI, keine Checks auf GitHub; Agenten legen weiterhin keine Workflows an.
+
 ## Konsequenzen
 
 - Kein automatischer Check auf GitHub. Ob die Checks grün sind, hängt an der
