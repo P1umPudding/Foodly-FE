@@ -64,12 +64,15 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
 - **Normalfall:** Release über den Branch `production` (Abschnitt 6, Entscheidung 0007).
 - Von Hand (Notfall, oder bevor der Workflow steht) mit `scripts/deploy-fe.sh` (BH5, #471):
   ```bash
-  npx wrangler login                          # einmal pro Rechner
+  npx wrangler login                          # einmal pro Rechner (entfällt mit CLOUDFLARE_API_TOKEN + _ACCOUNT_ID)
   cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://foodly-api.kolja-kempe.com/api/v1, CF_PAGES_PROJECT
   scripts/deploy-fe.sh --dry-run              # baut und prüft nur (kein Mock-Code, API-URL im Bundle)
   scripts/deploy-fe.sh                        # baut, prüft, lädt per wrangler pages deploy hoch
   ```
-  Das Skript verlangt einen sauberen Arbeitsbaum und eine `https://`-URL. `wrangler` läuft nur über `npx` und steht
+  Das Skript verlangt einen sauberen Arbeitsbaum und eine `https://`-URL und lädt nur von `main` oder `production`
+  hoch (immer in die Pages-Production-Umgebung, mit dem Commit-Hash). Vorher `git pull`: Das Skript prüft nicht, ob
+  der lokale Branch dem Remote entspricht. Ein Lauf von `main` ist nur für den Notfall: Er ersetzt die Live-Seite
+  durch den Entwicklungsstand, `production` bleibt dahinter. Danach `production` per PR nachziehen. `wrangler` läuft nur über `npx` und steht
   nicht in `package.json`. Die native App gegen denselben Server: `docs/native.md`, „REST-Build gegen den Server“.
 
 ## 4. Backend starten (nach BH1)
@@ -79,14 +82,18 @@ git clone https://github.com/Stortox/foodly-backend.git && cd foodly-backend/dep
 cp .env.prod.example .env.prod   # Postgres-Passwort und Secrets eintragen (siehe Datei), dazu:
 #   API_DOMAIN=foodly-api.kolja-kempe.com
 #   CORS_ALLOWED_ORIGINS=https://foodly.kolja-kempe.com,capacitor://localhost,https://localhost
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-curl https://foodly-api.kolja-kempe.com/api/v1/health   # {"status":"ok"}
+FOODLY_COMMIT=$(git rev-parse HEAD) docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+curl https://foodly-api.kolja-kempe.com/api/v1/health   # {"status":"ok","commit":"<sha>"}
 ```
 
 Secrets (`JWT_SECRET`, `PASSWORD_PEPPER`) einmal mit `openssl rand -hex 32` erzeugen und in `.env.prod` eintragen.
 **Den Pepper nie ändern**, sonst passen alle Passwort-Hashes nicht mehr. `.env.prod` gehört ins Backup.
 
-Update: automatisch aus `production` per Timer (Abschnitt 6, nach BD1). Von Hand: `git pull && FOODLY_COMMIT=$(git rev-parse HEAD) docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`.
+Update: automatisch aus `production` per Timer (Abschnitt 6, nach BD1; Einrichtung im Backend-README, „Releases“).
+Der Timer lässt den Klon auf einem losgelösten `production`-Commit stehen, `git pull` geht dann nicht mehr. Von Hand
+(Notfall): `git fetch origin && git checkout --detach origin/production && FOODLY_COMMIT=$(git rev-parse HEAD) docker
+compose -f docker-compose.prod.yml --env-file .env.prod up -d --build`. Ohne `FOODLY_COMMIT` meldet `/health`
+`"commit":"unknown"`.
 
 ## 5. Backups (nach BH4)
 
