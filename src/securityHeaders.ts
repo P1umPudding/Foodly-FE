@@ -4,9 +4,12 @@
 // The CSP hashes every classic inline script of the built index.html (today only the theme script). Module scripts
 // with a src are covered by 'self'.
 export function inlineScripts(html: string): string[] {
-  return [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
-    .filter(([, attrs = '']) => !/\bsrc\s*=/i.test(attrs))
-    .map(([, , body]) => body)
+  return (
+    [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+      .filter(([, attrs = '']) => !/\bsrc\s*=/i.test(attrs))
+      // The HTML parser turns CRLF into LF before the browser hashes the script (a Windows checkout with autocrlf).
+      .map(([, , body]) => body.replace(/\r\n?/g, '\n'))
+  )
 }
 
 // An absolute VITE_API_URL is another origin the app loads from; a relative one (the default `/api/v1`) is 'self'.

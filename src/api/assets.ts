@@ -40,17 +40,29 @@ export function subscribeTagIcons(notify: () => void): () => void {
 // Object URLs run in the app's origin when opened directly, so they are only made for these types (#498); anything
 // else counts as a failed load. SVG only for tag icons, which are only ever rendered in an <img>.
 const RASTER_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const SVG = 'image/svg+xml'
+const mimeOf = (type: string) => type.split(';')[0].trim().toLowerCase()
+const SNIFF_BYTES = 1024
 
-export function safeImageType(type: string, { svg = false } = {}): string | null {
-  const mime = type.split(';')[0].trim().toLowerCase()
-  return RASTER_TYPES.includes(mime) || (svg && mime === 'image/svg+xml') ? mime : null
+// A body without a type (or a generic one) is recognised by its first bytes instead (an SVG by its first KB).
+function sniffImageType(head: Uint8Array, svg: boolean): string | null {
+  const startsWith = (...bytes: number[]) => bytes.every((b, i) => head[i] === b)
+  if (startsWith(0x89, 0x50, 0x4e, 0x47)) return 'image/png'
+  if (startsWith(0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (startsWith(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...head.subarray(8, 12)) === 'WEBP') return 'image/webp'
+  const text = svg ? new TextDecoder().decode(head.subarray(0, SNIFF_BYTES)) : ''
+  return svg && /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]/i.test(text) ? SVG : null
 }
 
-// The backend sends image/svg+xml, but an untyped SVG blob wouldn't render in an <img>; raster formats are sniffed
-// from their bytes either way.
-function tagIconBlob(blob: Blob): Blob {
-  const untyped = blob.type === '' || blob.type === 'application/octet-stream'
-  const type = untyped ? 'image/svg+xml' : safeImageType(blob.type, { svg: true })
+export function imageType(type: string, head: Uint8Array, { svg = false } = {}): string | null {
+  const mime = mimeOf(type)
+  if (mime === '' || mime === 'application/octet-stream') return sniffImageType(head, svg)
+  return RASTER_TYPES.includes(mime) || (svg && mime === SVG) ? mime : null
+}
+
+// The backend sends image/svg+xml; an untyped SVG blob wouldn't render in an <img>, hence the explicit type.
+async function tagIconBlob(blob: Blob): Promise<Blob> {
+  const type = imageType(blob.type, new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer()), { svg: true })
   if (!type) throw new Error(`tag icon of type ${blob.type}`)
   return new Blob([blob], { type })
 }
@@ -71,7 +83,8 @@ export function loadTagIcon(tag: Tag): Promise<string | null> {
   if (!load) {
     load = rest
       .getBlob(tagIconPath(tag))
-      .then((blob) => URL.createObjectURL(tagIconBlob(blob)))
+      .then(tagIconBlob)
+      .then((blob) => URL.createObjectURL(blob))
       .catch(() => null)
       .then((src) => {
         settleTagIcon(key, src)

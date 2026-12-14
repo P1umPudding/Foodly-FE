@@ -161,6 +161,20 @@ describe('tag icon loading', () => {
     expect(created).toEqual([])
   })
 
+  it('rejects an untyped body that is no SVG', async () => {
+    fetchBlob(new Blob(['<html><script>alert(1)</script></html>']))
+    const { loadTagIcon } = await loadAssets({ mock: false })
+    expect(await loadTagIcon(vegan)).toBeNull()
+    expect(created).toEqual([])
+  })
+
+  it('recognises an untyped SVG behind an XML declaration and a comment', async () => {
+    fetchBlob(new Blob(['<?xml version="1.0"?>\n<!-- icon -->\n<svg xmlns="http://www.w3.org/2000/svg"></svg>']))
+    const { loadTagIcon } = await loadAssets({ mock: false })
+    expect(await loadTagIcon(vegan)).toBe('blob:icon-1')
+    expect(created[0].type).toBe('image/svg+xml')
+  })
+
   it('keeps raster icons with their own type', async () => {
     fetchBlob(new Blob(['x'], { type: 'image/PNG; charset=binary' }))
     const { loadTagIcon } = await loadAssets({ mock: false })

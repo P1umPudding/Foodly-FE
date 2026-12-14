@@ -39,7 +39,7 @@ const fakeBuild = `mkdir -p dist/assets
 echo '<script type="module" src="/assets/index-abc.js"></script>' > dist/index.html
 echo "const base = \\"$VITE_API_URL\\"" > dist/assets/index-abc.js
 origin=$(echo "$VITE_API_URL" | sed -E 's#^(https://[^/]+).*#\\1#')
-printf '/*\\n  Content-Security-Policy: connect-src '"'self'"' %s; frame-ancestors '"'none'"'\\n' "$origin" > dist/_headers
+printf '/*\\n  Content-Security-Policy: img-src '"'self'"' blob: data: %s; connect-src '"'self'"' %s; frame-ancestors '"'none'"'\\n' "$origin" "$origin" > dist/_headers
 for h in X-Frame-Options Strict-Transport-Security Permissions-Policy Referrer-Policy X-Content-Type-Options; do
   echo "  $h: x" >> dist/_headers
 done`
@@ -114,7 +114,7 @@ describe('deploy-fe.sh', { timeout: 15_000 }, () => {
     stub('npm', `${fakeBuild}\nsed -i 's#api.example.de#other.example.de#' dist/_headers`)
     const result = deploy(['--dry-run'])
     expect(result.status).not.toBe(0)
-    expect(result.stderr).toContain('does not allow https://api.example.de in connect-src')
+    expect(result.stderr).toContain('does not allow https://api.example.de in img-src')
   })
 
   it('refuses security headers with a header missing', () => {
@@ -122,5 +122,11 @@ describe('deploy-fe.sh', { timeout: 15_000 }, () => {
     const result = deploy(['--dry-run'])
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('dist/_headers has no X-Frame-Options')
+  })
+
+  it('compares the origin the way the build writes it (lower case, no :443)', () => {
+    stub('npm', `${fakeBuild}\nsed -i 's#https://API.Example.de:443#https://api.example.de#g' dist/_headers`)
+    const result = deploy(['--dry-run'], { FOODLY_API_URL: 'https://API.Example.de:443/api/v1' })
+    expect(result.status, result.stderr).toBe(0)
   })
 })
