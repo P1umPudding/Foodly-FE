@@ -12,8 +12,8 @@ export type ImportInfo = { kind: 'photo' | 'url'; source?: string }
 export type ImportedDraft = {
   // Only what the import found; the rest comes from an empty draft.
   draft: Partial<Draft>
-  // URL imports may bring it (schema.org), per portion; the editor has no field for it and saves it once after
-  // Anlegen (foodly.saveImportedNutrition).
+  // URL imports may bring it (schema.org), per portion; the editor has no field for it and sends it once with
+  // Anlegen (in the create body).
   nutrition?: Nutrition | null
   info: ImportInfo
   // The source's recipe image (#394): the editor downloads and uploads it after the dialog closed. Only on the direct

@@ -14,6 +14,8 @@ export function toLocalRecipe(
     if (line.ingredient && !names.has(line.ingredient.id)) names.set(line.ingredient.id, line.ingredient.name)
   const images = new Map([...(base?.mainImage ? [base.mainImage] : []), ...(base?.images ?? [])].map((i) => [i.id, i]))
   const now = new Date().toISOString()
+  // Absent in the input = unchanged, as on the server.
+  const nutrition = input.nutrition !== undefined ? input.nutrition : base?.nutrition
   return {
     id,
     owner: base?.owner ?? me,
@@ -32,6 +34,7 @@ export function toLocalRecipe(
     sizeNumber: input.sizeNumber,
     sizeText: input.sizeText,
     notes: input.notes,
+    ...(nutrition !== undefined && { nutrition }),
     mainImage: input.mainImage === null ? null : (images.get(input.mainImage) ?? null),
     images: input.images.flatMap((imageId) => images.get(imageId) ?? []),
     // Negative line ids for lines the server hasn't seen; the next read replaces them.

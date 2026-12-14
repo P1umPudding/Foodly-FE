@@ -1,5 +1,4 @@
 import { NUTRIENT_LABELS, formatNutrient, nutritionView } from '../../nutrition/compute'
-import { DemoHint } from '../DemoHint'
 import type { Recipe } from '../../api/protocol'
 
 export function NutritionPanel({
@@ -45,8 +44,6 @@ export function NutritionPanel({
       <p className="mt-2 text-xs text-muted-foreground">
         {view.source === 'recipe' ? 'Angaben der Quelle.' : 'Richtwerte, aus den Zutaten berechnet.'}
       </p>
-      {/* REST: imported values live in the nutrition stub (ADR 0003). */}
-      {view.source === 'recipe' && <DemoHint feature="nutrition" />}
       {view.missing.length > 0 && (
         <p className="mt-1 text-xs text-muted-foreground">
           {nothing

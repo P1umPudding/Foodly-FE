@@ -42,6 +42,7 @@ beforeEach(async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
+    if (/\/recipes\/\d+\/ratings\/me$/.test(url)) return jsonResponse(200, { user: ME, rating: 4 })
     const match = url.match(/\/recipes\/(\d+)$/)
     if (match) return jsonResponse(200, recipe(Number(match[1])))
     if (url.endsWith('/users/me')) return jsonResponse(200, { id: ME, name: 'Me', profilePicture: null })
@@ -76,8 +77,6 @@ describe('offline reading (REST)', () => {
   it('rating a cached recipe keeps its place in the recently opened order (#364)', async () => {
     enableOffline()
     const foodly = await load()
-    // The rating stub belongs to the user `me` reports.
-    await foodly.me()
     await foodly.getRecipe(5)
     const before = await offlineGet<{ lastOpened: number }>('recipes', `${ME}:5`)
     await new Promise((resolve) => setTimeout(resolve, 5))

@@ -36,7 +36,9 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 | Funktion | Stub | Backend |
 |---|---|---|
 | Namen von Owner/Editoren | Mock-Liste wie heute | #10 (B2) |
-| Rating abgeben | localStorage | #11 (B3) |
+| ~~Rating abgeben~~ | entfällt: REST über `PUT`/`DELETE /recipes/{id}/ratings/me` (#476) | Fork #475 (B3) |
+| ~~Nährwerte importierter Rezepte~~ | entfällt: `nutrition` im `POST`-Body, Detail liefert es (#476) | Fork #475 |
+| ~~„Zuletzt bearbeitet“ nur Seite 1~~ | entfällt: Server sortiert nach `updatedAt` (#476, #369) | Fork #475 (B15) |
 | Teilen (Editoren/Viewer) | localStorage | #12 (B4) |
 | Gruppen-Kachel + `/groups/:id` (#347) | nur Mock; REST zeigt „Gruppen kommen bald“, Seite → NotFound | #13 (B5, Entscheidung B12) |
 | „Kürzlich hinzugefügt“ | als „Geteilt mit dir“ (bis zu 6, nach `accessSince`, #347) | #14 (B6) / #22 |

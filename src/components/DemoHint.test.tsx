@@ -6,10 +6,10 @@ const stubbed = vi.hoisted(() => ({ value: true }))
 vi.mock('../api/stubs', () => ({ isStubbed: () => stubbed.value }))
 
 describe('DemoHint', () => {
-  it('shows the ratings text while ratings are stubbed', () => {
+  it('shows the notes text while notes are stubbed', () => {
     stubbed.value = true
-    render(<DemoHint feature="ratings" />)
-    expect(screen.getByText('Demo: nur in diesem Browser gespeichert')).toBeTruthy()
+    render(<DemoHint feature="myNotes" />)
+    expect(screen.getByText('Demo: nur in diesem Browser gespeichert, noch nicht synchronisiert')).toBeTruthy()
   })
 
   it('shows the comments hint while comments are stubbed (REST mode)', () => {
@@ -26,7 +26,7 @@ describe('DemoHint', () => {
 
   it('renders nothing when the feature is not stubbed', () => {
     stubbed.value = false
-    const { container } = render(<DemoHint feature="ratings" />)
+    const { container } = render(<DemoHint feature="myNotes" />)
     expect(container.innerHTML).toBe('')
   })
 })

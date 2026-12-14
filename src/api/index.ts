@@ -5,17 +5,7 @@ import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
 import { previewToRecipe } from './adapters'
-import {
-  dropTempStubData,
-  isStubbed,
-  mergeMyRating,
-  moveTempStubData,
-  mergeStubNutrition,
-  setStubUser,
-  sortByRating,
-  writeMyRating,
-  writeStubNutrition,
-} from './stubs'
+import { dropTempStubData, moveTempStubData, setStubUser } from './stubs'
 import { assertRating } from './views'
 import { NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
@@ -73,7 +63,6 @@ import type {
   Group,
   GroupId,
   Ingredient,
-  Nutrition,
   PaginatedRecipes,
   PaginatedResponse,
   Recipe,
@@ -133,7 +122,7 @@ export async function settleOfflineWrites(): Promise<void> {
   await serial(() => Promise.resolve())
 }
 
-// Stub data (rating, note, comments) of a recipe created offline follows it to the real id (#452) and goes with the
+// Stub data (note, comments) of a recipe created offline follows it to the real id (#452) and goes with the
 // offline store, whose temp-id counter starts again at -1.
 onTempIdResolved(moveTempStubData)
 function resetOfflineState(): void {
@@ -200,14 +189,11 @@ const live = {
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS
       ? socket.request<Recipe>('recipes.get', { id })
-      : rest
-          .get<Recipe>(`/recipes/${id}`)
-          .then(withStubData)
-          .then((r) => {
-            // Feeds the glossary's "only my recipes" filter (myUnits.ts); never delays or breaks the read.
-            void import('./myUnits').then((m) => m.recordMyUnits(r)).catch(ignore)
-            return r
-          }),
+      : rest.get<Recipe>(`/recipes/${id}`).then((r) => {
+          // Feeds the glossary's "only my recipes" filter (myUnits.ts); never delays or breaks the read.
+          void import('./myUnits').then((m) => m.recordMyUnits(r)).catch(ignore)
+          return r
+        }),
 }
 
 // The plain writes; the upload replays queued changes through them.
@@ -218,6 +204,8 @@ const liveWrite = {
     USE_MOCKS ? socket.request<Recipe>('recipes.update', { id, input }) : rest.put<Recipe>(`/recipes/${id}`, input),
   deleteRecipe: (id: RecipeId): Promise<void> =>
     USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`),
+  // The mock answers the updated recipe, REST only `{ user, rating }` (204 on delete): callers refetch.
+  setRating: (id: RecipeId, rating: number | null): Promise<unknown> => sendRating(id, rating),
   setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
     USE_MOCKS
       ? socket.request<UserCategory>('categories.setRecipes', { id, recipeIds })
@@ -226,11 +214,6 @@ const liveWrite = {
 
 const uploadDeps: UploadDeps = {
   ...liveWrite,
-  // REST ratings are a localStorage stub and never queued.
-  setRating: USE_MOCKS
-    ? (id, rating) =>
-        rating === null ? socket.request('ratings.clear', { id }) : socket.request('ratings.set', { id, rating })
-    : undefined,
   // The mock responder rejects with a plain Error and no status; „… not found“ is its 404.
   isConflict: USE_MOCKS ? (e) => isConflictError(e) || isMockNotFound(e) : isConflictError,
   isGone: USE_MOCKS ? (e) => isGoneError(e) || isMockNotFound(e) : isGoneError,
@@ -270,13 +253,11 @@ const catalogRead = <T>(name: string, read: () => Promise<T>) =>
     (userId, value) => writeCatalog(userId, name, value),
   )
 
-// REST only: stub data (own rating, imported nutrition) lives in localStorage, newer than any cached copy.
-function withStubData(recipe: Recipe): Recipe {
-  if (USE_MOCKS) return recipe
-  const rated = isStubbed('ratings') ? mergeMyRating(recipe) : recipe
-  return isStubbed('nutrition') ? mergeStubNutrition(rated) : rated
+function sendRating(id: RecipeId, rating: number | null): Promise<unknown> {
+  if (USE_MOCKS)
+    return rating === null ? socket.request('ratings.clear', { id }) : socket.request('ratings.set', { id, rating })
+  return rating === null ? rest.del(`/recipes/${id}/ratings/me`) : rest.put(`/recipes/${id}/ratings/me`, { rating })
 }
-const withLocalRating = withStubData
 
 const limitBytes = () => loadOfflineSettings().limitMb * 1_000_000
 
@@ -302,13 +283,11 @@ async function cachedSearch(userId: number, query: RecipeSearchQuery, page: numb
     const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
     recipes = recipes.filter((r) => categories.some((c) => wanted.includes(c.id) && c.recipes.includes(r.id)))
   }
-  return { items: applyQuery(recipes.map(withLocalRating), query, userId), cursor: null }
+  return { items: applyQuery(recipes, query, userId), cursor: null }
 }
 
 // Writes keep an existing offline copy current; they never add one.
-function updateCached(fromServer: Recipe): Recipe {
-  // A PUT response has no stub data; caching it bare would drop the imported nutrition offline.
-  const recipe = withStubData(fromServer)
+function updateCached(recipe: Recipe): Recipe {
   const userId = currentUserId()
   if (userId !== null && offlineEnabled())
     inBackground(cacheRecipe(userId, recipe, { onlyIfCached: true }).catch(ignore))
@@ -413,13 +392,13 @@ async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } 
     if (isTempId(resolved) || hasPendingOps([resolved])) {
       const cached = await readCachedRecipe(userId, resolved)
       if (!cached) throw new Error('Offline nicht verfügbar')
-      return withLocalRating(cached)
+      return cached
     }
     id = resolved
   }
   return offlineRead(
     () => live.getRecipe(id),
-    (userId) => readCachedRecipe(userId, id).then((r) => r && withLocalRating(r)),
+    (userId) => readCachedRecipe(userId, id),
     opened ? cacheOpenedRecipe : (userId, recipe) => cacheRecipe(userId, recipe, { onlyIfCached: true }),
   )
 }
@@ -567,16 +546,11 @@ export const foodly = {
           USE_MOCKS
             ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
             : rest
-                .post<PaginatedResponse<RecipePreview>>(
-                  `/recipes/search?page=${page}&limit=${PAGE_SIZE}`,
-                  serverQuery(query),
-                )
+                .post<PaginatedResponse<RecipePreview>>(`/recipes/search?page=${page}&limit=${PAGE_SIZE}`, query)
                 .then((res) => ({
                   items: res.data.map(previewToRecipe),
                   cursor: res.cursor ? Number(res.cursor) : null,
-                }))
-                .then((page) => (isStubbed('ratings') ? withStubRatings(page, query) : page))
-                .then((page) => (query.sort?.field === 'updatedAt' ? sortPage(page, query) : page)),
+                })),
         (userId) => cachedSearch(userId, query, page),
         // Search results are previews, not full recipes: nothing to cache.
         () => Promise.resolve(),
@@ -585,21 +559,26 @@ export const foodly = {
 
   getRecipe: (id: RecipeId): Promise<Recipe> => afterSave(pendingSaveForEither(id), () => readRecipe(id)),
 
-  // REST branch is a localStorage stub until Backend #11 routes ratings
-  // (PUT|DELETE /recipes/{id}/ratings/me); it resolves to the re-merged recipe.
+  // Resolves to the recipe with the new rating. Offline (or behind queued changes) the rating waits in the queue.
   setMyRating: (id: RecipeId, rating: number): Promise<Recipe> =>
+    Promise.resolve().then(() => {
+      assertRating(rating)
+      return writeRating(id, rating)
+    }),
+  clearMyRating: (id: RecipeId): Promise<Recipe> => writeRating(id, null),
+
+  // Own recipes (F4, B19) from the search's `total`; the mock counts its data the same way.
+  countMyRecipes: (): Promise<number> =>
     USE_MOCKS
-      ? writeOrQueue(
-          { recipeIds: [resolveRecipeId(id)] },
-          () => socket.request<Recipe>('ratings.set', { id: resolveRecipeId(id), rating }).then(updateCached),
-          (userId) => queueRating(userId, resolveRecipeId(id), rating),
-        )
-      : Promise.resolve()
-          .then(() => {
-            assertRating(rating)
-            return withStubId(id, (rid) => writeMyRating(rid, rating))
-          })
-          .then(() => refetchAfterStubWrite(id)),
+      ? socket.request<number>('recipes.countMine')
+      : rest
+          .post<PaginatedResponse<RecipePreview>>('/recipes/search?page=1&limit=1', {
+            filters: { accessRights: ['owner'] },
+          } satisfies RecipeSearchQuery)
+          .then((res) => {
+            if (typeof res.total !== 'number') throw new Error('Keine Rezeptzahl vom Server')
+            return res.total
+          }),
 
   // Private note per user and recipe. No backend endpoint yet: the REST branch is a localStorage stub.
   // URL import (#358): the page as text, from the device until the backend can fetch it (#28). Lazy, not in the entry chunk.
@@ -614,15 +593,6 @@ export const foodly = {
     const blob = await import('./importPage').then((m) => m.fetchImportImage(url, signal))
     signal.throwIfAborted()
     return foodly.uploadImage(blob)
-  },
-
-  // Nutrition from an import, saved once right after Anlegen (the backend doesn't take it yet: REST stub). A recipe
-  // created offline has only a temp id until the upload: skipped then.
-  saveImportedNutrition: async (id: RecipeId, nutrition: Nutrition): Promise<'saved' | 'skipped'> => {
-    if (isTempId(id)) return 'skipped'
-    if (USE_MOCKS) await socket.request<void>('recipes.setNutrition', { id, nutrition })
-    else writeStubNutrition(id, nutrition)
-    return 'saved'
   },
 
   getMyNote: (id: RecipeId): Promise<string> =>
@@ -652,15 +622,6 @@ export const foodly = {
     USE_MOCKS
       ? withStubId(id, (rid) => socket.request<void>('comments.delete', { id: rid, commentId }))
       : import('./comments').then((m) => withStubId(id, (rid) => m.deleteMyComment(rid, commentId, recipeOwner))),
-  clearMyRating: (id: RecipeId): Promise<Recipe> =>
-    USE_MOCKS
-      ? writeOrQueue(
-          { recipeIds: [resolveRecipeId(id)] },
-          () => socket.request<Recipe>('ratings.clear', { id: resolveRecipeId(id) }).then(updateCached),
-          (userId) => queueRating(userId, resolveRecipeId(id), null),
-        )
-      : withStubId(id, (rid) => writeMyRating(rid, null)).then(() => refetchAfterStubWrite(id)),
-
   copyRecipe: async (id: RecipeId): Promise<Recipe> => {
     requireOnline()
     const source = resolveRecipeId(id)
@@ -769,30 +730,23 @@ function settleMockTempWrite<T>(id: RecipeId, write: Promise<T>): Promise<T> {
   })
 }
 
-// The write already landed in localStorage; a failed refetch must not read as
-// a failed save.
-function refetchAfterStubWrite(id: RecipeId): Promise<Recipe> {
+function writeRating(id: RecipeId, rating: number | null): Promise<Recipe> {
+  const resolved = resolveRecipeId(id)
+  return writeOrQueue(
+    { recipeIds: [resolved] },
+    () =>
+      USE_MOCKS
+        ? (liveWrite.setRating(resolved, rating) as Promise<Recipe>).then(updateCached)
+        : liveWrite.setRating(resolved, rating).then(() => refetchAfterRating(resolved)),
+    (userId) => queueRating(userId, resolved, rating),
+  )
+}
+
+// REST answers the rating, not the recipe. It is saved by then, so a failed refetch must not read as a failed save.
+function refetchAfterRating(id: RecipeId): Promise<Recipe> {
   return afterSave(pendingSaveForEither(id), () => readRecipe(id, { opened: false })).catch(() => {
     throw new Error('Gespeichert – die Anzeige aktualisiert sich nach dem Neuladen')
   })
-}
-
-// Placeholder until backend #16: the server can't sort by updatedAt, so it gets the query without the sort and the
-// page is sorted here. Only within that page, so it's "the newest of page 1", not of all recipes (and later pages
-// aren't ordered across pages; only the start page asks, for page 1). Drop once #16 lands.
-function serverQuery(query: RecipeSearchQuery): RecipeSearchQuery {
-  if (query.sort?.field !== 'updatedAt') return query
-  const { sort: _sort, ...rest } = query
-  return rest
-}
-
-function sortPage(page: PaginatedRecipes, query: RecipeSearchQuery): PaginatedRecipes {
-  return { ...page, items: applyQuery(page.items, { sort: query.sort }, null) }
-}
-
-function withStubRatings(page: PaginatedRecipes, query: RecipeSearchQuery): PaginatedRecipes {
-  const items = page.items.map(mergeMyRating)
-  return { ...page, items: query.sort?.field === 'rating' ? sortByRating(items, query.sort.order) : items }
 }
 
 export type { PaginatedRecipes } from './protocol'

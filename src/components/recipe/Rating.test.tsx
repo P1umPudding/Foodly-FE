@@ -67,7 +67,8 @@ describe('Rating', () => {
     fireEvent.click(await screen.findByRole('button', { name: '4 von 5' }))
     expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4)
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(updated))
-    expect(screen.getByText('Demo: nur in diesem Browser gespeichert')).toBeTruthy()
+    // Ratings are stored on the server now (#476): no demo hint.
+    expect(screen.queryByText(/^Demo:/)).toBeNull()
   })
 
   it('fills the stars once the parent passes the updated recipe back', async () => {
@@ -332,7 +333,7 @@ describe('Rating on a phone', () => {
     expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4)
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(updated))
     expect(within(sheet).getByRole('button', { name: 'Entfernen' })).toBeTruthy()
-    expect(within(sheet).getByText('Demo: nur in diesem Browser gespeichert')).toBeTruthy()
+    expect(within(sheet).queryByText(/^Demo:/)).toBeNull()
   })
 
   it('shows the shared collaborative content in the sheet', async () => {

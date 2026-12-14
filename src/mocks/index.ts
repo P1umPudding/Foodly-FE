@@ -7,7 +7,6 @@ import type {
   Group,
   ImageId,
   Ingredient,
-  Nutrition,
   Recipe,
   RecipeId,
   RecognizedRecipe,
@@ -91,6 +90,7 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     sizeText: input.sizeText,
     notes: input.notes,
     ...withImageRefs(input),
+    ...(input.nutrition !== undefined && { nutrition: input.nutrition }),
     sections: input.sections.map((section) => ({
       id: nextId++,
       name: section.name,
@@ -227,6 +227,9 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const cursor = start + PAGE_SIZE < all.length ? page + 1 : null
       return { items, cursor } satisfies PaginatedRecipes
     }
+    // Like the REST branch: the search's `total` with accessRights ['owner'].
+    case 'recipes.countMine':
+      return mockData.recipes.filter((r) => r.owner === CURRENT_USER_ID).length
     case 'recipes.recognize':
       // Recognition takes a moment, so the review view's spinner shows in dev.
       await delay(600)
@@ -287,17 +290,10 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       updated.editors = existing.editors
       updated.viewers = existing.viewers
       updated.rating = existing.rating
-      // The editor doesn't carry imported nutrition (#351), so an autosave must not drop it.
-      updated.nutrition = existing.nutrition
+      // Like the backend: an absent field keeps the value (the editor never sends it, #351), null clears it.
+      updated.nutrition = input.nutrition === undefined ? existing.nutrition : input.nutrition
       mockData.recipes[index] = updated
       return updated
-    }
-    case 'recipes.setNutrition': {
-      const { nutrition } = payload as { nutrition: Nutrition }
-      const recipe = mockData.recipes.find((r) => r.id === id)
-      if (!recipe) throw new Error(`recipe ${id} not found`)
-      recipe.nutrition = nutrition
-      return undefined
     }
     case 'comments.list': {
       const recipeId = id as RecipeId

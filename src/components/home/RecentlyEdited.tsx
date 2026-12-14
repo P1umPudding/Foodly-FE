@@ -1,5 +1,4 @@
-// "Zuletzt bearbeitet": all recipes the user can open, last edited first. On REST src/api sorts page 1 itself until
-// backend #16 sorts by updatedAt.
+// "Zuletzt bearbeitet": all recipes the user can open, last edited first (the server sorts by updatedAt).
 import { foodly } from '../../api'
 import type { RecipeSearchQuery } from '../../api/protocol'
 import { useCategories, useCurrentUserId } from '../../catalog/CatalogProvider'

@@ -28,7 +28,7 @@ Kolja) · `später` (nicht blockierend).
 | --- | --------------------------------------- | ----------- | ----------------------- | ------------- |
 | B1  | Bild-URL: `ImageId` → Datei             | gelöst      | –                       | [#9](https://github.com/klassenserver7b/Foodly-backend/issues/9) |
 | B2  | User-Lookup für Namen (owner/editors)   | FE-Arbeit   | nein (FE #193)          | [#10](https://github.com/klassenserver7b/Foodly-backend/issues/10) |
-| B3  | Ratings-Endpoints fehlen im Code        | offen       | ja (Phase 4 Rating)     | [#11](https://github.com/klassenserver7b/Foodly-backend/issues/11) |
+| B3  | Ratings-Endpoints fehlen im Code        | gelöst (Fork #475, FE #476) | –         | [#11](https://github.com/klassenserver7b/Foodly-backend/issues/11) |
 | B4  | Sharing-Endpoints fehlen im Code        | offen       | ja (Phase 4 Teilen)     | [#12](https://github.com/klassenserver7b/Foodly-backend/issues/12) |
 | B5  | Groups-Endpoints fehlen im Code         | offen       | ja (Phase 5 M2)         | [#13](https://github.com/klassenserver7b/Foodly-backend/issues/13) |
 | B6  | „added-at" pro viewer/editor + Feed     | FE-Arbeit (Feed offen) | nein (FE #196) | [#14](https://github.com/klassenserver7b/Foodly-backend/issues/14) |
@@ -40,11 +40,11 @@ Kolja) · `später` (nicht blockierend).
 | B12 | Gruppen ↔ Rezepte-Modell                | Entscheidung | nein                   | –             |
 | B13 | Verwaiste Bilder (GC)                   | später      | nein                    | –             |
 | B14 | Doku-Drift (Status-Codes, Pagination)   | später      | nein                    | –             |
-| B15 | Sortierung nach `created_at`/`updated_at` | offen     | nein (#250: REST sortiert Seite 1 clientseitig, Platzhalter) | [#16](https://github.com/klassenserver7b/Foodly-backend/issues/16) |
-| B16 | Trefferzahlen/Facetten in der Suche      | offen       | nein (FE ohne Zahlen)   | [#17](https://github.com/klassenserver7b/Foodly-backend/issues/17) |
+| B15 | Sortierung nach `created_at`/`updated_at` | gelöst (Fork #475, FE #476) | –     | [#16](https://github.com/klassenserver7b/Foodly-backend/issues/16) |
+| B16 | Trefferzahlen/Facetten in der Suche      | `total` gelöst (Fork #475), Facetten offen | nein (FE ohne Zahlen) | [#17](https://github.com/klassenserver7b/Foodly-backend/issues/17) |
 | B17 | Rezept-Import (URL + Foto)               | offen       | nein (nach der Alpha)   | [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28) |
-| B18 | Standard-Kategorie „Favoriten“           | offen       | ja: FE #289             | [#29](https://github.com/klassenserver7b/Foodly-backend/issues/29) |
-| B19 | Rezeptzahl fürs Profil                   | offen       | nein (FE #304)          | –             |
+| B18 | Standard-Kategorie „Favoriten“           | gelöst (Fork #475) | –                | [#29](https://github.com/klassenserver7b/Foodly-backend/issues/29) |
+| B19 | Rezeptzahl fürs Profil                   | gelöst (Fork #475 `total`, FE #476) | – | –             |
 | B20 | Native Origins in `CORS_ALLOWED_ORIGINS` | Hinweis     | nein (Phase 7, REST-Build) | –          |
 | B21 | Persönliche Notiz pro Rezept             | offen, Issue fehlt | nein (FE #360, Stub) | –        |
 | B22 | Öffentliche Kommentare                   | offen, Issue fehlt | nein (FE #371, Stub) | –        |
@@ -93,6 +93,10 @@ weniger Requests; A ist flexibler.
 Nutzer, mit denen man teilt (Review-Hinweis 2 unten). FE-Issue U2 = #193 (`superpowers/plans/2026-11-12-backend-22-followups.md`): Das FE lädt Namen bei Bedarf über `foodly.getUsers`, der `listUsers`-Mock ist entfernt.
 
 ### B3 — Ratings-Endpoints
+
+**Gelöst (2026-12-14):** Fork-PR zu #475 routet `PUT`/`DELETE /recipes/{id}/ratings/me` (mind. Viewer, 1–5, sonst 422)
+und füllt `rating[]` in Preview und Detail; die Sortierung nimmt den Durchschnitt, Unbewertete in beiden Richtungen
+zuletzt, Tie-Breaker `id ASC`. FE #476 nutzt die Endpunkte (Offline über die Queue), der localStorage-Stub ist weg.
 
 **Problem.** `PUT|DELETE /recipes/{id}/ratings/me` sind dokumentiert, aber nicht
 geroutet; `rating` kommt immer leer zurück.
@@ -297,6 +301,8 @@ Backend-Umbau der Zugriffsabfrage.
   außerdem gefragt: Ist `categories` im Filter UND (Doku) oder ODER (FE heute)?
   **Teilantwort (Doku in PR #22):** alle Filter-Arrays sind serverseitig strikt UND. Der Kategorie-Filter des FE
   (ODER) bleibt deshalb clientseitig. Zahlen/Facetten weiter offen.
+  **`total` gelöst (2026-12-14, Fork #475):** Such-/Listenantwort tragen `total` (alle Treffer, gleiche Filter). Das FE
+  nutzt es für die Profil-Rezeptzahl (B19, #476). Facetten pro Tag/Zutat/Kategorie bleiben offen.
   → [#17](https://github.com/klassenserver7b/Foodly-backend/issues/17)
 - **B15 Sortierung nach Timestamps:** `POST /recipes/search` sortiert nur nach
   name/workTime/totalTime/rating/accessSince, alles andere → 422. Phase-5-Kachel
@@ -309,6 +315,8 @@ Backend-Umbau der Zugriffsabfrage.
   **Stand 2026-11-16:** Der Backend-Maintainer will #16 und #17 erst mit Axum 0.9 (HTTP `QUERY`) umsetzen
   (Kommentar vom 09.11.; Axum aktuell 0.8.9). #16 braucht `QUERY` nicht (nur zwei Sortierfelder). Damit hängt
   FE #250. Offen: Backend bitten, #16 vorzuziehen, oder #250 vorerst clientseitig sortieren.
+  **Gelöst (2026-12-14):** Fork #475 sortiert nach `createdAt`/`updatedAt` (auch snake_case), Tie-Breaker `id ASC`.
+  FE #476 schickt „Zuletzt bearbeitet“ an den Server, die Seite-1-Sortierung im Client ist weg (#369).
 - **B9 `tagId = name`:** Umbenennen bricht Referenzen. Erst relevant, wenn Tags
   editierbar werden (dann stabile `id` + `label`). Backend dokumentiert das schon.
 - **B10 Schritt-Timer:** Doku `03_Data_Models` beschreibt `Step { id, text }`, API
@@ -332,12 +340,16 @@ Backend-Umbau der Zugriffsabfrage.
 - **B18 Standard-Kategorie „Favoriten“** (Daniel, 2026-11-18): Das Backend legt sie bei der Registrierung an
   (`order 0`, `#e11d48`, leer), als normale Kategorie (umbenennen/löschen erlaubt, kommt nicht zurück). Migration für
   bestehende Nutzer ohne Kategorien. FE braucht keinen Code, nur Prüfung nach dem Merge (FE #289).
+  **Gelöst (2026-12-14, Fork #475):** `register` legt sie an, Migration `008_default_favorites.sql` einmalig für
+  Bestandsnutzer ohne Kategorien (gelöschte kommen nicht zurück). `/categories` zeigt sie ohne Sonderfall (#476).
   → [#29](https://github.com/klassenserver7b/Foodly-backend/issues/29)
 
 - **B19 Rezeptzahl fürs Profil** (Daniel, 2026-11-23): Das Mockup zeigt im Profil-Kopf „42 Rezepte“. Das FE
   kann die Zahl nicht ohne Zusatz-Request bestimmen: `User` hat keinen Zähler, die Suche ist paginiert und liefert
   keine Gesamtzahl. Vorschlag: `recipeCount` in `GET /users/me` oder `total` in der Suchantwort (B16). Offen:
   eigene oder alle sichtbaren Rezepte. Bis dahin zeigt das Profil keine Zahl (FE #304).
+  **Gelöst (2026-12-14):** F4 = eigene Rezepte. Das Profil zeigt „N Rezepte“ aus `total` einer Suche
+  `accessRights: ["owner"]`, `limit=1` (FE #476, Backend Fork #475); bei Ladefehler keine Zeile.
 - **B20 Native Origins** (Phase 7, 2026-11-23): Die native App (Capacitor) läuft unter `capacitor://localhost` (iOS)
   und `https://localhost` (Android). Für einen REST-Build muss das Deployment beide in `CORS_ALLOWED_ORIGINS`
   aufnehmen und das Backend über HTTPS erreichbar sein. Reine Konfiguration, kein Code; kein Backend-Issue (Hinweis

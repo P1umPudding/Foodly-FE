@@ -53,8 +53,8 @@ export type Recipe = {
   images: ImageRef[] // weitere Bilder (Galerie), ohne das Hauptbild
 
   sections: Section[]
-  // Per portion; without a portion count for the whole recipe at base size. Only imports bring it (#358), the
-  // backend doesn't send it yet, so it stays optional.
+  // Per portion; without a portion count for the whole recipe at base size. Only imports bring it (#358). The backend
+  // sends it in the detail (null = none), never in previews, so it stays optional.
   nutrition?: Nutrition | null
 }
 
@@ -152,13 +152,13 @@ export type Group = {
 // sections/notes/images (see previewToRecipe, which fills them empty).
 export type RecipePreview = Omit<Recipe, 'sections' | 'notes' | 'images'>
 
-// Paginated envelope. `cursor` is the next page number as a string, or null.
-export type PaginatedResponse<T> = { data: T[]; cursor: string | null }
+// Paginated envelope. `cursor` is the next page number as a string, or null. `total` (all matches across pages) only
+// comes with the recipe search.
+export type PaginatedResponse<T> = { data: T[]; cursor: string | null; total?: number }
 
 export type RecipeAccessRight = 'owner' | 'editor' | 'viewer'
 export type RecipeShareStateWire = 'private' | 'shared' | 'collaborative'
-// 'updatedAt': the server can't sort by it yet (backend #16); the REST branch of searchRecipes sorts page 1 itself.
-export type RecipeSortField = 'name' | 'workTime' | 'totalTime' | 'rating' | 'accessSince' | 'updatedAt'
+export type RecipeSortField = 'name' | 'workTime' | 'totalTime' | 'rating' | 'accessSince' | 'createdAt' | 'updatedAt'
 export type SortOrder = 'asc' | 'desc'
 
 export type RecipeFilters = {
@@ -192,6 +192,8 @@ export type CreateRecipe = {
   mainImage: ImageId | null
   images: ImageId[]
   sections: CreateSection[]
+  // Only sent with an import's values on create. Absent on PUT = the server keeps its value, null clears it.
+  nutrition?: Nutrition | null
 }
 
 // `ingredients` and `steps` have no serde default server-side — both keys must
