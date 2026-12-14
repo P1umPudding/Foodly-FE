@@ -26,6 +26,14 @@ export type ImportedDraft = {
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
 
+// What the backend accepts: every value a finite number >= 0. Anything else would fail the whole create (422).
+export function sendableNutrition(nutrition: Nutrition | null | undefined): nutrition is Nutrition {
+  if (!nutrition) return false
+  const values = [nutrition.kcal, nutrition.fat, nutrition.carbs, nutrition.protein]
+  for (const key of ['sugar', 'fiber', 'salt'] as const) if (nutrition[key] !== undefined) values.push(nutrition[key])
+  return values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 

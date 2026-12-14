@@ -115,7 +115,9 @@ const firstNumber = (value: unknown): number | null => {
   if (!m) return null
   const raw = m[0]
   if (/^\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/.test(raw) && !/^0[.,]/.test(raw)) return Number(raw.replace(/[.,]/g, ''))
-  return Number(raw.replace(',', '.'))
+  // Mixed separators ("1.250,5", "1.2.3") don't parse: no number rather than NaN.
+  const n2 = Number(raw.replace(',', '.'))
+  return Number.isNaN(n2) ? null : n2
 }
 
 // A rating is never in the thousands: "4.667" is 4.667.

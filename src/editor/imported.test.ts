@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftFromImported, importedFromRecipe, readImported } from './imported'
+import { draftFromImported, importedFromRecipe, readImported, sendableNutrition } from './imported'
 import type { ImportedRecipe } from '../import/jsonLd'
 import type { Tag } from '../api/protocol'
 
@@ -101,5 +101,19 @@ describe('draftFromImported with a URL import', () => {
     expect(importedFromRecipe({ ...recipe, imageUrl: null }, null, { tags, ingredients: [] })).not.toHaveProperty(
       'imageUrl',
     )
+  })
+})
+
+describe('sendableNutrition', () => {
+  it('accepts finite values >= 0, with or without the optional ones', () => {
+    expect(sendableNutrition({ kcal: 100, fat: 0, carbs: 1.5, protein: 2 })).toBe(true)
+    expect(sendableNutrition({ kcal: 100, fat: 0, carbs: 1.5, protein: 2, salt: 0.4 })).toBe(true)
+  })
+
+  it('refuses what the server would reject', () => {
+    expect(sendableNutrition(null)).toBe(false)
+    expect(sendableNutrition({ kcal: NaN, fat: 0, carbs: 0, protein: 0 })).toBe(false)
+    expect(sendableNutrition({ kcal: -1, fat: 0, carbs: 0, protein: 0 })).toBe(false)
+    expect(sendableNutrition({ kcal: 1, fat: 0, carbs: 0, protein: 0, sugar: Infinity })).toBe(false)
   })
 })

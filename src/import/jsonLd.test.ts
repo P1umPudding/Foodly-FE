@@ -89,6 +89,17 @@ describe('extractRecipe', () => {
     expect(recipe.nutrition).toEqual({ kcal: 1200, fat: 12.5, carbs: 0.5, protein: 1250 })
   })
 
+  it('drops nutrition whose numbers mix separators instead of reading NaN', () => {
+    const recipe = extractRecipe(
+      JSON.stringify({
+        '@type': 'Recipe',
+        name: 'X',
+        nutrition: { calories: '1.250,5 kcal', fatContent: '1 g', carbohydrateContent: '2 g', proteinContent: '3 g' },
+      }),
+    )
+    expect(recipe.nutrition).toBeNull()
+  })
+
   it('takes JSON numbers as they are, never as thousands', () => {
     const recipe = extractRecipe(
       JSON.stringify({

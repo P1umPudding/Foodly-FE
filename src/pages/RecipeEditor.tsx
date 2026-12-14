@@ -15,7 +15,7 @@ import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvid
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
-import { draftFromImported, readImported, type ImportedDraft } from '../editor/imported'
+import { draftFromImported, readImported, sendableNutrition, type ImportedDraft } from '../editor/imported'
 import { useLeaveGuard } from '../editor/useLeaveGuard'
 import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
 import { useAutosave } from '../editor/useAutosave'
@@ -301,9 +301,10 @@ export function RecipeEditor() {
         }
       }
       const withPhoto = uploadedPhoto.current === null ? draft : addImage(draft, uploadedPhoto.current)
-      // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's.
+      // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's. Values the server would
+      // reject (e.g. unparsed text) are left out rather than blocking Anlegen.
       const nutrition =
-        importedNutrition !== null && draft.sizeMode === 'portions' && draft.sizeNumber !== null
+        sendableNutrition(importedNutrition) && draft.sizeMode === 'portions' && draft.sizeNumber !== null
           ? importedNutrition
           : undefined
       const created = await foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })

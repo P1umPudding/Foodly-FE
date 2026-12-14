@@ -467,7 +467,7 @@ const offline = {
 export const foodly = {
   auth,
   offline,
-  // An offline `me` still sets the stub user, so the rating stub keeps merging.
+  // An offline `me` still sets the stub user, so the note and comment stubs know whose data they hold.
   me: (): Promise<User> =>
     USE_MOCKS
       ? catalogRead('me', live.me)

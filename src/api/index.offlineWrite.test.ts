@@ -61,9 +61,13 @@ beforeEach(async () => {
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
     const method = init?.method ?? 'GET'
-    const sent = init?.body ? (JSON.parse(String(init.body)) as { name?: string }) : undefined
+    const sent = init?.body ? (JSON.parse(String(init.body)) as { name?: string; rating?: number }) : undefined
     if (method !== 'GET')
-      writes.push(`${method} ${url.replace(/^.*\/api\/v1/, '')}${sent?.name ? ` ${sent.name}` : ''}`)
+      writes.push(
+        `${method} ${url.replace(/^.*\/api\/v1/, '')}${sent?.name ? ` ${sent.name}` : ''}${sent?.rating ? ` ${sent.rating}` : ''}`,
+      )
+    if (/\/recipes\/\d+\/ratings\/me$/.test(url))
+      return method === 'DELETE' ? jsonResponse(204) : jsonResponse(200, { user: ME, rating: sent?.rating })
     if (method === 'POST' && url.endsWith('/recipes')) return jsonResponse(201, recipe(42, sent?.name))
     const match = url.match(/\/recipes\/(\d+)$/)
     if (match && method === 'PUT') return jsonResponse(200, recipe(Number(match[1]), sent?.name))
@@ -103,6 +107,28 @@ describe('offline editing (REST)', () => {
     online = true
     await foodly.offline.upload()
     expect(writes).toEqual(['PUT /recipes/5 zwei'])
+    expect(foodly.offline.queueState().pending).toBe(0)
+  })
+
+  it('an offline rating shows at once and uploads through the rating endpoint (#476)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+
+    online = false
+    fetchSpy.mockClear()
+    expect((await foodly.setMyRating(5, 4)).rating).toEqual([{ user: ME, rating: 4 }])
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    online = true
+    await foodly.offline.upload()
+    expect(writes).toEqual(['PUT /recipes/5/ratings/me 4'])
+
+    online = false
+    await foodly.clearMyRating(5)
+    online = true
+    await foodly.offline.upload()
+    expect(writes).toEqual(['PUT /recipes/5/ratings/me 4', 'DELETE /recipes/5/ratings/me'])
     expect(foodly.offline.queueState().pending).toBe(0)
   })
 
@@ -206,8 +232,10 @@ describe('stub data of a recipe created offline (REST, #452)', () => {
     online = true
     await foodly.offline.sync()
     expect(foodly.offline.resolveId(created.id)).toBe(42)
+    // The rating goes to the server under the real id, after the create.
+    expect(writes).toEqual(['POST /recipes neu', 'PUT /recipes/42/ratings/me 4'])
+    expect(foodly.offline.queueState().pending).toBe(0)
     expect(await foodly.getMyNote(42)).toBe('offline notiert')
-    expect((await foodly.getRecipe(42)).rating).toEqual([{ user: ME, rating: 4 }])
     expect((await foodly.listComments(42)).map((c) => c.text)).toEqual(['offline kommentiert'])
     // The old id (an open page, a stale link) reads and writes the same data.
     expect(await foodly.getMyNote(created.id)).toBe('offline notiert')
