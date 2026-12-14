@@ -26,6 +26,8 @@ import { BottomSheet } from '../BottomSheet'
 import { PeoplePicker, type PickedPerson } from '../people/PeoplePicker'
 
 export const GROUP_NAME_MAX = 60
+// The backend's limit (422 beyond it); said here before the save instead of a generic error after it.
+export const GROUP_MEMBERS_MAX = 50
 const DESCRIPTION = 'Name und Mitglieder der Gruppe'
 const NAME_MISSING = 'Gib der Gruppe einen Namen.'
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
@@ -63,6 +65,7 @@ export function GroupEditDialog({
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
   const trimmed = name.trim()
+  const tooMany = people.length > GROUP_MEMBERS_MAX
   const title = group ? 'Gruppe bearbeiten' : 'Neue Gruppe'
 
   const onOpenChange = (next: boolean) => {
@@ -84,6 +87,7 @@ export function GroupEditDialog({
       nameRef.current?.focus()
       return
     }
+    if (tooMany) return
     inFlight.current = true
     setPending(true)
     setFailed(false)
@@ -135,6 +139,11 @@ export function GroupEditDialog({
         listLabel="Mitglieder"
         listClassName={isDesktop ? 'max-h-64 overflow-y-auto' : undefined}
       />
+      {tooMany && (
+        <p role="alert" className="text-sm text-destructive">
+          Eine Gruppe hat höchstens {GROUP_MEMBERS_MAX} Mitglieder.
+        </p>
+      )}
       {offline && (
         <p id={offlineHintId} className="text-sm text-muted-foreground">
           Speichern ist offline nicht möglich.
@@ -157,7 +166,7 @@ export function GroupEditDialog({
       {/* aria-disabled instead of disabled keeps the focus on the button while saving or offline. */}
       <Button
         type="submit"
-        aria-disabled={pending || offline || undefined}
+        aria-disabled={pending || offline || tooMany || undefined}
         aria-describedby={offline ? offlineHintId : undefined}
         className="gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       >

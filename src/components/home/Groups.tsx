@@ -21,7 +21,7 @@ const SKELETON_ROWS = 2
 const TITLE = 'Gruppen'
 
 export const memberCount = (n: number) => `${n} ${n === 1 ? 'Mitglied' : 'Mitglieder'}`
-const byName = (a: Group, b: Group) => a.name.localeCompare(b.name, 'de')
+const byName = (a: Group, b: Group) => a.name.localeCompare(b.name, 'de') || a.id - b.id
 
 export function Groups() {
   const userId = useCurrentUserId()

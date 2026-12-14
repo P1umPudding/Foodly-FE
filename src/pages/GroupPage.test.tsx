@@ -75,6 +75,19 @@ describe('GroupPage', () => {
     expect(update).toHaveBeenCalledWith(4, { name: 'WG Küche', members: [2, 3] })
   })
 
+  it('reloads the recipes after the members changed', async () => {
+    vi.spyOn(foodly, 'getGroup').mockResolvedValue(group)
+    vi.spyOn(foodly, 'updateGroup').mockResolvedValue({ ...group, members: [2] })
+    renderPage()
+    await screen.findByText('Noch keine Rezepte mit allen geteilt')
+    expect(foodly.searchRecipes).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Unbekannte Person entfernen' }))[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('2 Mitglieder · 0 Rezepte')
+    expect(foodly.searchRecipes).toHaveBeenCalledTimes(2)
+  })
+
   it('deletes after the confirmation and goes back to the start page', async () => {
     vi.spyOn(foodly, 'getGroup').mockResolvedValue(group)
     const del = vi.spyOn(foodly, 'deleteGroup').mockResolvedValue()

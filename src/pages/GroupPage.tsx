@@ -74,6 +74,9 @@ export function GroupPage() {
   const userId = useCurrentUserId()
   // Edits come back from the dialog; they replace the loaded group without a refetch.
   const [edited, setEdited] = useState<Group | null>(null)
+  // Bumped per edit: new members change which recipes are shared with everyone, but not the search query, so the
+  // list mounts afresh.
+  const [revision, setRevision] = useState(0)
   const { status, data, error, reload } = useRequest(
     () => (id === null ? Promise.resolve(null) : foodly.getGroup(id)),
     [id, userId],
@@ -92,8 +95,16 @@ export function GroupPage() {
       )}
       {status === 'ready' && group && (
         <>
-          <GroupHead group={group} me={userId} recipes={allRecipes} onEdited={setEdited} />
-          <GroupRecipes group={group} onCount={setAllRecipes} />
+          <GroupHead
+            group={group}
+            me={userId}
+            recipes={allRecipes}
+            onEdited={(next) => {
+              setEdited(next)
+              setRevision((n) => n + 1)
+            }}
+          />
+          <GroupRecipes key={revision} group={group} onCount={setAllRecipes} />
         </>
       )}
     </Page>
@@ -196,7 +207,7 @@ function GroupHead({
                   <Pencil aria-hidden className="size-4" />
                 </TriggerButton>
               </TooltipTrigger>
-              <TooltipContent>Gruppe bearbeiten</TooltipContent>
+              <TooltipContent>Bearbeiten</TooltipContent>
             </Tooltip>
           )}
           {/* Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body. */}
@@ -259,7 +270,8 @@ function GroupHead({
           open={dialog.open}
           onClose={closeDialog}
           group={group}
-          onDeleted={() => void navigate('/')}
+          // replace: Back must not lead to the deleted group's NotFound.
+          onDeleted={() => void navigate('/', { replace: true })}
           onCloseAutoFocus={restoreFocus}
         />
       )}
