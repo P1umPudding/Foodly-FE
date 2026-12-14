@@ -1,64 +1,32 @@
+// The units of the user's own recipes (GET /users/me/units, #478) for the glossary filter.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { forgetMyUnits, readMyUnits, recordMyUnits } from './myUnits'
-import { setStubUser } from './stubs'
-import type { Recipe } from './protocol'
 
-vi.mock('./offline', () => ({ listCachedRecipes: vi.fn(() => Promise.reject(new Error('no IndexedDB'))) }))
-
-function recipe(id: number, owner: number, units: string[]): Recipe {
-  return {
-    id,
-    owner,
-    sections: [
-      {
-        id: 1,
-        name: null,
-        steps: [],
-        ingredients: units.map((unit, i) => ({
-          id: i,
-          ingredient: null,
-          text: 'x',
-          amount: '1',
-          amountPrefix: null,
-          unit,
-        })),
-      },
-    ],
-  } as unknown as Recipe
+function json(body: unknown): Response {
+  return { ok: true, status: 200, json: async () => body } as unknown as Response
 }
 
-describe('myUnits stub', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    setStubUser(1)
+beforeEach(() => {
+  localStorage.clear()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url.endsWith('/users/me')) return json({ id: 7, name: 'Me', profilePicture: null })
+    if (url.endsWith('/users/me/units')) return json({ data: ['EL', 'g', 'Prise'] })
+    throw new Error(`unexpected fetch ${url}`)
   })
-  afterEach(() => setStubUser(null))
+})
 
-  it('remembers the units of own recipes only, once each', async () => {
-    recordMyUnits(recipe(10, 1, ['EL', 'g', 'EL']))
-    recordMyUnits(recipe(11, 2, ['Prise']))
-    recordMyUnits(recipe(12, 1, ['TL']))
-    expect((await readMyUnits()).sort()).toEqual(['EL', 'TL', 'g'])
-  })
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
 
-  it('replaces a recipe entry when it is opened again', async () => {
-    recordMyUnits(recipe(10, 1, ['EL']))
-    recordMyUnits(recipe(10, 1, ['ml']))
-    expect(await readMyUnits()).toEqual(['ml'])
-  })
-
-  it('forgets a deleted recipe', async () => {
-    recordMyUnits(recipe(10, 1, ['EL']))
-    recordMyUnits(recipe(12, 1, ['TL']))
-    forgetMyUnits(10)
-    expect(await readMyUnits()).toEqual(['TL'])
-  })
-
-  it('is empty without a user, and tolerates recipes without sections', async () => {
-    recordMyUnits({ id: 13, owner: 1 } as unknown as Recipe)
-    expect(await readMyUnits()).toEqual([])
-    setStubUser(null)
-    recordMyUnits(recipe(10, 1, ['EL']))
-    expect(await readMyUnits()).toEqual([])
+describe('REST own units', () => {
+  it('reads the list from the endpoint', async () => {
+    vi.stubEnv('VITE_MOCK', '')
+    vi.resetModules()
+    const { foodly } = await import('./index')
+    await foodly.me()
+    expect(await foodly.listMyUnits()).toEqual(['EL', 'g', 'Prise'])
+    expect(localStorage.getItem('foodly.stub.myUnits')).toBeNull()
   })
 })

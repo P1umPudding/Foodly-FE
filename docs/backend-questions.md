@@ -6,6 +6,8 @@
 > **Stand 2026-12-13:** B3, B4, B5, B12, B15, B16 (nur `total`), B17 (nur URL), B18, B19, B21, B22, B24 sind in
 > `superpowers/plans/2026-12-13-backend-features.md` geschnitten (Ketten A–C, BF1–BF7, Fragen F1–F6). B23 wartet auf F6.
 > F1–F6 entschieden (Daniel, 2026-12-13): alle (a). Damit B12 = (a) Gruppe als Vorauswahl, B23 später.
+> **Stand 2026-12-14:** B17 (Teil 1: Seitenabruf und Bild-Download für den URL-Import), B21, B22, B24 im Fork gebaut
+> (FE #477) und im FE angebunden (#478). Foto-Import (OCR) bleibt offen (F5).
 
 Lebende Liste aller Fragen an den Backend-Vertrag (`klassenserver7b/Foodly-backend`,
 Branch `main`, `resources/md/02_API_Design.md` + `03_Data_Models.md`), je mit
@@ -42,14 +44,14 @@ Kolja) · `später` (nicht blockierend).
 | B14 | Doku-Drift (Status-Codes, Pagination)   | später      | nein                    | –             |
 | B15 | Sortierung nach `created_at`/`updated_at` | gelöst (Fork #475, FE #476) | –     | [#16](https://github.com/klassenserver7b/Foodly-backend/issues/16) |
 | B16 | Trefferzahlen/Facetten in der Suche      | `total` gelöst (Fork #475), Facetten offen | nein (FE ohne Zahlen) | [#17](https://github.com/klassenserver7b/Foodly-backend/issues/17) |
-| B17 | Rezept-Import (URL + Foto)               | offen       | nein (nach der Alpha)   | [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28) |
+| B17 | Rezept-Import (URL + Foto)               | URL gelöst (#477/#478), Foto offen (F5) | nein |  [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28) |
 | B18 | Standard-Kategorie „Favoriten“           | gelöst (Fork #475) | –                | [#29](https://github.com/klassenserver7b/Foodly-backend/issues/29) |
 | B19 | Rezeptzahl fürs Profil                   | gelöst (Fork #475 `total`, FE #476) | – | –             |
 | B20 | Native Origins in `CORS_ALLOWED_ORIGINS` | Hinweis     | nein (Phase 7, REST-Build) | –          |
-| B21 | Persönliche Notiz pro Rezept             | offen, Issue fehlt | nein (FE #360, Stub) | –        |
-| B22 | Öffentliche Kommentare                   | offen, Issue fehlt | nein (FE #371, Stub) | –        |
+| B21 | Persönliche Notiz pro Rezept             | gelöst (#477/#478) | –                    | –        |
+| B22 | Öffentliche Kommentare                   | gelöst (#477/#478) | –                    | –        |
 | B23 | Nährwerte im Zutaten-Katalog             | offen, Issue fehlt | nein (FE #389, Platzhalter) | – |
-| B24 | Einheiten der eigenen Rezepte            | offen, Issue fehlt | nein (FE #379, Stub) | –        |
+| B24 | Einheiten der eigenen Rezepte            | gelöst (#477/#478) | –                    | –        |
 | G1  | `createdAt` / `updatedAt` an Recipe     | FE-Arbeit   | –                       | –             |
 | G2  | `UserRating` DB-only                    | gelöst      | –                       | –             |
 | G3  | Tag-Icons (`GET /tags/{id}/icon`)       | gelöst      | –                       | –             |

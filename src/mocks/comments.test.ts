@@ -1,18 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { mockRequest, CURRENT_USER_ID } from './index'
 import type { RecipeComment } from '../api/comments'
-
-beforeEach(() => localStorage.clear())
 
 const list = async (id: number) => (await mockRequest('comments.list', { id })) as RecipeComment[]
 
 describe('mock comments', () => {
-  it('seeds sample comments once; deleting them all stays empty after a reload', async () => {
+  it('seeds sample comments once; deleting them all leaves the list empty', async () => {
     const seeded = await list(1)
     expect(seeded.length).toBeGreaterThan(0)
     // Recipe 1 is mine (user 1), so I may delete the others' comments.
     for (const c of seeded) await mockRequest('comments.delete', { id: 1, commentId: c.id })
     expect(await list(1)).toEqual([])
+    expect(localStorage.getItem('foodly.stub.comments')).toBeNull()
   })
 
   it('adds my comment at the end and refuses deleting a foreign one on a recipe I only view', async () => {

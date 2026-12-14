@@ -18,7 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@postxl/ui-components'
-import { foodly } from '../../api'
+import { ApiError, foodly } from '../../api'
 import { COMMENT_MAX, type RecipeComment } from '../../api/comments'
 import { userImageSrc } from '../../api/assets'
 import type { Recipe, RecipeId } from '../../api/protocol'
@@ -27,7 +27,6 @@ import { isOwner } from '../../editor/access'
 import { useRequest } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { relativeTime } from '../../lib/relativeTime'
-import { DemoHint } from '../DemoHint'
 import { Skeleton } from '../Skeleton'
 import { ErrorState } from '../StateCard'
 import { TriggerButton } from '../TriggerButton'
@@ -122,9 +121,6 @@ function CommentsSection({
         {count === null ? 'Kommentare' : `Kommentare (${count})`}
       </SectionTitle>
       {children}
-      <div className="mt-2">
-        <DemoHint feature="comments" />
-      </div>
     </section>
   )
 }
@@ -256,10 +252,14 @@ function DeleteCommentDialog({
     setPending(true)
     setError(null)
     try {
-      await foodly.deleteComment(recipe.id, target.id, recipe.owner)
+      await foodly.deleteComment(recipe.id, target.id)
       onDeleted(target.id)
     } catch (e) {
-      setError(errorMessage(e, 'Löschen fehlgeschlagen'))
+      setError(
+        e instanceof ApiError && e.status === 403
+          ? 'Du darfst diesen Kommentar nicht löschen.'
+          : errorMessage(e, 'Löschen fehlgeschlagen'),
+      )
     } finally {
       setPending(false)
       inFlight.current = false

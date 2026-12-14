@@ -1,20 +1,49 @@
-// REST-mode stub for recipe comments (no backend endpoint). Each load() is a fresh module graph, which is how a page
-// reload looks to src/api.
+// Recipe comments against the backend (#478), with a fake server behind fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RecipeCommentWire } from './protocol'
 
-function json(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response
+function json(body: unknown, status = 200): Response {
+  return { ok: status < 400, status, json: async () => body } as unknown as Response
 }
 
-let me = 7
+let comments: RecipeCommentWire[]
+let nextId: number
 
 beforeEach(() => {
   localStorage.clear()
-  me = 7
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = String(input)
-    if (url.endsWith('/users/me')) return json({ id: me, name: 'Me', profilePicture: null })
-    throw new Error(`unexpected fetch ${url}`)
+  nextId = 1
+  // 120 comments: the list spans two pages of 100.
+  comments = Array.from({ length: 120 }, (_, i) => ({
+    id: nextId++,
+    user: i === 0 ? 8 : 7,
+    text: `c${i}`,
+    createdAt: '2026-12-14T10:00:00+00:00',
+  }))
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = new URL(String(input), 'http://localhost')
+    const method = init?.method ?? 'GET'
+    if (url.pathname.endsWith('/users/me')) return json({ id: 7, name: 'Me', profilePicture: null })
+    if (url.pathname === '/api/v1/recipes/5/comments' && method === 'GET') {
+      const page = Number(url.searchParams.get('page'))
+      const limit = Number(url.searchParams.get('limit'))
+      const data = comments.slice((page - 1) * limit, page * limit)
+      return json({ data, cursor: page * limit < comments.length ? String(page + 1) : null })
+    }
+    if (url.pathname === '/api/v1/recipes/5/comments' && method === 'POST') {
+      const text = (JSON.parse(String(init?.body)) as { text: string }).text.trim()
+      const comment = { id: nextId++, user: 7, text, createdAt: '2026-12-14T11:00:00+00:00' }
+      comments.push(comment)
+      return json(comment, 201)
+    }
+    const del = url.pathname.match(/^\/api\/v1\/recipes\/5\/comments\/(\d+)$/)
+    if (del && method === 'DELETE') {
+      const target = comments.find((c) => c.id === Number(del[1]))
+      if (!target) return json({ error: { code: 'NOT_FOUND', message: 'Comment not found' } }, 404)
+      if (target.user !== 7) return json({ error: { code: 'FORBIDDEN', message: 'Access denied' } }, 403)
+      comments = comments.filter((c) => c !== target)
+      return { ok: true, status: 204 } as Response
+    }
+    throw new Error(`unexpected fetch ${method} ${url.pathname}`)
   })
 })
 
@@ -31,39 +60,23 @@ async function load() {
   return foodly
 }
 
-describe('REST comments stub', () => {
-  it('keeps a written comment across a reload, trimmed and clipped to 2000 characters', async () => {
-    let foodly = await load()
-    expect(await foodly.listComments(5)).toEqual([])
-    const added = await foodly.addComment(5, '  Lecker!  ')
-    expect(added).toMatchObject({ user: 7, text: 'Lecker!' })
-    await foodly.addComment(5, 'x'.repeat(2100))
-    await expect(foodly.addComment(5, '   ')).rejects.toThrow('Kommentar ist leer')
-
-    foodly = await load()
+describe('REST comments', () => {
+  it('loads every page, with string ids', async () => {
+    const foodly = await load()
     const list = await foodly.listComments(5)
-    expect(list.map((c) => c.text.length)).toEqual([7, 2000])
-    expect(await foodly.listComments(6)).toEqual([])
+    expect(list).toHaveLength(120)
+    expect(list[0]).toEqual({ id: '1', user: 8, text: 'c0', createdAt: '2026-12-14T10:00:00+00:00' })
+    expect(list[119].text).toBe('c119')
   })
 
-  it('lets me delete my own comment, someone else’s only as recipe owner', async () => {
-    let foodly = await load()
-    const mine = await foodly.addComment(5, 'von 7')
-    me = 8
-    foodly = await load()
-    const theirs = await foodly.addComment(5, 'von 8')
+  it('adds and deletes; a refused delete is an ApiError 403', async () => {
+    const foodly = await load()
+    const added = await foodly.addComment(5, '  Lecker!  ')
+    expect(added).toEqual({ id: '121', user: 7, text: 'Lecker!', createdAt: '2026-12-14T11:00:00+00:00' })
+    await foodly.deleteComment(5, added.id)
+    expect(comments.some((c) => c.id === 121)).toBe(false)
 
-    // 8 doesn't own the recipe (owner 7): only their own comment goes.
-    await expect(foodly.deleteComment(5, mine.id, 7)).rejects.toThrow('Nicht erlaubt')
-    await foodly.deleteComment(5, theirs.id, 7)
-    await foodly.addComment(5, 'nochmal von 8')
-
-    me = 7
-    foodly = await load()
-    const [other] = (await foodly.listComments(5)).filter((c) => c.user === 8)
-    await foodly.deleteComment(5, other.id, 7)
-    await foodly.deleteComment(5, mine.id, 7)
-    expect(await foodly.listComments(5)).toEqual([])
-    expect(JSON.parse(localStorage.getItem('foodly.stub.comments')!)).toEqual({ 5: [] })
+    await expect(foodly.deleteComment(5, '1')).rejects.toMatchObject({ name: 'ApiError', status: 403 })
+    expect(localStorage.getItem('foodly.stub.comments')).toBeNull()
   })
 })

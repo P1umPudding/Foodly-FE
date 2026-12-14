@@ -42,8 +42,10 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 | Teilen (Editoren/Viewer) | localStorage | #12 (B4) |
 | Gruppen-Kachel + `/groups/:id` (#347) | nur Mock; REST zeigt „Gruppen kommen bald“, Seite → NotFound | #13 (B5, Entscheidung B12) |
 | „Kürzlich hinzugefügt“ | als „Geteilt mit dir“ (bis zu 6, nach `accessSince`, #347) | #14 (B6) / #22 |
-| Persönliche Notiz (#348) | localStorage, auch im Mock | – (kein Endpoint, Folge-Issue #360) |
-| Kommentare (#349) | localStorage pro Browser, auch im Mock (mit Beispielen) | – (kein Endpoint, Folge-Issue #371) |
+| Persönliche Notiz (#348) | ~~localStorage~~ → Backend seit #478 (nur offline angelegte Rezepte bis zum Hochladen lokal) | Fork #477 |
+| Kommentare (#349) | ~~localStorage~~ → Backend seit #478 (Mock: im Speicher, mit Beispielen) | Fork #477 |
+| Einheiten fürs Glossar (#350) | ~~beim Öffnen gemerkt~~ → Backend seit #478 (offline: zuletzt geladene Liste) | Fork #477 |
+| URL-Import (#358, #394) | ~~Abruf im Browser (CORS)~~ → Server-Abruf seit #478; „Quelltext einfügen“ nur noch Ausweg und im Mock | Fork #477 |
 
 **Nach der Alpha:** Phase 7 (native App), Phase 8 (Offline), Phase 9.
 
@@ -324,8 +326,8 @@ Modellierung — Details klären wir, wenn die Phase dran ist.
 ## Phase 9 — Weitere Daten & Funktionen
 
 Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
-- **Persönliche Notizen** an Rezepten (privat pro User). Platzhalter (#348): „Meine Notiz“ auf der Detailseite, lesend im Koch-Modus, lokal gespeichert (#360). Nacharbeiten (#361): Skeleton beim Laden, Ladefehler mit „Erneut versuchen“, `SectionTitle`/`NoteText`.
-- **Öffentliche Kommentare** an Rezepten. Platzhalter (#349): Abschnitt „Kommentare“ auf der Detailseite, lokal gespeichert (#371).
+- **Persönliche Notizen** an Rezepten (privat pro User). Platzhalter (#348): „Meine Notiz“ auf der Detailseite, lesend im Koch-Modus; seit #478 im Backend. Nacharbeiten (#361): Skeleton beim Laden, Ladefehler mit „Erneut versuchen“, `SectionTitle`/`NoteText`.
+- **Öffentliche Kommentare** an Rezepten. Platzhalter (#349): Abschnitt „Kommentare“ auf der Detailseite; seit #478 im Backend.
 - *Idee:* **Abkürzungsverzeichnis** (z. B. EL = Esslöffel) und **Mengen-
   verzeichnis** (z. B. 1 EL Zucker = x g) — zum Nachschlagen und ggf. zum
   Umrechnen von Mengen.
@@ -333,7 +335,7 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
     erkennen, sodass jeder im Verzeichnis nur die Abkürzungen sieht, die in
     seinen Rezepten tatsächlich vorkommen.
   - Platzhalter (#350): Seite `/glossary` (Link im Profil) mit statischen Listen aus `src/glossary/`, Filter „Nur aus
-    meinen Rezepten“ (REST: nur auf diesem Gerät geöffnete eigene Rezepte, #379) und Einheiten-Tooltip in der
+    meinen Rezepten“ (REST: `GET /users/me/units`, #478) und Einheiten-Tooltip in der
     Zutatenzeile und den Koch-Modus-Chips (#378; Schritt-Text bewusst nicht). Umrechnen folgt mit den Nährwerten.
 - **Nährwerte pro Rezept:** **Kalorien + Makronährstoffe** (Fett, Kohlenhydrate,
   Protein) werden **immer** angezeigt, dazu **beliebige weitere** Werte (z. B.

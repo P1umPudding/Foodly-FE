@@ -156,6 +156,12 @@ export type RecipePreview = Omit<Recipe, 'sections' | 'notes' | 'images'>
 // comes with the recipe search.
 export type PaginatedResponse<T> = { data: T[]; cursor: string | null; total?: number }
 
+// GET/PUT /recipes/{id}/notes/me. No note: text '' and updatedAt null.
+export type MyNoteWire = { text: string; updatedAt: string | null }
+
+// GET/POST /recipes/{id}/comments. The FE keeps the id as a string (RecipeComment, adapters.ts).
+export type RecipeCommentWire = { id: number; user: UserId; text: string; createdAt: string }
+
 export type RecipeAccessRight = 'owner' | 'editor' | 'viewer'
 export type RecipeShareStateWire = 'private' | 'shared' | 'collaborative'
 export type RecipeSortField = 'name' | 'workTime' | 'totalTime' | 'rating' | 'accessSince' | 'createdAt' | 'updatedAt'

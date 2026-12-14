@@ -187,6 +187,17 @@ describe('RecipeEditor · Aus URL importieren', () => {
 })
 
 // #403: free switching between the address and the pasted page source; a refused fetch leads to pasting.
+// The backend answers POST /import/page with IMPORT_FETCH_FAILED (#478).
+function serverCantFetch() {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ error: { code: 'IMPORT_FETCH_FAILED', message: 'failed' } }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+  )
+}
+
 describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('opens on the address, with the focus in its field', async () => {
     view()
@@ -227,8 +238,8 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     expect(value('Seitenquelltext einfügen')).toBe('<html>quelle</html>')
   })
 
-  it('switches to pasting with a hint and a link when the browser may not fetch the page', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  it('switches to pasting with a hint and a link when the browser may not fetch the page (mock mode)', async () => {
+    const fetchSpy = vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new ImportError('blocked'))
     view()
     openImport()
     typeUrl('https://www.eatsmarter.de/rezepte/linsensuppe')
@@ -256,8 +267,44 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     expect(screen.getByDisplayValue('https://www.eatsmarter.de/rezepte/linsensuppe')).toBeTruthy()
   })
 
+  it('switches to pasting with a hint and a link when the server could not fetch the page', async () => {
+    serverCantFetch()
+    view()
+    openImport()
+    typeUrl('https://www.eatsmarter.de/rezepte/linsensuppe')
+    fireEvent.click(importButton())
+
+    const field = await screen.findByLabelText('Seitenquelltext einfügen')
+    expect(document.activeElement).toBe(field)
+    const hint = document.getElementById(field.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe(
+      'eatsmarter.de konnte von Foodly nicht geladen werden. Versuch es selbst: Seite öffnen (neuer Tab), ' +
+        'Quelltext (Strg+U) kopieren und einfügen.',
+    )
+    expect(screen.getByRole('link', { name: /^Seite öffnen/ }).getAttribute('href')).toBe(
+      'https://www.eatsmarter.de/rezepte/linsensuppe',
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows „Die Seite konnte nicht geladen werden.“ when the server refuses the address', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'IMPORT_BLOCKED', message: 'blocked' } }), {
+        status: 422,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    view()
+    openImport()
+    typeUrl('http://10.0.0.1/rezept')
+    fireEvent.click(importButton())
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Die Seite konnte nicht geladen werden.')
+    expect(segment('Adresse').getAttribute('aria-checked')).toBe('true')
+  })
+
   it('moves to the source field again on a second refusal of the same address', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    serverCantFetch()
     view()
     openImport()
     typeUrl('https://www.example.org/r')
@@ -274,7 +321,7 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   })
 
   it('drops the hint once the address changes', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    serverCantFetch()
     view()
     openImport()
     typeUrl('https://www.example.org/r')
@@ -321,7 +368,7 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
 
   it('works the same in the phone sheet: focus on the address, then on the source after a refusal', async () => {
     setViewport(390)
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    serverCantFetch()
     view()
     openImport()
 

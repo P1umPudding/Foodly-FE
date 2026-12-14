@@ -1,4 +1,4 @@
-// Sample comments for the mock, written into the shared stub storage the first time a recipe's comments are read.
+// Sample comments for the mock, copied into its memory the first time a recipe's comments are read.
 // Authors can all see their recipe (mocks/data/recipes.json).
 import type { RecipeComment } from '../api/comments'
 

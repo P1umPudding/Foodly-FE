@@ -19,8 +19,8 @@ import type {
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
 import { assertRating } from '../api/views'
-import { readNote, writeNote } from '../api/myNotes'
-import { addCommentAs, deleteCommentAs, hasCommentEntry, readComments, writeComments } from '../api/comments'
+import { MY_NOTE_MAX } from '../api/myNotes'
+import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
 import { imageRef, withImageRefs } from './images'
 import { unitsOf } from '../glossary/units'
@@ -53,6 +53,27 @@ export const INVALID_INVITE_CODE = 'UNGUELTIG'
 const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms))
 
 let nextId = 10_000
+
+// The current user's notes and every recipe's comments, in memory like the other mock data (gone after a reload).
+// Comments are seeded the first time a recipe's are read.
+const mockNotes = new Map<RecipeId, string>()
+const mockComments = new Map<RecipeId, RecipeComment[]>()
+
+function readableRecipe(id: RecipeId): Recipe {
+  const recipe = mockData.recipes.find((r) => r.id === id)
+  if (!recipe) throw new Error(`recipe ${id} not found`)
+  return recipe
+}
+
+function commentsOf(id: RecipeId): RecipeComment[] {
+  readableRecipe(id)
+  let list = mockComments.get(id)
+  if (!list) {
+    list = (SEED_COMMENTS[id] ?? []).map((c, i) => ({ ...c, id: `seed-${id}-${i}` }))
+    mockComments.set(id, list)
+  }
+  return list
+}
 
 // The backend's timestamp shape (`+00:00`, not `Z`), because the mock sorts 'accessSince' by comparing strings
 // ('updatedAt' compares parsed times, see src/list/query.ts).
@@ -295,30 +316,38 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       mockData.recipes[index] = updated
       return updated
     }
-    case 'comments.list': {
-      const recipeId = id as RecipeId
-      if (!hasCommentEntry(recipeId))
-        writeComments(
-          recipeId,
-          (SEED_COMMENTS[recipeId] ?? []).map((c, i) => ({ ...c, id: `seed-${recipeId}-${i}` })),
-        )
-      return readComments(recipeId)
+    case 'comments.list':
+      return [...commentsOf(id as RecipeId)]
+    case 'comments.add': {
+      readableRecipe(id as RecipeId)
+      const text = (payload as { text: string }).text.trim()
+      if (text === '' || text.length > COMMENT_MAX) throw new Error('Kommentar muss 1 bis 2000 Zeichen haben')
+      const comment = { id: newCommentId(), user: CURRENT_USER_ID, createdAt: new Date().toISOString(), text }
+      commentsOf(id as RecipeId).push(comment)
+      return comment
     }
-    case 'comments.add':
-      return addCommentAs(CURRENT_USER_ID, id as RecipeId, (payload as { text: string }).text)
     case 'comments.delete': {
-      const recipe = mockData.recipes.find((r) => r.id === id)
-      if (!recipe) throw new Error(`recipe ${id} not found`)
-      deleteCommentAs(CURRENT_USER_ID, recipe.id, (payload as { commentId: string }).commentId, recipe.owner)
+      const recipe = readableRecipe(id as RecipeId)
+      const list = commentsOf(recipe.id)
+      const index = list.findIndex((c) => c.id === (payload as { commentId: string }).commentId)
+      if (index < 0) throw new Error('comment not found')
+      if (list[index].user !== CURRENT_USER_ID && recipe.owner !== CURRENT_USER_ID) throw new Error('Nicht erlaubt')
+      list.splice(index, 1)
       return
     }
     case 'units.mine':
       return [...new Set(mockData.recipes.filter((r) => r.owner === CURRENT_USER_ID).flatMap(unitsOf))]
     case 'myNote.get':
-      return readNote(CURRENT_USER_ID, id as RecipeId)
-    case 'myNote.set':
-      writeNote(CURRENT_USER_ID, id as RecipeId, (payload as { text: string }).text)
+      readableRecipe(id as RecipeId)
+      return mockNotes.get(id as RecipeId) ?? ''
+    case 'myNote.set': {
+      readableRecipe(id as RecipeId)
+      const text = (payload as { text: string }).text.trim()
+      if (text.length > MY_NOTE_MAX) throw new Error('Notiz darf höchstens 5000 Zeichen haben')
+      if (text === '') mockNotes.delete(id as RecipeId)
+      else mockNotes.set(id as RecipeId, text)
       return
+    }
     case 'ratings.set': {
       const { rating } = payload as { rating: number }
       const recipe = mockData.recipes.find((r) => r.id === id)

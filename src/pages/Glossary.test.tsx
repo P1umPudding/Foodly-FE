@@ -31,6 +31,8 @@ describe('Glossary', () => {
     expect(onlyMine().getAttribute('aria-checked')).toBe('true')
     expect(onlyMine().className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'touch:after:-inset-y-3']))
     expect(shownAbbr()).toEqual(['EL', 'Pr.', 'g'])
+    // The units come from the server now (#478): no demo hint.
+    expect(screen.queryByText(/auf diesem Gerät geöffnet/)).toBeNull()
 
     fireEvent.click(onlyMine())
     expect(shownAbbr()).toEqual(ALL_ABBREVIATIONS.map((a) => a.abbr))

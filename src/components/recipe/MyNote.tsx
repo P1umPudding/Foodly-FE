@@ -7,7 +7,6 @@ import type { RecipeId } from '../../api/protocol'
 import { useRequest } from '../../hooks/useRequest'
 import { useAutosave } from '../../editor/useAutosave'
 import { errorMessage } from '../../lib/errorMessage'
-import { DemoHint } from '../DemoHint'
 import { Skeleton } from '../Skeleton'
 import { ErrorState } from '../StateCard'
 import { SaveStatusIndicator } from '../editor/SaveStatus'
@@ -84,9 +83,6 @@ function MyNoteSection({ busy = false, children }: { busy?: boolean; children: R
         Meine Notiz
       </SectionTitle>
       {children}
-      <div className="mt-2">
-        <DemoHint feature="myNotes" />
-      </div>
     </section>
   )
 }

@@ -24,13 +24,14 @@ Namen kommen seitdem über `foodly.getUsers` → `GET /users?ids=`.)
    `foodly.stub.`, geschlüsselt nach echten Backend-IDs (Rezept-ID, User-ID).
    Die Mock-JSONs aus `src/mocks/data` passen nicht zu echten IDs und werden
    dafür nicht genutzt. Mit `VITE_MOCK=1` bleibt alles wie bisher beim Mock-Responder.
-   Ausnahme: die persönliche Notiz (#348) und Kommentare (#349) haben gar kein Backend; der
-   Mock-Handler speichert sie ebenfalls im Stub-Speicher, damit sie auch im Mock einen Reload überstehen.
+   Ausnahme in beiden Modi: Notiz und Kommentare eines offline angelegten Rezepts warten unter seiner temporären
+   id im Stub-Speicher, bis das Hochladen sie an den Server schickt (#452, #478).
 3. **Register:** `src/api/stubs.ts` exportiert `STUBBED` (Menge der Features,
-   z. B. `'myNotes' | 'comments' | 'myUnits'`) und
+   z. B. `'sharing' | 'groups' | 'recognizeRecipe'`) und
    `isStubbed(feature)`. Im Mock-Modus ist nichts „gestubbt“ (alles ist Mock).
-   `'myUnits'` (#350, Folge #379): Einheiten der eigenen Rezepte fürs Glossar, im REST-Modus beim Öffnen
-   eigener Rezepte gemerkt plus Offline-Cache, also unvollständig.
+   `'myNotes'`, `'comments'` und `'myUnits'` sind seit #478 keine Stubs mehr (Fork #477: Notiz, Kommentare,
+   `GET /users/me/units`). Alte Daten unter `foodly.stub.myNotes` / `foodly.stub.comments` werden für echte Rezepte
+   nicht mehr gelesen und nicht hochgeladen.
    `'ratings'` und `'nutrition'` (#358) sind seit #476 keine Stubs mehr: Bewertungen gehen über
    `PUT`/`DELETE /recipes/{id}/ratings/me`, Nährwerte eines Imports im `POST`-Body (Fork #475). Alte Daten unter
    `foodly.stub.ratings` / `foodly.stub.nutrition` werden nicht mehr gelesen und nicht hochgeladen.
