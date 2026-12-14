@@ -12,11 +12,16 @@ const USERS: User[] = [
   { id: 3, name: 'Jonas', profilePicture: null },
   { id: 4, name: 'Lena', profilePicture: null },
 ]
-const userById = (id: number) => USERS.find((u) => u.id === id)
+// The users the catalog has loaded; anyone else is still being looked up (no name, not settled).
+const catalog = vi.hoisted(() => ({ knows: new Set<number>() }))
+const userById = (id: number) => (catalog.knows.has(id) ? USERS.find((u) => u.id === id) : undefined)
 
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useUserLookup: (id: number) => ({ user: userById(id), unknown: !userById(id) }),
-  useUsersSettled: (ids: number[]) => ({ users: ids.flatMap((id) => userById(id) ?? []), settled: true }),
+  useUserLookup: (id: number) => ({ user: userById(id), unknown: false }),
+  useUsersSettled: (ids: number[]) => ({
+    users: ids.flatMap((id) => userById(id) ?? []),
+    settled: ids.every((id) => catalog.knows.has(id)),
+  }),
 }))
 
 const offline = vi.hoisted(() => ({ value: false }))
@@ -81,6 +86,7 @@ let setViewers: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   setViewport(1200)
   offline.value = false
+  catalog.knows = new Set(USERS.map((u) => u.id))
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
     Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
@@ -128,6 +134,33 @@ describe('ShareRecipeDialog', () => {
     expect(setViewers).toHaveBeenCalledWith(5, [3])
     expect(setEditors.mock.invocationCallOrder[0]).toBeLessThan(setViewers.mock.invocationCallOrder[0])
     expect(onSaved).toHaveBeenCalledWith({ editors: [], viewers: [3] })
+  })
+
+  it('shows a person picked from the search by name at once, without blanking the list', async () => {
+    catalog.knows.delete(4)
+    renderDialog(recipe({ viewers: [2] }))
+    await addPerson('le', 'Lena')
+    screen.getByRole('combobox', { name: 'Rolle von Lena' })
+    screen.getByRole('combobox', { name: 'Rolle von Mara' })
+    expect(screen.queryByText('Personen werden geladen')).toBeNull()
+  })
+
+  it('shows skeletons until the names of the people already in have loaded', () => {
+    catalog.knows.delete(2)
+    renderDialog(recipe({ viewers: [2] }))
+    screen.getByText('Personen werden geladen')
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('explains each role in the open select', async () => {
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Rolle von Mara' }), { key: 'Enter' })
+    expect((await screen.findByRole('option', { name: /^Bearbeiter/ })).textContent).toBe(
+      'BearbeiterKann das Rezept ändern',
+    )
+    expect(screen.getByRole('option', { name: /^Betrachter/ }).textContent).toBe(
+      'BetrachterKann das Rezept nur ansehen',
+    )
   })
 
   it('waits for 2 characters and hides people who are already in', async () => {
@@ -192,6 +225,13 @@ describe('ShareRecipeDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(setEditors).toHaveBeenCalledWith(5, [2])
     expect(setViewers).toHaveBeenCalledWith(5, [4, 3])
+  })
+
+  it('announces a single person from a group', async () => {
+    vi.mocked(foodly.listGroups).mockResolvedValue([{ id: 8, name: 'Duo', owner: 1, members: [3] }])
+    renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Duo' }))
+    await screen.findByText('1 Person hinzugefügt')
   })
 
   it('has no group section while the groups fail to load', async () => {
@@ -266,6 +306,23 @@ describe('ShareRecipeDialog', () => {
     screen.getByText('Noch mit niemandem geteilt.')
   })
 
+  it('after a half-done save, the next save compares against what the server holds', async () => {
+    const { onClose, onSaved } = renderDialog(recipe({ viewers: [2] }))
+    await chooseRole('Mara', 'Bearbeiter')
+    setEditors.mockResolvedValueOnce({ editors: [2], viewers: [] })
+    setViewers.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(saveButton())
+    await screen.findByRole('alert')
+    // The head already shows Mara as editor: that part is on the server.
+    expect(onSaved).toHaveBeenCalledWith({ editors: [2], viewers: [] })
+    // Back to Betrachter: a real change against the server, so both PUTs go out again (Mara keeps her date).
+    await chooseRole('Mara', 'Betrachter')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setEditors).toHaveBeenLastCalledWith(5, [2])
+    expect(setViewers).toHaveBeenLastCalledWith(5, [2])
+  })
+
   it('offers only Schließen when the recipe is no longer mine', async () => {
     setEditors.mockRejectedValueOnce(new ApiError('Access denied', 403, 'FORBIDDEN', true))
     renderDialog(recipe({ viewers: [2] }))
@@ -273,7 +330,7 @@ describe('ShareRecipeDialog', () => {
     fireEvent.click(saveButton())
     expect((await screen.findByRole('alert')).textContent).toBe('Du kannst dieses Rezept nicht mehr teilen.')
     expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
-    screen.getByRole('button', { name: 'Schließen' })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Schließen' })))
   })
 
   it('locks Speichern offline and says why', () => {
@@ -285,6 +342,25 @@ describe('ShareRecipeDialog', () => {
     fireEvent.click(saveButton())
     expect(setEditors).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('stays open when the network drops and locks Speichern', () => {
+    const r = recipe({ viewers: [2] })
+    const { rerender } = render(
+      <TooltipProvider>
+        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} />
+      </TooltipProvider>,
+    )
+    expect(saveButton().getAttribute('aria-disabled')).toBeNull()
+    offline.value = true
+    rerender(
+      <TooltipProvider>
+        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} />
+      </TooltipProvider>,
+    )
+    screen.getByRole('heading', { name: 'Rezept teilen' })
+    screen.getByText('Teilen geht nur online.')
+    expect(saveButton().getAttribute('aria-disabled')).toBe('true')
   })
 
   it('locks everything while saving', async () => {

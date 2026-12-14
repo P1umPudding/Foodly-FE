@@ -57,6 +57,7 @@ export function PeoplePicker({
   listLabel = 'Zugriff',
   emptyText,
   searchRef,
+  listClassName,
 }: {
   // Shown first as „Besitzer“; it is always the current user here (only the owner shares or edits a group).
   owner: UserId
@@ -69,6 +70,8 @@ export function PeoplePicker({
   listLabel?: string
   emptyText?: string
   searchRef?: RefObject<HTMLInputElement>
+  // E.g. the desktop dialog's inner scroll, so search and footer stay put.
+  listClassName?: string
 }) {
   const [announcement, setAnnouncement] = useState('')
   const ownSearchRef = useRef<HTMLInputElement>(null)
@@ -76,10 +79,17 @@ export function PeoplePicker({
   const listRef = useRef<HTMLUListElement>(null)
 
   const ids = people.map((p) => p.id)
-  const { users, settled } = useUsersSettled([owner, ...ids])
-  const nameOf = (id: UserId) => users.find((u) => u.id === id)?.name ?? UNKNOWN_NAME
+  // Skeletons only until the people who were there on opening have names. Someone picked from the search brings
+  // their name along (`picked`), so adding never blanks the list or waits for a lookup.
+  const [picked, setPicked] = useState<Map<UserId, User>>(() => new Map())
+  const atOpening = people.filter((p) => p.initialRole !== null).map((p) => p.id)
+  const { settled } = useUsersSettled([owner, ...atOpening])
+  const { users } = useUsersSettled(ids)
+  const userOf = (id: UserId) => users.find((u) => u.id === id) ?? picked.get(id)
+  const nameOf = (id: UserId) => userOf(id)?.name ?? UNKNOWN_NAME
 
   const add = (user: User) => {
+    setPicked((m) => new Map(m).set(user.id, user))
     onChange([...people, { id: user.id, role: 'viewer', initialRole: null }])
     setAnnouncement(`${user.name} hinzugefügt`)
   }
@@ -140,11 +150,12 @@ export function PeoplePicker({
             <Skeleton className="h-7 w-full" />
           </div>
         ) : (
-          <ul ref={listRef} className="space-y-0">
+          <ul ref={listRef} className={cn('space-y-0', listClassName)}>
             <OwnerRow id={owner} />
             {sorted.map((p) => (
               <PersonRow
                 key={p.id}
+                fallback={picked.get(p.id)}
                 person={p}
                 roles={roles}
                 disabled={disabled}
@@ -362,18 +373,21 @@ function OwnerRow({ id }: { id: UserId }) {
 
 function PersonRow({
   person,
+  fallback,
   roles,
   disabled,
   onRole,
   onRemove,
 }: {
   person: PickedPerson
+  // The user as the search returned it, until (or if never) the catalog has them.
+  fallback: User | undefined
   roles: boolean
   disabled: boolean
   onRole: (role: PersonRole) => void
   onRemove: () => void
 }) {
-  const { user } = useUserLookup(person.id)
+  const user = useUserLookup(person.id).user ?? fallback
   const name = user?.name ?? UNKNOWN_NAME
   return (
     <li className={ROW}>

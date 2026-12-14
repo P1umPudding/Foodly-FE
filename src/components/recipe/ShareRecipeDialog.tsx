@@ -1,7 +1,7 @@
 // „Rezept teilen“ (#480): who may edit or view the recipe. Dialog on the desktop, bottom sheet on the phone, the same
 // shell as CategoryEditDialog (design note in #480). Nothing is saved before „Speichern“; the caller keys it per
 // opening, so every opening starts from the recipe's lists.
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import {
   Alert,
@@ -59,6 +59,10 @@ export function ShareRecipeDialog({
   const offline = useOffline()
   const searchRef = useRef<HTMLInputElement>(null)
   const [people, setPeople] = useState(() => initialPeople(recipe))
+  // What the server holds, as far as this dialog knows: the recipe's lists on opening, then each PUT's answer. After
+  // a half-done save (editors PUT ok, viewers PUT failed) the next „Speichern“ compares against this, not the old lists.
+  const [saved, setSaved] = useState<RecipeMembers>(() => ({ editors: recipe.editors, viewers: recipe.viewers }))
+  const formRef = useRef<HTMLFormElement>(null)
   const [pending, setPending] = useState(false)
   // 'failed': try again; 'gone': the recipe is no longer mine or no longer there (403/404), only closing is left.
   const [error, setError] = useState<'failed' | 'gone' | null>(null)
@@ -84,7 +88,7 @@ export function ShareRecipeDialog({
     if (inFlight.current || offline || error === 'gone') return
     const editors = people.filter((p) => p.role === 'editor').map((p) => p.id)
     const viewers = people.filter((p) => p.role === 'viewer').map((p) => p.id)
-    if (sameIds(editors, recipe.editors) && sameIds(viewers, recipe.viewers)) {
+    if (sameIds(editors, saved.editors) && sameIds(viewers, saved.viewers)) {
       onClose()
       return
     }
@@ -94,8 +98,11 @@ export function ShareRecipeDialog({
     try {
       // Editors first, then viewers, as the spec has it. Demoted editors stay in the first list: the viewers PUT then
       // moves them over and they keep their access date (`myAccessSince`); dropped from editors first, they'd lose it.
-      const demoted = recipe.editors.filter((id) => viewers.includes(id))
-      await foodly.setEditors(recipe.id, [...editors, ...demoted])
+      const demoted = saved.editors.filter((id) => viewers.includes(id))
+      const half = await foodly.setEditors(recipe.id, [...editors, ...demoted])
+      setSaved(half)
+      // The head follows what the server holds, even if the second PUT fails.
+      onSaved(half)
       const members = await foodly.setViewers(recipe.id, viewers)
       inFlight.current = false
       setPending(false)
@@ -108,6 +115,12 @@ export function ShareRecipeDialog({
     }
   }
 
+  // „Speichern“ is gone with the 403/404 footer; „Schließen“ takes the focus over.
+  useEffect(() => {
+    // Looked up, not a ref: postxl's Close wrappers don't forward refs.
+    if (error === 'gone') formRef.current?.querySelector<HTMLElement>('[data-gone-close]')?.focus()
+  }, [error])
+
   const content = (
     <PeoplePicker
       owner={recipe.owner}
@@ -117,6 +130,7 @@ export function ShareRecipeDialog({
       disabled={pending || error === 'gone'}
       emptyText="Noch mit niemandem geteilt."
       searchRef={searchRef}
+      listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
     />
   )
 
@@ -135,7 +149,7 @@ export function ShareRecipeDialog({
   const footer = (Close: typeof DialogClose | typeof SheetClose): ReactNode =>
     error === 'gone' ? (
       <Button asChild variant="outline">
-        <Close>Schließen</Close>
+        <Close data-gone-close>Schließen</Close>
       </Button>
     ) : (
       <>
@@ -164,13 +178,12 @@ export function ShareRecipeDialog({
           onCloseAutoFocus={onCloseAutoFocus}
           className="sm:max-w-md"
         >
-          <form onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
+          <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
               <DialogDescription className="sr-only">{DESCRIPTION}</DialogDescription>
             </DialogHeader>
-            {/* Head and footer stay put, the people scroll. */}
-            <div className="max-h-80 overflow-y-auto">{content}</div>
+            {content}
             {notices}
             <DialogFooter>{footer(DialogClose)}</DialogFooter>
           </form>
@@ -182,12 +195,13 @@ export function ShareRecipeDialog({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <BottomSheet
+        scroll
         title={TITLE}
         description={DESCRIPTION}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+        <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
           {content}
           {notices}
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
