@@ -97,7 +97,7 @@ describe('Start page, Gruppen (mock mode)', () => {
         () =>
           expect(links.map((a) => a.textContent)).toEqual([
             'Familie2 Mitglieder · von Mara',
-            'WG Küche3 Mitglieder · Von dir',
+            'WG Küche3 Mitglieder · von dir',
           ]),
         WAIT,
       )

@@ -10,7 +10,7 @@ import { AuthCardSkeleton } from './components/auth/AuthCard'
 import { CategoryPageSkeleton } from './components/category/CategoryPageSkeleton'
 import { CategoriesSkeleton } from './components/category/CategoryRowsSkeleton'
 import { CookSkeleton } from './components/CookSkeleton'
-import { GroupRowsSkeleton } from './components/group/GroupRows'
+import { GroupsPageSkeleton } from './components/group/GroupRows'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
 import { NotFound } from './pages/NotFound'
@@ -182,7 +182,7 @@ export default function App() {
                   exit={HOME}
                   fallback={
                     <Page className="pb-10 phone:pb-24">
-                      <GroupRowsSkeleton rows={3} />
+                      <GroupsPageSkeleton />
                     </Page>
                   }
                 >

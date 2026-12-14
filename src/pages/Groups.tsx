@@ -19,6 +19,7 @@ import { DeleteGroupDialog } from '../components/group/DeleteGroupDialog'
 import { GroupEditDialog } from '../components/group/GroupEditDialog'
 import { GroupRow, GroupRows, GroupRowsSkeleton, byGroupName } from '../components/group/GroupRows'
 import { Page } from '../components/shell/Page'
+import { SectionHeader } from '../components/SectionHeader'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { TriggerButton } from '../components/TriggerButton'
 import { useOffline } from '../hooks/useOffline'
@@ -45,6 +46,7 @@ export function Groups() {
   // Create, edit and delete need the server, as on the group page.
   const offline = useOffline()
   const offlineHintId = useId()
+  const headingId = useId()
 
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const openings = useRef(0)
@@ -93,16 +95,16 @@ export function Groups() {
       <h1 className="sr-only">Gruppen</h1>
 
       <section
-        aria-labelledby="my-groups"
+        aria-labelledby={headingId}
         aria-busy={status === 'loading'}
         className="flex max-w-[640px] flex-col gap-3"
       >
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="my-groups" className="text-lg font-semibold tracking-[-0.01em]">
-            Meine Gruppen
-          </h2>
-          {ready && groups.length > 0 && newGroupButton}
-        </div>
+        {/* Not while loading (nothing to compare against yet) nor beside the empty card, which carries its own. */}
+        <SectionHeader
+          id={headingId}
+          title="Meine Gruppen"
+          action={status === 'error' || (ready && groups.length > 0) ? newGroupButton : undefined}
+        />
         <p className="-mt-1 text-sm text-muted-foreground">
           Mit einer Gruppe teilst du Rezepte mit mehreren Leuten auf einmal. Nur wer eine Gruppe angelegt hat, kann sie
           bearbeiten.
@@ -144,6 +146,7 @@ export function Groups() {
                     <OwnerMenu
                       group={g}
                       offline={offline}
+                      offlineHintId={offlineHintId}
                       triggerRef={(el) => {
                         if (el) menuTriggers.current.set(g.id, el)
                         else menuTriggers.current.delete(g.id)
@@ -205,12 +208,14 @@ export function Groups() {
 function OwnerMenu({
   group,
   offline,
+  offlineHintId,
   triggerRef,
   onCloseAutoFocus,
   onOpen,
 }: {
   group: Group
   offline: boolean
+  offlineHintId: string
   triggerRef: (el: HTMLButtonElement | null) => void
   onCloseAutoFocus: (e: Event) => void
   onOpen: (kind: 'edit' | 'delete') => void
@@ -236,7 +241,12 @@ function OwnerMenu({
         <TooltipContent>Aktionen</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
-        <DropdownMenuItem className="gap-2 touch:min-h-10" disabled={offline} onSelect={() => onOpen('edit')}>
+        <DropdownMenuItem
+          className="gap-2 touch:min-h-10"
+          disabled={offline}
+          aria-describedby={offline ? offlineHintId : undefined}
+          onSelect={() => onOpen('edit')}
+        >
           <Pencil aria-hidden className="size-4" />
           Bearbeiten
         </DropdownMenuItem>
@@ -244,6 +254,7 @@ function OwnerMenu({
           variant="destructive"
           className="gap-2 touch:min-h-10"
           disabled={offline}
+          aria-describedby={offline ? offlineHintId : undefined}
           onSelect={() => onOpen('delete')}
         >
           <Trash2 aria-hidden className="size-4" />

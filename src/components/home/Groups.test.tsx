@@ -51,7 +51,7 @@ describe('Groups', () => {
     const list = await within(region).findByRole('list', { name: 'Meine Gruppen' })
     const links = within(list).getAllByRole('link')
     // The owner counts once although also listed as member. Mine say so; another owner's name shows once known.
-    expect(links.map((l) => l.textContent)).toEqual(['WG Küche2 Mitglieder · Von dir', 'Zelt2 Mitglieder · von Kolja'])
+    expect(links.map((l) => l.textContent)).toEqual(['WG Küche2 Mitglieder · von dir', 'Zelt2 Mitglieder · von Kolja'])
     expect(links[0].getAttribute('href')).toBe('/groups/1')
     expect(within(region).getByRole('link', { name: 'Alle Gruppen' }).getAttribute('href')).toBe('/groups')
     within(region).getByRole('button', { name: 'Neue Gruppe' })

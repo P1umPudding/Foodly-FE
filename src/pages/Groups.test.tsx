@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
+import { NetworkError } from '../api/http'
 import type { Group } from '../api/protocol'
 import { setViewport } from '../test/viewport'
 import { Groups } from './Groups'
@@ -53,8 +54,8 @@ describe('Groups', () => {
     const items = await rows()
     expect(items.map((li) => within(li).getByRole('link').textContent)).toEqual([
       'Familie2 Mitglieder · von Anna',
-      'WG3 Mitglieder · Von dir',
-      'Zelt1 Mitglied · Von dir',
+      'WG3 Mitglieder · von dir',
+      'Zelt1 Mitglied · von dir',
     ])
     expect(within(items[0]).getByRole('link').getAttribute('href')).toBe('/groups/5')
     screen.getByRole('heading', { level: 1, name: 'Gruppen' })
@@ -91,8 +92,8 @@ describe('Groups', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(async () =>
       expect((await rows()).map((li) => within(li).getByRole('link').textContent)).toEqual([
-        'Abendessen3 Mitglieder · Von dir',
-        'Zelt1 Mitglied · Von dir',
+        'Abendessen3 Mitglieder · von dir',
+        'Zelt1 Mitglied · von dir',
       ]),
     )
     expect(list).toHaveBeenCalledTimes(1)
@@ -134,7 +135,44 @@ describe('Groups', () => {
     expect(list).toHaveBeenCalledTimes(2)
   })
 
-  it('offline keeps the list but disables creating, editing and deleting with a hint', async () => {
+  it('keeps „Neue Gruppe“ in the error state', async () => {
+    vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('down'))
+    renderPage()
+    await screen.findByText('Gruppen konnten nicht geladen werden')
+    screen.getByRole('button', { name: 'Neue Gruppe' })
+  })
+
+  it('opened offline without a loaded list, shows the error with retry and the offline hint', async () => {
+    network.offline = true
+    vi.spyOn(foodly, 'listGroups').mockRejectedValue(new NetworkError(new TypeError('Failed to fetch')))
+    renderPage()
+    await screen.findByText('Gruppen konnten nicht geladen werden')
+    screen.getByRole('button', { name: /Erneut versuchen/ })
+    screen.getByText('Gruppen anlegen, bearbeiten und löschen ist offline nicht möglich.')
+  })
+
+  it("returns focus to the row's ⋯ after saving, and to „Neue Gruppe“ after deleting", async () => {
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([mine])
+    vi.spyOn(foodly, 'updateGroup').mockResolvedValue({ ...mine, name: 'WG 2' })
+    vi.spyOn(foodly, 'deleteGroup').mockResolvedValue()
+    renderPage()
+    await rows()
+    openMenu('WG')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Bearbeiten' }))
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'WG 2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aktionen für „WG 2“' })),
+    )
+    openMenu('WG 2')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+    // The last group gone: focus lands on the empty card's „Neue Gruppe“.
+    await screen.findByText('Noch keine Gruppen')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Neue Gruppe' })))
+  })
+
+  it('offline keeps a loaded list but disables creating, editing and deleting with a hint', async () => {
     network.offline = true
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([mine])
     renderPage()

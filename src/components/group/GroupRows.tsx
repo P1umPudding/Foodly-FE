@@ -13,6 +13,17 @@ import { Skeleton } from '../Skeleton'
 export const memberCount = (n: number) => `${n} ${n === 1 ? 'Mitglied' : 'Mitglieder'}`
 export const byGroupName = (a: Group, b: Group) => a.name.localeCompare(b.name, 'de') || a.id - b.id
 
+// The whole „Meine Gruppen“ column while the /groups route itself loads: heading, intro line, rows.
+export function GroupsPageSkeleton() {
+  return (
+    <div className="flex max-w-[640px] flex-col gap-3">
+      <Skeleton className="h-7 w-48" />
+      <Skeleton className="h-4 w-full" />
+      <GroupRowsSkeleton rows={3} />
+    </div>
+  )
+}
+
 export function GroupRowsSkeleton({ rows = 2, testId }: { rows?: number; testId?: string }) {
   return (
     <Card data-testid={testId} className="gap-0 p-1">
@@ -68,6 +79,6 @@ export function GroupRow({ group, me, actions }: { group: Group; me: UserId | nu
 // „von Anna“ only once the name is known: an id or a placeholder says nothing.
 function OwnerNote({ owner, me }: { owner: UserId; me: UserId | null }) {
   const { user } = useUserLookup(owner)
-  if (owner === me) return ' · Von dir'
+  if (owner === me) return ' · von dir'
   return user ? ` · von ${user.name}` : null
 }
