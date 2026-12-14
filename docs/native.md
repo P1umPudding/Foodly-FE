@@ -166,14 +166,14 @@ bleibt alles bei `localStorage["foodly.auth"]`.
 - Nach einem Token-Refresh wartet die Anfrage, die ihn ausgelöst hat, auf das Schreiben (höchstens 3 s). Wird die App
   beendet oder stürzt sie ab, bevor das Schreiben angekommen ist, ist man danach abgemeldet (der alte Refresh-Token ist
   beim Backend schon ungültig).
-- Backup (Android, #342): Die Preferences-Datei `CapacitorStorage.xml` (die Sitzung) ist vom Google-Backup und von
-  der Geräteübertragung ausgeschlossen, alles andere wird weiter gesichert (`allowBackup="true"`). Regeln:
+- Backup (Android, #342, #502): Die Preferences-Datei `CapacitorStorage.xml` (die Sitzung) und die WebView-Daten
+  (`app_webview/`: Offline-Speicher in IndexedDB, `localStorage`) sind vom Google-Backup und von der Geräteübertragung
+  ausgeschlossen, alles andere wird weiter gesichert (`allowBackup="true"`). Regeln:
   `res/xml/backup_rules.xml` (`fullBackupContent`, Android ≤ 11, gilt dort auch für die Übertragung) und
   `res/xml/data_extraction_rules.xml` (`dataExtractionRules`, Android 12+, `<cloud-backup>` und `<device-transfer>`);
   `cap sync` lässt beide und das Manifest in Ruhe, `src/native/androidBackup.test.ts` prüft sie. Nach einer
-  Wiederherstellung oder auf einem neuen Gerät ist man abgemeldet. Bekannte Lücke: Ist bei einer Installation von vor #327 die
-  Übernahme aus `localStorage` fehlgeschlagen, liegt die alte Kopie im (gesicherten) WebView-Speicher, und eine
-  Wiederherstellung kann damit wieder anmelden (selten, bewusst hingenommen). Die Daten der Timer-Benachrichtigungen
+  Wiederherstellung oder auf einem neuen Gerät ist man abgemeldet, Offline-Kopien, Timer und Listenzustand fehlen dort
+  (das Theme auch). Die Daten der Timer-Benachrichtigungen
   werden mitgesichert, das schadet nicht. iOS (Preferences in UserDefaults, im iCloud-Backup) ist noch offen
   (verschlüsselter Speicher ist kein Ziel).
 
@@ -289,22 +289,23 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
 - [ ] Abmelden, App beenden, neu starten: abgemeldet, die Anmeldeseite erscheint.
 - [ ] Offline „Nur WLAN“ (Standard, #362): lädt im WLAN, nicht im Mobilfunk. Bei offener App von Mobilfunk zu WLAN
       wechseln: das Laden startet (Profil, Offline: „Zuletzt: …“ zeigt die neue Uhrzeit).
-- [ ] Android, Backup (#342), auf einem Emulator mit API ≤ 30 und einem mit API ≥ 31, alle Befehle im
+- [ ] Android, Backup (#342, #502), auf einem Emulator mit API ≤ 30 und einem mit API ≥ 31, alle Befehle im
       Repo-Wurzelordner:
   - REST-Build synchronisieren (`npm run cap:sync`), Debug-APK bauen (für `run-as`):
     `(cd android && ./gradlew assembleDebug)`, installieren:
     `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
   - App starten, anmelden, im Profil das Theme auf Dunkel stellen, mit Home in den Hintergrund schicken und etwa
     10 s warten (die WebView schreibt verzögert). Nicht `am force-stop`: Eine gestoppte App überspringt das Backup.
-  - `adb shell run-as io.github.p1umpudding.foodly ls shared_prefs`: `CapacitorStorage.xml` ist da.
+  - `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview` und `CapacitorStorage.xml` sind da.
   - `adb shell bmgr enable true`, `adb shell bmgr list transports`, dann
     `adb shell bmgr transport com.android.localtransport/.LocalTransport` (der Stern in `list transports` muss
     danach dort stehen), `adb shell bmgr backupnow io.github.p1umpudding.foodly` (meldet „Success“).
   - `adb uninstall io.github.p1umpudding.foodly`, `adb install android/app/build/outputs/apk/debug/app-debug.apk`
     (stellt automatisch wieder her; sonst `adb shell bmgr restore <token> io.github.p1umpudding.foodly`, Token aus
     `adb shell bmgr list sets`).
-  - Erwartet: Theme Dunkel (die Wiederherstellung lief), Anmeldeseite (abgemeldet), `run-as … ls shared_prefs` zeigt
-    kein `CapacitorStorage.xml`.
+  - Erwartet, vor dem ersten Start: `adb shell bmgr list sets` zeigt den Satz (die Sicherung lief), `run-as … ls .
+    shared_prefs` zeigt weder `app_webview` noch `CapacitorStorage.xml`. Beim Start: Anmeldeseite (abgemeldet), Theme
+    wieder hell (es liegt im WebView-Speicher).
   - API ≥ 31, Geräteübertragung (auf API ≤ 30 deckt `backup_rules.xml` sie mit ab, kein eigener Test): vor
     `backupnow` `adb shell settings put secure backup_local_transport_parameters "is_encrypted=true,is_device_transfer=true"`,
     sonst gleich; danach `adb shell settings delete secure backup_local_transport_parameters`.

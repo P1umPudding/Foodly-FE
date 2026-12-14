@@ -83,6 +83,40 @@ describe('foodly.auth in REST mode', () => {
     expect(assets.peekTagIcon(vegan)).toBeUndefined()
   })
 
+  // #502: per-user keys go with a sign-out, device settings stay.
+  const userKeys = ['foodly:list-state:4', 'foodly.timers.v1:4', 'foodly.stub.myNotes', 'foodly.stub.ratings']
+  const deviceKeys = ['foodly-theme', 'foodly:sidebar-collapsed', 'foodly.offline.settings']
+  const seedKeys = () => [...userKeys, ...deviceKeys, 'other-app'].forEach((key) => localStorage.setItem(key, '1'))
+  const keys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).sort()
+
+  it('signOut removes the per-user foodly keys and keeps the device settings', async () => {
+    const { foodly } = await signedInWithCaches()
+    seedKeys()
+    vi.mocked(globalThis.fetch).mockResolvedValue(jsonResponse(204, null))
+    await foodly.auth.signOut()
+    expect(keys()).toEqual([...deviceKeys, 'other-app'].sort())
+  })
+
+  it('a sign-out in another tab removes them too', async () => {
+    const { foodly } = await signedInWithCaches()
+    seedKeys()
+    localStorage.removeItem('foodly.auth')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'foodly.auth', newValue: null }))
+    expect(foodly.auth.session()).toBeNull()
+    // The offline store (and with it its owner key) is cleared in the background.
+    await (await import('./index')).settleOfflineWrites()
+    expect(keys()).toEqual([...deviceKeys, 'other-app'].sort())
+  })
+
+  it('an expired session keeps them for the same user', async () => {
+    const { foodly } = await signedInWithCaches()
+    seedKeys()
+    vi.mocked(globalThis.fetch).mockImplementation(async () => jsonResponse(401, {}))
+    await expect(foodly.listTags()).rejects.toThrow()
+    expect(foodly.auth.session()).toBeNull()
+    for (const key of userKeys) expect(localStorage.getItem(key)).toBe('1')
+  })
+
   it('switching straight to another user resets the caches', async () => {
     const { foodly, stubs, assets } = await signedInWithCaches()
     vi.mocked(globalThis.fetch).mockResolvedValue(

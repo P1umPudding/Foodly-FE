@@ -4,6 +4,7 @@ import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
+import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { assertRating } from './views'
@@ -155,8 +156,10 @@ if (!USE_MOCKS) {
   session.subscribe((current, event) => {
     const userId = current?.userId ?? null
     if (event || userId !== cachesFor) resetSessionCaches()
-    if (event?.reason === 'signed-out') inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
-    else if (userId !== null && userId !== cachesFor)
+    if (event?.reason === 'signed-out') {
+      clearUserStorage()
+      inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
+    } else if (userId !== null && userId !== cachesFor)
       inBackground(claimOfflineCache(userId, resetOfflineState).catch(() => {}))
     cachesFor = userId
   })
@@ -179,6 +182,7 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
+    clearUserStorage()
     inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
     return session.signOut()
   },

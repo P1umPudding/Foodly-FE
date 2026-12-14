@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import { Alert, AlertDescription, Button, Spinner } from '@postxl/ui-components'
@@ -52,12 +52,31 @@ const withParams = (path: string, params: Record<string, string | null>) => {
   return query ? `${path}?${query}` : path
 }
 
+// The invite code from a link leaves the URL (and with it the browser history) right away (#502). It waits in
+// sessionStorage instead, so a reload of the tab still fills it in.
+const CODE_KEY = 'foodly.register.code'
+const storedCode = () => {
+  try {
+    return sessionStorage.getItem(CODE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+const storeCode = (code: string | null) => {
+  try {
+    if (code === null) sessionStorage.removeItem(CODE_KEY)
+    else sessionStorage.setItem(CODE_KEY, code)
+  } catch {
+    // Blocked storage: the field still has the code until the tab reloads.
+  }
+}
+
 export function Register() {
   useDocumentTitle('Konto anlegen · Foodly')
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const next = params.get('next')
   const [values, setValues] = useState(() => ({
-    inviteCode: normalizeCode(params.get('code') ?? ''),
+    inviteCode: normalizeCode(params.get('code') ?? storedCode()),
     name: '',
     email: '',
     password: '',
@@ -75,6 +94,15 @@ export function Register() {
     email: useRef<HTMLInputElement>(null),
     password: useRef<HTMLInputElement>(null),
   }
+
+  useEffect(() => {
+    const code = params.get('code')
+    if (code === null) return
+    storeCode(normalizeCode(code))
+    const rest = new URLSearchParams(params)
+    rest.delete('code')
+    setParams(rest, { replace: true })
+  }, [params, setParams])
 
   const change = (field: Field) => (value: string) => {
     setValues((v) => ({ ...v, [field]: value }))
@@ -108,6 +136,7 @@ export function Register() {
     try {
       // On success RedirectIfSignedIn leaves the page as soon as the session is stored.
       await foodly.auth.signUp(values.name.trim(), email, values.password, normalizeCode(values.inviteCode))
+      storeCode(null)
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
       const taken = err instanceof ApiError && err.status === 409

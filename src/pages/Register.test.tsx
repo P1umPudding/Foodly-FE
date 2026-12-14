@@ -1,5 +1,7 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { TooltipProvider } from '@postxl/ui-components'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import { jsonResponse, jwt } from '../test/auth'
@@ -15,6 +17,7 @@ const user = { id: 7, name: 'Kim', profilePicture: null }
 afterEach(() => {
   vi.restoreAllMocks()
   localStorage.clear()
+  sessionStorage.clear()
   document.title = ''
 })
 
@@ -159,6 +162,48 @@ describe('Register', () => {
       renderAuthRoutes('/register?code=abc12', { register: <Register /> })
       expect(field('Einladungscode').value).toBe('ABC12')
       expect(document.activeElement).toBe(field('Name'))
+    })
+
+    // #502: the code must not stay in the URL (browser history), but survives a reload of the tab.
+    function renderRegisterAt(path: string) {
+      const Url = () => {
+        const { pathname, search } = useLocation()
+        return <p data-testid="url">{pathname + search}</p>
+      }
+      return render(
+        <TooltipProvider>
+          <MemoryRouter useTransitions={false} initialEntries={[path]}>
+            <Routes>
+              <Route
+                path="/register"
+                element={
+                  <>
+                    <Register />
+                    <Url />
+                  </>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </TooltipProvider>,
+      )
+    }
+
+    it('takes the code out of the URL, keeping next', () => {
+      renderRegisterAt('/register?code=abc12&next=%2Frecipes%2F5')
+      expect(field('Einladungscode').value).toBe('ABC12')
+      expect(screen.getByTestId('url').textContent).toBe('/register?next=%2Frecipes%2F5')
+    })
+
+    it('shows the URL as /register after a link with only the code', () => {
+      renderRegisterAt('/register?code=abc12')
+      expect(screen.getByTestId('url').textContent).toBe('/register')
+    })
+
+    it('still has the code after a reload without it in the URL', () => {
+      renderRegisterAt('/register?code=abc12').unmount()
+      renderRegisterAt('/register')
+      expect(field('Einladungscode').value).toBe('ABC12')
     })
 
     it('shows the code in capitals without autocorrect, keeping what was typed', () => {
