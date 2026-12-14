@@ -1,14 +1,10 @@
-// foodly.importImage (#394): the source's image is downloaded, then uploaded like a picked photo; mock mode fetches
-// nothing.
+// foodly.importImage (#394): REST asks the backend to download and store the image (POST /import/image, #478); mock
+// mode fetches nothing.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const fetchImportImage = vi.hoisted(() => vi.fn())
-vi.mock('./importPage', () => ({ fetchImportImage }))
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
-  fetchImportImage.mockReset()
 })
 
 async function load(mock: boolean) {
@@ -20,39 +16,39 @@ async function load(mock: boolean) {
 }
 
 const url = 'https://img.example.org/a.jpg'
-const jpeg = new Blob(['x'], { type: 'image/jpeg' })
+const stored = { id: 9, hash: 'a'.repeat(64), name: null }
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 describe('importImage', () => {
-  it('REST: uploads the downloaded image', async () => {
+  it('REST: the backend downloads and stores the image', async () => {
     const foodly = await load(false)
-    fetchImportImage.mockResolvedValue(jpeg)
-    const upload = vi.spyOn(foodly, 'uploadImage').mockResolvedValue({ id: 9 } as never)
-    const signal = new AbortController().signal
-
-    await expect(foodly.importImage(url, signal)).resolves.toEqual({ id: 9 })
-    expect(fetchImportImage).toHaveBeenCalledWith(url, signal)
-    expect(upload).toHaveBeenCalledWith(jpeg)
-  })
-
-  it('REST: a failed upload fails the import', async () => {
-    const foodly = await load(false)
-    fetchImportImage.mockResolvedValue(jpeg)
-    vi.spyOn(foodly, 'uploadImage').mockRejectedValue(new Error('500'))
-
-    await expect(foodly.importImage(url, new AbortController().signal)).rejects.toThrow('500')
-  })
-
-  it('REST: uploads nothing once the caller gave up during the download', async () => {
-    const foodly = await load(false)
-    const controller = new AbortController()
-    fetchImportImage.mockImplementation(() => {
-      controller.abort()
-      return Promise.resolve(jpeg)
-    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(201, stored))
     const upload = vi.spyOn(foodly, 'uploadImage')
 
-    await expect(foodly.importImage(url, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(foodly.importImage(url, new AbortController().signal)).resolves.toEqual(stored)
+    const [path, init] = fetchSpy.mock.calls[0]
+    expect(String(path)).toMatch(/\/import\/image$/)
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ url }) })
     expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('REST: a refusal fails the import', async () => {
+    const foodly = await load(false)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json(422, { error: { code: 'IMPORT_BLOCKED', message: 'blocked' } }),
+    )
+    await expect(foodly.importImage(url, new AbortController().signal)).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('REST: hands nothing over once the caller gave up', async () => {
+    const foodly = await load(false)
+    const controller = new AbortController()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      controller.abort()
+      return json(201, stored)
+    })
+    await expect(foodly.importImage(url, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('mock: stores a mock upload without touching the network', async () => {
@@ -62,7 +58,6 @@ describe('importImage', () => {
     const image = await foodly.importImage(url, new AbortController().signal)
 
     expect(typeof image.id).toBe('number')
-    expect(fetchImportImage).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

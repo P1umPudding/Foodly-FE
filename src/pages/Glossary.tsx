@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import { Card, Input, cn } from '@postxl/ui-components'
 import { foodly } from '../api'
-import { DemoHint } from '../components/DemoHint'
 import { ROW_DIVIDER } from '../components/rowDivider'
 import { TouchSwitch } from '../components/TouchSwitch'
 import { Page } from '../components/shell/Page'
@@ -67,11 +66,6 @@ function Abbreviations() {
           </span>
           <TouchSwitch aria-labelledby="glossary-only-mine" checked={onlyMine} onCheckedChange={setChosen} />
         </div>
-        {onlyMine && (
-          <div className="px-3 pt-2">
-            <DemoHint feature="myUnits" />
-          </div>
-        )}
         {body}
       </Card>
     </section>

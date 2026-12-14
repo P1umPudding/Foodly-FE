@@ -50,6 +50,8 @@ const body = (name: string): CreateRecipe => ({
 let fetchSpy: MockInstance<typeof fetch>
 let online = true
 const writes: string[] = []
+const serverNotes = new Map<number, string>()
+const serverComments: { id: number; user: number; text: string; createdAt: string }[] = []
 
 beforeEach(async () => {
   localStorage.clear()
@@ -57,6 +59,8 @@ beforeEach(async () => {
   seedSession({ userId: ME })
   online = true
   writes.length = 0
+  serverNotes.clear()
+  serverComments.length = 0
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
@@ -69,6 +73,26 @@ beforeEach(async () => {
     if (/\/recipes\/\d+\/ratings\/me$/.test(url))
       return method === 'DELETE' ? jsonResponse(204) : jsonResponse(200, { user: ME, rating: sent?.rating })
     if (method === 'POST' && url.endsWith('/recipes')) return jsonResponse(201, recipe(42, sent?.name))
+    const text = (sent as { text?: string } | undefined)?.text ?? ''
+    const note = url.match(/\/recipes\/(\d+)\/notes\/me$/)
+    if (note) {
+      if (method === 'PUT') serverNotes.set(Number(note[1]), text)
+      return jsonResponse(200, { text: serverNotes.get(Number(note[1])) ?? '', updatedAt: null })
+    }
+    if (/\/recipes\/\d+\/comments(\?.*)?$/.test(url)) {
+      if (method !== 'POST') return jsonResponse(200, { data: serverComments, cursor: null })
+      const comment = { id: serverComments.length + 1, user: ME, text, createdAt: '' }
+      serverComments.push(comment)
+      return jsonResponse(201, comment)
+    }
+    const commentDelete = url.match(/\/recipes\/\d+\/comments\/(\d+)$/)
+    if (commentDelete) {
+      serverComments.splice(
+        serverComments.findIndex((c) => c.id === Number(commentDelete[1])),
+        1,
+      )
+      return jsonResponse(204)
+    }
     const match = url.match(/\/recipes\/(\d+)$/)
     if (match && method === 'PUT') return jsonResponse(200, recipe(Number(match[1]), sent?.name))
     if (match) return jsonResponse(200, recipe(Number(match[1])))
@@ -213,6 +237,11 @@ describe('offline editing (REST)', () => {
   })
 })
 
+// The note and comments go to the server in the background after the upload.
+async function settleOfflineWrites() {
+  await (await import('./index')).settleOfflineWrites()
+}
+
 describe('stub data of a recipe created offline (REST, #452)', () => {
   async function loadAsMe() {
     const foodly = await load()
@@ -220,30 +249,39 @@ describe('stub data of a recipe created offline (REST, #452)', () => {
     return foodly
   }
 
-  it('note, rating and comments written under the temp id belong to the real id after the upload', async () => {
+  it('rating, note and comments written under the temp id go to the server after the upload', async () => {
     enableOffline()
     const foodly = await loadAsMe()
     online = false
     const created = await foodly.createRecipe(body('neu'))
     await foodly.setMyNote(created.id, 'offline notiert')
     await foodly.setMyRating(created.id, 4)
-    const comment = await foodly.addComment(created.id, 'offline kommentiert')
+    await foodly.addComment(created.id, 'offline kommentiert')
+    expect(await foodly.listComments(created.id)).toHaveLength(1)
 
     online = true
     await foodly.offline.sync()
+    await settleOfflineWrites()
     expect(foodly.offline.resolveId(created.id)).toBe(42)
-    // The rating goes to the server under the real id, after the create.
-    expect(writes).toEqual(['POST /recipes neu', 'PUT /recipes/42/ratings/me 4'])
+    // The rating is queued like any write; note and comments follow right after the create.
+    expect(writes).toEqual([
+      'POST /recipes neu',
+      'PUT /recipes/42/notes/me',
+      'POST /recipes/42/comments',
+      'PUT /recipes/42/ratings/me 4',
+    ])
     expect(foodly.offline.queueState().pending).toBe(0)
     expect(await foodly.getMyNote(42)).toBe('offline notiert')
-    expect((await foodly.listComments(42)).map((c) => c.text)).toEqual(['offline kommentiert'])
-    // The old id (an open page, a stale link) reads and writes the same data.
+    // The old id (an open page, a stale link) reads and writes the server's data.
     expect(await foodly.getMyNote(created.id)).toBe('offline notiert')
-    await foodly.deleteComment(created.id, comment.id, ME)
+    const [comment] = await foodly.listComments(created.id)
+    expect(comment.text).toBe('offline kommentiert')
+    await foodly.deleteComment(created.id, comment.id)
     expect(await foodly.listComments(42)).toEqual([])
+    expect(localStorage.getItem('foodly.stub.comments')).toBe('{}')
   })
 
-  it('after a reload the old id still finds the moved data', async () => {
+  it('after a reload the old id still reads the note from the server', async () => {
     enableOffline()
     let foodly = await loadAsMe()
     online = false
@@ -251,6 +289,7 @@ describe('stub data of a recipe created offline (REST, #452)', () => {
     await foodly.setMyNote(created.id, 'offline notiert')
     online = true
     await foodly.offline.sync()
+    await settleOfflineWrites()
 
     foodly = await loadAsMe()
     expect(await foodly.getMyNote(created.id)).toBe('offline notiert')

@@ -29,6 +29,7 @@ import { extractRecipe, MAX_SOURCE_LENGTH } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
 import type { ImportErrorKind } from '../../api/importPage'
 import { isNative } from '../../native/platform'
+import { openExternal } from '../../native/openExternal'
 import { errorMessage } from '../../lib/errorMessage'
 
 // Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
@@ -45,6 +46,8 @@ const MODES: { value: Mode; label: string }[] = [
 ]
 
 // Lives in the lazily loaded importPage module, so it is recognised by name rather than by instanceof.
+const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, '')
+
 const importErrorKind = (e: unknown): ImportErrorKind | null =>
   e instanceof Error && e.name === 'ImportError' ? (e as Error & { kind: ImportErrorKind }).kind : null
 
@@ -65,8 +68,10 @@ export function ImportRecipeDialog({
   const [source, setSource] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The address the browser refused; the hint and its link stay tied to it until the address changes.
+  // The address the browser refused (mock mode) or the server couldn't fetch; the hint and its link stay tied to it
+  // until the address changes.
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null)
+  const [blockedBy, setBlockedBy] = useState<'browser' | 'server'>('browser')
   // The field to focus once a fetch has ended: the url field was disabled meanwhile, or is gone after a refusal. A new
   // object each time, so a second refusal on the same address moves the focus again.
   const [focusAfterFetch, setFocusAfterFetch] = useState<{ id: string } | null>(null)
@@ -118,9 +123,11 @@ export function ImportRecipeDialog({
       finish(text, address)
     } catch (e) {
       if (controller.signal.aborted) return
-      if (importErrorKind(e) === 'blocked') {
-        // Parseable: fetchRecipePage only reports 'blocked' after it has checked the address.
+      const kind = importErrorKind(e)
+      if (kind === 'blocked' || kind === 'unreachable') {
+        // Parseable: fetchRecipePage only reports these after it has checked the address.
         setBlockedUrl(address)
+        setBlockedBy(kind === 'blocked' ? 'browser' : 'server')
         setMode('source')
         setFocusAfterFetch({ id: 'import-source' })
       } else {
@@ -313,14 +320,22 @@ export function ImportRecipeDialog({
         <div className="flex flex-col gap-1.5">
           {hint && (
             <p id={hintId} className="text-sm text-muted-foreground">
-              {new URL(blockedUrl).hostname.replace(/^www\./, '')} erlaubt keinen Abruf aus dem Browser. In der
-              Foodly-App klappt es direkt. Hier:{' '}
-              {/* A link inside the sentence, like the source link on the recipe page. Only the web gets here (natively
-                  the page is fetched without CORS), so no in-app browser. */}
+              {blockedBy === 'browser'
+                ? `${hostOf(blockedUrl)} erlaubt keinen Abruf aus dem Browser. In der Foodly-App klappt es direkt. Hier: `
+                : `${hostOf(blockedUrl)} konnte von Foodly nicht geladen werden. Versuch es selbst: `}
+              {/* A link inside the sentence, like the source link on the recipe page (in the app: in-app browser). */}
               <a
                 href={blockedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={
+                  isNative()
+                    ? (e) => {
+                        e.preventDefault()
+                        openExternal(e.currentTarget.href)
+                      }
+                    : undefined
+                }
                 className="rounded-sm underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
               >
                 Seite öffnen<span className="sr-only"> (neuer Tab)</span>

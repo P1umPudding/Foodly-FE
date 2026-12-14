@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dropTempStubData, moveTempStubData, setStubUser, stubStore } from './stubs'
-import { MY_NOTE_MAX, readMyNote, readNote, writeMyNote, writeNote } from './myNotes'
-import { addCommentAs, readComments } from './comments'
+import { dropTempStubData, setStubUser, stubStore, takeTempNoteAndComments } from './stubs'
+import { MY_NOTE_MAX, readTempNote, writeTempNote } from './myNotes'
+import { addTempComment, deleteTempComment, readTempComments } from './comments'
 import { assertRating } from './views'
 
 beforeEach(() => {
@@ -16,12 +16,12 @@ afterEach(() => {
 })
 
 describe('STUBBED register', () => {
-  it('stubs personal notes, comments, my units and recipe recognition in REST mode', async () => {
+  it('stubs only recipe recognition in REST mode', async () => {
     vi.stubEnv('VITE_MOCK', '')
     vi.resetModules()
     const { STUBBED, isStubbed } = await import('./stubs')
-    expect([...STUBBED].sort()).toEqual(['comments', 'myNotes', 'myUnits', 'recognizeRecipe'])
-    expect(isStubbed('myNotes')).toBe(true)
+    expect([...STUBBED].sort()).toEqual(['recognizeRecipe'])
+    expect(isStubbed('recognizeRecipe')).toBe(true)
     expect(isStubbed('sharing')).toBe(false)
   })
 
@@ -30,7 +30,7 @@ describe('STUBBED register', () => {
     vi.resetModules()
     const { STUBBED, isStubbed } = await import('./stubs')
     expect(STUBBED.size).toBe(0)
-    expect(isStubbed('myNotes')).toBe(false)
+    expect(isStubbed('recognizeRecipe')).toBe(false)
   })
 })
 
@@ -65,79 +65,62 @@ describe('assertRating', () => {
   })
 })
 
-describe('personal note stub', () => {
-  it('stores notes per user and recipe and removes empty ones', () => {
-    writeNote(1, 5, 'A')
-    writeNote(2, 5, 'B')
-    writeNote(1, 6, 'C')
-    expect([readNote(1, 5), readNote(2, 5), readNote(1, 6), readNote(2, 6)]).toEqual(['A', 'B', 'C', ''])
-    writeNote(1, 5, '  \n ')
-    expect(JSON.parse(localStorage.getItem('foodly.stub.myNotes')!)).toEqual({ 1: { 6: 'C' }, 2: { 5: 'B' } })
+describe('note and comments of a recipe created offline (#452)', () => {
+  it('keeps the note per user and temp id, trimmed and clipped; empty removes it', () => {
+    expect(readTempNote(-1)).toBe('')
+    expect(() => writeTempNote(-1, 'x')).toThrow('Nicht angemeldet')
+    setStubUser(1)
+    writeTempNote(-1, ' A ')
+    writeTempNote(-2, 'x'.repeat(MY_NOTE_MAX + 10))
+    setStubUser(2)
+    expect(readTempNote(-1)).toBe('')
+    setStubUser(1)
+    expect([readTempNote(-1), readTempNote(-2).length]).toEqual(['A', MY_NOTE_MAX])
+    writeTempNote(-1, '  \n ')
+    expect(readTempNote(-1)).toBe('')
+    localStorage.setItem('foodly.stub.myNotes', JSON.stringify({ 1: { [-1]: 42 } }))
+    expect(readTempNote(-1)).toBe('')
   })
 
-  it('clips to the maximum length and reads corrupt data as no note', () => {
-    writeNote(1, 5, 'x'.repeat(MY_NOTE_MAX + 10))
-    expect(readNote(1, 5)).toHaveLength(MY_NOTE_MAX)
-    localStorage.setItem('foodly.stub.myNotes', JSON.stringify({ 1: { 5: 42 }, 2: 'oops' }))
-    expect([readNote(1, 5), readNote(2, 5)]).toEqual(['', ''])
+  it('adds and deletes comments under the temp id, oldest first', () => {
+    setStubUser(7)
+    const second = addTempComment(-1, ' zwei ', new Date('2026-01-02'))
+    addTempComment(-1, 'eins', new Date('2026-01-01'))
+    expect(() => addTempComment(-1, '   ')).toThrow('Kommentar ist leer')
+    expect(readTempComments(-1).map((c) => c.text)).toEqual(['eins', 'zwei'])
+    deleteTempComment(-1, second.id)
+    expect(readTempComments(-1).map((c) => c.text)).toEqual(['eins'])
   })
 
-  it('needs a signed-in user to write my note', () => {
-    expect(readMyNote(5)).toBe('')
-    expect(() => writeMyNote(5, 'x')).toThrow('Nicht angemeldet')
-    setStubUser(3)
-    writeMyNote(5, 'x')
-    expect(readMyNote(5)).toBe('x')
-  })
-})
+  it('hands over and removes the note and comments of the temp id, leaving other users and ids alone', () => {
+    setStubUser(8)
+    writeTempNote(-1, 'andere Person')
+    setStubUser(7)
+    writeTempNote(-1, 'offline notiert')
+    addTempComment(-1, 'später', new Date('2026-01-02'))
+    addTempComment(-1, 'früher', new Date('2026-01-01'))
+    addTempComment(-2, 'anderes Rezept')
 
-describe('stub data of recipes created offline (#452)', () => {
-  it('moves the note of that user from the temp id to the real id', () => {
-    writeNote(7, -1, 'offline notiert')
-    writeNote(8, -1, 'andere Person')
-
-    moveTempStubData(7, -1, 42)
-    expect(readNote(7, 42)).toBe('offline notiert')
-    expect(readNote(7, -1)).toBe('')
-    expect(readNote(8, -1)).toBe('andere Person')
+    expect(takeTempNoteAndComments(7, -1)).toEqual({ note: 'offline notiert', comments: ['früher', 'später'] })
+    expect(readTempNote(-1)).toBe('')
+    expect(readTempComments(-1)).toEqual([])
+    expect(readTempComments(-2)).toHaveLength(1)
+    setStubUser(8)
+    expect(readTempNote(-1)).toBe('andere Person')
+    expect(takeTempNoteAndComments(7, -3)).toEqual({ note: '', comments: [] })
   })
 
-  it('lets the temp entry win over one the real id already holds', () => {
-    writeNote(7, -1, 'temp')
-    writeNote(7, 42, 'real')
-    moveTempStubData(7, -1, 42)
-    expect(readNote(7, 42)).toBe('temp')
-    expect(readNote(7, -1)).toBe('')
-  })
-
-  it('merges the comments into the real id without duplicates', () => {
-    const before = addCommentAs(8, 42, 'schon da', new Date('2026-01-01'))
-    const offline = addCommentAs(7, -1, 'offline', new Date('2026-01-02'))
-    stubStore.write('comments', { ...stubStore.read('comments', {}), [-1]: [before, offline] })
-
-    moveTempStubData(7, -1, 42)
-    expect(readComments(42).map((c) => c.text)).toEqual(['schon da', 'offline'])
-    expect(stubStore.read<Record<string, unknown>>('comments', {})[-1]).toBeUndefined()
-  })
-
-  it('writes nothing when the temp id holds no data', () => {
-    const write = vi.spyOn(stubStore, 'write')
-    moveTempStubData(7, -1, 42)
-    expect(write).not.toHaveBeenCalled()
-  })
-
-  it('drops every temp-id entry of every user, and keeps the real ones', () => {
-    writeNote(7, -1, 'a')
-    writeNote(8, -2, 'b')
-    writeNote(8, 5, 'c')
-    addCommentAs(7, -1, 'weg')
-    addCommentAs(7, 5, 'bleibt')
+  it('drops every temp-id entry of every user', () => {
+    setStubUser(7)
+    writeTempNote(-1, 'a')
+    addTempComment(-1, 'weg')
+    setStubUser(8)
+    writeTempNote(-2, 'b')
 
     dropTempStubData()
-    expect(readNote(7, -1)).toBe('')
-    expect(readNote(8, -2)).toBe('')
-    expect(readNote(8, 5)).toBe('c')
-    expect(readComments(-1)).toEqual([])
-    expect(readComments(5).map((c) => c.text)).toEqual(['bleibt'])
+    expect(readTempNote(-2)).toBe('')
+    setStubUser(7)
+    expect(readTempNote(-1)).toBe('')
+    expect(readTempComments(-1)).toEqual([])
   })
 })

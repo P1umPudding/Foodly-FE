@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeComments } from './RecipeComments'
-import { foodly } from '../../api'
+import { ApiError, foodly } from '../../api'
 import type { RecipeComment } from '../../api/comments'
 import type { Recipe } from '../../api/protocol'
 
@@ -147,8 +147,17 @@ describe('RecipeComments', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kommentar löschen' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
     expect(await screen.findByText('Noch keine Kommentare')).toBeTruthy()
-    expect(foodly.deleteComment).toHaveBeenCalledWith(5, 'm', 1)
+    expect(foodly.deleteComment).toHaveBeenCalledWith(5, 'm')
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('explains a refusal by the server (403)', async () => {
+    vi.mocked(foodly.deleteComment).mockRejectedValue(new ApiError('Access denied', 403, 'FORBIDDEN', true))
+    renderComments(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Kommentar löschen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Du darfst diesen Kommentar nicht löschen.')
   })
 
   it('keeps the dialog open with the error when deleting fails', async () => {

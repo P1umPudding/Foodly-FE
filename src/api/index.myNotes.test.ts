@@ -1,20 +1,35 @@
-// REST-mode stub for the personal note (no backend endpoint). Each load() is a fresh
-// module graph, which is how a page reload looks to src/api.
+// The personal note against the backend (GET/PUT /recipes/{id}/notes/me, #478), with a fake server behind fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-function json(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response
+function json(body: unknown, status = 200): Response {
+  return { ok: status < 400, status, json: async () => body } as unknown as Response
 }
 
-let me = 7
+let notes: Map<number, string>
+let calls: string[]
 
 beforeEach(() => {
   localStorage.clear()
-  me = 7
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  notes = new Map()
+  calls = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
-    if (url.endsWith('/users/me')) return json({ id: me, name: 'Me', profilePicture: null })
-    throw new Error(`unexpected fetch ${url}`)
+    const method = init?.method ?? 'GET'
+    calls.push(`${method} ${url.replace(/^.*\/api\/v1/, '')}`)
+    if (url.endsWith('/users/me')) return json({ id: 7, name: 'Me', profilePicture: null })
+    const note = url.match(/\/recipes\/(\d+)\/notes\/me$/)
+    if (note) {
+      const id = Number(note[1])
+      if (id === 99) return json({ error: { code: 'FORBIDDEN', message: 'Access denied' } }, 403)
+      if (method === 'PUT') {
+        const text = (JSON.parse(String(init?.body)) as { text: string }).text.trim()
+        if (text === '') notes.delete(id)
+        else notes.set(id, text)
+      }
+      const text = notes.get(id)
+      return json(text ? { text, updatedAt: '2026-12-14T10:00:00+00:00' } : { text: '', updatedAt: null })
+    }
+    throw new Error(`unexpected fetch ${method} ${url}`)
   })
 })
 
@@ -31,32 +46,26 @@ async function load() {
   return foodly
 }
 
-describe('REST personal note stub', () => {
-  it('keeps a created, changed and cleared note across a reload', async () => {
-    let foodly = await load()
+describe('REST personal note', () => {
+  it('reads and writes through the endpoint; an empty text deletes the note', async () => {
+    const foodly = await load()
     expect(await foodly.getMyNote(5)).toBe('')
     await foodly.setMyNote(5, 'Weniger Salz')
-    foodly = await load()
     expect(await foodly.getMyNote(5)).toBe('Weniger Salz')
-
-    await foodly.setMyNote(5, 'Doppelte Menge Knoblauch')
-    foodly = await load()
-    expect(await foodly.getMyNote(5)).toBe('Doppelte Menge Knoblauch')
-
     await foodly.setMyNote(5, '   ')
-    foodly = await load()
     expect(await foodly.getMyNote(5)).toBe('')
+    expect(calls.filter((c) => c.includes('/notes/'))).toEqual([
+      'GET /recipes/5/notes/me',
+      'PUT /recipes/5/notes/me',
+      'GET /recipes/5/notes/me',
+      'PUT /recipes/5/notes/me',
+      'GET /recipes/5/notes/me',
+    ])
+    expect(localStorage.getItem('foodly.stub.myNotes')).toBeNull()
   })
 
-  it('does not show one user’s note to another user', async () => {
-    let foodly = await load()
-    await foodly.setMyNote(5, 'Nur für mich')
-    me = 8
-    foodly = await load()
-    expect(await foodly.getMyNote(5)).toBe('')
-    await foodly.setMyNote(5, 'Meine eigene')
-    me = 7
-    foodly = await load()
-    expect(await foodly.getMyNote(5)).toBe('Nur für mich')
+  it('surfaces a refusal as ApiError', async () => {
+    const foodly = await load()
+    await expect(foodly.getMyNote(99)).rejects.toMatchObject({ name: 'ApiError', status: 403 })
   })
 })

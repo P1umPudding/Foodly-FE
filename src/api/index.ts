@@ -4,8 +4,8 @@ import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
-import { previewToRecipe } from './adapters'
-import { dropTempStubData, moveTempStubData, setStubUser } from './stubs'
+import { commentFromWire, previewToRecipe } from './adapters'
+import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { assertRating } from './views'
 import { NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
@@ -64,7 +64,9 @@ import type {
   GroupId,
   Ingredient,
   PaginatedRecipes,
+  MyNoteWire,
   PaginatedResponse,
+  RecipeCommentWire,
   Recipe,
   RecipeId,
   RecipePreview,
@@ -122,9 +124,19 @@ export async function settleOfflineWrites(): Promise<void> {
   await serial(() => Promise.resolve())
 }
 
-// Stub data (note, comments) of a recipe created offline follows it to the real id (#452) and goes with the
-// offline store, whose temp-id counter starts again at -1.
-onTempIdResolved(moveTempStubData)
+// Note and comments of a recipe created offline wait under its temp id (#452) and go to the server once the recipe
+// exists there (#478); one that fails to send is lost (the recipe itself is safe). A clear drops them with the offline
+// store, whose temp-id counter starts again at -1.
+onTempIdResolved((userId, tempId, realId) => {
+  const { note, comments } = takeTempNoteAndComments(userId, tempId)
+  if (note === '' && comments.length === 0) return
+  inBackground(
+    (async () => {
+      if (note !== '') await live.setMyNote(realId, note).catch(ignore)
+      for (const text of comments) await live.addComment(realId, text).catch(ignore)
+    })(),
+  )
+})
 function resetOfflineState(): void {
   resetQueueState()
   try {
@@ -187,13 +199,33 @@ const live = {
       ? socket.request<UserCategory[]>('categories.list')
       : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
   getRecipe: (id: RecipeId): Promise<Recipe> =>
+    USE_MOCKS ? socket.request<Recipe>('recipes.get', { id }) : rest.get<Recipe>(`/recipes/${id}`),
+  listMyUnits: (): Promise<string[]> =>
     USE_MOCKS
-      ? socket.request<Recipe>('recipes.get', { id })
-      : rest.get<Recipe>(`/recipes/${id}`).then((r) => {
-          // Feeds the glossary's "only my recipes" filter (myUnits.ts); never delays or breaks the read.
-          void import('./myUnits').then((m) => m.recordMyUnits(r)).catch(ignore)
-          return r
-        }),
+      ? socket.request<string[]>('units.mine')
+      : rest.get<PaginatedResponse<string>>('/users/me/units').then((r) => r.data),
+  getMyNote: (id: RecipeId): Promise<string> =>
+    USE_MOCKS
+      ? socket.request<string>('myNote.get', { id })
+      : rest.get<MyNoteWire>(`/recipes/${id}/notes/me`).then((r) => r.text),
+  setMyNote: (id: RecipeId, text: string): Promise<void> =>
+    USE_MOCKS
+      ? socket.request<void>('myNote.set', { id, text })
+      : rest.put<MyNoteWire>(`/recipes/${id}/notes/me`, { text }).then(noop),
+  listComments: (id: RecipeId): Promise<RecipeComment[]> =>
+    USE_MOCKS
+      ? socket.request<RecipeComment[]>('comments.list', { id })
+      : collectPages((page) =>
+          rest.get<PaginatedResponse<RecipeCommentWire>>(`/recipes/${id}/comments?page=${page}&limit=100`),
+        ).then((list) => list.map(commentFromWire)),
+  addComment: (id: RecipeId, text: string): Promise<RecipeComment> =>
+    USE_MOCKS
+      ? socket.request<RecipeComment>('comments.add', { id, text })
+      : rest.post<RecipeCommentWire>(`/recipes/${id}/comments`, { text }).then(commentFromWire),
+  deleteComment: (id: RecipeId, commentId: string): Promise<void> =>
+    USE_MOCKS
+      ? socket.request<void>('comments.delete', { id, commentId })
+      : rest.del(`/recipes/${id}/comments/${encodeURIComponent(commentId)}`),
 }
 
 // The plain writes; the upload replays queued changes through them.
@@ -580,48 +612,50 @@ export const foodly = {
             return res.total
           }),
 
-  // Private note per user and recipe. No backend endpoint yet: the REST branch is a localStorage stub.
-  // URL import (#358): the page as text, from the device until the backend can fetch it (#28). Lazy, not in the entry chunk.
+  // URL import (#358): the page as text, fetched by the backend (#478); mock mode fetches on the device. Lazy, not in
+  // the entry chunk.
   fetchRecipePage: (url: string, signal?: AbortSignal): Promise<string> =>
-    import('./importPage').then((m) => m.fetchRecipePage(url, signal)),
+    import('./importPage').then((m) =>
+      USE_MOCKS ? m.fetchRecipePage(url, signal) : m.fetchRecipePageFromServer(url, signal),
+    ),
 
-  // The recipe image of a URL import (#394): downloaded on the device, then uploaded like a picked photo. Mock mode
-  // fetches nothing and stores a mock upload. A result the caller no longer wants (signal aborted) is not uploaded.
+  // The recipe image of a URL import (#394): the backend downloads and stores it (POST /import/image, #478). Mock mode
+  // fetches nothing and stores a mock upload. A result the caller no longer wants (signal aborted) is not handed over.
   importImage: async (url: string, signal: AbortSignal): Promise<UploadedImage> => {
     requireOnline()
-    if (USE_MOCKS) return foodly.uploadImage(new Blob([], { type: 'image/jpeg' }))
-    const blob = await import('./importPage').then((m) => m.fetchImportImage(url, signal))
+    const image = USE_MOCKS
+      ? await foodly.uploadImage(new Blob([], { type: 'image/jpeg' }))
+      : await rest.post<UploadedImage>('/import/image', { url })
     signal.throwIfAborted()
-    return foodly.uploadImage(blob)
+    return image
   },
 
+  // Note and comments of a recipe created offline wait on the device until its upload (comments.ts, myNotes.ts).
   getMyNote: (id: RecipeId): Promise<string> =>
-    USE_MOCKS
-      ? withStubId(id, (rid) => socket.request<string>('myNote.get', { id: rid }))
-      : import('./myNotes').then((m) => withStubId(id, m.readMyNote)),
+    withStubId(id, (rid) =>
+      isTempId(rid) ? import('./myNotes').then((m) => m.readTempNote(rid)) : live.getMyNote(rid),
+    ),
   setMyNote: (id: RecipeId, text: string): Promise<void> =>
-    USE_MOCKS
-      ? withStubId(id, (rid) => settleMockTempWrite(rid, socket.request<void>('myNote.set', { id: rid, text })))
-      : import('./myNotes').then((m) => withStubId(id, (rid) => m.writeMyNote(rid, text))),
-  // Units of the user's own recipes, for the glossary. No backend source yet (#379): REST is a stub (myUnits.ts).
-  listMyUnits: (): Promise<string[]> =>
-    USE_MOCKS ? socket.request<string[]>('units.mine') : import('./myUnits').then((m) => m.readMyUnits()),
-  // Public comments. No backend endpoint yet (#371): the REST branch is a localStorage stub (comments.ts).
+    withStubId(id, (rid) =>
+      isTempId(rid) ? import('./myNotes').then((m) => m.writeTempNote(rid, text)) : live.setMyNote(rid, text),
+    ),
+  // Units of the user's own recipes, for the glossary; offline the last list loaded.
+  listMyUnits: (): Promise<string[]> => catalogRead('myUnits', live.listMyUnits),
   listComments: (id: RecipeId): Promise<RecipeComment[]> =>
-    USE_MOCKS
-      ? withStubId(id, (rid) => socket.request<RecipeComment[]>('comments.list', { id: rid }))
-      : import('./comments').then((m) => withStubId(id, m.readComments)),
+    withStubId(id, (rid) =>
+      isTempId(rid) ? import('./comments').then((m) => m.readTempComments(rid)) : live.listComments(rid),
+    ),
   addComment: (id: RecipeId, text: string): Promise<RecipeComment> =>
-    USE_MOCKS
-      ? withStubId(id, (rid) =>
-          settleMockTempWrite(rid, socket.request<RecipeComment>('comments.add', { id: rid, text })),
-        )
-      : import('./comments').then((m) => withStubId(id, (rid) => m.addMyComment(rid, text))),
-  // `recipeOwner` only feeds the REST stub's permission check; the mock looks the owner up itself.
-  deleteComment: (id: RecipeId, commentId: string, recipeOwner: UserId): Promise<void> =>
-    USE_MOCKS
-      ? withStubId(id, (rid) => socket.request<void>('comments.delete', { id: rid, commentId }))
-      : import('./comments').then((m) => withStubId(id, (rid) => m.deleteMyComment(rid, commentId, recipeOwner))),
+    withStubId(id, (rid) =>
+      isTempId(rid) ? import('./comments').then((m) => m.addTempComment(rid, text)) : live.addComment(rid, text),
+    ),
+  // The server lets the author and the recipe owner delete (403 otherwise).
+  deleteComment: (id: RecipeId, commentId: string): Promise<void> =>
+    withStubId(id, (rid) =>
+      isTempId(rid)
+        ? import('./comments').then((m) => m.deleteTempComment(rid, commentId))
+        : live.deleteComment(rid, commentId),
+    ),
   copyRecipe: async (id: RecipeId): Promise<Recipe> => {
     requireOnline()
     const source = resolveRecipeId(id)
@@ -635,7 +669,6 @@ export const foodly = {
     const dropCopy = () => {
       const userId = currentUserId()
       if (userId !== null) inBackground(removeCachedRecipe(userId, resolved).catch(ignore))
-      if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(resolved)).catch(ignore)
     }
     return writeOrQueue(
       { recipeIds: [resolved] },
@@ -644,7 +677,6 @@ export const foodly = {
         const name = (await readCachedRecipe(userId, resolved))?.name
         await enqueue(userId, { kind: 'delete', id: resolved, name })
         await removeCachedRecipe(userId, resolved)
-        if (!USE_MOCKS) void import('./myUnits').then((m) => m.forgetMyUnits(resolved)).catch(ignore)
       },
     )
   },
@@ -717,17 +749,6 @@ function withStubId<T>(id: RecipeId, use: (id: RecipeId) => T | PromiseLike<T>):
   const userId = isTempId(id) ? currentUserId() : null
   const loaded = userId === null ? null : ensureQueueLoaded(userId)?.catch(() => {})
   return Promise.resolve(loaded).then(() => use(resolveRecipeId(id)))
-}
-
-// Mock only: the mock handler writes after its delay, so an upload in between leaves the write under the temp id. It
-// is the newest write, so it moves over whatever the upload moved.
-function settleMockTempWrite<T>(id: RecipeId, write: Promise<T>): Promise<T> {
-  return write.then((result) => {
-    const realId = resolveRecipeId(id)
-    const userId = currentUserId()
-    if (realId !== id && userId !== null) moveTempStubData(userId, id, realId)
-    return result
-  })
 }
 
 function writeRating(id: RecipeId, rating: number | null): Promise<Recipe> {

@@ -175,7 +175,8 @@ describe('CookMode ingredients', () => {
   })
 
   it('ticks without Web Storage', async () => {
-    // From before the first render: the store must not read ticks on mount either. The timers keep their own keys.
+    // From before the first render: the store must not read ticks on mount either. The timers keep their own keys, and
+    // the note request reads the session (foodly.auth).
     const storage = [
       vi.spyOn(Storage.prototype, 'getItem'),
       vi.spyOn(Storage.prototype, 'setItem'),
@@ -189,7 +190,7 @@ describe('CookMode ingredients', () => {
     fireEvent.click(tomaten)
     expect(tomaten.checked).toBe(false)
     const keys = storage.flatMap((spy) => spy.mock.calls.map((call) => String(call[0])))
-    expect(keys.filter((key) => !key.startsWith('foodly.timers'))).toEqual([])
+    expect(keys.filter((key) => !key.startsWith('foodly.timers') && key !== 'foodly.auth')).toEqual([])
   })
 
   it('scales a fixed-size recipe by ?factor, and the stepper writes ?factor', async () => {

@@ -1,19 +1,16 @@
 // Stubs for backend gaps in REST mode (Alpha, docs/decisions/0003-backend-gap-stubs.md).
 // Stub data lives in localStorage under `foodly.stub.`, keyed by real backend ids.
-// With VITE_MOCK=1 nothing is stubbed: the mock responder serves everything. Exceptions: the personal note
-// and recipe comments have no backend at all, so the mock handler stores them in the stub storage too (myNotes.ts,
-// comments.ts; they survive a reload in both modes).
+// With VITE_MOCK=1 nothing is stubbed: the mock responder serves everything. Exception in both modes: the note and
+// comments on a recipe created offline wait here until its upload (see below).
 
 import type { RecipeId, UserId } from './protocol'
 
 // Mirrors the ADR §3 list; extend as further gaps get stubbed.
-export type StubFeature = 'sharing' | 'groups' | 'addedAt' | 'myNotes' | 'comments' | 'myUnits' | 'recognizeRecipe'
+export type StubFeature = 'sharing' | 'groups' | 'addedAt' | 'recognizeRecipe'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
-export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(
-  USE_MOCKS ? [] : ['myNotes', 'comments', 'myUnits', 'recognizeRecipe'],
-)
+export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(USE_MOCKS ? [] : ['recognizeRecipe'])
 
 export function isStubbed(feature: StubFeature): boolean {
   return STUBBED.has(feature)
@@ -62,35 +59,36 @@ export function stubUserId(): UserId | null {
 }
 
 // --- Recipes created offline (#452). Until the upload they only have a negative temp id, so note and comments
-// written meanwhile sit under it. The upload moves them to the real id; a clear (sign-out, „Cache leeren“, user switch)
-// drops them, because the temp-id counter starts again at -1 and the next offline recipe would show them.
+// written meanwhile sit under it. The upload sends them to the server (takeTempNoteAndComments, index.ts, #478); a clear
+// (sign-out, „Cache leeren“, user switch) drops them, because the temp-id counter starts again at -1 and the next
+// offline recipe would show them.
 
+// { [userId]: { [recipeId]: text } } (myNotes.ts)
 export const MY_NOTES_KEY = 'myNotes'
-// { [recipeId]: RecipeComment[] } (comments.ts). A recipe whose comments were all deleted keeps `[]`, so the mock
-// doesn't re-seed it.
+// { [recipeId]: RecipeComment[] } (comments.ts)
 export const COMMENTS_KEY = 'comments'
 const PER_USER_KEYS = [MY_NOTES_KEY]
 
-const commentIdOf = (value: unknown) => (isRecord(value) && typeof value.id === 'string' ? value.id : null)
-
-// The temp entry wins over one the real id already holds (Dispatcher decision on #452; it shouldn't exist anyway).
-// Comments are merged instead: they are several people's.
-export function moveTempStubData(userId: UserId, tempId: RecipeId, realId: RecipeId): void {
-  for (const key of PER_USER_KEYS) {
-    const store = stubStore.read<Record<string, unknown>>(key, {})
-    const mine = store[userId]
-    if (!isRecord(mine) || !(tempId in mine)) continue
-    const { [tempId]: moved, ...rest } = mine
-    stubStore.write(key, { ...store, [userId]: { ...rest, [realId]: moved } })
+// Removes the user's note and all comments kept under the temp id and returns them, oldest comment first.
+export function takeTempNoteAndComments(userId: UserId, tempId: RecipeId): { note: string; comments: string[] } {
+  const notes = stubStore.read<Record<string, unknown>>(MY_NOTES_KEY, {})
+  const mine = notes[userId]
+  let note = ''
+  if (isRecord(mine) && tempId in mine) {
+    const { [tempId]: stored, ...rest } = mine
+    if (typeof stored === 'string') note = stored
+    stubStore.write(MY_NOTES_KEY, { ...notes, [userId]: rest })
   }
 
-  const comments = stubStore.read<Record<string, unknown>>(COMMENTS_KEY, {})
-  const { [tempId]: tempList, ...others } = comments
-  if (tempList === undefined) return
-  const realList = Array.isArray(others[realId]) ? (others[realId] as unknown[]) : []
-  const known = new Set(realList.map(commentIdOf))
-  const added = Array.isArray(tempList) ? tempList.filter((c) => !known.has(commentIdOf(c))) : []
-  stubStore.write(COMMENTS_KEY, { ...others, [realId]: [...realList, ...added] })
+  const all = stubStore.read<Record<string, unknown>>(COMMENTS_KEY, {})
+  const { [tempId]: list, ...others } = all
+  if (list === undefined) return { note, comments: [] }
+  stubStore.write(COMMENTS_KEY, others)
+  const comments = (Array.isArray(list) ? list : [])
+    .filter((c): c is { text: string; createdAt: string } => isRecord(c) && typeof c.text === 'string')
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .map((c) => c.text)
+  return { note, comments }
 }
 
 // Every user's: the comments aren't kept per user, and the store may hold another user's leftovers.
