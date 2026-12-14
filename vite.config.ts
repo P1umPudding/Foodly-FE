@@ -1,9 +1,30 @@
 /// <reference types="vitest/config" />
-import { defineConfig, loadEnv } from 'vite'
+import { createHash } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { buildBase, nativeEnvError, nativeEnvWarnings } from './src/nativeBuild'
+import { headersFile } from './src/securityHeaders'
 import { hasModuleSideEffects } from './src/treeshake'
+
+// Cloudflare Pages reads dist/_headers (#498). Written from the finished index.html, so the CSP hash always matches
+// the inline theme script as shipped. Web builds only: the native shell serves dist/ itself and ignores the file.
+function securityHeadersPlugin(apiUrl: string | undefined): Plugin {
+  return {
+    name: 'foodly:security-headers',
+    apply: 'build',
+    writeBundle(options, bundle) {
+      const html = bundle['index.html']
+      if (html?.type !== 'asset' || !options.dir) throw new Error('security headers: no index.html in the build')
+      writeFileSync(
+        join(options.dir, '_headers'),
+        headersFile(String(html.source), apiUrl, (s) => createHash('sha256').update(s).digest('base64')),
+      )
+    },
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -27,7 +48,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: buildBase(mode, process.env.SKAILE_PREVIEW_BASE),
     define: forceMock ? { 'import.meta.env.VITE_MOCK': JSON.stringify('1') } : {},
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), ...(mode === 'native' ? [] : [securityHeadersPlugin(env.VITE_API_URL)])],
     // Dev-only: proxy REST calls to the backend so the browser talks same-origin.
     // Avoids CORS entirely — the backend's `Allow-Headers: *` does NOT cover the
     // required `Authorization` header cross-origin. Prod must serve same-origin.

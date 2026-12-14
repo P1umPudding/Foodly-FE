@@ -1,7 +1,7 @@
 // Recipe images for offline reading, per the „Bilder speichern“ setting. Fetched like the <img> would (plain GET,
 // public route); offline the components get an object URL of the stored copy instead.
 import { connectionType } from '../../native/network'
-import { recipeImageSrc } from '../assets'
+import { imageType, recipeImageSrc } from '../assets'
 import type { ImageRef, Recipe } from '../protocol'
 import { cacheImage, readCachedImage } from './cache'
 import { offlineKeys } from './db'
@@ -24,7 +24,10 @@ export async function cacheRecipeImages(recipe: Recipe): Promise<void> {
       const res = await fetch(recipeImageSrc(image))
       if (!res.ok) continue
       const blob = await res.blob()
-      await cacheImage(image.hash, { type: blob.type, data: await blob.arrayBuffer() })
+      const data = await blob.arrayBuffer()
+      const type = imageType(blob.type, new Uint8Array(data))
+      if (!type) continue
+      await cacheImage(image.hash, { type, data })
       cached.add(image.hash)
     } catch {
       // One missing image doesn't stop the rest; the next sync retries.
@@ -39,7 +42,11 @@ export function offlineImageUrl(hash: string): Promise<string | null> {
   let url = urls.get(hash)
   if (!url) {
     url = readCachedImage(hash).then(
-      (image) => (image ? URL.createObjectURL(new Blob([image.data], { type: image.type })) : null),
+      (image) => {
+        // Checked again here: copies stored before the check went in kept whatever type the server sent.
+        const type = image ? imageType(image.type, new Uint8Array(image.data)) : null
+        return image && type ? URL.createObjectURL(new Blob([image.data], { type })) : null
+      },
       () => null,
     )
     // A miss is retried later: the image may still arrive with the next sync.

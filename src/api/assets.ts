@@ -37,10 +37,35 @@ export function subscribeTagIcons(notify: () => void): () => void {
   return () => tagIconListeners.delete(notify)
 }
 
-// The backend sends image/svg+xml, but an untyped SVG blob wouldn't render in an
-// <img>; raster formats are sniffed from their bytes either way.
-const asImage = (blob: Blob) =>
-  blob.type === '' || blob.type === 'application/octet-stream' ? new Blob([blob], { type: 'image/svg+xml' }) : blob
+// Object URLs run in the app's origin when opened directly, so they are only made for these types (#498); anything
+// else counts as a failed load. SVG only for tag icons, which are only ever rendered in an <img>.
+const RASTER_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const SVG = 'image/svg+xml'
+const mimeOf = (type: string) => type.split(';')[0].trim().toLowerCase()
+const SNIFF_BYTES = 1024
+
+// A body without a type (or a generic one) is recognised by its first bytes instead (an SVG by its first KB).
+function sniffImageType(head: Uint8Array, svg: boolean): string | null {
+  const startsWith = (...bytes: number[]) => bytes.every((b, i) => head[i] === b)
+  if (startsWith(0x89, 0x50, 0x4e, 0x47)) return 'image/png'
+  if (startsWith(0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (startsWith(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...head.subarray(8, 12)) === 'WEBP') return 'image/webp'
+  const text = svg ? new TextDecoder().decode(head.subarray(0, SNIFF_BYTES)) : ''
+  return svg && /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]/i.test(text) ? SVG : null
+}
+
+export function imageType(type: string, head: Uint8Array, { svg = false } = {}): string | null {
+  const mime = mimeOf(type)
+  if (mime === '' || mime === 'application/octet-stream') return sniffImageType(head, svg)
+  return RASTER_TYPES.includes(mime) || (svg && mime === SVG) ? mime : null
+}
+
+// The backend sends image/svg+xml; an untyped SVG blob wouldn't render in an <img>, hence the explicit type.
+async function tagIconBlob(blob: Blob): Promise<Blob> {
+  const type = imageType(blob.type, new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer()), { svg: true })
+  if (!type) throw new Error(`tag icon of type ${blob.type}`)
+  return new Blob([blob], { type })
+}
 
 // undefined = not settled yet; null = no icon, the load failed or the image is broken.
 export function peekTagIcon(tag: Tag): string | null | undefined {
@@ -58,7 +83,8 @@ export function loadTagIcon(tag: Tag): Promise<string | null> {
   if (!load) {
     load = rest
       .getBlob(tagIconPath(tag))
-      .then((blob) => URL.createObjectURL(asImage(blob)))
+      .then(tagIconBlob)
+      .then((blob) => URL.createObjectURL(blob))
       .catch(() => null)
       .then((src) => {
         settleTagIcon(key, src)
