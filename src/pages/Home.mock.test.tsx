@@ -1,5 +1,5 @@
 // The start page inside the real app in mock mode, with the real catalog and mock recipes.
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setViewport } from '../test/viewport'
@@ -88,10 +88,20 @@ describe('Start page, Gruppen (mock mode)', () => {
     async () => {
       await renderHome()
       const section = await screen.findByRole('region', { name: 'Gruppen' }, WAIT)
-      const links = await within(section).findAllByRole('link', {}, WAIT)
+      const list = await within(section).findByRole('list', { name: 'Meine Gruppen' }, WAIT)
+      const links = within(list).getAllByRole('link')
       // "Laufgruppe" (id 3) doesn't include user 1.
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['/groups/2', '/groups/1'])
-      expect(links.map((a) => a.textContent)).toEqual(['Familie2 Mitglieder', 'WG Küche3 Mitglieder'])
+      // The other owner's name follows once the catalog has looked it up.
+      await waitFor(
+        () =>
+          expect(links.map((a) => a.textContent)).toEqual([
+            'Familie2 Mitglieder · von Mara',
+            'WG Küche3 Mitglieder · Von dir',
+          ]),
+        WAIT,
+      )
+      expect(within(section).getByRole('link', { name: 'Alle Gruppen' }).getAttribute('href')).toBe('/groups')
     },
     SLOW,
   )

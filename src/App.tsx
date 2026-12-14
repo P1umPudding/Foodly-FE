@@ -10,6 +10,7 @@ import { AuthCardSkeleton } from './components/auth/AuthCard'
 import { CategoryPageSkeleton } from './components/category/CategoryPageSkeleton'
 import { CategoriesSkeleton } from './components/category/CategoryRowsSkeleton'
 import { CookSkeleton } from './components/CookSkeleton'
+import { GroupRowsSkeleton } from './components/group/GroupRows'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
 import { NotFound } from './pages/NotFound'
@@ -28,6 +29,7 @@ const Categories = lazy(() => import('./pages/Categories').then((m) => ({ defaul
 const CategoryPage = lazy(() => import('./pages/CategoryPage').then((m) => ({ default: m.CategoryPage })))
 const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })))
 const Glossary = lazy(() => import('./pages/Glossary').then((m) => ({ default: m.Glossary })))
+const Groups = lazy(() => import('./pages/Groups').then((m) => ({ default: m.Groups })))
 const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
 const RecipeFromPhoto = lazy(() => import('./pages/RecipeFromPhoto').then((m) => ({ default: m.RecipeFromPhoto })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
@@ -171,6 +173,23 @@ export default function App() {
               }
             />
             <Route path="/categories/:id" element={<CategoryPageRoute />} />
+            {/* static segment: stays before /groups/:id */}
+            <Route
+              path="/groups"
+              element={
+                <LazyRoute
+                  title="Gruppen"
+                  exit={HOME}
+                  fallback={
+                    <Page className="pb-10 phone:pb-24">
+                      <GroupRowsSkeleton rows={3} />
+                    </Page>
+                  }
+                >
+                  <Groups />
+                </LazyRoute>
+              }
+            />
             <Route path="/groups/:id" element={<GroupPageRoute />} />
             <Route
               path="/profile"
