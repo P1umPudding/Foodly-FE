@@ -64,12 +64,13 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
 - **Normalfall:** Release über den Branch `production` (Abschnitt 6, Entscheidung 0007).
 - Von Hand (Notfall, oder bevor der Workflow steht) mit `scripts/deploy-fe.sh` (BH5, #471):
   ```bash
-  npx wrangler login                          # einmal pro Rechner
+  npx wrangler login                          # einmal pro Rechner (entfällt mit CLOUDFLARE_API_TOKEN + _ACCOUNT_ID)
   cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://foodly-api.kolja-kempe.com/api/v1, CF_PAGES_PROJECT
   scripts/deploy-fe.sh --dry-run              # baut und prüft nur (kein Mock-Code, API-URL im Bundle)
   scripts/deploy-fe.sh                        # baut, prüft, lädt per wrangler pages deploy hoch
   ```
-  Das Skript verlangt einen sauberen Arbeitsbaum und eine `https://`-URL. `wrangler` läuft nur über `npx` und steht
+  Das Skript verlangt einen sauberen Arbeitsbaum und eine `https://`-URL und lädt nur von `main` oder `production`
+  hoch (immer in die Pages-Production-Umgebung, mit dem Commit-Hash). `wrangler` läuft nur über `npx` und steht
   nicht in `package.json`. Die native App gegen denselben Server: `docs/native.md`, „REST-Build gegen den Server“.
 
 ## 4. Backend starten (nach BH1)

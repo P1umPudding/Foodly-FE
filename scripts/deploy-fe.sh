@@ -4,10 +4,12 @@
 #   scripts/deploy-fe.sh            build, check, upload
 #   scripts/deploy-fe.sh --dry-run  build and check only
 #
+# Uploads only from main or production (the release branch, decision 0007); --dry-run works on any branch.
 # Config from the environment or .env.deploy.local (gitignored, see .env.deploy.example):
 #   FOODLY_API_URL    e.g. https://api.example.de/api/v1
 #   CF_PAGES_PROJECT  Cloudflare Pages project name
-# Once per machine: npx wrangler login. Guide: docs/deployment.md, section 3.
+# wrangler login: once per machine with `npx wrangler login`, or not at all when CLOUDFLARE_API_TOKEN (and
+# CLOUDFLARE_ACCOUNT_ID) are set, as in the deploy workflow on push to production. Guide: docs/deployment.md, section 3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -50,10 +52,14 @@ $dry_run || [ -n "$CF_PAGES_PROJECT" ] || die "CF_PAGES_PROJECT is not set (envi
 
 tree_status=$(git status --porcelain) || die "git status failed"
 [ -z "$tree_status" ] || die "working tree is not clean; commit or stash first (the deploy must match a commit)"
-# Pages' production branch is main; publishing a feature branch there would replace the live site.
+# Everything goes to Pages' production environment (--branch main below), so only the two branches that are meant to
+# be live may upload; a feature branch would replace the live site.
 if ! $dry_run; then
   branch=$(git rev-parse --abbrev-ref HEAD) || die "git rev-parse failed"
-  [ "$branch" = main ] || die "deploy only from main (on $branch); --dry-run works on any branch"
+  case "$branch" in
+    main | production) ;;
+    *) die "deploy only from main or production (on $branch); --dry-run works on any branch" ;;
+  esac
 fi
 
 echo "==> build against $FOODLY_API_URL"
@@ -79,7 +85,10 @@ if $dry_run; then
   exit 0
 fi
 
+commit=$(git rev-parse HEAD) || die "git rev-parse failed"
 echo "==> upload to Cloudflare Pages ($CF_PAGES_PROJECT)"
-echo "    commit $(git rev-parse --short HEAD)"
-# Major version pinned so a new wrangler release can't change the command under us.
-npx --yes wrangler@4 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main
+echo "    commit $commit"
+# Major version pinned so a new wrangler release can't change the command under us. The tree is clean (checked
+# above), so the Pages overview can show this exact commit.
+npx --yes wrangler@4 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main \
+  --commit-hash "$commit" --commit-dirty=false
