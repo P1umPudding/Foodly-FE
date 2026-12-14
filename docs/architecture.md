@@ -174,6 +174,13 @@ werden hier nicht wiederholt.
   `foodly.auth.sessionEnd()`. Abmelden hier → `/login` ohne `next`; Ablauf (`expired`) →
   `/login?next=…` mit Router-State `{ expired, email }` für Hinweis und Vorausfüllen; Abmelden in
   einem anderen Tab → `/login?next=…` ohne Hinweis.
+- Aufräumen beim Abmelden (#502): `src/api/userStorage.ts` löscht alle
+  `localStorage`-Keys, die mit `foodly.`, `foodly:` oder `foodly-` beginnen, außer den Geräte-Einstellungen
+  (Theme, eingeklappte Sidebar, Offline-Einstellungen) und den Keys, die ihr eigener Code aufräumt (Sitzung,
+  Offline-Besitzer); dazu den Offline-Speicher. Neue gerätebezogene Keys gehören in deren `KEEP`-Liste. Beim Ablauf
+  bleibt alles (Offline-Nutzung durch dieselbe Person). Gelöscht wird nur im Tab, der abmeldet (`localStorage` teilen
+  alle Tabs); ein anderer Tab sieht nicht, ob dort abgemeldet wurde oder die Sitzung ablief. Der Einladungscode aus `/register?code=` verlässt sofort die
+  URL und wartet in `sessionStorage`.
 
 ## 6. UI & Styling
 

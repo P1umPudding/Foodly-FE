@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer. The session tokens live in Capacitor Preferences and must not leave the device (#342);
-     without other rules everything else is backed up and transferred as before. -->
+<!-- Android 12 and newer. The session tokens live in Capacitor Preferences and must not leave the device (#342), nor
+     the WebView data with the offline store and localStorage (#502); everything else is backed up and transferred as
+     before. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="CapacitorStorage.xml" />
+        <exclude domain="root" path="app_webview/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="CapacitorStorage.xml" />
+        <exclude domain="root" path="app_webview/" />
     </device-transfer>
 </data-extraction-rules>

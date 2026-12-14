@@ -4,6 +4,7 @@ import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
 import { resetTagIconCache } from './assets'
+import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { assertRating } from './views'
@@ -179,6 +180,9 @@ const auth = {
   signOut: (): Promise<void> => {
     if (USE_MOCKS) return Promise.resolve()
     resetSessionCaches()
+    // Only here, not for a sign-out reported by another tab: that may be an expiry there (auth.ts, onStorage), which
+    // keeps the user's data. localStorage is shared, so the tab that signs out clears it for all of them.
+    clearUserStorage()
     inBackground(clearOfflineCache(resetOfflineState).catch(() => {}))
     return session.signOut()
   },
