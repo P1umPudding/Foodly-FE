@@ -61,6 +61,12 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
 - Cloudflare Pages: Projekt für das FE mit `foodly.kolja-kempe.com` als Custom Domain (eine Ebene, damit das
   kostenlose Cloudflare-Zertifikat greift). SPA-Fallback liefert schon
   `public/_redirects`. Die Git-Integration von Pages bleibt aus: Ein Push auf `main` deployt nichts.
+- Security-Header (#498): Der Web-Build schreibt `dist/_headers` (Plugin in `vite.config.ts`, Inhalt aus
+  `src/securityHeaders.ts`): CSP, `X-Frame-Options: DENY`, HSTS, Permissions-Policy, Referrer-Policy, `nosniff`. Der
+  API-Origin für `img-src`/`connect-src` kommt aus `VITE_API_URL` (relativ: nur `'self'`), der `sha256`-Hash des
+  Theme-Inline-Scripts aus der gebauten `index.html`. `deploy-fe.sh` bricht ab, wenn die Datei, ein Header oder der
+  API-Origin fehlt. Der native Build bekommt keine Datei. Eine neue Fremd-Quelle (Fonts, Bilder, Requests an einen
+  anderen Host) muss in `src/securityHeaders.ts` freigegeben werden, sonst blockiert der Browser sie.
 - **Normalfall:** Release über den Branch `production` (Abschnitt 6, Entscheidung 0007).
 - Von Hand (Notfall, oder bevor der Workflow steht) mit `scripts/deploy-fe.sh` (BH5, #471):
   ```bash

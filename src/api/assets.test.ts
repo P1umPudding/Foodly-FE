@@ -153,6 +153,21 @@ describe('tag icon loading', () => {
     expect(created[0].type).toBe('image/svg+xml')
   })
 
+  it.each(['text/html', 'application/javascript', 'image/gif'])('rejects a %s icon as a failed load', async (type) => {
+    fetchBlob(new Blob(['<script>alert(1)</script>'], { type }))
+    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false })
+    expect(await loadTagIcon(vegan)).toBeNull()
+    expect(peekTagIcon(vegan)).toBeNull()
+    expect(created).toEqual([])
+  })
+
+  it('keeps raster icons with their own type', async () => {
+    fetchBlob(new Blob(['x'], { type: 'image/PNG; charset=binary' }))
+    const { loadTagIcon } = await loadAssets({ mock: false })
+    expect(await loadTagIcon(vegan)).toBe('blob:icon-1')
+    expect(created[0].type).toBe('image/png')
+  })
+
   it('serves the public file synchronously in mock mode', async () => {
     const spy = vi.spyOn(globalThis, 'fetch')
     const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: true })

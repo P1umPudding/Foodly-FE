@@ -34,6 +34,16 @@ const deploy = (args: string[] = [], env: Record<string, string> = {}) =>
   sh(['scripts/deploy-fe.sh', ...args], { FOODLY_API_URL: API, CF_PAGES_PROJECT: 'foodly', ...env })
 const wranglerArgs = () => readFileSync(join(dir, 'npx.log'), 'utf8').trim()
 
+// A minimal dist/ with the API URL in the bundle and the security headers (#498) for its origin.
+const fakeBuild = `mkdir -p dist/assets
+echo '<script type="module" src="/assets/index-abc.js"></script>' > dist/index.html
+echo "const base = \\"$VITE_API_URL\\"" > dist/assets/index-abc.js
+origin=$(echo "$VITE_API_URL" | sed -E 's#^(https://[^/]+).*#\\1#')
+printf '/*\\n  Content-Security-Policy: connect-src '"'self'"' %s; frame-ancestors '"'none'"'\\n' "$origin" > dist/_headers
+for h in X-Frame-Options Strict-Transport-Security Permissions-Policy Referrer-Policy X-Content-Type-Options; do
+  echo "  $h: x" >> dist/_headers
+done`
+
 function stub(name: string, body: string) {
   const path = join(dir, 'stubs', name)
   writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`)
@@ -45,12 +55,7 @@ beforeEach(() => {
   mkdirSync(join(dir, 'scripts'))
   mkdirSync(join(dir, 'stubs'))
   copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'deploy-fe.sh'), join(dir, 'scripts', 'deploy-fe.sh'))
-  stub(
-    'npm',
-    `mkdir -p dist/assets
-echo '<script type="module" src="/assets/index-abc.js"></script>' > dist/index.html
-echo "const base = \\"$VITE_API_URL\\"" > dist/assets/index-abc.js`,
-  )
+  stub('npm', fakeBuild)
   stub('npx', `echo "$*" > "${join(dir, 'npx.log')}"`)
   writeFileSync(join(dir, '.gitignore'), 'dist/\nstubs/\nnpx.log\n')
   git('init', '-q', '-b', 'main')
@@ -96,5 +101,26 @@ describe('deploy-fe.sh', { timeout: 15_000 }, () => {
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain('dry run: dist/ is ready, nothing uploaded')
     expect(() => wranglerArgs()).toThrow()
+  })
+
+  it('refuses a build without security headers', () => {
+    stub('npm', `${fakeBuild}\nrm dist/_headers`)
+    const result = deploy(['--dry-run'])
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('dist/_headers is missing')
+  })
+
+  it('refuses security headers that do not allow the API origin', () => {
+    stub('npm', `${fakeBuild}\nsed -i 's#api.example.de#other.example.de#' dist/_headers`)
+    const result = deploy(['--dry-run'])
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('does not allow https://api.example.de in connect-src')
+  })
+
+  it('refuses security headers with a header missing', () => {
+    stub('npm', `${fakeBuild}\nsed -i '/X-Frame-Options/d' dist/_headers`)
+    const result = deploy(['--dry-run'])
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('dist/_headers has no X-Frame-Options')
   })
 })

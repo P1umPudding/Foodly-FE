@@ -74,6 +74,14 @@ if grep -qE '"(recipes|categories)\.list"' dist/assets/*.js; then
   die "dist/ contains mock code (VITE_MOCK=1 from a .env file?); not deploying"
 fi
 grep -qF "$FOODLY_API_URL" dist/assets/*.js || die "dist/ does not contain $FOODLY_API_URL (VITE_API_URL overridden?)"
+# Security headers (#498): written by the build (vite.config.ts) with the API origin from VITE_API_URL.
+api_origin=$(printf '%s' "$FOODLY_API_URL" | sed -E 's#^(https://[^/]+).*#\1#')
+[ -f dist/_headers ] || die "dist/_headers is missing (security headers, #498)"
+grep -qF "connect-src 'self' $api_origin;" dist/_headers || die "dist/_headers does not allow $api_origin in connect-src"
+for header in Content-Security-Policy X-Frame-Options Strict-Transport-Security Permissions-Policy \
+  Referrer-Policy X-Content-Type-Options; do
+  grep -qE "^[[:space:]]+$header: " dist/_headers || die "dist/_headers has no $header"
+done
 entry=$(grep -oE 'src="/assets/index-[^"]+\.js"' dist/index.html | sed 's/^src="\///; s/"$//')
 [ -n "$entry" ] || die "no entry chunk in dist/index.html"
 if grep -qE '@capacitor|registerPlugin' "dist/$entry"; then

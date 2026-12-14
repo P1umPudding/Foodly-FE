@@ -37,10 +37,23 @@ export function subscribeTagIcons(notify: () => void): () => void {
   return () => tagIconListeners.delete(notify)
 }
 
-// The backend sends image/svg+xml, but an untyped SVG blob wouldn't render in an
-// <img>; raster formats are sniffed from their bytes either way.
-const asImage = (blob: Blob) =>
-  blob.type === '' || blob.type === 'application/octet-stream' ? new Blob([blob], { type: 'image/svg+xml' }) : blob
+// Object URLs run in the app's origin when opened directly, so they are only made for these types (#498); anything
+// else counts as a failed load. SVG only for tag icons, which are only ever rendered in an <img>.
+const RASTER_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+
+export function safeImageType(type: string, { svg = false } = {}): string | null {
+  const mime = type.split(';')[0].trim().toLowerCase()
+  return RASTER_TYPES.includes(mime) || (svg && mime === 'image/svg+xml') ? mime : null
+}
+
+// The backend sends image/svg+xml, but an untyped SVG blob wouldn't render in an <img>; raster formats are sniffed
+// from their bytes either way.
+function tagIconBlob(blob: Blob): Blob {
+  const untyped = blob.type === '' || blob.type === 'application/octet-stream'
+  const type = untyped ? 'image/svg+xml' : safeImageType(blob.type, { svg: true })
+  if (!type) throw new Error(`tag icon of type ${blob.type}`)
+  return new Blob([blob], { type })
+}
 
 // undefined = not settled yet; null = no icon, the load failed or the image is broken.
 export function peekTagIcon(tag: Tag): string | null | undefined {
@@ -58,7 +71,7 @@ export function loadTagIcon(tag: Tag): Promise<string | null> {
   if (!load) {
     load = rest
       .getBlob(tagIconPath(tag))
-      .then((blob) => URL.createObjectURL(asImage(blob)))
+      .then((blob) => URL.createObjectURL(tagIconBlob(blob)))
       .catch(() => null)
       .then((src) => {
         settleTagIcon(key, src)
