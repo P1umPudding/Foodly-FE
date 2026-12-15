@@ -42,6 +42,7 @@ export const mockData = {
   recipes: (recipes as RawRecipe[]).map((r): Recipe => ({ ...r, ...withImageRefs(r) })),
   users: users as User[],
   tags: tags as Tag[],
+  // JSON infers `category` as string, not the union.
   ingredients: ingredients as unknown as Ingredient[],
   categories: categories as UserCategory[],
   groups: groups as Group[],

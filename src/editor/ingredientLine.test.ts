@@ -10,6 +10,8 @@ const catalog = [
   { id: 6, name: 'Zucker' },
   { id: 7, name: 'Mehl' },
   { id: 8, name: 'Zwiebel', plural: 'Zwiebeln', aliases: ['Gemüsezwiebel'] },
+  { id: 9, name: 'Hähnchenbrustfilet', aliases: ['Hähnchenbrust'] },
+  { id: 10, name: 'Hähnchenbrust' },
 ]
 
 const parse = (line: string) => parseIngredientLine(line, catalog)
@@ -21,6 +23,8 @@ describe('parseIngredientLine', () => {
     expect(parse('2 zwiebeln, gewürfelt')).toEqual({ amount: '2', unit: '', ingredient: 8, text: 'gewürfelt' })
     expect(parse('1 Gemüsezwiebel')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '' })
     expect(parse('1 ZWIEBEL')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '' })
+    // The name wins over another entry's alias, whatever the catalog order.
+    expect(parse('300 g Hähnchenbrust')).toEqual({ amount: '300', unit: 'g', ingredient: 10, text: '' })
   })
 
   it('splits the issue examples', () => {

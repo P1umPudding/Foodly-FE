@@ -58,9 +58,17 @@ export function parseIngredientLine(line: string, catalog: readonly CatalogEntry
 function matchCatalog(rest: string, catalog: readonly CatalogEntry[]): Pick<DraftIngredient, 'ingredient' | 'text'> {
   const lower = rest.toLowerCase()
   // Name, plural and aliases alike, case-insensitive (#532); the line keeps the id, so it shows the catalog name.
-  const entries = catalog.flatMap((entry) =>
-    catalogForms(entry).map((form) => ({ id: entry.id, name: collapse(form).toLowerCase() })),
-  )
+  // catalogForms lists the name first, then the plural, then aliases: a stable sort keeps "Hähnchenbrust" on its own
+  // entry rather than the one that lists it as an alias.
+  const entries = catalog
+    .flatMap((entry) =>
+      catalogForms(entry).map((form, i) => ({
+        id: entry.id,
+        name: collapse(form).toLowerCase(),
+        kind: Math.min(i, 2),
+      })),
+    )
+    .sort((a, b) => a.kind - b.kind)
   const exact = entries.find((entry) => entry.name === lower)
   if (exact) return { ingredient: exact.id, text: '' }
   // Longest first: "Tomaten (gehackt) …" must not link "Tomaten".

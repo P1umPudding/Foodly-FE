@@ -94,7 +94,7 @@ export type Ingredient = {
   id: IngredientId
   name: string
   plural: string | null // null: not countable (Mehl, Kapern), always `name`
-  weightPlural: boolean | null // with a weight or volume unit: plural ("250 g Champignons") or not; null when `plural` is
+  weightPlural: boolean | null // with a weight or volume unit: plural ("250 g Champignons") or not; null iff `plural` is
   category: IngredientCategory
   aliases: string[]
   densityGPerMl: number | null

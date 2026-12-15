@@ -9,7 +9,15 @@
     "densityGPerMl": null,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 359, "fat": 1.5, "carbs": 71, "sugar": 3, "protein": 13, "fiber": 3, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 359,
+      "fat": 1.5,
+      "carbs": 71,
+      "sugar": 3,
+      "protein": 13,
+      "fiber": 3,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -43,7 +51,15 @@
     "densityGPerMl": 1.0,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 18, "fat": 0.2, "carbs": 3, "sugar": 2.6, "protein": 0.9, "fiber": 1.2, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 18,
+      "fat": 0.2,
+      "carbs": 3,
+      "sugar": 2.6,
+      "protein": 0.9,
+      "fiber": 1.2,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -55,8 +71,21 @@
     "aliases": ["Gemüsezwiebel"],
     "densityGPerMl": null,
     "pieceWeightG": 80,
-    "unitWeights": [],
-    "nutritionPer100g": { "kcal": 40, "fat": 0.1, "carbs": 9, "sugar": 4.2, "protein": 1.1, "fiber": 1.7, "salt": 0 },
+    "unitWeights": [
+      {
+        "unit": "stück",
+        "grams": 80
+      }
+    ],
+    "nutritionPer100g": {
+      "kcal": 40,
+      "fat": 0.1,
+      "carbs": 9,
+      "sugar": 4.2,
+      "protein": 1.1,
+      "fiber": 1.7,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -68,8 +97,21 @@
     "aliases": ["Knoblauch"],
     "densityGPerMl": null,
     "pieceWeightG": 4,
-    "unitWeights": [{ "unit": "zehe", "grams": 4 }],
-    "nutritionPer100g": { "kcal": 149, "fat": 0.5, "carbs": 33, "sugar": 1, "protein": 6.4, "fiber": 2.1, "salt": 0 },
+    "unitWeights": [
+      {
+        "unit": "zehe",
+        "grams": 4
+      }
+    ],
+    "nutritionPer100g": {
+      "kcal": 149,
+      "fat": 0.5,
+      "carbs": 33,
+      "sugar": 1,
+      "protein": 6.4,
+      "fiber": 2.1,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -82,8 +124,14 @@
     "densityGPerMl": 0.91,
     "pieceWeightG": null,
     "unitWeights": [
-      { "unit": "el", "grams": 10 },
-      { "unit": "tl", "grams": 3 }
+      {
+        "unit": "el",
+        "grams": 10
+      },
+      {
+        "unit": "tl",
+        "grams": 3
+      }
     ],
     "nutritionPer100g": {
       "kcal": 884,
@@ -106,7 +154,15 @@
     "densityGPerMl": 1.1,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 82, "fat": 0.5, "carbs": 14, "sugar": 12, "protein": 4.3, "fiber": 4, "salt": 0.1 },
+    "nutritionPer100g": {
+      "kcal": 82,
+      "fat": 0.5,
+      "carbs": 14,
+      "sugar": 12,
+      "protein": 4.3,
+      "fiber": 4,
+      "salt": 0.1
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -153,11 +209,28 @@
     "densityGPerMl": 0.53,
     "pieceWeightG": null,
     "unitWeights": [
-      { "unit": "el", "grams": 10 },
-      { "unit": "tl", "grams": 3 },
-      { "unit": "tasse", "grams": 90 }
+      {
+        "unit": "el",
+        "grams": 10
+      },
+      {
+        "unit": "tl",
+        "grams": 3
+      },
+      {
+        "unit": "tasse",
+        "grams": 90
+      }
     ],
-    "nutritionPer100g": { "kcal": 348, "fat": 1, "carbs": 72, "sugar": 0.3, "protein": 10, "fiber": 4, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 348,
+      "fat": 1,
+      "carbs": 72,
+      "sugar": 0.3,
+      "protein": 10,
+      "fiber": 4,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -170,8 +243,14 @@
     "densityGPerMl": 0.85,
     "pieceWeightG": null,
     "unitWeights": [
-      { "unit": "el", "grams": 12 },
-      { "unit": "tl", "grams": 4 }
+      {
+        "unit": "el",
+        "grams": 12
+      },
+      {
+        "unit": "tl",
+        "grams": 4
+      }
     ],
     "nutritionPer100g": {
       "kcal": 400,
@@ -194,8 +273,14 @@
     "densityGPerMl": 0.91,
     "pieceWeightG": null,
     "unitWeights": [
-      { "unit": "el", "grams": 12 },
-      { "unit": "tl", "grams": 4 }
+      {
+        "unit": "el",
+        "grams": 12
+      },
+      {
+        "unit": "tl",
+        "grams": 4
+      }
     ],
     "nutritionPer100g": {
       "kcal": 741,
@@ -238,7 +323,12 @@
     "aliases": ["Vollmilch"],
     "densityGPerMl": 1.03,
     "pieceWeightG": null,
-    "unitWeights": [{ "unit": "el", "grams": 15 }],
+    "unitWeights": [
+      {
+        "unit": "el",
+        "grams": 15
+      }
+    ],
     "nutritionPer100g": {
       "kcal": 64,
       "fat": 3.5,
@@ -259,8 +349,21 @@
     "aliases": [],
     "densityGPerMl": 0.9,
     "pieceWeightG": null,
-    "unitWeights": [{ "unit": "tl", "grams": 3 }],
-    "nutritionPer100g": { "kcal": 100, "fat": 0, "carbs": 25, "sugar": null, "protein": 0, "fiber": null, "salt": 30 },
+    "unitWeights": [
+      {
+        "unit": "tl",
+        "grams": 3
+      }
+    ],
+    "nutritionPer100g": {
+      "kcal": 100,
+      "fat": 0,
+      "carbs": 25,
+      "sugar": null,
+      "protein": 0,
+      "fiber": null,
+      "salt": 30
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -273,7 +376,15 @@
     "densityGPerMl": null,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 546, "fat": 31, "carbs": 46, "sugar": 38, "protein": 7.8, "fiber": 10, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 546,
+      "fat": 31,
+      "carbs": 46,
+      "sugar": 38,
+      "protein": 7.8,
+      "fiber": 10,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -286,11 +397,28 @@
     "densityGPerMl": 1.2,
     "pieceWeightG": null,
     "unitWeights": [
-      { "unit": "el", "grams": 15 },
-      { "unit": "tl", "grams": 5 },
-      { "unit": "pr", "grams": 0.5 }
+      {
+        "unit": "el",
+        "grams": 15
+      },
+      {
+        "unit": "tl",
+        "grams": 5
+      },
+      {
+        "unit": "pr",
+        "grams": 0.5
+      }
     ],
-    "nutritionPer100g": { "kcal": 0, "fat": 0, "carbs": 0, "sugar": null, "protein": 0, "fiber": null, "salt": 100 },
+    "nutritionPer100g": {
+      "kcal": 0,
+      "fat": 0,
+      "carbs": 0,
+      "sugar": null,
+      "protein": 0,
+      "fiber": null,
+      "salt": 100
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -303,7 +431,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 150,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 77, "fat": 0.1, "carbs": 17, "sugar": 0.8, "protein": 2, "fiber": 2.1, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 77,
+      "fat": 0.1,
+      "carbs": 17,
+      "sugar": 0.8,
+      "protein": 2,
+      "fiber": 2.1,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -316,7 +452,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 150,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 31, "fat": 0.3, "carbs": 6, "sugar": 4.2, "protein": 1, "fiber": 2.1, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 31,
+      "fat": 0.3,
+      "carbs": 6,
+      "sugar": 4.2,
+      "protein": 1,
+      "fiber": 2.1,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -329,7 +473,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 100,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 18, "fat": 0.2, "carbs": 3, "sugar": 2.6, "protein": 0.9, "fiber": 1.2, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 18,
+      "fat": 0.2,
+      "carbs": 3,
+      "sugar": 2.6,
+      "protein": 0.9,
+      "fiber": 1.2,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -342,7 +494,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 400,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 15, "fat": 0.1, "carbs": 3.6, "sugar": 1.7, "protein": 0.7, "fiber": 0.5, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 15,
+      "fat": 0.1,
+      "carbs": 3.6,
+      "sugar": 1.7,
+      "protein": 0.7,
+      "fiber": 0.5,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -355,7 +515,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 80,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 40, "fat": 0.1, "carbs": 9, "sugar": 4.2, "protein": 1.1, "fiber": 1.7, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 40,
+      "fat": 0.1,
+      "carbs": 9,
+      "sugar": 4.2,
+      "protein": 1.1,
+      "fiber": 1.7,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -368,7 +536,15 @@
     "densityGPerMl": null,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 264, "fat": 21, "carbs": 4, "sugar": 4, "protein": 14, "fiber": null, "salt": 2.7 },
+    "nutritionPer100g": {
+      "kcal": 264,
+      "fat": 21,
+      "carbs": 4,
+      "sugar": 4,
+      "protein": 14,
+      "fiber": null,
+      "salt": 2.7
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -402,7 +578,15 @@
     "densityGPerMl": null,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 325, "fat": 14, "carbs": 56, "sugar": 3, "protein": 14, "fiber": 33, "salt": 0.1 },
+    "nutritionPer100g": {
+      "kcal": 325,
+      "fat": 14,
+      "carbs": 56,
+      "sugar": 3,
+      "protein": 14,
+      "fiber": 33,
+      "salt": 0.1
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -415,7 +599,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 1000,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 26, "fat": 0.1, "carbs": 6.5, "sugar": 2.8, "protein": 1, "fiber": 0.5, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 26,
+      "fat": 0.1,
+      "carbs": 6.5,
+      "sugar": 2.8,
+      "protein": 1,
+      "fiber": 0.5,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -491,7 +683,15 @@
     "densityGPerMl": null,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 80, "fat": 0.8, "carbs": 18, "sugar": 1.7, "protein": 1.8, "fiber": 2, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 80,
+      "fat": 0.8,
+      "carbs": 18,
+      "sugar": 1.7,
+      "protein": 1.8,
+      "fiber": 2,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -525,7 +725,15 @@
     "densityGPerMl": 0.4,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 325, "fat": 14, "carbs": 56, "sugar": 3, "protein": 14, "fiber": 33, "salt": 0.1 },
+    "nutritionPer100g": {
+      "kcal": 325,
+      "fat": 14,
+      "carbs": 56,
+      "sugar": 3,
+      "protein": 14,
+      "fiber": 33,
+      "salt": 0.1
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -538,10 +746,24 @@
     "densityGPerMl": 0.85,
     "pieceWeightG": null,
     "unitWeights": [
-      { "unit": "el", "grams": 15 },
-      { "unit": "tasse", "grams": 140 }
+      {
+        "unit": "el",
+        "grams": 15
+      },
+      {
+        "unit": "tasse",
+        "grams": 140
+      }
     ],
-    "nutritionPer100g": { "kcal": 350, "fat": 0.6, "carbs": 78, "sugar": 0.2, "protein": 7.5, "fiber": 1.3, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 350,
+      "fat": 0.6,
+      "carbs": 78,
+      "sugar": 0.2,
+      "protein": 7.5,
+      "fiber": 1.3,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -554,7 +776,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 140,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 160, "fat": 15, "carbs": 8.5, "sugar": 0.7, "protein": 2, "fiber": 6.7, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 160,
+      "fat": 15,
+      "carbs": 8.5,
+      "sugar": 0.7,
+      "protein": 2,
+      "fiber": 6.7,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -567,7 +797,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 60,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 30, "fat": 0.2, "carbs": 10, "sugar": 1.7, "protein": 0.7, "fiber": 2.8, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 30,
+      "fat": 0.2,
+      "carbs": 10,
+      "sugar": 1.7,
+      "protein": 0.7,
+      "fiber": 2.8,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -593,7 +831,15 @@
     "densityGPerMl": 1.32,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 260, "fat": 0, "carbs": 67, "sugar": 60, "protein": 0, "fiber": null, "salt": null },
+    "nutritionPer100g": {
+      "kcal": 260,
+      "fat": 0,
+      "carbs": 67,
+      "sugar": 60,
+      "protein": 0,
+      "fiber": null,
+      "salt": null
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -606,7 +852,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 300,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 17, "fat": 0.3, "carbs": 3.3, "sugar": 1.2, "protein": 1.2, "fiber": 2.1, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 17,
+      "fat": 0.3,
+      "carbs": 3.3,
+      "sugar": 1.2,
+      "protein": 1.2,
+      "fiber": 2.1,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -619,7 +873,15 @@
     "densityGPerMl": null,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 407, "fat": 6.6, "carbs": 74, "sugar": 3, "protein": 12, "fiber": 5, "salt": 1.8 },
+    "nutritionPer100g": {
+      "kcal": 407,
+      "fat": 6.6,
+      "carbs": 74,
+      "sugar": 3,
+      "protein": 12,
+      "fiber": 5,
+      "salt": 1.8
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -653,7 +915,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 120,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 30, "fat": 0.2, "carbs": 10, "sugar": 1.7, "protein": 0.7, "fiber": 2.8, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 30,
+      "fat": 0.2,
+      "carbs": 10,
+      "sugar": 1.7,
+      "protein": 0.7,
+      "fiber": 2.8,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -666,7 +936,15 @@
     "densityGPerMl": 1.05,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 66, "fat": 3.3, "carbs": 5.8, "sugar": 3, "protein": 4.4, "fiber": 3.3, "salt": 2.8 },
+    "nutritionPer100g": {
+      "kcal": 66,
+      "fat": 3.3,
+      "carbs": 5.8,
+      "sugar": 3,
+      "protein": 4.4,
+      "fiber": 3.3,
+      "salt": 2.8
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -700,7 +978,15 @@
     "densityGPerMl": 0.45,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 325, "fat": 14, "carbs": 56, "sugar": 3, "protein": 14, "fiber": 33, "salt": 0.1 },
+    "nutritionPer100g": {
+      "kcal": 325,
+      "fat": 14,
+      "carbs": 56,
+      "sugar": 3,
+      "protein": 14,
+      "fiber": 33,
+      "salt": 0.1
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -755,7 +1041,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 150,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 52, "fat": 0.2, "carbs": 14, "sugar": 10, "protein": 0.3, "fiber": 2.4, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 52,
+      "fat": 0.2,
+      "carbs": 14,
+      "sugar": 10,
+      "protein": 0.3,
+      "fiber": 2.4,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -768,7 +1062,15 @@
     "densityGPerMl": 0.55,
     "pieceWeightG": null,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 325, "fat": 14, "carbs": 56, "sugar": 3, "protein": 14, "fiber": 33, "salt": 0.1 },
+    "nutritionPer100g": {
+      "kcal": 325,
+      "fat": 14,
+      "carbs": 56,
+      "sugar": 3,
+      "protein": 14,
+      "fiber": 33,
+      "salt": 0.1
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -781,7 +1083,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 400,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 34, "fat": 0.4, "carbs": 7, "sugar": 1.7, "protein": 2.8, "fiber": 2.6, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 34,
+      "fat": 0.4,
+      "carbs": 7,
+      "sugar": 1.7,
+      "protein": 2.8,
+      "fiber": 2.6,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   },
   {
@@ -836,7 +1146,15 @@
     "densityGPerMl": null,
     "pieceWeightG": 15,
     "unitWeights": [],
-    "nutritionPer100g": { "kcal": 32, "fat": 0.2, "carbs": 7, "sugar": 2.3, "protein": 1.8, "fiber": 2.6, "salt": 0 },
+    "nutritionPer100g": {
+      "kcal": 32,
+      "fat": 0.2,
+      "carbs": 7,
+      "sugar": 2.3,
+      "protein": 1.8,
+      "fiber": 2.6,
+      "salt": 0
+    },
     "nutritionSource": "Schätzung (Foodly-Mock)"
   }
 ]

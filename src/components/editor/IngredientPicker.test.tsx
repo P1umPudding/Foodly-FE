@@ -9,6 +9,8 @@ vi.mock('../../catalog/CatalogProvider', () => ({
       2: { id: 2, name: 'Zucchini' },
       3: { id: 3, name: 'Tomaten (gehackt)' },
       20: { id: 20, name: 'Tomaten' },
+      30: { id: 30, name: 'Geflügelbrust', aliases: ['Hähnchenbrust'] },
+      31: { id: 31, name: 'Hähnchenbrust' },
     },
     status: 'ready',
   }),
@@ -55,6 +57,15 @@ describe('IngredientPicker', () => {
     type('Zwiebeln')
     fireEvent.blur(field())
     expect(onPick).toHaveBeenCalledWith(1)
+  })
+
+  it('links the entry named as typed over one listing it as an alias', () => {
+    const { onPick } = setup()
+
+    type('Hähnchenbrust')
+    fireEvent.keyDown(field(), { key: 'Enter' })
+
+    expect(onPick).toHaveBeenCalledWith(31)
   })
 
   it('picks the active match with Enter', () => {
