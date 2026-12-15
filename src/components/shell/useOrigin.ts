@@ -1,9 +1,12 @@
 // Which page the user came from, per history entry: a push records the page being left (with the label it
 // showed), a replace keeps the replaced entry's origin (size steps, new → edit), back/forward look it up again.
+// A push from the sidebar or tab bar (SHELL_NAV_STATE) records no origin: switching sections is no step down from the
+// page left ("Gruppen / Favoriten", #517), so the page shows its own fallback crumb.
 // Kept in sessionStorage keyed by the history entry, so a reload still knows it. The label is the one shown when the
 // user left, so a later rename shows up only on the next visit.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
+import { isShellNavState } from './nav'
 import type { Origin } from './origin'
 
 const STORAGE_KEY = 'foodly.origin'
@@ -49,7 +52,9 @@ export function useOrigin(currentLabel: string | null): Origin | null {
     const prev = left.current
     if (!prev || prev.key === location.key) return
     let origin: Origin | null | undefined
-    if (navigationType === 'PUSH') origin = prev.label !== null ? { label: prev.label, href: prev.href } : null
+    // A sidebar link to the page already open is a REPLACE in react-router, and it must drop the origin too.
+    if (navigationType !== 'POP' && isShellNavState(location.state)) origin = null
+    else if (navigationType === 'PUSH') origin = prev.label !== null ? { label: prev.label, href: prev.href } : null
     else if (navigationType === 'REPLACE') origin = origins[`k:${prev.key}`]
     if (origin === undefined) return
     const next = trim({ ...origins, [`k:${location.key}`]: origin })
