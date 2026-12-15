@@ -18,10 +18,31 @@ describe('nativeEnvError', () => {
     expect(nativeEnvError({ VITE_MOCK: '1', VITE_API_URL: '/api/v1' })).toBeNull()
   })
 
-  it('accepts an absolute backend URL', () => {
-    expect(nativeEnvError({ VITE_MOCK: '', VITE_API_URL: 'https://foodly.example/api/v1' })).toBeNull()
-    expect(nativeEnvError({ VITE_API_URL: ' http://192.168.1.20:8080/api/v1 ' })).toBeNull()
-    expect(nativeEnvError({ VITE_API_URL: 'HTTPS://foodly.example/api/v1' })).toBeNull()
+  const APP = 'https://foodly.example'
+
+  it('accepts an absolute backend URL with an app URL', () => {
+    expect(
+      nativeEnvError({ VITE_MOCK: '', VITE_API_URL: 'https://foodly.example/api/v1', VITE_APP_URL: APP }),
+    ).toBeNull()
+    expect(nativeEnvError({ VITE_API_URL: ' http://192.168.1.20:8080/api/v1 ', VITE_APP_URL: APP })).toBeNull()
+    expect(nativeEnvError({ VITE_API_URL: 'HTTPS://foodly.example/api/v1', VITE_APP_URL: ` ${APP}/ ` })).toBeNull()
+  })
+
+  it.each([
+    ['no app URL', undefined],
+    ['blank app URL', '  '],
+    ['relative app URL', '/'],
+    ['capacitor app URL', 'capacitor://localhost'],
+    ['localhost app URL', 'http://localhost:5173'],
+    ['loopback app URL', 'https://127.0.0.1'],
+  ])('rejects a REST build with %s', (_, appUrl) => {
+    expect(nativeEnvError({ VITE_API_URL: 'https://foodly.example/api/v1', VITE_APP_URL: appUrl })).toContain(
+      'VITE_APP_URL',
+    )
+  })
+
+  it('does not need an app URL for a mock build', () => {
+    expect(nativeEnvError({ VITE_MOCK: '1' })).toBeNull()
   })
 
   it.each([

@@ -44,6 +44,7 @@ import { TriggerButton } from '../components/TriggerButton'
 import { Page } from '../components/shell/Page'
 import { RecipeCategoryChips } from '../components/category/RecipeCategoryChips'
 import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
+import { ShareLinkButton } from '../components/recipe/ShareLinkButton'
 import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
 import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
@@ -172,13 +173,14 @@ export function RecipeDetail() {
           <HeaderActions>
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7). Editors get the pencil
                 there; viewers get "Kopie erstellen" in its place, their way to an editable version. Order:
-                Teilen · Kopie erstellen · Bearbeiten (redesign README). */}
+                Teilen · Link teilen · Kopie erstellen · Bearbeiten (redesign README, #513). */}
             {owner && (
               <ShareRecipeButton
                 recipe={recipe}
                 onSaved={(members) => loaded && setShared({ base: loaded, members })}
               />
             )}
+            <ShareLinkButton recipeId={recipe.id} name={plainName} />
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton

@@ -17,11 +17,18 @@ const catalog = vi.hoisted(() => ({ knows: new Set<number>() }))
 const userById = (id: number) => (catalog.knows.has(id) ? USERS.find((u) => u.id === id) : undefined)
 
 vi.mock('../../catalog/CatalogProvider', () => ({
+  useTags: () => ({ byId: {} }),
   useUserLookup: (id: number) => ({ user: userById(id), unknown: false }),
   useUsersSettled: (ids: number[]) => ({
     users: ids.flatMap((id) => userById(id) ?? []),
     settled: ids.every((id) => catalog.knows.has(id)),
   }),
+}))
+
+const shareLink = vi.hoisted(() => vi.fn<(options: { url: string; title?: string }) => Promise<void>>())
+vi.mock('../../lib/shareLink', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/shareLink')>()),
+  shareLink,
 }))
 
 const offline = vi.hoisted(() => ({ value: false }))
@@ -84,6 +91,7 @@ let setEditors: ReturnType<typeof vi.spyOn>
 let setViewers: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
+  shareLink.mockReset().mockResolvedValue(undefined)
   setViewport(1200)
   offline.value = false
   catalog.knows = new Set(USERS.map((u) => u.id))
@@ -259,6 +267,15 @@ describe('ShareRecipeDialog', () => {
       .getAllByRole('listitem')
       .map((li) => li.textContent ?? '')
     expect(names.map((n) => /Kolja|Jonas|Mara|Lena/.exec(n)?.[0])).toEqual(['Kolja', 'Jonas', 'Mara', 'Lena'])
+  })
+
+  // #513
+  it('shares the recipe link without saving or closing', () => {
+    const { onClose } = renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: 'Link teilen' }))
+    expect(shareLink).toHaveBeenCalledWith({ url: `${window.location.origin}/recipes/5`, title: 'Suppe' })
+    expect(setEditors).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('cancel sends nothing', () => {

@@ -134,3 +134,47 @@ describe('RecipeDetail Teilen (#480)', () => {
     expect(share.querySelector('.phone\\:hidden')?.textContent).toBe('Teilen')
   })
 })
+
+describe('RecipeDetail Link teilen (#513)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['owner', recipe()],
+    ['editor', recipe({ owner: 2, editors: [1] })],
+    ['viewer', recipe({ owner: 2, viewers: [1] })],
+  ])('copies the web link for the %s on the desktop', async (_role, r) => {
+    vi.stubEnv('VITE_APP_URL', 'https://foodly.kolja-kempe.com')
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(r)
+    renderDetail()
+    const link = await screen.findByRole('button', { name: 'Link teilen' })
+    const copy = screen.getByRole('button', { name: 'Kopie erstellen' })
+    expect(link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const share = screen.queryByRole('button', { name: 'Teilen' })
+    if (share) expect(share.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(link)
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://foodly.kolja-kempe.com/recipes/5'))
+  })
+
+  it('has no Link teilen in a native build without VITE_APP_URL', async () => {
+    vi.stubEnv('VITE_APP_URL', '')
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' })
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    renderDetail()
+    await screen.findByRole('button', { name: 'Teilen' })
+    expect(screen.queryByRole('button', { name: 'Link teilen' })).toBeNull()
+  })
+
+  it('is an icon button on the phone', async () => {
+    setViewport(390)
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    renderDetail()
+    const link = await screen.findByRole('button', { name: 'Link teilen' })
+    expect(link.className).toContain('phone:size-10')
+    expect(link.querySelector('.phone\\:hidden')?.textContent).toBe('Link teilen')
+  })
+})
