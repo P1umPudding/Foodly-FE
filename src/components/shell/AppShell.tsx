@@ -1,8 +1,8 @@
 // The app frame: sidebar (desktop) or tab bar + "+" button (phone) around a sticky header and the page.
 // The window stays the scroll container: the list's scroll restore, sticky headers and infinite scroll
 // all rely on window scrolling.
-import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Button, Tooltip, TooltipContent, TooltipTrigger, buttonVariants, cn } from '@postxl/ui-components'
 import { ChevronLeft, Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
@@ -55,6 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const onMainPage = NAV_DESTINATIONS.some((d) => d.path === pathname)
   // The editor takes the whole phone screen: no tab bar there (#218), so the page gets the bottom edge.
   const tabBar = !isDesktop && subpage !== 'editor'
+  useScrollTopOnPush(pathname)
 
   // The page's crumb name, stamped with the path it was set on: on a switch between two recipes the old name must not
   // show (or be remembered) for the new one until that page reports its own.
@@ -163,6 +164,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       </PageHeaderContext.Provider>
     </TimerPanelProvider>
   )
+}
+
+// A new page (push to another path) starts at the top, set before it paints. Without this the old page's offset
+// carried over until the new page's short loading state made the browser clamp it to 0 in a layout pass, and on
+// phones the sticky, blurred header then stayed blank until the next scroll (#526). 'instant' overrides the smooth
+// scroll-behavior on html. Back/forward (POP) keeps the browser's own restore; a replace (editor save, filters) never
+// moves the page; the list's own restore runs after this in a normal effect.
+function useScrollTopOnPush(pathname: string) {
+  const navigationType = useNavigationType()
+  const lastPath = useRef(pathname)
+  useLayoutEffect(() => {
+    if (lastPath.current === pathname) return
+    lastPath.current = pathname
+    if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [pathname, navigationType])
 }
 
 // Back like the browser when an in-app entry lies behind (the list keeps its search, filters and scroll, no entry

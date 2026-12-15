@@ -413,6 +413,27 @@ describe('AppShell on the phone', () => {
     expect(header.closest('.min-h-screen')!.className).toContain('[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]')
   })
 
+  // #526: the old offset must not carry into the new page, where the browser clamped it in a layout pass and the
+  // sticky header stayed blank until the next scroll. 'instant' overrides html's smooth scroll-behavior.
+  it('opens a page from the tab bar at the top, at once, and leaves Back to the browser (#526)', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    try {
+      renderAt('/')
+      expect(scrollTo).not.toHaveBeenCalled()
+      fireEvent.click(within(mainNav()).getByRole('link', { name: 'Gruppen' }))
+      screen.getByText('groups page')
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: 'instant' })
+      fireEvent.click(within(mainNav()).getByRole('link', { name: 'Start' }))
+      screen.getByText('start page')
+      expect(scrollTo).toHaveBeenCalledTimes(2)
+      // Same page again: no new path, no reset.
+      fireEvent.click(within(mainNav()).getByRole('link', { name: 'Start' }))
+      expect(scrollTo).toHaveBeenCalledTimes(2)
+    } finally {
+      scrollTo.mockRestore()
+    }
+  })
+
   it('has a 52 px "+" with the mockup shadow', () => {
     renderAt('/recipes')
     const fab = screen.getByRole('link', { name: 'Neues Rezept' })

@@ -38,6 +38,8 @@ if (!Element.prototype.scrollIntoView) {
 // jsdom defines scrollBy but only reports "Not implemented"; the category drag scrolls per frame near the edges
 // (#380). Replaced unconditionally, since a guard like the one above would keep jsdom's version.
 window.scrollBy = () => {}
+// Same for scrollTo: the shell scrolls every pushed page to the top (#526), so each navigation would log it.
+window.scrollTo = () => {}
 
 // jsdom lacks matchMedia. The shell picks its desktop/phone layout from a width query, so width queries
 // are evaluated live against window.innerWidth (jsdom default 1024 = desktop); every other query
