@@ -1,5 +1,6 @@
 // „Link teilen“ in the recipe head (#513), for everyone who can open the recipe: the system share sheet on phones and
-// in the app, the clipboard on the desktop (src/lib/shareLink.ts). Icon-only like „Kopie erstellen“ next to it.
+// in the app, the clipboard on the desktop (src/lib/shareLink.ts). Text button on the desktop, icon on the phone, like
+// „Teilen“ next to it.
 import { Link2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
 import { TriggerButton } from '../TriggerButton'
@@ -16,12 +17,13 @@ export function ShareLinkButton({ recipeId, name }: { recipeId: number; name: st
       <TooltipTrigger asChild>
         <TriggerButton
           variant="ghost"
-          size="icon"
+          size="sm"
           aria-label={SHARE_LINK_LABEL}
           onClick={() => void shareLink({ url, title: name })}
-          className="phone:size-10"
+          className="gap-1.5 phone:size-10"
         >
-          <Link2 className="h-4 w-4" />
+          <Link2 aria-hidden className="h-4 w-4" />
+          <span className="phone:hidden">{SHARE_LINK_LABEL}</span>
         </TriggerButton>
       </TooltipTrigger>
       <TooltipContent>{SHARE_LINK_LABEL}</TooltipContent>

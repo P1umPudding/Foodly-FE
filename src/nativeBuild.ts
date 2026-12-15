@@ -22,6 +22,8 @@ export function absoluteHttpUrl(raw: string | undefined): URL | null {
   return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
 }
 
+const isLoopback = (url: URL) => url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\./.test(url.hostname)
+
 function restUrl(env: NativeEnv): URL | null {
   return env.VITE_MOCK === '1' ? null : absoluteHttpUrl(env.VITE_API_URL)
 }
@@ -35,9 +37,11 @@ export function nativeEnvError(env: NativeEnv): string | null {
     )
   }
   // Shared recipe links (#513) must point at the web app, never at the shell's own capacitor:// or localhost origin.
-  if (!absoluteHttpUrl(env.VITE_APP_URL)) {
+  // Unlike a localhost backend (a valid simulator test), a localhost link is useless to whoever receives it.
+  const appUrl = absoluteHttpUrl(env.VITE_APP_URL)
+  if (!appUrl || isLoopback(appUrl)) {
     return (
-      'Native REST build needs an absolute VITE_APP_URL (the web app, for shared links). ' +
+      'Native REST build needs an absolute, non-localhost VITE_APP_URL (the web app, for shared links). ' +
       'Add VITE_APP_URL=https://… to .env.native.local (docs/native.md).'
     )
   }
@@ -53,7 +57,7 @@ export function nativeEnvWarnings(env: NativeEnv): string[] {
     // The committed androidScheme is https, so Android blocks an http:// backend as mixed content.
     warnings.push('Native build with an http:// VITE_API_URL: only works with androidScheme "http" (LAN test).')
   }
-  if (url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\./.test(url.hostname)) {
+  if (isLoopback(url)) {
     warnings.push('Native build with a localhost VITE_API_URL: on a device that is the device itself (docs/native.md).')
   }
   return warnings

@@ -154,7 +154,27 @@ describe('RecipeDetail Link teilen (#513)', () => {
     const link = await screen.findByRole('button', { name: 'Link teilen' })
     const copy = screen.getByRole('button', { name: 'Kopie erstellen' })
     expect(link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const share = screen.queryByRole('button', { name: 'Teilen' })
+    if (share) expect(share.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(link)
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://foodly.kolja-kempe.com/recipes/5'))
+  })
+
+  it('has no Link teilen in a native build without VITE_APP_URL', async () => {
+    vi.stubEnv('VITE_APP_URL', '')
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' })
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    renderDetail()
+    await screen.findByRole('button', { name: 'Teilen' })
+    expect(screen.queryByRole('button', { name: 'Link teilen' })).toBeNull()
+  })
+
+  it('is an icon button on the phone', async () => {
+    setViewport(390)
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    renderDetail()
+    const link = await screen.findByRole('button', { name: 'Link teilen' })
+    expect(link.className).toContain('phone:size-10')
+    expect(link.querySelector('.phone\\:hidden')?.textContent).toBe('Link teilen')
   })
 })

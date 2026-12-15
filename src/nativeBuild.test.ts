@@ -33,6 +33,8 @@ describe('nativeEnvError', () => {
     ['blank app URL', '  '],
     ['relative app URL', '/'],
     ['capacitor app URL', 'capacitor://localhost'],
+    ['localhost app URL', 'http://localhost:5173'],
+    ['loopback app URL', 'https://127.0.0.1'],
   ])('rejects a REST build with %s', (_, appUrl) => {
     expect(nativeEnvError({ VITE_API_URL: 'https://foodly.example/api/v1', VITE_APP_URL: appUrl })).toContain(
       'VITE_APP_URL',

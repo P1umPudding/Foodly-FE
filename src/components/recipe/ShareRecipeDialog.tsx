@@ -149,7 +149,6 @@ export function ShareRecipeDialog({
     </>
   )
 
-  // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
   const link = recipeLink(recipe.id)
   // Left of the dialog's own buttons: it shares, it doesn't save or close. type="button", or it would submit the form.
   const shareLinkButton = link !== null && (
@@ -164,6 +163,7 @@ export function ShareRecipeDialog({
     </Button>
   )
 
+  // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
   const footer = (Close: typeof DialogClose | typeof SheetClose): ReactNode =>
     error === 'gone' ? (
       <Button asChild variant="outline">

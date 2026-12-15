@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
   const previewServer = inPreview ? { host: true, allowedHosts: true as const } : {}
 
   // `--mode native` (npm run build:native) builds for the Capacitor shell, which serves dist/ from its own root.
-  // The guard passes only with VITE_MOCK=1 or a VITE_API_URL, so forceMock is already off there.
+  // The guard passes only with VITE_MOCK=1 or a VITE_API_URL (plus VITE_APP_URL), so forceMock is already off there.
   if (mode === 'native') {
     const error = nativeEnvError(env)
     if (error) throw new Error(error)
