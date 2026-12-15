@@ -2,10 +2,11 @@
 // the rest becoming a catalog ingredient (+ Zusatz) or free text. Rules agreed in the issue's Clarifications.
 import { joinAmount, splitAmount } from './amount'
 import { UNITS } from './units'
+import { catalogForms, type Named } from '../glossary/plural'
 import type { DraftIngredient } from './draft'
 import type { Ingredient } from '../api/protocol'
 
-type CatalogEntry = Pick<Ingredient, 'id' | 'name'>
+type CatalogEntry = Pick<Ingredient, 'id'> & Named
 export type ParsedIngredient = Omit<DraftIngredient, 'key'>
 
 const NUMBER = String.raw`[\p{Nd}\p{No}]+(?:[.,/][\p{Nd}\p{No}]+)*`
@@ -56,7 +57,10 @@ export function parseIngredientLine(line: string, catalog: readonly CatalogEntry
 // free-text row: the user sees it and can add the name, otherwise the save drops it like any nameless row.
 function matchCatalog(rest: string, catalog: readonly CatalogEntry[]): Pick<DraftIngredient, 'ingredient' | 'text'> {
   const lower = rest.toLowerCase()
-  const entries = catalog.map((entry) => ({ id: entry.id, name: collapse(entry.name).toLowerCase() }))
+  // Name, plural and aliases alike, case-insensitive (#532); the line keeps the id, so it shows the catalog name.
+  const entries = catalog.flatMap((entry) =>
+    catalogForms(entry).map((form) => ({ id: entry.id, name: collapse(form).toLowerCase() })),
+  )
   const exact = entries.find((entry) => entry.name === lower)
   if (exact) return { ingredient: exact.id, text: '' }
   // Longest first: "Tomaten (gehackt) …" must not link "Tomaten".

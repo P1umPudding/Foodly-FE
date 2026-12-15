@@ -23,6 +23,7 @@ vi.mock('react-router', () => ({
 
 const refreshCategories = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
+  useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => refreshCategories,
   useTags: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,

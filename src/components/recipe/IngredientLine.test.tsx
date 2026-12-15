@@ -6,6 +6,13 @@ import type { RecipeIngredient } from '../../api/protocol'
 
 // Tag rendering depends on the tag catalog; render the text verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
+vi.mock('../../catalog/CatalogProvider', async () => {
+  const { ingredient } = await import('../../test/ingredients')
+  const byId = {
+    4: ingredient(4, 'Zwiebel', { plural: 'Zwiebeln', weightPlural: true, aliases: ['Gemüsezwiebel'] }),
+  }
+  return { useIngredients: () => ({ byId }) }
+})
 
 function renderLine(amount: string | null, factor: number) {
   const line = { id: 1, ingredient: null, text: 'Salz', amount, amountPrefix: null, unit: null } as RecipeIngredient
@@ -71,6 +78,33 @@ describe('IngredientLine — extra text', () => {
   it('keeps free text in the normal colour', () => {
     renderWith({ text: 'Saft einer halben Zitrone' })
     expect(screen.getByText('Saft einer halben Zitrone').closest('.text-muted-foreground')).toBeNull()
+  })
+})
+
+describe('IngredientLine — catalog name', () => {
+  function renderLinked(over: Partial<RecipeIngredient>, factor = 1) {
+    const line = { id: 1, ingredient: { id: 4, name: 'Gemüsezwiebel' }, text: null, amount: null, amountPrefix: null }
+    render(
+      <table>
+        <tbody>
+          <IngredientLine line={{ unit: null, ...line, ...over } as RecipeIngredient} factor={factor} />
+        </tbody>
+      </table>,
+    )
+    const cells = screen.getAllByRole('cell')
+    return cells[cells.length - 1].textContent
+  }
+
+  it('shows the catalog name, not the wording the line was entered with, and keeps the Zusatz', () => {
+    expect(renderLinked({ amount: '1', text: 'gewürfelt' })).toBe('Zwiebel gewürfelt')
+  })
+
+  it('uses the plural for the scaled amount', () => {
+    expect(renderLinked({ amount: '1' }, 3)).toBe('Zwiebeln')
+  })
+
+  it('falls back to the inlined name for an entry missing from the catalog', () => {
+    expect(renderLinked({ ingredient: { id: 99, name: 'Kapern' }, amount: '2' })).toBe('Kapern')
   })
 })
 

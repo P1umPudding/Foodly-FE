@@ -8,6 +8,8 @@ import type {
   GroupInput,
   ImageId,
   Ingredient,
+  IngredientId,
+  IngredientRef,
   Recipe,
   RecipeId,
   RecognizedRecipe,
@@ -40,7 +42,7 @@ export const mockData = {
   recipes: (recipes as RawRecipe[]).map((r): Recipe => ({ ...r, ...withImageRefs(r) })),
   users: users as User[],
   tags: tags as Tag[],
-  ingredients: ingredients as Ingredient[],
+  ingredients: ingredients as unknown as Ingredient[],
   categories: categories as UserCategory[],
   groups: groups as Group[],
 }
@@ -94,6 +96,12 @@ function freshStamps(): Stamps {
 // Mirrors the backend's expansion of a CreateRecipe into a Recipe: fresh ids
 // everywhere (the real PUT deletes and re-inserts nested rows, so ids are not
 // stable across an update) and IngredientRefs resolved from the catalog.
+// Reads carry the expanded reference only (id + name), as the backend sends it.
+function ingredientRef(id: IngredientId | null): IngredientRef | null {
+  const entry = id === null ? undefined : mockData.ingredients.find((i) => i.id === id)
+  return entry ? { id: entry.id, name: entry.name } : null
+}
+
 function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps): Recipe {
   return {
     id,
@@ -119,8 +127,7 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
       steps: section.steps,
       ingredients: section.ingredients.map((line) => ({
         id: nextId++,
-        ingredient:
-          line.ingredient === null ? null : (mockData.ingredients.find((i) => i.id === line.ingredient) ?? null),
+        ingredient: ingredientRef(line.ingredient),
         text: line.text,
         amount: line.amount,
         amountPrefix: line.amountPrefix,

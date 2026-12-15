@@ -1,6 +1,7 @@
 import { roleGridCounts, roleCellKey, usedIngredients, byFrequency, recipeTagIds, recipeIngredientIds } from './counts'
 import { DEFAULT_STATE } from './state'
 import type { Recipe, UserCategory, Ingredient } from '../api/protocol'
+import { ingredient } from '../test/ingredients'
 
 const base: Recipe = {
   id: 0,
@@ -70,8 +71,8 @@ describe('usedIngredients', () => {
         ],
       },
     ]
-    const cat: Record<number, Ingredient> = { 5: { id: 5, name: 'Zwiebel' }, 9: { id: 9, name: 'Apfel' } }
-    expect(usedIngredients(r, cat)).toEqual([{ id: 5, name: 'Zwiebel' }])
+    const cat: Record<number, Ingredient> = { 5: ingredient(5, 'Zwiebel'), 9: ingredient(9, 'Apfel') }
+    expect(usedIngredients(r, cat)).toEqual([cat[5]])
   })
 })
 

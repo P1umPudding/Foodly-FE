@@ -3,11 +3,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { checkboxLabels } from '../../../test/checkboxes'
 import { IngredientFilter } from './IngredientFilter'
 import type { Ingredient } from '../../../api/protocol'
+import { ingredient } from '../../../test/ingredients'
 
 // 30 ingredients in the order the list hands them over (most used first); the component keeps it.
 const ingredients: Ingredient[] = Array.from({ length: 30 }, (_, i) => {
   const n = 30 - i
-  return { id: n, name: `Zutat ${String(n).padStart(2, '0')}` }
+  return ingredient(n, `Zutat ${String(n).padStart(2, '0')}`)
 })
 const label = (n: number) => `Zutat ${String(n).padStart(2, '0')}`
 const first9 = Array.from({ length: 9 }, (_, i) => label(30 - i))

@@ -203,7 +203,7 @@
             "id": 203,
             "ingredient": {
               "id": 13,
-              "name": "Eier"
+              "name": "Ei"
             },
             "text": null,
             "amount": "4",
@@ -322,7 +322,7 @@
             "id": 303,
             "ingredient": {
               "id": 13,
-              "name": "Eier"
+              "name": "Ei"
             },
             "text": null,
             "amount": "3",
@@ -394,7 +394,7 @@
             "id": 401,
             "ingredient": {
               "id": 18,
-              "name": "Kartoffeln"
+              "name": "Kartoffel"
             },
             "text": null,
             "amount": "600",
@@ -472,7 +472,7 @@
             "id": 501,
             "ingredient": {
               "id": 20,
-              "name": "Tomaten"
+              "name": "Tomate"
             },
             "text": null,
             "amount": "4",
@@ -977,7 +977,7 @@
             "id": 804,
             "ingredient": {
               "id": 20,
-              "name": "Tomaten"
+              "name": "Tomate"
             },
             "text": null,
             "amount": "1",
@@ -1105,7 +1105,7 @@
             "id": 905,
             "ingredient": {
               "id": 13,
-              "name": "Eier"
+              "name": "Ei"
             },
             "text": null,
             "amount": "2",
@@ -1691,7 +1691,7 @@
             "id": 1304,
             "ingredient": {
               "id": 13,
-              "name": "Eier"
+              "name": "Ei"
             },
             "text": null,
             "amount": "1",

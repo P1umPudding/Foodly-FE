@@ -5,7 +5,7 @@ import { IngredientPicker } from './IngredientPicker'
 vi.mock('../../catalog/CatalogProvider', () => ({
   useIngredients: () => ({
     byId: {
-      1: { id: 1, name: 'Zwiebel' },
+      1: { id: 1, name: 'Zwiebel', plural: 'Zwiebeln', aliases: ['Gemüsezwiebel'] },
       2: { id: 2, name: 'Zucchini' },
       3: { id: 3, name: 'Tomaten (gehackt)' },
       20: { id: 20, name: 'Tomaten' },
@@ -44,6 +44,17 @@ describe('IngredientPicker', () => {
     expect(onPick).toHaveBeenCalledWith(2)
     expect(onText).not.toHaveBeenCalled()
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('finds an entry by its plural or an alias and links it when typed in full', () => {
+    const { onPick } = setup()
+
+    type('gemüsezwi')
+    expect(screen.getByRole('option', { name: 'Zwiebel' })).toBeTruthy()
+
+    type('Zwiebeln')
+    fireEvent.blur(field())
+    expect(onPick).toHaveBeenCalledWith(1)
   })
 
   it('picks the active match with Enter', () => {

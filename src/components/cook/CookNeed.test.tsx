@@ -6,6 +6,7 @@ import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
 
 // Tag rendering depends on the tag catalog; render the text verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
+vi.mock('../../catalog/CatalogProvider', () => ({ useIngredients: () => ({ byId: {} }) }))
 
 function renderChip(line: Partial<RecipeIngredient>, checked = false) {
   const ingredient = {
