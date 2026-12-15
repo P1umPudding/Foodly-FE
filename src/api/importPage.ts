@@ -1,7 +1,9 @@
-// Fetches a foreign recipe page for the URL import (#358). REST mode asks the backend (POST /import/page, #478), on the
-// web and natively alike. Mock mode fetches on the device: natively through CapacitorHttp, on the web with a plain fetch
-// that most recipe sites block via CORS. That case is reported as 'blocked', a page the server couldn't fetch as
-// 'unreachable'; for both the dialog offers pasting the page source instead. Loaded lazily (foodly.fetchRecipePage).
+// Fetches a foreign recipe page for the URL import (#358). Both modes first fetch on the device: natively through
+// CapacitorHttp, on the web with a plain fetch that most recipe sites block via CORS. REST mode falls back to the backend
+// (POST /import/page, #478) when that fails or the page holds no schema.org/Recipe (consent or bot wall, #508); mock mode
+// stops at the device. A browser refusal is reported as 'blocked', a page the server couldn't fetch as 'unreachable';
+// for both the dialog offers pasting the page source instead. Loaded lazily (foodly.fetchRecipePage).
+import { extractRecipe } from '../import/jsonLd'
 import { isNative } from '../native/platform'
 import { ApiError, NetworkError } from './http'
 import { rest } from './rest'
@@ -101,6 +103,39 @@ export async function fetchRecipePage(input: string, signal?: AbortSignal): Prom
   }
   if (!response.ok) throw new ImportError('http')
   return response.text()
+}
+
+// REST mode (#508): the server only gets the address when the device couldn't load a recipe, so one that loads on the
+// device never reaches it. Errors of the device attempt stay internal; the dialog sees the server's. A bad address or no
+// network can't be helped by the server and is reported at once. The device attempt gets PAGE_TIMEOUT_MS on the web too:
+// a host that never answers must not hold up the fallback.
+export async function fetchRecipePageDeviceFirst(input: string, signal?: AbortSignal): Promise<string> {
+  const device = new AbortController()
+  const forward = () => device.abort(signal?.reason)
+  if (signal?.aborted) forward()
+  else signal?.addEventListener('abort', forward, { once: true })
+  const timer = setTimeout(() => device.abort(new ImportError('http')), PAGE_TIMEOUT_MS)
+  try {
+    const html = await fetchRecipePage(input, device.signal)
+    if (containsRecipe(html)) return html
+  } catch (e) {
+    if (signal?.aborted) throw e
+    if (e instanceof ImportError && (e.kind === 'invalid' || e.kind === 'offline')) throw e
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', forward)
+  }
+  signal?.throwIfAborted()
+  return fetchRecipePageFromServer(input, signal)
+}
+
+function containsRecipe(html: string): boolean {
+  try {
+    extractRecipe(html)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // CapacitorHttp and the REST request can't be cancelled: the race lets the caller stop waiting. The loser's later rejection is swallowed so

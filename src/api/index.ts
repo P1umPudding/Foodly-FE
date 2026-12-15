@@ -617,12 +617,14 @@ export const foodly = {
             return res.total
           }),
 
-  // URL import (#358): the page as text, fetched by the backend (#478); mock mode fetches on the device. Lazy, not in
-  // the entry chunk.
+  // URL import (#358): the page as text, fetched on the device; REST mode falls back to the backend (#478, #508). Lazy,
+  // not in the entry chunk.
   fetchRecipePage: (url: string, signal?: AbortSignal): Promise<string> =>
     import('./importPage').then((m) =>
-      USE_MOCKS ? m.fetchRecipePage(url, signal) : m.fetchRecipePageFromServer(url, signal),
+      USE_MOCKS ? m.fetchRecipePage(url, signal) : m.fetchRecipePageDeviceFirst(url, signal),
     ),
+  // Mock mode never asks a server: the import dialog's demo hint says so.
+  importFetchesOnDeviceOnly: (): boolean => USE_MOCKS,
 
   // The recipe image of a URL import (#394): the backend downloads and stores it (POST /import/image, #478). Mock mode
   // fetches nothing and stores a mock upload. A result the caller no longer wants (signal aborted) is not handed over.

@@ -45,7 +45,7 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 | Persönliche Notiz (#348) | ~~localStorage~~ → Backend seit #478 (nur offline angelegte Rezepte bis zum Hochladen lokal) | Fork #477 |
 | Kommentare (#349) | ~~localStorage~~ → Backend seit #478 (Mock: im Speicher, mit Beispielen) | Fork #477 |
 | Einheiten fürs Glossar (#350) | ~~beim Öffnen gemerkt~~ → Backend seit #478 (offline: zuletzt geladene Liste) | Fork #477 |
-| URL-Import (#358, #394) | ~~Abruf im Browser (CORS)~~ → Server-Abruf seit #478; „Quelltext einfügen“ nur noch Ausweg und im Mock | Fork #477 |
+| URL-Import (#358, #394) | ~~Abruf im Browser (CORS)~~ → Server-Abruf seit #478, seit #508 nur als Rückfall nach dem Abruf vom Gerät; „Quelltext einfügen“ nur noch Ausweg und im Mock | Fork #477 |
 
 **Nach der Alpha:** Phase 7 (native App), Phase 8 (Offline), Phase 9.
 
@@ -380,6 +380,11 @@ ein Import erzeugt einen Rezept-Entwurf, den man im Editier-Formular nachbessert
   Bild-Server; png/jpeg/webp bis 10 MB, Typ per Dateisignatur, auch bei octet-stream, #417, sonst Hinweis im Editor, #394). Die Adresse lässt sich per QR-Code scannen (im
   Web live mit der Kamera oder aus einem Bild, nativ per Foto; Dekodieren mit `BarcodeDetector` oder lazy jsQR, #405).
   Server-Import (#28) folgt.
+- **Stand #508:** Im REST-Modus ruft der URL-Import die Seite zuerst vom Gerät ab (nativ `CapacitorHttp`, im Web `fetch`,
+  je 15 s). Nur wenn das scheitert (CORS-Sperre, HTTP-Fehler, Netzfehler, Zeitüberschreitung) oder die Seite kein
+  `schema.org/Recipe` enthält (Consent- oder Bot-Seite), fragt er den Server (`POST /import/page`, #478). Eine ungültige
+  Adresse oder fehlendes Netz meldet er sofort. Scheitern beide, zeigt der Dialog den Fehler des Servers. Für die
+  Nutzerin ist es ein Vorgang; Abbrechen beendet beide Schritte. Der Mock-Modus bleibt beim Abruf vom Gerät.
 
 ### Rezepte abfotografieren (analog → digital)
 
