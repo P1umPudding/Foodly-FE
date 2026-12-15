@@ -3,6 +3,7 @@ name: deploy-fe
 on:
   push:
     branches: [production]
+  workflow_dispatch: # "Run workflow" on production redeploys by hand (the script refuses other branches)
 concurrency:
   group: deploy-fe
   cancel-in-progress: false
