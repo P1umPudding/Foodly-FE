@@ -26,7 +26,15 @@ export function RecipeLoadError({
       <EmptyState
         icon={Lock}
         title="Kein Zugriff"
-        description="Dieses Rezept wurde nicht mit dir geteilt."
+        description={
+          <>
+            <p>Dieses Rezept wurde nicht mit dir geteilt.</p>
+            {/* For a shared link (#513). The owner's name isn't known on a 403, so the hint can't name them. */}
+            <p className="mt-1">
+              Bitte die Person, die dir den Link geschickt hat, dich im Rezept unter „Teilen“ hinzuzufügen.
+            </p>
+          </>
+        }
         action={
           <Button asChild variant="outline" size="sm">
             <Link to="/recipes" replace={replace}>

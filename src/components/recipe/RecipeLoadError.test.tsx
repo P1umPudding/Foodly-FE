@@ -32,4 +32,13 @@ describe('RecipeLoadError', () => {
     expect(screen.getByText('Kein Zugriff')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+
+  // #513: someone opened a link to a recipe that isn't shared with them.
+  it('tells a 403 how to get access, without a name', () => {
+    renderError(new ApiError('Forbidden', 403))
+    expect(screen.getByText('Dieses Rezept wurde nicht mit dir geteilt.')).toBeTruthy()
+    expect(
+      screen.getByText('Bitte die Person, die dir den Link geschickt hat, dich im Rezept unter „Teilen“ hinzuzufügen.'),
+    ).toBeTruthy()
+  })
 })

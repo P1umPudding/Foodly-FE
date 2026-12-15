@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_MOCK?: string
   /** WebSocket endpoint, reserved for future live editing; not connected yet. */
   readonly VITE_WS_URL?: string
+  /** The web app's absolute URL for shared links; required for a native REST build. Web default: the page origin. */
+  readonly VITE_APP_URL?: string
 }
 
 interface ImportMeta {

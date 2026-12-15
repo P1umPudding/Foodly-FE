@@ -23,6 +23,7 @@ bzw. Xcode.
   ```
   VITE_MOCK=
   VITE_API_URL=https://foodly.example/api/v1
+  VITE_APP_URL=https://foodly.example
   ```
 
   `VITE_API_URL` gehört in diese Datei selbst: Ein Wert aus `.env.local` gilt sonst auch hier, und
@@ -30,7 +31,9 @@ bzw. Xcode.
   iOS-Simulator erreicht so den Mac).
 
 Der Build bricht ab, wenn weder `VITE_MOCK=1` noch eine absolute `VITE_API_URL` (`https://…` oder `http://…`) gesetzt
-ist. Variablen aus der Shell haben Vorrang vor den Dateien (`VITE_MOCK= npm run build:native` ist ein REST-Build).
+ist. Ein REST-Build bricht außerdem ohne absolute `VITE_APP_URL` ab (die Web-Adresse der App für „Link teilen“, #513:
+geteilte Links zeigen nie auf `capacitor://` oder `localhost`). Ein Mock-Build ohne `VITE_APP_URL` zeigt „Link
+teilen“ nicht. Variablen aus der Shell haben Vorrang vor den Dateien (`VITE_MOCK= npm run build:native` ist ein REST-Build).
 
 ## REST-Build gegen den Server
 
@@ -39,6 +42,7 @@ Für die App gegen das produktive Backend auf der VM (`docs/deployment.md`) in `
 ```
 VITE_MOCK=
 VITE_API_URL=https://api.<domain>/api/v1
+VITE_APP_URL=https://<domain>
 ```
 
 Dieselbe URL nutzt das Web-FE auf Cloudflare Pages (`scripts/deploy-fe.sh`, `FOODLY_API_URL`). `CORS_ALLOWED_ORIGINS`
@@ -127,6 +131,14 @@ der Seite oder Ausschalten gibt den Bildschirm frei. Schlägt das Plugin fehl, s
 `src/native/openExternal.ts` (`@capacitor/browser`): Der Quelle-Link eines Rezepts öffnet nativ im In-App-Browser
 (Android: Custom Tabs, ohne passenden Browser der Standardbrowser; iOS: SFSafariViewController), damit die App-WebView
 erhalten bleibt (E7). Im Web bleibt er ein normaler Link in einem neuen Tab.
+
+## Link teilen (Share, #513)
+
+`src/native/share.ts` (`@capacitor/share`): „Link teilen“ in der Rezeptansicht und im Teilen-Dialog öffnet nativ das
+System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>`. Ein abgebrochenes Menü ist kein Fehler. Im Web nutzt
+`src/lib/shareLink.ts` `navigator.share` nur auf Touch-Geräten (`pointer: coarse`), sonst die Zwischenablage mit dem
+Toast „Link kopiert“; das Plugin wird dort nie geladen. App Links / Universal Links (der Link öffnet die App) sind
+nicht Teil davon.
 
 ## Kamera (Rezept aus Foto, QR-Code)
 
@@ -287,6 +299,9 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
 - [ ] Anmelden, App beenden (aus dem App-Umschalter wischen), neu starten: weiterhin angemeldet, ohne kurzes
       „abgemeldet“.
 - [ ] Abmelden, App beenden, neu starten: abgemeldet, die Anmeldeseite erscheint.
+- [ ] Rezept öffnen, „Link teilen“ (Kopf und Teilen-Dialog): Das System-Teilen-Menü öffnet sich mit
+      `https://<domain>/recipes/<id>`. Menü schließen: keine Meldung. Link per „Kopieren“ im Menü einfügen: richtige
+      Adresse, kein `capacitor://` oder `localhost`.
 - [ ] Offline „Nur WLAN“ (Standard, #362): lädt im WLAN, nicht im Mobilfunk. Bei offener App von Mobilfunk zu WLAN
       wechseln: das Laden startet (Profil, Offline: „Zuletzt: …“ zeigt die neue Uhrzeit).
 - [ ] Android, Backup (#342, #502), auf einem Emulator mit API ≤ 30 und einem mit API ≥ 31, alle Befehle im

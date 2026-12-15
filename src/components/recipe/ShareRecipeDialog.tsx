@@ -2,7 +2,7 @@
 // shell as CategoryEditDialog (design note in #480). Nothing is saved before „Speichern“; the caller keys it per
 // opening, so every opening starts from the recipe's lists.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Link2, Loader2 } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -22,6 +22,9 @@ import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
 import { useRequest } from '../../hooks/useRequest'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import { recipeLink, shareLink } from '../../lib/shareLink'
+import { plainTagText } from '../../lib/tagTokens'
+import { useTags } from '../../catalog/CatalogProvider'
 import { BottomSheet } from '../BottomSheet'
 import { PeoplePicker, type PickedPerson } from '../people/PeoplePicker'
 
@@ -57,6 +60,7 @@ export function ShareRecipeDialog({
 }) {
   const isDesktop = useIsDesktop()
   const offline = useOffline()
+  const { byId: tags } = useTags()
   const searchRef = useRef<HTMLInputElement>(null)
   const [people, setPeople] = useState(() => initialPeople(recipe))
   // What the server holds, as far as this dialog knows: the recipe's lists on opening, then each PUT's answer. After
@@ -146,6 +150,20 @@ export function ShareRecipeDialog({
   )
 
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
+  const link = recipeLink(recipe.id)
+  // Left of the dialog's own buttons: it shares, it doesn't save or close. type="button", or it would submit the form.
+  const shareLinkButton = link !== null && (
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={() => void shareLink({ url: link, title: plainTagText(recipe.name, tags) })}
+      className="mr-auto gap-1.5"
+    >
+      <Link2 aria-hidden className="size-4" />
+      Link teilen
+    </Button>
+  )
+
   const footer = (Close: typeof DialogClose | typeof SheetClose): ReactNode =>
     error === 'gone' ? (
       <Button asChild variant="outline">
@@ -153,6 +171,7 @@ export function ShareRecipeDialog({
       </Button>
     ) : (
       <>
+        {shareLinkButton}
         <Button asChild variant="outline">
           <Close disabled={pending}>Abbrechen</Close>
         </Button>
