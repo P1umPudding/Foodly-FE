@@ -8,6 +8,7 @@ describe('subpageOf', () => {
     expect(subpageOf('/recipes/7/edit')).toBe('editor')
     expect(subpageOf('/recipes/new')).toBe('editor')
     expect(subpageOf('/categories')).toBe('settings')
+    expect(subpageOf('/glossary')).toBe('settings')
   })
 
   it('leaves main pages and unknown routes alone', () => {
@@ -18,12 +19,13 @@ describe('subpageOf', () => {
 })
 
 describe('parentHref', () => {
-  it('leads the editor back to its recipe, the categories to the profile, everything else to the list', () => {
+  it('leads the editor back to its recipe, the settings to the profile, everything else to the list', () => {
     expect(parentHref('/recipes/7/edit')).toBe('/recipes/7')
     expect(parentHref('/recipes/new')).toBe('/recipes')
     expect(parentHref('/recipes/7')).toBe('/recipes')
     expect(parentHref('/categories/2')).toBe('/recipes')
     expect(parentHref('/categories')).toBe('/profile')
+    expect(parentHref('/glossary')).toBe('/profile')
   })
 })
 

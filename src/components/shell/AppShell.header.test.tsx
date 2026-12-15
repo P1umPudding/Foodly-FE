@@ -74,6 +74,7 @@ function renderAt(entries: Entry[]) {
                 <Route path="/recipes/:id/edit" element={<p>editor page</p>} />
                 <Route path="/categories" element={<p>categories page</p>} />
                 <Route path="/categories/:id" element={<p>category page</p>} />
+                <Route path="/glossary" element={<p>glossary page</p>} />
               </Routes>
             </AppShell>
           </MemoryRouter>
@@ -191,6 +192,20 @@ describe('AppShell header on subpages', () => {
     header().getByText('Kategorien')
     expect(screen.queryByRole('navigation', { name: 'Pfad' })).toBeNull()
     expect(header().getByRole('link', { name: 'Zurück' }).getAttribute('href')).toBe('/profile')
+  })
+
+  it('titles /glossary as a subpage, back leads to the profile without history (#512)', () => {
+    renderAt(['/glossary'])
+    header().getByText('Abkürzungen & Mengen')
+    expect(screen.queryByRole('navigation', { name: 'Pfad' })).toBeNull()
+    expect(header().getByRole('link', { name: 'Zurück' }).getAttribute('href')).toBe('/profile')
+  })
+
+  it('keeps the /glossary title and back arrow on the phone (#512)', () => {
+    setViewport(390)
+    renderAt(['/glossary'])
+    header().getByRole('link', { name: 'Zurück' })
+    header().getByText('Abkürzungen & Mengen')
   })
 
   it('titles /profile as a main page: no back arrow, "Profil & Einstellungen" on the desktop', () => {
