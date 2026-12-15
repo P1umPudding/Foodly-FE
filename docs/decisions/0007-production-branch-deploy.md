@@ -28,3 +28,7 @@ Git verbinden; die Git-Anbindung von Pages würde außerdem die Prüfungen von `
 - Der Cloudflare-Token liegt bei GitHub. Er darf nur Pages bearbeiten; bei Verdacht im Cloudflare-Dashboard sperren.
 - `scripts/deploy-fe.sh` deployt von `main` (Handbetrieb, Notfall) und von `production`.
 - Umsetzung: `docs/superpowers/plans/2026-12-14-production-deploy.md`.
+
+## Nachtrag 15.12.2026
+
+Umgesetzt: `.github/workflows/deploy-fe.yml` reagiert auf Push nach `production` und zusätzlich auf `workflow_dispatch`, für einen Redeploy von Hand. Dafür wurden GitHub Actions im FE-Repo wieder eingeschaltet. Erlaubt sind nur Actions von GitHub selbst. Weitere Workflows bleiben nach 0004 verboten.

@@ -270,15 +270,17 @@ Der Link lautet `https://foodly.kolja-kempe.com/register?code=<CODE>`.
 
 ## Abschluss-Checkliste
 
-- [ ] Login ohne Schlüssel wird abgelehnt, `fail2ban-client status sshd` läuft
-- [ ] Security List: nur 22, 80, 443 (plus ICMP)
-- [ ] `iptables -L INPUT`: 80/443 vor REJECT, kein `ufw`
-- [ ] `unattended-upgrades` aktiv, Auto-Reboot 05:00
-- [ ] `/api/v1/health` liefert `ok` und den `production`-SHA, Port 5432 von außen zu
-- [ ] `foodly-update.timer` und `foodly-backup.timer` in `systemctl list-timers`
-- [ ] `.env.prod` (inkl. Pepper und `RESTIC_PASSWORD`) im Passwort-Manager
-- [ ] Restore-Probe erfolgreich
-- [ ] FE-Release (`production` im FE-Repo) zeigt auf die API, Login klappt
+> **Stand 15.12.2026 (laut Kolja):** Die Prod-VM läuft, Schritte 0–11 sind erledigt, einschließlich Backup nach R2, Timer, erstem Backup und Restore-Probe der DB. Das FE ist live auf `foodly.kolja-kempe.com` und wird über `production` automatisch deployt. Die Liste bleibt als Vorlage für eine Neueinrichtung.
+
+- [x] Login ohne Schlüssel wird abgelehnt, `fail2ban-client status sshd` läuft
+- [x] Security List: nur 22, 80, 443 (plus ICMP)
+- [x] `iptables -L INPUT`: 80/443 vor REJECT, kein `ufw`
+- [x] `unattended-upgrades` aktiv, Auto-Reboot 05:00
+- [x] `/api/v1/health` liefert `ok` und den `production`-SHA, Port 5432 von außen zu
+- [x] `foodly-update.timer` und `foodly-backup.timer` in `systemctl list-timers`
+- [x] `.env.prod` (inkl. Pepper und `RESTIC_PASSWORD`) im Passwort-Manager
+- [x] Restore-Probe erfolgreich
+- [x] FE-Release (`production` im FE-Repo) zeigt auf die API, Login klappt
 
 ## Alltag
 
