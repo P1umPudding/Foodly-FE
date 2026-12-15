@@ -86,7 +86,8 @@ There's no server code and no secrets in the repo.
   - `protocol.ts` — wire types, 1:1 with the backend. `adapters.ts` — shape
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived
     values as pure functions. `assets.ts` — image/icon URLs; tag icons load as cached blobs
-    (the route needs the bearer, `<img>` can't send it).
+    (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
+    before `uploadImage` sends them (#524).
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings

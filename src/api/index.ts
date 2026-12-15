@@ -33,6 +33,7 @@ import {
 } from './offline'
 import { cacheRecipeImages, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
+import { shrinkImage } from './shrinkImage'
 import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
@@ -763,9 +764,12 @@ export const foodly = {
       ? socket.request<RecognizedRecipe>('recipes.recognize', { type: image.type, size: image.size })
       : Promise.resolve({ name: '', ingredients: [], steps: [] }),
 
+  // Every upload path goes through here, so every photo is shrunk first (#524); callers keep their spinner meanwhile.
   uploadImage: async (file: Blob): Promise<UploadedImage> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<UploadedImage>('images.upload') : rest.postBinary<UploadedImage>('/images', file)
+    return USE_MOCKS
+      ? socket.request<UploadedImage>('images.upload')
+      : rest.postBinary<UploadedImage>('/images', await shrinkImage(file))
   },
 }
 
