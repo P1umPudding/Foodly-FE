@@ -25,6 +25,9 @@ function token(css: string, name: string): { hex: string; alpha: number } {
   const values = [...css.matchAll(new RegExp(`--${name}:\\s*([^;]+);`, 'g'))].map((m) => m[1].trim())
   if (values.length !== 1) throw new Error(`--${name}: expected one declaration, found ${values.length}`)
   const value = values[0]
+  // `--background` points at `--background-light`/`-dark` (both in :root, for the theme reveal, #511).
+  const alias = value.match(/^var\(--([\w-]+)\)$/)
+  if (alias) return token(block(':root'), alias[1])
   if (value === '#fff') return { hex: '#ffffff', alpha: 1 }
   const oklch = value.match(/^oklch\(([\d.]+) 0 0(?: \/ ([\d.]+))?\)$/)
   if (!oklch) throw new Error(`--${name}: unsupported value ${value}`)
