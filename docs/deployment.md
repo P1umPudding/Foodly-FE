@@ -33,6 +33,9 @@ Browser ── https://foodly.kolja-kempe.com ──▶ Cloudflare Pages (FE, st
 
 ## 2. VM
 
+Ausführliche Schritt-für-Schritt-Anleitung mit Härtung (SSH, fail2ban, Firewall, Updates, Backend, Timer):
+[`docs/vm-setup.md`](vm-setup.md). Kurzfassung:
+
 1. Compute → Instances → Create: Image **Ubuntu 24.04 (aarch64)**, Shape **VM.Standard.A1.Flex**, 2 OCPU, 12 GB RAM,
    Boot-Volume 100 GB. SSH-Schlüssel hinterlegen. Der Rest des Kontingents (2 OCPU, 12 GB) bleibt frei.
 2. Netzwerk: In der Security List des Subnetzes eingehend TCP 80 und 443 erlauben (22 ist schon offen).
