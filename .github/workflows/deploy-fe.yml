@@ -1,0 +1,26 @@
+# Only exception to decision 0004 (see 0007): deploys the frontend on push to production. No CI here.
+name: deploy-fe
+on:
+  push:
+    branches: [production]
+concurrency:
+  group: deploy-fe
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: scripts/deploy-fe.sh
+        env:
+          FOODLY_API_URL: ${{ vars.FOODLY_API_URL }}
+          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
