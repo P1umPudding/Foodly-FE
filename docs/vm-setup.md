@@ -209,6 +209,10 @@ kein Passwort mehr, und der Pepper darf sich nie ändern.
 **Erster Start** über dasselbe Skript, das später der Timer nutzt. Es checkt `production` aus, baut mit dem
 Commit-Hash und wartet auf `/health`. Der erste Build auf ARM dauert etwa 15–40 Minuten:
 
+> **Vorher prüfen:** `production` im Fork muss mindestens BD1 (`940b013`) enthalten, sonst fehlt nach dem Checkout
+> `auto-update.sh`, und `/health` meldet keinen Commit. Falls nicht: PR `main` → `production` (Merge-Commit), dann
+> `git fetch origin production && git checkout --detach origin/production` und erst dann das Skript starten.
+
 ```bash
 cd ~/foodly-backend/deploy
 ./auto-update.sh          # als ubuntu, nie mit sudo
@@ -220,7 +224,7 @@ Am Ende steht `deployed <sha>`. Prüfen:
 $ curl https://foodly-api.kolja-kempe.com/api/v1/health    # {"status":"ok", … "commit":"<sha>"}
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps   # postgres, backend healthy, caddy up
 sudo ss -tlnp     # nach außen nur :22, :80, :443 (127.0.0.53 ist der lokale DNS, ok)
-$ nc -zv -w3 <VM-IP> 5432    # muss fehlschlagen (Postgres nicht erreichbar)
+$ nc -zv -w3 <VM-IP> 5432    # vom eigenen Rechner: muss fehlschlagen ("timed out" oder "refused" = richtig)
 ```
 
 ## 10. Auto-Update aus `production`
