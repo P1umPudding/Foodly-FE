@@ -5,7 +5,7 @@ const isNative = vi.hoisted(() => vi.fn(() => false))
 vi.mock('../native/http', () => ({ nativeGetText }))
 vi.mock('../native/platform', () => ({ isNative }))
 
-import { fetchRecipePage, fetchRecipePageFromServer, ImportError } from './importPage'
+import { fetchRecipePage, fetchRecipePageDeviceFirst, fetchRecipePageFromServer, ImportError } from './importPage'
 
 const kindOf = (promise: Promise<unknown>) =>
   promise.then(
@@ -156,5 +156,138 @@ describe('fetchRecipePageFromServer', () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await kindOf(fetchRecipePageFromServer('https://example.com/r'))).toBe('offline')
     expect(await kindOf(fetchRecipePageFromServer('ftp://example.com/r'))).toBe('invalid')
+  })
+})
+
+describe('fetchRecipePageDeviceFirst', () => {
+  const recipePage = (name: string) =>
+    `<html><script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name })}</script></html>`
+  const isServer = (input: unknown) => /\/import\/page$/.test(String(input))
+  const fromServer = (html: string) =>
+    new Response(JSON.stringify({ url: 'https://example.com/r', html }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  // The device fetch (the page's own url) and the backend (POST /import/page) both go through the global fetch.
+  const route = (device: () => Promise<Response>, server: () => Promise<Response>) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => (isServer(input) ? server() : device()))
+  const serverCalls = (spy: ReturnType<typeof route>) => spy.mock.calls.filter(([input]) => isServer(input)).length
+  // A device fetch that never answers settles only through its signal, as a real one does.
+  const hangingDevice = () =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+      isServer(input)
+        ? Promise.resolve(fromServer(recipePage('Vom Server')))
+        : new Promise<Response>((_, reject) => {
+            const signal = init?.signal
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+          }),
+    )
+
+  it('imports a recipe the device loaded without asking the server', async () => {
+    const spy = route(
+      () => Promise.resolve(new Response(recipePage('Vom Gerät'))),
+      () => Promise.resolve(fromServer(recipePage('Vom Server'))),
+    )
+    await expect(fetchRecipePageDeviceFirst('https://example.com/r')).resolves.toBe(recipePage('Vom Gerät'))
+    expect(serverCalls(spy)).toBe(0)
+  })
+
+  it.each([
+    ['blocked', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['http', () => Promise.resolve(new Response('nope', { status: 403 }))],
+  ])('asks the server once when the device fetch is %s', async (_, device) => {
+    const spy = route(device, () => Promise.resolve(fromServer(recipePage('Vom Server'))))
+    await expect(fetchRecipePageDeviceFirst('https://example.com/r')).resolves.toBe(recipePage('Vom Server'))
+    expect(serverCalls(spy)).toBe(1)
+  })
+
+  it('asks the server once when the device page holds no recipe', async () => {
+    const spy = route(
+      () => Promise.resolve(new Response('<html>Bitte Cookies akzeptieren</html>')),
+      () => Promise.resolve(fromServer(recipePage('Vom Server'))),
+    )
+    await expect(fetchRecipePageDeviceFirst('https://example.com/r')).resolves.toBe(recipePage('Vom Server'))
+    expect(serverCalls(spy)).toBe(1)
+  })
+
+  it('asks the server when the native fetch fails', async () => {
+    isNative.mockReturnValue(true)
+    nativeGetText.mockResolvedValue({ status: 503, data: '' })
+    const spy = route(
+      () => Promise.reject(new Error('no device fetch natively')),
+      () => Promise.resolve(fromServer(recipePage('Vom Server'))),
+    )
+    await expect(fetchRecipePageDeviceFirst('https://example.com/r')).resolves.toBe(recipePage('Vom Server'))
+    expect(serverCalls(spy)).toBe(1)
+  })
+
+  it('asks the server when the device fetch hangs for 15 s', async () => {
+    vi.useFakeTimers()
+    try {
+      const spy = hangingDevice()
+      const result = fetchRecipePageDeviceFirst('https://example.com/r')
+      await vi.advanceTimersByTimeAsync(15_000)
+      await expect(result).resolves.toBe(recipePage('Vom Server'))
+      expect(serverCalls(spy)).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks the server when the native fetch hangs for 15 s', async () => {
+    isNative.mockReturnValue(true)
+    nativeGetText.mockReturnValue(new Promise(() => {}))
+    vi.useFakeTimers()
+    try {
+      const spy = hangingDevice()
+      const result = fetchRecipePageDeviceFirst('https://example.com/r')
+      await vi.advanceTimersByTimeAsync(15_000)
+      await expect(result).resolves.toBe(recipePage('Vom Server'))
+      expect(serverCalls(spy)).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports the server error when both attempts fail', async () => {
+    const spy = route(
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: { code: 'IMPORT_FETCH_FAILED', message: 'x' } }), {
+            status: 502,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+    )
+    expect(await kindOf(fetchRecipePageDeviceFirst('https://example.com/r'))).toBe('unreachable')
+    expect(serverCalls(spy)).toBe(1)
+  })
+
+  it('hands on the server page when neither has a recipe, for the dialog’s „kein Rezept“', async () => {
+    route(
+      () => Promise.resolve(new Response('<html>Consent</html>')),
+      () => Promise.resolve(fromServer('<html>auch nichts</html>')),
+    )
+    await expect(fetchRecipePageDeviceFirst('https://example.com/r')).resolves.toBe('<html>auch nichts</html>')
+  })
+
+  it('reports a bad address or no network at once, without the server', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    expect(await kindOf(fetchRecipePageDeviceFirst('chefkoch.de/rezept'))).toBe('invalid')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    expect(await kindOf(fetchRecipePageDeviceFirst('https://example.com/r'))).toBe('offline')
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('does not ask the server after the caller aborts the device attempt', async () => {
+    const spy = hangingDevice()
+    const controller = new AbortController()
+    const reason = new Error('cancelled')
+    const result = fetchRecipePageDeviceFirst('https://example.com/r', controller.signal)
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
+    controller.abort(reason)
+
+    await expect(result).rejects.toBe(reason)
+    expect(serverCalls(spy)).toBe(0)
   })
 })

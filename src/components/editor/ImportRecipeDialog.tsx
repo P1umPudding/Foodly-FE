@@ -68,7 +68,7 @@ export function ImportRecipeDialog({
   const [source, setSource] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The address the browser refused (mock mode) or the server couldn't fetch; the hint and its link stay tied to it
+  // The address the browser refused (mock mode) or the server couldn't fetch (REST mode, after the device attempt); the hint and its link stay tied to it
   // until the address changes.
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null)
   const [blockedBy, setBlockedBy] = useState<'browser' | 'server'>('browser')
@@ -364,7 +364,9 @@ export function ImportRecipeDialog({
           {error}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">Demo: Abruf vom Gerät, der Import über den Server folgt.</p>
+      {foodly.importFetchesOnDeviceOnly() && (
+        <p className="text-xs text-muted-foreground">Demo: Abruf vom Gerät, der Import über den Server folgt.</p>
+      )}
     </div>
   )
 
