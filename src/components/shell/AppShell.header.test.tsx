@@ -75,6 +75,7 @@ function renderAt(entries: Entry[]) {
                 <Route path="/categories" element={<p>categories page</p>} />
                 <Route path="/categories/:id" element={<p>category page</p>} />
                 <Route path="/glossary" element={<p>glossary page</p>} />
+                <Route path="/groups" element={<p>groups page</p>} />
               </Routes>
             </AppShell>
           </MemoryRouter>
@@ -140,6 +141,22 @@ describe('AppShell header on subpages', () => {
     renderAt([{ pathname: '/recipes/1', key: 'k1' }])
     expect(crumbText()).toBe('Favoriten/Spaghetti Bolognese')
     expect(header().getByRole('link', { name: 'Favoriten' }).getAttribute('href')).toBe('/categories/2')
+  })
+
+  it('sets no origin when the sidebar switches section: "Rezepte / Favoriten", not "Gruppen / …" (#517)', () => {
+    renderAt(['/groups'])
+    const sidebar = within(screen.getByRole('complementary'))
+    fireEvent.click(sidebar.getByRole('link', { name: /Favoriten/ }))
+    expect(crumbText()).toBe('Rezepte/Favoriten')
+    expect(Object.values(JSON.parse(sessionStorage.getItem('foodly.origin')!) as object)).toEqual([null])
+  })
+
+  it('drops the origin when the sidebar opens the page already shown (#517)', () => {
+    sessionStorage.setItem('foodly.origin', JSON.stringify({ 'k:k1': { label: 'Kategorien', href: '/categories' } }))
+    renderAt([{ pathname: '/categories/2', key: 'k1' }])
+    expect(crumbText()).toBe('Kategorien/Favoriten')
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('link', { name: /Favoriten/ }))
+    expect(crumbText()).toBe('Rezepte/Favoriten')
   })
 
   it('keeps at most 50 stored origins, dropping the oldest', () => {
