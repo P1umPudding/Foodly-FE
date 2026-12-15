@@ -166,11 +166,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
-// A new page (push to another path) starts at the top, set before it paints. Without this the old page's offset
-// carried over until the new page's short loading state made the browser clamp it to 0 in a layout pass, and on
-// phones the sticky, blurred header then stayed blank until the next scroll (#526). 'instant' overrides the smooth
-// scroll-behavior on html. Back/forward (POP) keeps the browser's own restore; a replace (editor save, filters) never
-// moves the page; the list's own restore runs after this in a normal effect.
+// A pushed page starts at the top, set before it paints: an offset left over from the previous page got clamped by the
+// browser in a layout pass, and on phones the sticky, blurred header then stayed blank until the next scroll (#526).
+// 'instant' beats html's smooth scroll-behavior. POP keeps the browser's restore; a replace keeps the position (the
+// offline id remap swaps the URL of the page being read). The list's own restore runs later, in a normal effect.
 function useScrollTopOnPush(pathname: string) {
   const navigationType = useNavigationType()
   const lastPath = useRef(pathname)
