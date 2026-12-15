@@ -310,6 +310,18 @@ div:has(> input[data-slot='input']):focus-within {
 [data-theme-transition='reverse']::view-transition-new(root) {
   z-index: 0;
 }
+/* Each snapshot carries its own page colour, so a root snapshot without the
+   canvas background can't show the new theme's canvas behind it (presumed cause
+   of #511: Firefox on a dark OS went black outside the circle at once).
+   Forward = light → dark, reverse = dark → light. */
+[data-theme-transition='forward']::view-transition-old(root),
+[data-theme-transition='reverse']::view-transition-new(root) {
+  background-color: var(--background-light);
+}
+[data-theme-transition='forward']::view-transition-new(root),
+[data-theme-transition='reverse']::view-transition-old(root) {
+  background-color: var(--background-dark);
+}
 
 /* While a theme view-transition runs, the backdrop-filter of the sticky header
    and the phone tab bar renders incorrectly inside the snapshot — drop it for
