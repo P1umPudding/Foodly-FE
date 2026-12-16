@@ -133,9 +133,13 @@ describe('RecipeEditor · Kopie erstellen', () => {
     view()
     await waitFor(() => expect(title().value).toBe('Linsensuppe'))
 
+    const upload = vi.spyOn(foodly, 'uploadImage')
+    const deleteImage = vi.spyOn(foodly, 'deleteImage').mockResolvedValue()
     anlegen()
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/99', { replace: true }))
+    expect(upload).not.toHaveBeenCalled()
+    expect(deleteImage).not.toHaveBeenCalled()
     expect(writes.copy).toHaveBeenCalledWith(
       5,
       expect.objectContaining({
@@ -191,6 +195,7 @@ describe('RecipeEditor · Kopie erstellen', () => {
   })
 
   it('asks before leaving only once the copy was changed, and leaving creates nothing', async () => {
+    const deleteImage = vi.spyOn(foodly, 'deleteImage').mockResolvedValue()
     const { unmount } = view()
     await waitFor(() => expect(title().value).toBe('Linsensuppe'))
     expect(unloadBlocked()).toBe(false)
@@ -203,6 +208,8 @@ describe('RecipeEditor · Kopie erstellen', () => {
     expect(writes.copy).not.toHaveBeenCalled()
     expect(writes.create).not.toHaveBeenCalled()
     expect(writes.update).not.toHaveBeenCalled()
+    // The source's images are only referenced, never this editor's to delete.
+    expect(deleteImage).not.toHaveBeenCalled()
   })
 
   it('shows the load error card when the source cannot be read', async () => {

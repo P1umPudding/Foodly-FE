@@ -661,7 +661,8 @@ export function RecipeEditor() {
 
 function copySourceId(search: string): RecipeId | null {
   const id = Number(new URLSearchParams(search).get('copyOf'))
-  return Number.isInteger(id) && id > 0 ? id : null
+  // Negative: a recipe created offline, still under its temp id (copyRecipe resolves it).
+  return Number.isInteger(id) && id !== 0 ? id : null
 }
 
 // Ways to start a new recipe from something that already exists. The URL import (#358) goes next to the photo.

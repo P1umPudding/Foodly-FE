@@ -308,11 +308,6 @@ export function RecipeDetail() {
                       Bildschirm anlassen
                     </ToggleMenuItem>
                   )}
-                  {menuActions.includes('offline') && (
-                    <ToggleMenuItem checked={pinned} onCheckedChange={setPinned} icon={<Pin className="size-4" />}>
-                      Offline behalten
-                    </ToggleMenuItem>
-                  )}
                   {menuActions.includes('copy') && (
                     <DropdownMenuItem
                       className="gap-2 aria-disabled:opacity-50"
@@ -323,6 +318,11 @@ export function RecipeDetail() {
                       <Copy className="size-4" />
                       Kopie erstellen
                     </DropdownMenuItem>
+                  )}
+                  {menuActions.includes('offline') && (
+                    <ToggleMenuItem checked={pinned} onCheckedChange={setPinned} icon={<Pin className="size-4" />}>
+                      Offline behalten
+                    </ToggleMenuItem>
                   )}
                   {menuActions.includes('leave') && (
                     <>
