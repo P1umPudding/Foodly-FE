@@ -104,7 +104,10 @@ mkdir -p app/build/outputs/apk/release && printf 'unsigned apk' > app/build/outp
   script('sdk/build-tools/36.0.0/zipalign', 'cp "$4" "$5"')
   script('sdk/build-tools/36.0.0/apksigner', fakeApksigner)
   writeFileSync(join(dir, 'android/shell-version'), '1\n')
-  writeFileSync(join(dir, 'package.json'), '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.3.1"\n  }\n}\n')
+  writeFileSync(
+    join(dir, 'package.json'),
+    '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.3.1"\n  }\n}\n',
+  )
   writeFileSync(join(dir, '.gitignore'), 'dist/\nstubs/\nsdk/\ntmp/\nout/\n*.log\nandroid/app/build/\n')
   git('init', '-q', '-b', 'production')
   commit('init')
@@ -235,7 +238,10 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
   })
 
   it('lets web-only changes in package.json through', () => {
-    writeFileSync(join(dir, 'package.json'), '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.4.0"\n  }\n}\n')
+    writeFileSync(
+      join(dir, 'package.json'),
+      '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.4.0"\n  }\n}\n',
+    )
     git('add', '-A')
     commit('react')
     expect(buildApk().status).toBe(0)

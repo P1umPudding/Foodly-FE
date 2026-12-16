@@ -137,7 +137,10 @@ export interface BundleState {
 }
 
 // 'shell-too-old': the bundle needs a newer APK; „Nach Updates suchen“ offers it (checkAppUpdate, same rule).
-export type LiveUpdateDecision = { action: 'none' } | { action: 'shell-too-old' } | { action: 'download'; bundle: LiveBundle }
+export type LiveUpdateDecision =
+  | { action: 'none' }
+  | { action: 'shell-too-old' }
+  | { action: 'download'; bundle: LiveBundle }
 
 export function decideLiveUpdate(bundle: LiveBundle | null, state: BundleState): LiveUpdateDecision {
   if (!bundle || bundle.bundleVersion <= state.active) return { action: 'none' }

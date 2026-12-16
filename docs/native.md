@@ -244,7 +244,9 @@ und Workflow: [`deployment.md`](deployment.md), Abschnitt 7.
 
 Im Profil der Android-App steht „App-Update“ mit „Nach Updates suchen“ (im Browser und unter iOS nicht). Die App liest
 `${VITE_APP_URL}/app/version.json` (nur HTTPS, `cache: 'no-store'`, `foodly.appUpdate()`) und vergleicht `versionCode`
-mit dem installierten (`App.getInfo().build`, `src/native/appInfo.ts`). Ist er größer: „Update auf <versionName>“, das
+mit dem installierten (`App.getInfo().build`, `src/native/appInfo.ts`). Seit den Live-Updates (#563, unten) zählt
+`minShellVersion` statt `versionCode` (fehlt es, wie in einer `version.json` von vorher, gilt `versionCode`): eine
+neue APK braucht es nur, wenn das aktuelle Web-Bundle eine neuere Hülle verlangt. Ist sie größer: „Update auf <versionName>“, das
 `${VITE_APP_URL}/app/foodly.apk` mit `openExternal` im Browser (Custom Tab) öffnet; Android lädt die Datei herunter, der
 Nutzer öffnet und installiert sie. Kein eigener Installer (kein `REQUEST_INSTALL_PACKAGES`, kein FileProvider, kein
 nativer Code). Offline oder bei einem Fehler steht ein Hinweis darunter, kein Dialog.
@@ -260,6 +262,56 @@ nativer Code). Offline oder bei einem Fehler steht ein Hinweis darunter, kein Di
   Abschnitt 7: `/app/*` von der Challenge ausnehmen.
 - Ein Mock-Build ohne `VITE_APP_URL` zeigt den Abschnitt nicht; mit ihm ist die Mock-App immer aktuell
   (`versionCode` 1).
+
+## Live-Updates des Web-Bundles (Android, #563)
+
+Die Release-App holt neue Web-Stände selbst, ohne neue APK. Eine neue APK braucht es nur noch, wenn sich die native
+Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
+
+- **Plugin:** `@capgo/capacitor-updater` 8.54.4 (Lizenz MPL-2.0; die letzte Version für Capacitor 8, ab 9.0 braucht
+  es Capacitor 9). Rechte: das Plugin selbst fordert keine; über seine Abhängigkeit `androidx.work` kommt
+  `FOREGROUND_SERVICE` ins Manifest (normales Recht, keine Abfrage beim Nutzer). Es bringt außerdem Googles
+  `play:app-update` mit, das die App nicht aufruft. Betrieb im
+  **manuellen, selbst gehosteten Modus**: `autoUpdate: false` (keine Update-Abfrage bei Capgo), `statsUrl: ''` (keine
+  Statistik, keine Health-Pings), kein Shake-Menü (`capacitor.config.ts`). Adapter: `src/native/liveUpdate.ts`
+  (dynamisch importiert, der Entry-Check bleibt grün), Ablauf: `src/api/liveUpdate.ts`, Entscheidung:
+  `decideLiveUpdate` in `src/api/appRelease.ts`.
+- **Server:** `scripts/build-apk.sh` legt den Web-Teil des nativen Builds als `/app/bundle-<versionCode>.zip` neben die
+  APK. `version.json` bekommt `bundleVersion` (= `versionCode`), `bundleUrl`, `bundleSha256` und `minShellVersion`. Pages
+  ersetzt mit jedem Upload den ganzen Stand, also liegt nur das letzte Bundle online.
+- **Nur Release-Builds:** `build-apk.sh` setzt `VITE_BUNDLE_VERSION` (die Version des Bundles, das gerade läuft). Ein
+  Build von Hand (`npm run cap:sync`, Android Studio) hat sie nicht und wird nie durch ein Bundle vom Server ersetzt.
+- **Beim Start**, im Hintergrund nach dem ersten Rendern: `version.json` lesen (nur HTTPS, `bundleUrl` ebenso). Ist
+  `bundleVersion` neuer als das laufende Bundle und `minShellVersion` ≤ der installierten Hülle (`versionCode` der APK),
+  lädt das Plugin die ZIP und prüft die sha256 (eine Abweichung verwirft das Bundle, `src/native/liveUpdate.ts` prüft
+  zusätzlich). Das Bundle wird mit `next` vorgemerkt, mit der Verzögerung `kill`, damit das Plugin nicht schon beim
+  nächsten Wechsel in den Hintergrund umschaltet (das lädt die WebView neu, Kochmodus oder Editor wären weg). Beim
+  **nächsten Start** schaltet `applyStagedBundle()` vor dem ersten Rendern um (`reload`), solange der Splash noch steht.
+- **Rollback:** Nach dem ersten Rendern, mit geladener Sitzung, ruft die App `notifyAppReady()` (`ThemeProvider`, wie
+  `hideSplash`). Bleibt der Aufruf aus (das Bundle startet nicht), geht das Plugin nach 10 s (`appReadyTimeout`) auf das
+  vorige Bundle zurück. Jede geladene Version merkt sich die App (`foodly.liveUpdate.staged` in Preferences) und lädt
+  sie kein zweites Mal, ob sie lief, zurückgesetzt oder wegen der sha256 verworfen wurde; erst eine neuere Version.
+- **Hülle zu alt** (`minShellVersion` > installierte Hülle): kein Live-Update; „Nach Updates suchen“ (oben) bietet
+  die APK an.
+- **Offline oder bei Fehlern** (Netz, Challenge, kaputte `version.json`, Download) passiert nichts, ohne Meldung. Der
+  Download läuft nativ (OkHttp), eine Cloudflare-Challenge auf `/app/*` verhindert ihn genauso wie die Prüfung oben.
+- **Versionsanzeige:** Unten im Profil steht „App <versionName der APK> · Web <Version des laufenden Bundles>“; nach
+  einem Live-Update unterscheiden sich beide.
+- **Neue APK:** Das Plugin verwirft beim Update der APK die geladenen Bundles (`resetWhenUpdate`, Standard) und startet
+  mit dem Bundle aus der APK.
+
+**`minShellVersion` pflegen.** `android/shell-version` ist ein Zähler (1, 2, …). Bei **jeder** Änderung an `android/`,
+an `capacitor.config.ts` oder an einem Capacitor-Plugin in `package.json` (`@capacitor/*`, `@capacitor-community/*`,
+`@capgo/*`) im selben Commit um eins erhöhen. `build-apk.sh` bricht ab, wenn sich eine dieser Dateien seit dem letzten
+Erhöhen geändert hat, und nennt sie. `minShellVersion` rechnet das Skript selbst aus: der `versionCode` des ersten
+Commits auf der ersten Elternlinie (bei `production` die Release-Merges), der die letzte Erhöhung enthält. Jede ältere
+APK hat einen kleineren `versionCode`, auch wenn `production` mehr Merge-Commits hat als `main` seither Commits.
+
+**Zurücksetzen.** Ein kaputtes Bundle setzt das Plugin selbst zurück (oben). Von Hand, auf einem Gerät: App-Info →
+Speicher → „Daten löschen“ (löscht auch die Anmeldung) oder die APK neu installieren; danach läuft das Bundle aus der
+APK. Für alle: einen korrigierten Stand nach `production` mergen; Live-Updates gehen nur vorwärts, ein älteres Bundle
+mit kleinerer Version lädt die App nicht. Ein Release ohne Live-Update: `android/shell-version` erhöhen, dann verlangt
+das Bundle die neue APK.
 
 ## Prüfliste
 
@@ -376,6 +428,23 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
     Erlaubnis für den Browser geben).
   - Nach dem Update: weiter angemeldet, Timer, Offline-Rezept und Theme sind da; unten im Profil die neue
     `versionName`; „Nach Updates suchen“ meldet „Foodly ist aktuell.“
+
+### Live-Updates (Android, #563, Owner am Gerät)
+
+Zwei Releases A und B (B mit sichtbarer Änderung, ohne Änderung an der Hülle), beide mit `FOODLY_BUILD_APK=1`
+deployt; `/app/*` ohne Cloudflare-Challenge.
+
+- [ ] Release A installieren (APK), starten, anmelden. Profil unten: „App A · Web A“.
+- [ ] Release B veröffentlichen. App A beenden (aus „Zuletzt verwendet“ wischen) und starten: läuft noch A, lädt B im
+      Hintergrund. Beenden und noch einmal starten: B ist aktiv (Änderung sichtbar, Profil „App A · Web B“),
+      angemeldet, keine Meldung.
+- [ ] Zwischen den Starts die App nur in den Hintergrund schicken und zurückholen: kein Neuladen, die Seite bleibt.
+- [ ] Rollback: ein absichtlich kaputtes Bundle C veröffentlichen (z. B. Release, dessen `main.tsx` vor `render()`
+      wirft). Zweimal starten wie oben: beim zweiten Start steht der Splash ~10 s, dann läuft wieder B. Weitere Starts
+      laden C nicht erneut. Danach C durch einen heilen Release D ersetzen; D kommt wie B an.
+- [ ] Hülle zu alt: Release mit erhöhtem `android/shell-version`: kein Live-Update, „Nach Updates suchen“ bzw. der
+      Toast bietet die APK an; nach deren Installation „App E · Web E“.
+- [ ] Offline starten: nichts passiert, keine Meldung.
 
 ## Web-App installieren (PWA)
 
