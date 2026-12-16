@@ -1,7 +1,8 @@
 // "Entwurf verwerfen?" (#400): leaving a new recipe that isn't created yet asks first, through a real router.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes, useNavigate, type InitialEntry } from 'react-router'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, toast } from '@postxl/ui-components'
+import { TooltipProvider, toast } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditorRoute } from '../App'
 import { foodly } from '../api'

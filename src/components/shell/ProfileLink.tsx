@@ -1,4 +1,5 @@
-import { Avatar, AvatarFallback, AvatarImage, Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
+import { Avatar, AvatarFallback, AvatarImage, cn } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { Link, useLocation } from 'react-router'
 import { userImageSrc } from '../../api/assets'
 import { useMe } from '../../catalog/CatalogProvider'

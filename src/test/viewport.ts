@@ -2,8 +2,10 @@ import { act } from '@testing-library/react'
 
 const lists = new Set<MediaQueryList>()
 const listeners = new Map<MediaQueryList, Set<(e: MediaQueryListEvent) => void>>()
+let coarsePointer = false
 
 function evaluate(query: string): boolean {
+  if (query === '(pointer: coarse)') return coarsePointer
   const min = /\(min-width:\s*(\d+)px\)/.exec(query)
   const max = /\(max-width:\s*(\d+)px\)/.exec(query)
   if (!min && !max) return false
@@ -32,6 +34,16 @@ export function createMediaQueryList(query: string): MediaQueryList {
 
 export function setViewport(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
+  notify()
+}
+
+// Touch device (primary pointer coarse) or not; fires the change listeners like setViewport.
+export function setCoarsePointer(coarse: boolean) {
+  coarsePointer = coarse
+  notify()
+}
+
+function notify() {
   act(() => {
     for (const mql of lists) {
       const event = { matches: mql.matches, media: mql.media } as MediaQueryListEvent

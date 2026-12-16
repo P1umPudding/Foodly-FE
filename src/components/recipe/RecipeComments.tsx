@@ -14,10 +14,8 @@ import {
   Button,
   Spinner,
   Textarea,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { ApiError, foodly } from '../../api'
 import { COMMENT_MAX, type RecipeComment } from '../../api/comments'
 import { userImageSrc } from '../../api/assets'

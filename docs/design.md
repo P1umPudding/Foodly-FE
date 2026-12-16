@@ -186,7 +186,7 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   **Trefferzahl nennt nur, was bekannt ist** (`ResultCount`): „N Rezepte“ = sichtbare Rezepte („1 Rezept“), solange
   weitere Seiten ausstehen „N+ Rezepte“. Kein „x von y“, bis der Server eine Gesamtzahl liefert (B16). Beim Laden,
   bei Fehler und bei „0 + weitere Seiten“ bleibt der Platz leer (unsichtbar, `aria-hidden`), damit der Kopf nicht springt.
-  Kategorie-Punkte (Zeilen, Kacheln, überall) haben auf dem Desktop **je Punkt** einen postxl-`Tooltip` mit dem
+  Kategorie-Punkte (Zeilen, Kacheln, überall) haben auf dem Desktop **je Punkt** einen `Tooltip` mit dem
   Kategorienamen, „+N“ nennt die übrigen; wie die Zugriffs-Icons daneben. Trefferfläche größer als der Punkt.
 - **Detail:** Desktop Bild links / Infos rechts, darunter Zutaten (2/5) und Schritte (3/5). Ohne Foto rückt der Text
   nach oben, kein leerer Rahmen. Zeitangaben in Schritten werden Timer-Chips.
@@ -239,6 +239,10 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
   auf dem Handy ein `DropdownMenu`.
 - Horizontal scrollen nur für die Filterleiste und Chip-Reihen, nie für Inhalt.
 - Kein Hover-only: alles, was ein Tooltip erklärt, braucht ein Label oder ist selbsterklärend.
+- Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (außer `focus-visible` bei Tastatur) (Kolja,
+  2026-12-15, #519). Tooltips laufen über `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag
+  bleibt nicht hinterlegt (postxl-Einträge über die Regel in `styles.css`, eigene `focus:`-Klassen mit
+  `touch:focus:`-Gegenstück).
 
 ## 8. Text und Ton
 
@@ -258,5 +262,5 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 | Eine `primary`-Aktion pro Ansicht, Rest `outline`/`ghost` | Mehrere schwarze Buttons nebeneinander |
 | `rounded-md` für Controls, `rounded-lg` für Karten | `rounded-xl`, `rounded-2xl`, Pillen-Buttons |
 | Haarlinie + `bg-card` | Schatten auf Karten |
-| postxl `Tooltip` | `title=""` |
+| `Tooltip` aus `src/components/Tooltip.tsx` | `title=""`, postxl-`Tooltip` direkt |
 | Text-Tokens (`text-sm`) | `text-[13px]` für normalen Text |

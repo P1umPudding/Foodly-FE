@@ -10,6 +10,18 @@ import tseslint from 'typescript-eslint'
 const TEST_FILES = ['src/**/*.test.{ts,tsx}', 'src/test/**']
 const CONFIG_FILES = ['*.config.{js,cjs,ts}']
 const NATIVE_FILES = ['src/native/**']
+const CAPACITOR_IMPORTS = {
+  group: ['@capacitor/*', '@capacitor-community/*', '@capgo/*'],
+  message: 'Capacitor is only used in src/native/ (docs/decisions/0005-native-shell.md).',
+}
+// No tooltips on touch (#519): every tooltip goes through the wrapper, which knows the pointer.
+const TOOLTIP_WRAPPER = 'src/components/Tooltip.tsx'
+const TOOLTIP_IMPORTS = {
+  name: '@postxl/ui-components',
+  importNames: ['Tooltip', 'TooltipTrigger', 'TooltipContent'],
+  message:
+    'Import Tooltip, TooltipTrigger and TooltipContent from src/components/Tooltip (no tooltips on touch, #519).',
+}
 
 export default tseslint.config(
   // android/ and ios/ are generated Capacitor projects, plus the web build copied in by `cap sync`.
@@ -69,12 +81,8 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              group: ['@capacitor/*', '@capacitor-community/*', '@capgo/*'],
-              message: 'Capacitor is only used in src/native/ (docs/decisions/0005-native-shell.md).',
-            },
-          ],
+          patterns: [CAPACITOR_IMPORTS],
+          paths: [TOOLTIP_IMPORTS],
         },
       ],
       'no-restricted-syntax': [
@@ -114,8 +122,21 @@ export default tseslint.config(
 
   {
     files: NATIVE_FILES,
-    // Only the Capacitor patterns are restricted today; a later pattern for src/** must be repeated here.
-    rules: { 'no-restricted-imports': 'off' },
+    // Lifts the Capacitor patterns; every other restriction for src/** must be repeated here.
+    rules: { 'no-restricted-imports': ['error', { paths: [TOOLTIP_IMPORTS] }] },
+  },
+
+  {
+    files: [TOOLTIP_WRAPPER],
+    // Lifts the tooltip names; every other restriction for src/** must be repeated here.
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [CAPACITOR_IMPORTS],
+        },
+      ],
+    },
   },
 
   {

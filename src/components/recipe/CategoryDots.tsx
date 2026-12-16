@@ -1,5 +1,5 @@
 import { Fragment, type ReactElement } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { categoryColorVars } from '../../lib/categoryColor'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import type { UserCategory } from '../../api/protocol'

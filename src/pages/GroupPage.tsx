@@ -3,15 +3,8 @@
 // deletes the group. Unknown or not mine → NotFound.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@postxl/ui-components'
+import { Avatar, AvatarFallback, AvatarImage, Button } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
 import { foodly } from '../api'
 import { userImageSrc } from '../api/assets'

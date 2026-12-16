@@ -2,7 +2,7 @@
 // in the app, the clipboard on the desktop (src/lib/shareLink.ts). Text button on the desktop, icon on the phone, like
 // „Teilen“ next to it.
 import { Link2 } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { recipeLink, shareLink } from '../../lib/shareLink'
 

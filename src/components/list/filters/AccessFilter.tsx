@@ -1,5 +1,6 @@
 import { useId, useRef, type ComponentType } from 'react'
-import { Label, RadioGroup, RadioGroupItem, Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
+import { Label, RadioGroup, RadioGroupItem, cn } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../Tooltip'
 import { Crown, Pencil, Eye, Lock, Share2, Users } from 'lucide-react'
 import type { ListState, RoleFilter, CollabFilter } from '../../../list/state'
 import { collabDisabled, roleDisabled, roleAllowsCollab } from '../../../list/access'

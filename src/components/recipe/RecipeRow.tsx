@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Clock } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TagText } from '../TagText'
 import { plainTagText } from '../../lib/tagTokens'
 import { TagChips } from './TagChips'
