@@ -338,6 +338,8 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const cursor = start + PAGE_SIZE < all.length ? page + 1 : null
       return { items, cursor } satisfies PaginatedRecipes
     }
+    case 'app.release':
+      return { versionName: '2026.12.15-abc1234', size: 8_400_000 }
     // Like the REST branch: the search's `total` with accessRights ['owner'].
     case 'recipes.countMine':
       return mockData.recipes.filter((r) => r.owner === CURRENT_USER_ID).length

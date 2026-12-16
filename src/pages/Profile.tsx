@@ -1,7 +1,7 @@
 // „Profil & Einstellungen“ (mockup `#/profile`): who is signed in (name and picture editable, #576), the theme, the
 // offline settings, the way to the categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4:
 // owned ones only, from the search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the
-// app are left out: Timer-Ton, wake-lock (#245).
+// app are left out: Timer-Ton, wake-lock (#245). „App installieren“ (browser only) and the version at the foot: #561.
 import { Link } from 'react-router'
 import { useId, useRef, useState } from 'react'
 import {
@@ -29,6 +29,8 @@ import { FOCUS_RING } from '../components/focusRing'
 import { ROW_DIVIDER } from '../components/rowDivider'
 import { Page } from '../components/shell/Page'
 import { profileName } from '../components/shell/profileName'
+import { AppVersion } from '../components/profile/AppVersion'
+import { InstallApp } from '../components/profile/InstallApp'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
 import { ProfileEditDialog } from '../components/profile/ProfileEditDialog'
 import { TriggerButton } from '../components/TriggerButton'
@@ -90,6 +92,8 @@ export function Profile() {
 
         <OfflineSettings />
 
+        <InstallApp />
+
         {/* The mockup shows this card without a heading; the sr-only one keeps it out of „Darstellung“ for
             heading navigation. */}
         <section aria-labelledby="profile-account">
@@ -111,6 +115,8 @@ export function Profile() {
             {foodly.auth.canSignOut && <SignOut />}
           </Card>
         </section>
+
+        <AppVersion />
       </div>
     </Page>
   )

@@ -110,6 +110,7 @@ There's no server code and no secrets in the repo.
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
   the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
   the QR scan of the URL import and the profile picture;
+  `appInfo.ts`: the app's versionName for the profile (#561);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint

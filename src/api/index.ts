@@ -34,6 +34,7 @@ import {
 import { cacheRecipeImages, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
 import { shrinkImage } from './shrinkImage'
+import { fetchAppRelease, type AppRelease } from './appRelease'
 import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
@@ -606,6 +607,9 @@ export const foodly = {
       return writeRating(id, rating)
     }),
   clearMyRating: (id: RecipeId): Promise<Recipe> => writeRating(id, null),
+
+  // The Android app's release beside the web build (#561): version and APK size from /app/version.json.
+  appRelease: (): Promise<AppRelease> => (USE_MOCKS ? socket.request<AppRelease>('app.release') : fetchAppRelease()),
 
   // Own recipes (F4, B19) from the search's `total`; the mock counts its data the same way.
   countMyRecipes: (): Promise<number> =>

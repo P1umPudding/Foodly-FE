@@ -391,3 +391,9 @@ App-Shell. Dann unter „Network“ „Offline“ wählen: Reload, ein Deep Link
 App. Neuer Build (etwas ändern, `npm run build`, Preview neu starten) und Reload: Der Toast „Neue Version verfügbar“
 erscheint (die Seite selbst kann wegen „Netz zuerst“ schon die neue Version sein), „Neu laden“ aktiviert den neuen
 Worker, und unter „Cache storage“ bleibt nur der neue Cache.
+
+**Hinweis im Profil (#561):** Im Browser zeigt das Profil „App installieren“ (`src/components/profile/InstallApp.tsx`,
+Plattform-Erkennung in `src/lib/installTarget.ts`): im Android-Browser die APK, auf dem Desktop Chromes/Edges
+gemerkten `beforeinstallprompt` (`src/hooks/useInstallTarget.ts`, ab dem Start in `src/main.tsx` abgefangen), auf iOS
+„Teilen → Zum Home-Bildschirm“. Weil das Ereignis abgefangen wird, zeigt Chrome seine eigene Mini-Leiste nicht mehr;
+im Chrome-Menü bleibt „App installieren“. In der App und in einer installierten PWA ist der Abschnitt ausgeblendet.
