@@ -19,6 +19,7 @@ import { draftFromImported, readImported, sendableNutrition, type ImportedDraft 
 import { useLeaveGuard } from '../editor/useLeaveGuard'
 import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
 import { useAutosave } from '../editor/useAutosave'
+import { UploadCleanup, imageIdsOf } from '../editor/uploadCleanup'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { EditorSidebar, type ImageImport } from '../components/editor/EditorSidebar'
 import { SectionEditor } from '../components/editor/SectionEditor'
@@ -29,7 +30,7 @@ import { TriggerButton } from '../components/TriggerButton'
 import { ImportRecipeDialog } from '../components/editor/ImportRecipeDialog'
 import { DiscardDraftDialog } from '../components/editor/DiscardDraftDialog'
 import { ADD_BUTTON_LOOK } from '../components/editor/addButton'
-import type { ImageRef, Nutrition, RecipeId } from '../api/protocol'
+import type { ImageId, ImageRef, Nutrition, RecipeId } from '../api/protocol'
 
 export function RecipeEditor() {
   const { id } = useParams()
@@ -59,6 +60,18 @@ export function RecipeEditor() {
   // The photo of „Rezept aus Foto“, when it should become the recipe image (#400): uploaded at Anlegen.
   const [photo] = useState(() => (incoming?.photoId ? handedPhoto(incoming.photoId) : null))
   const uploadedPhoto = useRef<ImageRef | null>(null)
+  // This session's uploads that aren't saved (#555). `lastSaved` is the recipe's image state on the server as far as
+  // the editor knows: what it loaded, then what each save sent.
+  const [uploads] = useState(() => new UploadCleanup(foodly.deleteImage))
+  const lastSaved = useRef<ImageId[]>([])
+  const draftRef = useRef<Draft | null>(null)
+  // What a save still running when the editor goes (the unmount flush, Anlegen) may yet keep.
+  const unmountFlush = useRef<Promise<void> | null>(null)
+  const creation = useRef<Promise<unknown> | null>(null)
+  const uploadedNow = (image: ImageRef) => {
+    uploads.track(image)
+    return image
+  }
   // A discarded draft lets go of the photo too (several MB); the `photo` state keeps its own reference meanwhile.
   useEffect(() => {
     return () => {
@@ -86,7 +99,7 @@ export function RecipeEditor() {
     imageAbort.current = controller
     setImageImport({ status: 'loading' })
     try {
-      const image = await foodly.importImage(url, controller.signal)
+      const image = uploadedNow(await foodly.importImage(url, controller.signal))
       if (controller.signal.aborted) return
       setDraft((d) => (d === null ? d : addImage(d, image)))
       setImageImport(null)
@@ -118,9 +131,15 @@ export function RecipeEditor() {
     if (!loaded) return
     const next = toDraft(loaded)
     loadedDraft.current = next
+    lastSaved.current = imageIdsOf(next)
+    uploads.protect(lastSaved.current)
     discarding.current = false
     setDraft(next)
-  }, [loaded])
+  }, [loaded, uploads])
+
+  useEffect(() => {
+    draftRef.current = draft
+  })
 
   // The notice stays through the reload and goes with the user's first edit after it.
   useEffect(() => {
@@ -178,6 +197,9 @@ export function RecipeEditor() {
       const { signal } = saveAbort.current
       try {
         await foodly.updateRecipe(recipeId, toCreateRecipe(value), { signal })
+        if (signal.aborted) return
+        lastSaved.current = imageIdsOf(value)
+        uploads.release(lastSaved.current, draftRef.current ? imageIdsOf(draftRef.current) : [])
       } catch (e) {
         // Dropped by a conflict: autosave was reset with it and ignores how this save ends.
         if (!signal.aborted) throw e
@@ -192,9 +214,27 @@ export function RecipeEditor() {
       // read of this recipe waits instead.
       onUnmountFlush: (done) => {
         if (recipeId !== null) trackPendingSave(recipeId, done)
+        unmountFlush.current = done
       },
     },
   )
+
+  // Leaving: once the last save (or Anlegen, still running) has ended, uploads it doesn't hold are deleted. Declared
+  // after useAutosave, so its unmount flush has handed over its chain when this cleanup runs. The mount count keeps a
+  // StrictMode remount from being closed by the simulated unmount before it.
+  const mounts = useRef(0)
+  useEffect(() => {
+    const mount = ++mounts.current
+    uploads.reopen()
+    return () => {
+      const pending = Promise.allSettled([unmountFlush.current, creation.current])
+      unmountFlush.current = null
+      void pending.finally(() => {
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the latest mount is the point: a remount since then wins
+        if (mounts.current === mount) uploads.close(lastSaved.current)
+      })
+    }
+  }, [uploads])
 
   // A conflict for this recipe (also under its temp id): the draft goes, the server's state comes back. A recipe that
   // is gone (rejected create, 404) leaves for the list; the shell's conflict toast says so and links the entry.
@@ -296,7 +336,7 @@ export function RecipeEditor() {
       let photoFailed = false
       if (photo !== null && uploadedPhoto.current === null) {
         try {
-          uploadedPhoto.current = await foodly.uploadImage(photo)
+          uploadedPhoto.current = uploadedNow(await foodly.uploadImage(photo))
         } catch {
           photoFailed = true
         }
@@ -308,7 +348,12 @@ export function RecipeEditor() {
         sendableNutrition(importedNutrition) && draft.sizeMode === 'portions' && draft.sizeNumber !== null
           ? importedNutrition
           : undefined
-      const created = await foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })
+      const request = foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })
+      creation.current = request
+      const created = await request
+      lastSaved.current = imageIdsOf(withPhoto)
+      // Removed before Anlegen: no recipe holds them.
+      uploads.release(lastSaved.current)
       // Also after a failed upload: the recipe exists now, the photo has had its chance.
       if (incoming?.photoId) releasePhoto(incoming.photoId)
       if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
@@ -456,6 +501,7 @@ export function RecipeEditor() {
               draft={draft}
               onChange={patch}
               onAddImage={(image) => {
+                uploadedNow(image)
                 setDraft((d) => (d === null ? d : addImage(d, image)))
                 // A photo of their own answers the hint; a still-loading import keeps holding Anlegen.
                 setImageImport((state) => (state?.status === 'failed' ? null : state))

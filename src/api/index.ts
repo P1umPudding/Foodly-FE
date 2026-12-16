@@ -46,6 +46,7 @@ import {
   nextTempId,
   onQueueEvent,
   onTempIdResolved,
+  pendingRecipeIds,
   queueConflicts,
   queueState,
   resetQueueState,
@@ -66,6 +67,7 @@ import type {
   Group,
   GroupId,
   GroupInput,
+  Hash,
   Ingredient,
   PaginatedRecipes,
   MyNoteWire,
@@ -802,6 +804,15 @@ export const foodly = {
     return USE_MOCKS
       ? socket.request<UploadedImage>('images.upload')
       : rest.postBinary<UploadedImage>('/images', await shrinkImage(file))
+  },
+  // An upload the editor dropped before it was ever saved (#555). Offline, or with changes still waiting to go up (a
+  // queued save may name the image), nothing is deleted: the server's orphan cleanup takes those after its grace
+  // period. The server keeps an image that is still referenced and answers 404 for someone else's.
+  deleteImage: async (hash: Hash): Promise<void> => {
+    const userId = currentUserId()
+    if (userId !== null && offlineEnabled()) await ensureQueueLoaded(userId)
+    if (isOffline() || navigator.onLine === false || pendingRecipeIds().size > 0) return
+    return USE_MOCKS ? socket.request<void>('images.delete', { hash }) : rest.del(`/images/${hash}`)
   },
 }
 

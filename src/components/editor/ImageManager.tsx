@@ -77,9 +77,8 @@ const screenReaderInstructions = {
     'Leertaste: Bild aufnehmen, dann mit den Pfeiltasten verschieben und mit Leertaste ablegen, Escape bricht ab. Eingabetaste: Menü.',
 }
 
-// Uploads land in the image store immediately (POST /images); the draft holds the
-// returned ref and only its id goes out on save. An image whose recipe is never saved is simply orphaned —
-// the backend has no cleanup, and that's an accepted gap.
+// Uploads land in the image store immediately (POST /images); the draft holds the returned ref and only its id goes
+// out on save. The editor deletes an upload that never gets saved (`UploadCleanup`, #555).
 export function ImageManager({
   mainImage,
   images,

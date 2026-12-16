@@ -475,6 +475,9 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     case 'images.upload': {
       return imageRef(nextId++)
     }
+    // The mock keeps no image store: a referenced image would stay anyway, an unreferenced one has nothing to remove.
+    case 'images.delete':
+      return undefined
     default:
       throw new Error(`[mock] no handler for message type "${type}"`)
   }
