@@ -9,6 +9,10 @@ const KEY = 'foodly.offline.settings'
 const modeSwitch = () => screen.getByRole('switch', { name: 'Offline-Modus' })
 const slider = () => screen.getByRole('slider', { name: 'Speicher-Limit' })
 const usage = () => screen.getByTestId('offline-usage')
+const enable = () => localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
+// Lets the usage read (IndexedDB) settle when its row is hidden and can't be awaited.
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+const HINT = 'Rezepte auf diesem Gerät speichern, damit du sie ohne Netz öffnen und bearbeiten kannst.'
 
 afterEach(async () => {
   cleanup()
@@ -17,15 +21,48 @@ afterEach(async () => {
 })
 
 describe('OfflineSettings', () => {
-  it('starts off, with the other options disabled', async () => {
+  it('#549: starts off, showing only the switch and what offline mode does', async () => {
     render(<OfflineSettings />)
+    await settle()
     expect(modeSwitch().getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(HINT).id).toBe(modeSwitch().getAttribute('aria-describedby'))
+    for (const name of ['Laden', 'Hochladen', 'Bilder speichern'])
+      expect(screen.queryByRole('group', { name })).toBeNull()
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Jetzt synchronisieren' })).toBeNull()
+    expect(screen.queryByTestId('offline-usage')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cache leeren' })).toBeNull()
+  })
+
+  it('#549: switching on shows every setting with its defaults, switching off hides them again', async () => {
+    render(<OfflineSettings />)
+    fireEvent.click(modeSwitch())
+    expect(screen.queryByText(HINT)).toBeNull()
     const download = screen.getByRole('group', { name: 'Laden' })
     expect(within(download).getByRole('radio', { name: 'Nur WLAN' }).getAttribute('aria-checked')).toBe('true')
-    expect(within(download).getByRole('radio', { name: 'Auch mobil' }).hasAttribute('disabled')).toBe(true)
     const images = screen.getByRole('group', { name: 'Bilder speichern' })
     expect(within(images).getByRole('radio', { name: 'Nur WLAN' }).getAttribute('aria-checked')).toBe('true')
+    // The slider remounts: its thumb gets name and value text again.
+    expect(slider().getAttribute('aria-valuetext')).toBe('1 GB')
+    screen.getByRole('button', { name: 'Jetzt synchronisieren' })
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    screen.getByRole('button', { name: 'Cache leeren' })
+
+    fireEvent.click(modeSwitch())
+    screen.getByText(HINT)
+    expect(screen.queryByRole('group', { name: 'Laden' })).toBeNull()
+    expect(screen.queryByTestId('offline-usage')).toBeNull()
+  })
+
+  it('#549: the settings fade in only without reduced motion', () => {
+    enable()
+    render(<OfflineSettings />)
+    const block = screen
+      .getByRole('group', { name: 'Laden' })
+      .closest('.motion-safe\\:transition-\\[opacity\\,translate\\]')
+    expect(block).not.toBeNull()
+    expect(block!.className).not.toMatch(/(^| )(transition|starting:)/)
+    return settle()
   })
 
   it('cannot be switched off while changes wait for upload', async () => {
@@ -51,6 +88,7 @@ describe('OfflineSettings', () => {
   })
 
   it("#439: the limit slider's box carries the touch tap-target classes for its thumb", async () => {
+    enable()
     render(<OfflineSettings />)
     const box = slider().closest('[data-slot=slider]')!.parentElement!
     expect(box.className.split(' ')).toEqual(
@@ -65,6 +103,7 @@ describe('OfflineSettings', () => {
   })
 
   it('#432: switch and buttons get a 40 px tap target on touch', async () => {
+    enable()
     render(<OfflineSettings />)
     const classes = (el: HTMLElement) => el.className.split(' ')
     expect(classes(modeSwitch())).toEqual(
@@ -117,7 +156,7 @@ describe('OfflineSettings', () => {
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
   })
 
-  it('„Cache leeren“ empties the store after a confirmation', async () => {
+  it('#549: „Cache leeren“ stays reachable with offline mode off while the store holds data', async () => {
     await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
     render(<OfflineSettings />)
     await waitFor(() => expect(usage().textContent).toBe('0,3 MB'))
@@ -130,9 +169,11 @@ describe('OfflineSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cache leeren' }))
     const confirm = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
     await act(async () => fireEvent.click(within(confirm).getByRole('button', { name: 'Leeren' })))
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    // Empty now, so the row goes with offline mode off.
+    await waitFor(() => expect(screen.queryByTestId('offline-usage')).toBeNull())
     expect(await offlineGet('recipes', '1')).toBeUndefined()
     expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cache leeren' })).toBeNull()
   })
 })
 
@@ -305,10 +346,10 @@ describe('Speicher-Limit als Texteingabe', () => {
     expect(saved()).toBeUndefined()
   })
 
-  it('is disabled while offline mode is off', async () => {
+  it('is hidden while offline mode is off', async () => {
     render(<OfflineSettings />)
-    expect(field().disabled).toBe(true)
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    expect(screen.queryByRole('textbox', { name: 'Speicher-Limit in MB' })).toBeNull()
+    await settle()
   })
 })
 
@@ -328,10 +369,20 @@ describe('Jetzt synchronisieren', () => {
     await waitFor(() => expect(screen.getByTestId('offline-synced').textContent).toBe('Zuletzt: 28.11.26, 17:05'))
   })
 
-  it('is disabled while offline mode is off', async () => {
+  it('#549: explains when and in which order it syncs', async () => {
+    enable()
+    vi.spyOn(foodly.offline, 'syncedAt').mockResolvedValue(undefined)
     render(<OfflineSettings />)
-    expect(screen.getByRole('button', { name: 'Jetzt synchronisieren' }).hasAttribute('disabled')).toBe(true)
+    const help = screen.getByText(/^Foodly gleicht automatisch ab/)
+    expect(screen.getByRole('button', { name: 'Jetzt synchronisieren' }).getAttribute('aria-describedby')).toBe(help.id)
+    expect(help.textContent).toContain('Zuerst werden deine Änderungen hochgeladen, dann die gespeicherten Rezepte')
     await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+  })
+
+  it('is hidden while offline mode is off', async () => {
+    render(<OfflineSettings />)
+    expect(screen.queryByRole('button', { name: 'Jetzt synchronisieren' })).toBeNull()
+    await settle()
   })
 })
 
@@ -340,6 +391,7 @@ describe('OfflineSettings without IndexedDB', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('says the store is unavailable and offers no clearing', () => {
+    enable()
     vi.stubGlobal('indexedDB', undefined)
     render(<OfflineSettings />)
     expect(usage().textContent).toBe('nicht verfügbar')

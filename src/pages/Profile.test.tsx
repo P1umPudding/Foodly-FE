@@ -76,7 +76,8 @@ describe('Profile', () => {
     vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('offline'))
     renderProfile()
     await flush()
-    expect(document.body.textContent).not.toMatch(/Rezept|Gruppe/)
+    // Counts only: the offline hint below says „Rezepte“ too.
+    expect(document.body.textContent).not.toMatch(/\d+ (Rezept|Gruppe)/)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

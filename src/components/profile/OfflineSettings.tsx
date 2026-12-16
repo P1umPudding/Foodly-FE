@@ -1,5 +1,6 @@
 // The profile's „Offline“ section (Phase 8): the per-device settings, the space Foodly's offline store takes,
-// „Jetzt synchronisieren“ and „Cache leeren“. The storage limit applies on the next cache write or sync.
+// „Jetzt synchronisieren“ and „Cache leeren“. The storage limit applies on the next cache write or sync. With offline
+// mode off only the switch shows, plus the usage row while the store still holds data, so it can still be emptied.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -49,6 +50,9 @@ const SEGMENT_ITEM = 'h-8 touch:h-10'
 // shrink the box to 38. py-3 keeps the area off the number field and inside this row (the positioned next row paints over it).
 const SLIDER_THUMB_TOUCH = 'touch:py-3 [&_[role=slider]]:touch:after:absolute [&_[role=slider]]:touch:after:-inset-3'
 const INVALID_FLASH_MS = 600
+// Fade and slide in on mount (@starting-style), only without reduced motion.
+const REVEAL =
+  'motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:-translate-y-1 motion-safe:starting:opacity-0'
 
 const TRANSFER_OPTIONS: { value: Transfer; label: string }[] = [
   { value: 'wifi', label: 'Nur WLAN' },
@@ -111,9 +115,11 @@ export function OfflineSettings() {
     const thumb = sliderBoxRef.current?.querySelector('[role=slider]')
     thumb?.setAttribute('aria-labelledby', 'offline-limit')
     thumb?.setAttribute('aria-valuetext', formatMb(limitDraft))
-  }, [limitDraft])
+  }, [limitDraft, settings.enabled])
   const [confirmOpen, setConfirmOpen] = useState(false)
   const off = !settings.enabled
+  // Off: only while there is something to empty. 'blocked' can't tell, and says why the store can't be read.
+  const showStorage = !off || usage === 'blocked' || (typeof usage === 'number' && usage > 0)
   // Switching off with changes still waiting would strand them: writes would go live, and the old queue would
   // replace those edits once offline mode came back on.
   const { pending } = useOfflineQueue()
@@ -134,7 +140,7 @@ export function OfflineSettings() {
           <TouchSwitch
             id="offline-mode-switch"
             aria-labelledby="offline-mode"
-            aria-describedby={lockedOn ? 'offline-mode-locked' : undefined}
+            aria-describedby={lockedOn ? 'offline-mode-locked' : off ? 'offline-mode-hint' : undefined}
             checked={settings.enabled}
             disabled={lockedOn}
             onCheckedChange={(enabled) => update({ enabled })}
@@ -145,87 +151,93 @@ export function OfflineSettings() {
             {`Ausschalten erst nach dem Hochladen möglich (${pendingLabel(pending)}).`}
           </p>
         )}
-        <div className={SEGMENT_ROW}>
-          <span id="offline-download" className={LABEL}>
-            Laden
-          </span>
-          <Segment<Transfer>
-            value={settings.download}
-            onChange={(download) => update({ download })}
-            options={TRANSFER_OPTIONS}
-            withLabels
-            disabled={off}
-            itemClassName={SEGMENT_ITEM}
-            aria-labelledby="offline-download"
-          />
-        </div>
-        <div className={SEGMENT_ROW}>
-          <span id="offline-upload" className={LABEL}>
-            Hochladen
-          </span>
-          <Segment<Transfer>
-            value={settings.upload}
-            onChange={(upload) => update({ upload })}
-            options={TRANSFER_OPTIONS}
-            withLabels
-            disabled={off}
-            itemClassName={SEGMENT_ITEM}
-            aria-labelledby="offline-upload"
-          />
-        </div>
-        <div className={SEGMENT_ROW}>
-          <span id="offline-images" className={LABEL}>
-            Bilder speichern
-          </span>
-          <Segment<ImageMode>
-            value={settings.images}
-            onChange={(images) => update({ images })}
-            options={IMAGE_OPTIONS}
-            withLabels
-            disabled={off}
-            itemClassName={SEGMENT_ITEM}
-            aria-labelledby="offline-images"
-          />
-        </div>
-        <LimitField
-          value={limitDraft}
-          disabled={off}
-          onCommit={(mb) => {
-            setLimitDraft(mb)
-            if (mb !== settings.limitMb) update({ limitMb: mb })
-          }}
-        >
-          {/* px: room for the knob's hover ring at both ends (as in the duration filter). */}
-          <div ref={sliderBoxRef} className={cn('px-2', SLIDER_THUMB_TOUCH)}>
-            <Slider
-              aria-labelledby="offline-limit"
-              sliderVariant="gray"
-              min={LIMIT_MIN_MB}
-              max={LIMIT_MAX_MB}
-              step={LIMIT_STEP_MB}
-              disabled={off}
-              value={[limitDraft]}
-              onValueChange={([v]) => setLimitDraft(v)}
-              onValueCommit={([v]) => update({ limitMb: v })}
-            />
+        {off && (
+          <p id="offline-mode-hint" className="px-3 pb-3 text-sm text-muted-foreground">
+            Rezepte auf diesem Gerät speichern, damit du sie ohne Netz öffnen und bearbeiten kannst.
+          </p>
+        )}
+        {!off && (
+          <div className={REVEAL}>
+            <div className={SEGMENT_ROW}>
+              <span id="offline-download" className={LABEL}>
+                Laden
+              </span>
+              <Segment<Transfer>
+                value={settings.download}
+                onChange={(download) => update({ download })}
+                options={TRANSFER_OPTIONS}
+                withLabels
+                itemClassName={SEGMENT_ITEM}
+                aria-labelledby="offline-download"
+              />
+            </div>
+            <div className={SEGMENT_ROW}>
+              <span id="offline-upload" className={LABEL}>
+                Hochladen
+              </span>
+              <Segment<Transfer>
+                value={settings.upload}
+                onChange={(upload) => update({ upload })}
+                options={TRANSFER_OPTIONS}
+                withLabels
+                itemClassName={SEGMENT_ITEM}
+                aria-labelledby="offline-upload"
+              />
+            </div>
+            <div className={SEGMENT_ROW}>
+              <span id="offline-images" className={LABEL}>
+                Bilder speichern
+              </span>
+              <Segment<ImageMode>
+                value={settings.images}
+                onChange={(images) => update({ images })}
+                options={IMAGE_OPTIONS}
+                withLabels
+                itemClassName={SEGMENT_ITEM}
+                aria-labelledby="offline-images"
+              />
+            </div>
+            <LimitField
+              value={limitDraft}
+              onCommit={(mb) => {
+                setLimitDraft(mb)
+                if (mb !== settings.limitMb) update({ limitMb: mb })
+              }}
+            >
+              {/* px: room for the knob's hover ring at both ends (as in the duration filter). */}
+              <div ref={sliderBoxRef} className={cn('px-2', SLIDER_THUMB_TOUCH)}>
+                <Slider
+                  aria-labelledby="offline-limit"
+                  sliderVariant="gray"
+                  min={LIMIT_MIN_MB}
+                  max={LIMIT_MAX_MB}
+                  step={LIMIT_STEP_MB}
+                  value={[limitDraft]}
+                  onValueChange={([v]) => setLimitDraft(v)}
+                  onValueCommit={([v]) => update({ limitMb: v })}
+                />
+              </div>
+            </LimitField>
+            <SyncRow disabled={!isOfflineStoreAvailable()} onSynced={refreshUsage} />
           </div>
-        </LimitField>
-        <SyncRow disabled={off || !isOfflineStoreAvailable()} onSynced={refreshUsage} />
-        <div className={cn(ROW, 'flex-wrap gap-y-2')}>
-          <span className={LABEL}>Belegter Speicher</span>
-          <span className="text-muted-foreground tabular-nums" data-testid="offline-usage" aria-live="polite">
-            {formatUsage(usage)}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="touch:h-10"
-            disabled={!isOfflineStoreAvailable()}
-            onClick={() => setConfirmOpen(true)}
-          >
-            Cache leeren
-          </Button>
-        </div>
+        )}
+        {showStorage && (
+          <div className={cn(ROW, 'flex-wrap gap-y-2', REVEAL)}>
+            <span className={LABEL}>Belegter Speicher</span>
+            <span className="text-muted-foreground tabular-nums" data-testid="offline-usage" aria-live="polite">
+              {formatUsage(usage)}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="touch:h-10"
+              disabled={!isOfflineStoreAvailable()}
+              onClick={() => setConfirmOpen(true)}
+            >
+              Cache leeren
+            </Button>
+          </div>
+        )}
       </Card>
       <OfflineConflicts />
       <ClearCacheDialog open={confirmOpen} onOpenChange={setConfirmOpen} onCleared={refreshUsage} />
@@ -235,15 +247,13 @@ export function OfflineSettings() {
 
 // The limit block: label, a field to type the limit in MB, the readout, then the slider (children) and the hint for
 // an out-of-range value. Invalid input is never saved: the field flashes, then shows the last valid value again; the
-// hint stays until the next edit, a slider move or switching offline mode off, so it can be read and announced.
+// hint stays until the next edit, a slider move or switching offline mode off (which unmounts it), so it can be read and announced.
 function LimitField({
   value,
-  disabled,
   onCommit,
   children,
 }: {
   value: number
-  disabled: boolean
   onCommit: (mb: number) => void
   children: ReactNode
 }) {
@@ -251,10 +261,10 @@ function LimitField({
   const [text, setText] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
   const [hint, setHint] = useState(false)
-  // A slider move or switching offline mode off drops the hint for good (checked during render, not in an effect).
-  const [shownFor, setShownFor] = useState({ value, disabled })
-  if (shownFor.value !== value || shownFor.disabled !== disabled) {
-    setShownFor({ value, disabled })
+  // A slider move drops the hint for good (checked during render, not in an effect).
+  const [shownFor, setShownFor] = useState(value)
+  if (shownFor !== value) {
+    setShownFor(value)
     setHint(false)
   }
   const inputRef = useRef<HTMLInputElement>(null)
@@ -264,7 +274,6 @@ function LimitField({
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
     }
   }, [])
-  const hintShown = hint && !disabled
 
   const reset = () => {
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
@@ -324,13 +333,12 @@ function LimitField({
                 setText(null)
               }
             }}
-            disabled={disabled}
             inputMode="numeric"
             enterKeyHint="done"
             autoComplete="off"
             aria-label="Speicher-Limit in MB"
             aria-invalid={invalid || undefined}
-            aria-describedby={hintShown ? 'offline-limit-error' : undefined}
+            aria-describedby={hint ? 'offline-limit-error' : undefined}
             className="h-8 min-h-8 w-16 px-2 text-right tabular-nums touch:h-10"
           />
           <span aria-hidden className="text-muted-foreground">
@@ -342,7 +350,7 @@ function LimitField({
       {children}
       {/* Always mounted so the live region announces; empty:-mt-2 takes back the gap while there is no hint. */}
       <p id="offline-limit-error" aria-live="polite" className="text-sm text-destructive empty:-mt-2">
-        {hintShown && LIMIT_RANGE}
+        {hint && LIMIT_RANGE}
       </p>
     </div>
   )
@@ -351,7 +359,8 @@ function LimitField({
 const syncedFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
 
 // „Jetzt synchronisieren“: the same sync as at start and reconnect; it skips itself in the background or on a
-// connection the „Laden“ setting excludes, which the row then says.
+// connection the „Laden“ setting excludes, which the row then says. The help text follows OfflineSync.tsx (triggers;
+// the Wi-Fi switch is native only) and sync.ts (upload before download, each gated by its setting).
 function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => void }) {
   const queue = useOfflineQueue()
   const [syncedAt, setSyncedAt] = useState<number | undefined>(undefined)
@@ -412,11 +421,17 @@ function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => vo
         size="sm"
         className="touch:h-10"
         disabled={disabled || state === 'running'}
+        aria-describedby="offline-sync-help"
         onClick={() => void onSync()}
       >
         {state === 'running' && <Spinner className="size-4" />}
         Jetzt synchronisieren
       </Button>
+      <p id="offline-sync-help" className="basis-full text-sm text-muted-foreground">
+        Foodly gleicht automatisch ab: beim Start, wenn die Verbindung zurückkommt und in der App beim Wechsel ins WLAN.
+        Zuerst werden deine Änderungen hochgeladen, dann die gespeicherten Rezepte aktualisiert. „Jetzt synchronisieren“
+        macht beides sofort. „Laden“ und „Hochladen“ legen fest, ob das auch über mobile Daten passiert.
+      </p>
     </div>
   )
 }
