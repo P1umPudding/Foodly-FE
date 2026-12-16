@@ -536,3 +536,44 @@ describe('TagTextField in the phone IngredientSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 })
+
+describe('a space behind a chip (#687)', () => {
+  // As a browser types it: a text node of its own appears behind the chip, the caret inside it.
+  const typeAtCaret = (field: HTMLElement, data: string) => {
+    const at = getOffsets(field)!.end
+    const el = field
+    const sel = el.ownerDocument.getSelection()!
+    const range = sel.getRangeAt(0)
+    const holder = range.startContainer
+    let node: Text
+    let offset: number
+    if (holder.nodeType === Node.TEXT_NODE) {
+      node = holder as Text
+      offset = range.startOffset
+    } else {
+      node = document.createTextNode('')
+      el.insertBefore(node, el.childNodes[range.startOffset] ?? null)
+      offset = 0
+    }
+    node.insertData(offset, data)
+    sel.setBaseAndExtent(node, offset + data.length, node, offset + data.length)
+    fireEvent.input(field, { inputType: 'insertText', data })
+    return at
+  }
+
+  it('types a space and then more text behind a chip at the end', () => {
+    const { field } = setup('Mit {Vegan}', { multiline: true })
+    caretAt(field, 'Mit {Vegan}'.length)
+    typeAtCaret(field, ' ')
+    expect(fieldText(field)).toBe('Mit {Vegan} ')
+    typeAtCaret(field, 'a')
+    expect(fieldText(field)).toBe('Mit {Vegan} a')
+  })
+
+  it('types a space between a chip and the text behind it', () => {
+    const { field } = setup('{Vegan}und', { multiline: true })
+    caretAt(field, '{Vegan}'.length)
+    typeAtCaret(field, ' ')
+    expect(fieldText(field)).toBe('{Vegan} und')
+  })
+})
