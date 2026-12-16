@@ -39,10 +39,21 @@ const SIDEBAR_WIDTH = {
     shellVar: '[--shell-left:calc(4rem+env(safe-area-inset-left))]',
   },
 }
-// --site-nav-h: header height incl. the top inset, which the list's group headers stick under; the desktop value is
-// the :root default.
-const PHONE_SHELL_VAR = '[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]'
-const TAB_BAR_SHELL_VAR = '[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]'
+// --site-nav-h (header height incl. the top inset, which the list's group headers stick under) and --shell-bottom
+// (tab bar) live on <html>, not on the shell: the root scroller's scroll-padding reads them too, so a focused field
+// scrolls clear of the header and tab bar (#652). The shell only flags the layout; styles.css holds the values (the
+// desktop header height is the :root default).
+function useShellRootFlags(phone: boolean, tabBar: boolean) {
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-shell-phone', phone)
+    root.toggleAttribute('data-shell-tabbar', tabBar)
+    return () => {
+      root.removeAttribute('data-shell-phone')
+      root.removeAttribute('data-shell-tabbar')
+    }
+  }, [phone, tabBar])
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const isDesktop = useIsDesktop()
@@ -57,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The editor takes the whole phone screen: no tab bar there (#218), so the page gets the bottom edge.
   const tabBar = !isDesktop && subpage !== 'editor'
   useScrollTopOnPush(pathname)
+  useShellRootFlags(!isDesktop, tabBar)
   // Only the content springs at the page's ends; header and tab bar stay put (#628).
   const rubberBand = useRubberBand<HTMLElement>(useCoarsePointer())
 
@@ -85,13 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <TimerPanelProvider>
       <PageHeaderContext.Provider value={headerSlot}>
-        <div
-          className={cn(
-            'flex min-h-screen bg-background text-foreground',
-            isDesktop ? sidebar.shellVar : PHONE_SHELL_VAR,
-            tabBar && TAB_BAR_SHELL_VAR,
-          )}
-        >
+        <div className={cn('flex min-h-screen bg-background text-foreground', isDesktop && sidebar.shellVar)}>
           {isDesktop && (
             <Sidebar collapsed={collapsed} onCollapsedChange={setSidebarCollapsed} widthClass={sidebar.width} />
           )}

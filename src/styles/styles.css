@@ -182,9 +182,17 @@
        (see .font-display). Kept as its own token so it stays swappable. */
     --font-display: var(--font-sans);
     /* Height of the sticky site header incl. the top safe-area inset (desktop; AppShell
-       sets the phone value on the shell root) — the list's category headers stick right
+       sets the phone value on <html>) — the list's category headers stick right
        beneath it. */
     --site-nav-h: calc(3.75rem + env(safe-area-inset-top));
+  }
+  /* AppShell flags <html> (not its own wrapper) so scroll-padding below sees the same values. --shell-bottom is
+     unset without the tab bar: read it as var(--shell-bottom, 0px). */
+  html[data-shell-phone] {
+    --site-nav-h: calc(3.5rem + env(safe-area-inset-top));
+  }
+  html[data-shell-tabbar] {
+    --shell-bottom: calc(4rem + env(safe-area-inset-bottom));
   }
   html {
     -webkit-text-size-adjust: 100%;
@@ -193,6 +201,10 @@
        mx-auto-centred layout sideways. (No-op where scrollbars overlay, e.g. macOS
        default.) */
     scrollbar-gutter: stable;
+    /* A field focused by the keyboard (or scrolled into view) must land between the sticky header and the tab bar,
+       not under them (#652). The browser doesn't know the sticky header, only this. */
+    scroll-padding-top: calc(var(--site-nav-h) + 0.5rem);
+    scroll-padding-bottom: var(--shell-bottom, 0px);
   }
   body {
     margin: 0;
