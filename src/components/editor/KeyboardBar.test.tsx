@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Input, TooltipProvider } from '@postxl/ui-components'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KeyboardBar } from './KeyboardBar'
 import { TagTextField } from './TagTextField'
 import { setOffsets } from './tagFieldDom'
@@ -12,6 +12,7 @@ import { fieldText } from '../../test/tagField'
 import type { Tag } from '../../api/protocol'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
+afterAll(() => vi.unstubAllEnvs())
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => {
     const list: Tag[] = [
