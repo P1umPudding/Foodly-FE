@@ -1,6 +1,7 @@
 // Grams for an amount of a catalog ingredient (#532/#550), for nutrition and the glossary. Order: the entry's own
 // unit weight, metric units (volume only through the density), spoons and cups through the density, pieces through
-// the piece weight; anything else has no conversion. Null always means "unknown", never 0.
+// the piece weight (a Stange counts as one piece unless the entry has its own Stange weight, #616); anything else has
+// no conversion. Null always means "unknown", never 0.
 import { unitKey } from './unitKey'
 import type { Ingredient } from '../api/protocol'
 
@@ -19,7 +20,7 @@ export function gramsPerUnit(unit: string | null, entry: Convertible): number | 
   if (key in MASS) return MASS[key]
   const ml = VOLUME_ML[key] ?? SPOON_ML[key]
   if (ml !== undefined) return entry.densityGPerMl === null ? null : ml * entry.densityGPerMl
-  if (key === 'st') return entry.pieceWeightG
+  if (key === 'st' || key === 'stange') return entry.pieceWeightG
   return null
 }
 

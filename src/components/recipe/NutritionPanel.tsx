@@ -1,4 +1,4 @@
-import { NUTRIENT_LABELS, formatNutrient, nutritionView } from '../../nutrition/compute'
+import { NUTRIENT_LABELS, formatNutrient, missingCount, nutritionView } from '../../nutrition/compute'
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { ErrorState } from '../StateCard'
 import type { Recipe } from '../../api/protocol'
@@ -26,6 +26,8 @@ export function NutritionPanel({
       />
     )
   const nothing = view.source === 'computed' && view.counted === 0
+  const { unconvertible, freeText, noAmount, noValues } = view.missing
+  const total = missingCount(view.missing)
 
   return (
     <div className="mt-3 text-sm">
@@ -62,13 +64,25 @@ export function NutritionPanel({
       <p className="mt-2 text-xs text-muted-foreground">
         {view.source === 'recipe' ? 'Angaben der Quelle.' : 'Richtwerte, aus den Zutaten berechnet.'}
       </p>
-      {view.missing.length > 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {nothing
-            ? 'Nicht berechenbar'
-            : `Ohne ${view.missing.length} ${view.missing.length === 1 ? 'Zutat' : 'Zutaten'} berechnet`}
-          : {view.missing.join(', ')}
-        </p>
+      {total > 0 && (
+        <div className="mt-1 flex flex-col gap-0.5">
+          <p className="text-xs text-muted-foreground">
+            {nothing ? 'Nicht berechenbar' : `Ohne ${total} ${total === 1 ? 'Zutat' : 'Zutaten'} berechnet`}
+          </p>
+          {unconvertible.length > 0 && (
+            <p className="text-xs text-foreground">
+              Nicht umrechenbar:{' '}
+              {unconvertible.map((m) => (m.quantity ? `${m.name} (${m.quantity})` : m.name)).join(', ')}
+            </p>
+          )}
+          {freeText.length > 0 && <p className="text-xs text-foreground">Nicht im Katalog: {freeText.join(', ')}</p>}
+          {noAmount.length > 0 && (
+            <p className="text-xs text-muted-foreground">Ohne Mengenangabe: {noAmount.join(', ')}</p>
+          )}
+          {noValues.length > 0 && (
+            <p className="text-xs text-muted-foreground">Ohne Nährwerte im Katalog: {noValues.join(', ')}</p>
+          )}
+        </div>
       )}
     </div>
   )

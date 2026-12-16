@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { computeNutrition, formatNutrient, nutrientLine, nutritionView, type CatalogById } from './compute'
+import {
+  computeNutrition,
+  formatNutrient,
+  missingCount,
+  nutrientLine,
+  nutritionView,
+  type CatalogById,
+} from './compute'
 import { ingredient } from '../test/ingredients'
 import type { Recipe, RecipeIngredient } from '../api/protocol'
 
@@ -68,12 +75,20 @@ describe('computeNutrition', () => {
   })
 
   it('lists the lines it left out once, without tag braces (AC3)', () => {
-    expect(computeNutrition(fixture, catalog).missing).toEqual(['Vanillezucker', 'etwas Vegan Liebe'])
+    expect(computeNutrition(fixture, catalog).missing).toEqual({
+      unconvertible: [],
+      freeText: ['etwas Vegan Liebe'],
+      noAmount: [],
+      noValues: ['Vanillezucker'],
+    })
   })
 
   it('leaves out lines whose entry is missing from the catalog, or whose unit has no conversion', () => {
     const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(99, '1', null), line(1, '1', 'Bund')] }] }
-    expect(computeNutrition(recipe, catalog)).toMatchObject({ counted: 0, missing: ['Alt', 'Mehl (Type 405)'] })
+    expect(computeNutrition(recipe, catalog)).toMatchObject({
+      counted: 0,
+      missing: { noValues: ['Alt'], unconvertible: [{ name: 'Mehl (Type 405)', quantity: expect.any(String) }] },
+    })
   })
 
   it('counts a single unknown value as 0 without leaving the line out', () => {
@@ -82,7 +97,61 @@ describe('computeNutrition', () => {
       5: ingredient(5, 'Quark', { pieceWeightG: 100, nutritionPer100g: nutrition(70, 0.2, 4, 12) }),
     }
     const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(5, '1', null)] }] }
-    expect(computeNutrition(recipe, partial)).toMatchObject({ counted: 1, missing: [], base: { kcal: 70, salt: 0 } })
+    expect(computeNutrition(recipe, partial)).toMatchObject({
+      counted: 1,
+      missing: { unconvertible: [], freeText: [], noAmount: [], noValues: [] },
+      base: { kcal: 70, salt: 0 },
+    })
+  })
+
+  it('sorts the left-out lines by cause, the unconvertible one with its quantity as written (#616)', () => {
+    const cat: CatalogById = {
+      ...catalog,
+      5: ingredient(5, 'Frühlingszwiebel', { nutritionPer100g: nutrition(30, 0, 5, 2) }),
+      6: ingredient(6, 'Pfeffer', { nutritionPer100g: nutrition(250, 3, 40, 10) }),
+    }
+    const recipe = {
+      sections: [
+        {
+          id: 1,
+          name: null,
+          steps: [],
+          ingredients: [
+            line(5, '4', 'Stangen'),
+            line(null, null, null, 'Gemüsebrühe'),
+            line(6, null, null),
+            line(4, '1', 'Päckchen'),
+            line(5, '4', 'Stangen'),
+          ],
+        },
+      ],
+    }
+    const { missing } = computeNutrition(recipe, cat)
+    expect(missing).toEqual({
+      unconvertible: [{ name: 'Frühlingszwiebel', quantity: '4 Stangen' }],
+      freeText: ['Gemüsebrühe'],
+      noAmount: ['Pfeffer'],
+      noValues: ['Vanillezucker'],
+    })
+    expect(missingCount(missing)).toBe(4)
+  })
+
+  it('counts a Stange as a piece: 4 Stangen of an entry with a piece weight, its own Stange weight first (#616)', () => {
+    const stalk = ingredient(5, 'Frühlingszwiebel', { pieceWeightG: 15, nutritionPer100g: nutrition(100, 0, 0, 0) })
+    const own = ingredient(5, 'Frühlingszwiebel', {
+      pieceWeightG: 15,
+      unitWeights: [{ unit: 'Stange', grams: 20 }],
+      nutritionPer100g: nutrition(100, 0, 0, 0),
+    })
+    const leek = ingredient(5, 'Lauch', { nutritionPer100g: nutrition(100, 0, 0, 0) })
+    const recipe = (id: number) => ({
+      sections: [{ id: 1, name: null, steps: [], ingredients: [line(id, '4', 'Stangen')] }],
+    })
+    expect(computeNutrition(recipe(5), { 5: stalk }).base.kcal).toBe(60)
+    expect(computeNutrition(recipe(5), { 5: own }).base.kcal).toBe(80)
+    const unknown = computeNutrition(recipe(5), { 5: leek })
+    expect(unknown.counted).toBe(0)
+    expect(unknown.missing.unconvertible).toEqual([{ name: 'Lauch', quantity: '4 Stangen' }])
   })
 
   it('converts volume through the density', () => {

@@ -50,7 +50,8 @@ describe('NutritionSection', () => {
     // 200 g Mehl = 696 kcal for 2 portions (348 kcal per 100 g in the catalog); computed values carry "≈".
     expect(screen.getByText('≈ 348 kcal')).toBeTruthy()
     expect(screen.getByText('≈ 696 kcal')).toBeTruthy()
-    expect(screen.getByText(/Ohne 1 Zutat berechnet: Vanillezucker/)).toBeTruthy()
+    expect(screen.getByText('Ohne 1 Zutat berechnet')).toBeTruthy()
+    expect(screen.getByText('Ohne Nährwerte im Katalog: Vanillezucker')).toBeTruthy()
   })
 
   it('shows the source values with their hint', async () => {
@@ -77,7 +78,47 @@ describe('NutritionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
 
     expect(await screen.findByText('Keine Nährwerte berechenbar.')).toBeTruthy()
-    expect(screen.getByText(/Nicht berechenbar: Gewürz X/)).toBeTruthy()
+    expect(screen.getByText('Nicht berechenbar')).toBeTruthy()
+    expect(screen.getByText('Ohne Nährwerte im Katalog: Gewürz X')).toBeTruthy()
+  })
+
+  it('names every cause on its own line, the fixable ones highlighted, in order, without empty groups (#616)', async () => {
+    const free = { id: 9, ingredient: null, text: 'Gemüsebrühe', amount: '1', amountPrefix: null, unit: 'Würfel' }
+    render(
+      <NutritionSection
+        recipe={{
+          ...recipe,
+          sections: [
+            {
+              ...recipe.sections[0],
+              ingredients: [
+                ingredient(1, 'Mehl', '200', 'g'),
+                ingredient(1, 'Mehl', '3', 'Stangen'),
+                free,
+                ingredient(1, 'Mehl', null, null),
+                ingredient(2, 'Vanillezucker', '1', 'Päckchen'),
+              ],
+            },
+          ],
+        }}
+        factor={1}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
+
+    const total = await screen.findByText('Ohne 3 Zutaten berechnet')
+    const lines = [...total.parentElement!.children]
+    expect(lines.map((n) => n.textContent)).toEqual([
+      'Ohne 3 Zutaten berechnet',
+      'Nicht umrechenbar: Mehl (3 Stangen)',
+      'Nicht im Katalog: Gemüsebrühe',
+      'Ohne Mengenangabe: Mehl',
+      'Ohne Nährwerte im Katalog: Vanillezucker',
+    ])
+    expect(lines[1].className).toContain('text-foreground')
+    expect(lines[2].className).toContain('text-foreground')
+    expect(lines[3].className).toContain('text-muted-foreground')
+    expect(lines[4].className).toContain('text-muted-foreground')
   })
 
   it('offers a retry instead of computing when the catalog failed to load', async () => {
