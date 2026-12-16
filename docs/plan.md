@@ -112,6 +112,22 @@ Backups, FE-Deploy. Danach die Backend-Funktionen aus `backend-questions.md` (#1
 #28 → B21–B24), die die backend-blockierten FE-Issues entsperren.
 Details je Phase in `phases/`.
 
+**Stand 2026-12-16:** Fork-Backend v0.3.0 ist auf Prod (Fork-PR #24: Viertel-Bewertungen, Kopie mit Inhalt,
+Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags, Passwort ändern, Konflikterkennung
+409). FE und Backend laufen auf der Oracle-VM, das FE deployt über `production` (ADR 0007). Neue Blöcke vom 16.12.
+(alle als Issues, Reihenfolge beim Dispatcher):
+- **Gruppen und Teilen neu** (Daniel): Freigabe an Gruppen mit Rolle, Teilrechte, öffentliche Links (BE #598 → #599
+  → #515, FE #600, #516). Löst „Gruppen ↔ Rezepte“ unten.
+- **Admin-Seite** (Personen, Gruppen, Einladungen; Admins per `ADMIN_EMAILS`): BE #602, FE #603.
+- **Zutaten-Katalog:** Alias statt Katalogname anzeigen und Freitext beim Speichern verknüpfen (#607/#608), neue
+  Aliase (#612), gesättigte Fettsäuren (#618/#619), Freitext markieren (#606), Popover am Namen (#615),
+  Nährwert-Anzeige (#616, #617).
+- **Delta-Sync offline** (BE #624, FE #625/#626), **Portionen-Modell** (#633–#635), **Datenschutz-Seite** (#623).
+- **Anlegen, Import und Export** (Daniel): Menü „Neues Rezept“ #644, „Teilen an Foodly“ #645, Export #646, Import aus
+  Datei #647.
+- Handy-Feinschliff: Menüs als Sheet #597, Überscrollen #628, Tab-Leiste und Kopfzeile #629, Start-Kategorien #631,
+  Lightbox #613/#614, Editor #637/#638/#641/#642/#643, Autofokus #639, Ziehen #630, Offline-Speicher #640.
+
 ---
 
 ## Phase 0 — Datenaufbereitung  (Querschnitt) ✅ erledigt
@@ -189,11 +205,11 @@ Protokoll-Fragen").
 
 → Volle Spezifikation: `phases/phase-3-koch-modus.md`
 
-## Phase 4 — Rezepte bearbeiten  (größtenteils erledigt)
+## Phase 4 — Rezepte bearbeiten  ✅ erledigt
 
-Anlegen, Editieren (mit Autosave), Kopieren und Löschen (#36) laufen gegen das
-Backend, Rating als Stub (#35). Offen für die Alpha: Kategorien verwalten,
-Teilen (Stub), Tag-Picker. Siehe „Meilenstein Alpha“.
+Anlegen, Editieren (mit Autosave), Kopieren und Löschen laufen gegen das Backend, ebenso Bewertung, Kategorien
+verwalten, Teilen (#480) und der Tag-Picker mit freien Tags (#568/#569/#570). Nacharbeiten laufen als Issues
+(Stand 16.12. u. a. Kategorien im Editor #637, Schrittfelder #638).
 
 - Formular für Rezept (Sections, Zutaten, Schritte).
 - Kopie erstellen (Rezept-Kopie, bei der man selbst owner wird).
@@ -242,13 +258,14 @@ Timer-Dauer über drei Rollen Std/Min/Sek (bis 99:59:59) mit Text-Eingabe statt 
 Fehlerzustände ohne „HTTP 500“: feste deutsche Texte für Verbindungs- und Serverfehler (`userErrorText` in
 `src/api/http.ts`), Tag-/Zutaten-Katalogfehler mit „Erneut versuchen“ in Filter und Tag-Auswahl **#454**.
 
-## Phase 5 — Dashboard / Startseite  (braucht Backend)
+## Phase 5 — Dashboard / Startseite  ✅ erledigt
 
 Überblicks-Startseite mit Kacheln. Spec: `docs/superpowers/specs/2026-07-07-phase-5-dashboard-app-restructure-design.md`
 (rev. 3, 2026-11-12), Issues D1–D4 in `docs/superpowers/plans/2026-11-12-phase-5-dashboard.md`. Der Rest dieses
 Abschnitts ist der Stand von rev. 2. `createdAt`/`updatedAt` liefert das Backend inzwischen (G1);
 umsetzbar sind App-Shell, Dashboard (Kategorien, eigene kürzlich erstellte, „Jump back in"),
-Routing `/` → Dashboard, `/recipes` → Liste. **Blockiert:** „kürzlich hinzugefügt" (Backend #14).
+Routing `/` → Dashboard, `/recipes` → Liste. „Kürzlich hinzugefügt“ ist als „Geteilt mit dir“ umgesetzt (#251, nach
+`accessSince`), „Zuletzt bearbeitet“ mit Server-Sortierung (#250, #369).
 **Gruppen** laufen seit #481 gegen REST (Backend im Fork, #479): Abschnitt auf Start mit „Neue Gruppe“, Gruppenseite
 `/groups/:id` mit den Rezepten, die mit allen Mitgliedern geteilt sind (F1 a), Bearbeiten und Löschen für den Besitzer.
 
@@ -325,6 +342,9 @@ Basis-Version für Konflikt-Erkennung). Also nicht „unmöglich", nur Extra-
 Modellierung — Details klären wir, wenn die Phase dran ist.
 
 ## Phase 9 — Weitere Daten & Funktionen
+
+**Stand 2026-12-16:** Notizen, Kommentare, Glossar und Nährwerte laufen gegen das Backend (Nährwerte aus dem
+Zutaten-Katalog, #530–#532, #550). Offen: siehe „Geplant, aber noch ohne Issue“.
 
 Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
 - **Persönliche Notizen** an Rezepten (privat pro User). Platzhalter (#348): „Meine Notiz“ auf der Detailseite, lesend im Koch-Modus; seit #478 im Backend. Nacharbeiten (#361): Skeleton beim Laden, Ladefehler mit „Erneut versuchen“, `SectionTitle`/`NoteText`.
@@ -411,24 +431,18 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 ### Daten-/Protokoll-Fragen (mit Backend klären)
 
-- **Timestamps fehlen** (`createdAt`, „added-at" pro viewer/editor) — blockiert
-  das Dashboard (Phase 5: „kürzlich erstellt / hinzugefügt").
-- **`Recipe.updatedAt`** (zusätzlich zu `createdAt`): soll nur Änderungen am
-  *eigentlichen Rezept* (Inhalt) abbilden — **nicht** Änderungen an
-  viewers/editors/Sharing.
+- ~~Timestamps fehlen~~: erledigt (`createdAt`, `updatedAt`, `myAccessSince`).
+- ~~`Recipe.updatedAt`~~: erledigt, nur Inhaltsänderungen (Grundlage der Konflikterkennung #557). Für den Delta-Sync
+  kommt `syncVersion` dazu (#624).
 - **`userCategory` Icon:** Kategorien könnten ein Icon bekommen (`icon?`, darf
   fehlen / `undefined`).
 - **Notification-/Activity-Feed nötig**, um zu erfahren, wenn man irgendwo
   hinzugefügt wurde (liefert auch das „added-at" oben). DB-Modellierung noch
   offen — gemeinsam besprechen.
-- **Gruppen ↔ Rezepte (zeitnah überdenken):** Rezepte werden *nicht* direkt an
-  eine Gruppe geteilt; Idee war, beim Teilen alle Gruppenmitglieder
-  vorauszuwählen. Aber: fügt man später jemanden zur Gruppe hinzu, ist er
-  *nicht* automatisch in den vorher geteilten Rezepten → Modell nochmal
-  durchdenken.
+- ~~Gruppen ↔ Rezepte~~: entschieden am 16.12. (Daniel): Rezepte werden mit Gruppen geteilt, Zugriff haben die
+  aktuellen Mitglieder (#598–#600).
 - **`tagId = name`:** Tag-Identität *ist* der Anzeigename → Umbenennen bräche
-  alle Referenzen (war nicht eingeplant). Falls Tags je editierbar werden,
-  stabile id getrennt vom Label nötig.
+  alle Referenzen. Wird akut mit „Umbenennen/Zusammenführen“ in der Admin-App (#529, geparkt).
 - **`UserRating` ist DB-only:** wird im Frontend nie direkt geholt (nur
   `recipe.rating` kommt mit). Gehört damit nicht in den Wire-Vertrag
   (`protocol.ts`) → entfernen bzw. als backend-only behandeln.
@@ -441,3 +455,24 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
   sollen. **Platzhalter** bis Backend-`Step.duration` (B10): Dauer aus dem
   Schritt-Text (`parseDurations`, Chips seit #29, Formen abgesichert in #353).
   (Siehe Phase 3 / `phases/phase-3-koch-modus.md`, „Bewusst nicht …".)
+
+---
+
+## Geplant, aber noch ohne Issue  (Stand 2026-12-16)
+
+Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) kein offenes Issue:
+
+- **Foto-Import mit echter Texterkennung:** „Rezept aus Foto“ (#359) ist nur die Prüf-Ansicht; im REST-Modus liefert
+  `foodly.recognizeRecipe` ein leeres Ergebnis (Stub, „Demo“). Geplant war OCR im Backend (PaddleOCR, Daniel 18.11.);
+  das Backend hat dafür noch nichts.
+- **Timer in Rezeptschritten:** strukturierte Schritte mit Dauer (Backend `Step.duration`, B10); heute nur die aus dem
+  Text erkannten Zeit-Chips.
+- **Benachrichtigungen / Aktivitäten** („X hat ein Rezept mit dir geteilt“): Modell nicht besprochen.
+- **Kategorie-Icons** (`userCategory.icon`): Idee.
+- **App-Store-Veröffentlichung** (Phase 7, Block E3) und **iOS-Builds**: bisher nur Android-APK und PWA.
+- **Live-Bearbeitung** über WebSocket (`socket.ts` reserviert): nicht geplant.
+- **`UserRating` aus `protocol.ts` entfernen** (DB-only, steht dort nur auskommentiert): Aufräumen.
+
+Geparkt bzw. offen mit Issue: #529 Analyse-App (Aufteilung offen), #533, #424, #368, #521, #396/#413, Tech-Debt #456,
+followups #462, #472, #486, #487, #489–#491, PWA #408, Gerätetest #395.
+
