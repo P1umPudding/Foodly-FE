@@ -429,6 +429,39 @@ describe('TagTextField · Chips (#570)', () => {
     expect(fieldText(field)).toBe('a')
   })
 
+  it('keeps a # pick tapped while an IME still composes the query', () => {
+    const { field } = setup()
+    fireEvent.compositionStart(field)
+    type(field, '#veg')
+    fireEvent.click(screen.getByRole('option', { name: 'Vegan' }))
+    expect(fieldText(field)).toBe('{Vegan}')
+    // The keyboard's late compositionend must not bring `#veg` back.
+    fireEvent.compositionEnd(field)
+    expect(fieldText(field)).toBe('{Vegan}')
+  })
+
+  it('„als Wort“ of a tag without an icon, already a word, changes nothing', async () => {
+    const { field, onValueChange } = setup('{Scharf}')
+    fireEvent.click(
+      within(await openChipMenu(chip('Tag Scharf, als Wort'))).getByRole('menuitemradio', { name: 'als Wort' }),
+    )
+    expect(fieldText(field)).toBe('{Scharf}')
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('a disabled field takes no paste and its chips do nothing', () => {
+    const onValueChange = vi.fn()
+    render(<TagTextField aria-label="Zusatz" disabled value="a {Vegan}" onValueChange={onValueChange} />, {
+      wrapper: TooltipProvider,
+    })
+    const field = screen.getByRole('textbox', { name: 'Zusatz' })
+    fireEvent.paste(field, { clipboardData: clipboard({ 'text/plain': 'x' }) })
+    const button = chip('Tag Vegan, als Symbol')
+    expect(button.tabIndex).toBe(-1)
+    fireEvent.keyDown(button, { key: 'Backspace' })
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
   it('refuses input inside a disabled fieldset', () => {
     render(
       <fieldset disabled>
@@ -437,6 +470,19 @@ describe('TagTextField · Chips (#570)', () => {
       { wrapper: TooltipProvider },
     )
     expect(beforeInput(screen.getByRole('textbox', { name: 'Titel' }), 'insertText')).toBe(false)
+  })
+
+  it('leaves the chips and undo of a field in a disabled fieldset alone', () => {
+    const onValueChange = vi.fn()
+    render(
+      <fieldset disabled>
+        <TagTextField aria-label="Titel" value="{Vegan}" onValueChange={onValueChange} />
+      </fieldset>,
+      { wrapper: TooltipProvider },
+    )
+    fireEvent.keyDown(chip('Tag Vegan, als Symbol'), { key: 'Delete' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Titel' }), { key: 'z', ctrlKey: true })
+    expect(onValueChange).not.toHaveBeenCalled()
   })
 })
 

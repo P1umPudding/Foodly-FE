@@ -130,6 +130,7 @@ export function TagTextField({
   const history = useRef<History>(newHistory(value))
   const composing = useRef(false)
   const composition = useRef(0)
+  const skipCompositionEnd = useRef(false)
   const [chips, setChips] = useState<HTMLElement[]>([])
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
@@ -223,8 +224,21 @@ export function TagTextField({
     onValueChange(next)
   }
 
+  // A disabled fieldset (the editor while creating) disables inputs, not a contenteditable: the field refuses itself.
+  const locked = () => !!disabled || !!fieldRef.current?.closest('fieldset[disabled]')
+
+  // An edit of ours ends a running IME composition: the DOM is drawn anew, and the compositionend that may still come
+  // must not read the old composed text back over it (a `#` pick tapped while Gboard composes the query).
+  const endComposition = () => {
+    if (!composing.current) return
+    composing.current = false
+    skipCompositionEnd.current = true
+  }
+
   // Replaces the value through the string; the DOM follows on the next render, the caret lands at `at`.
   const edit = (next: string, at: number, { focus = false } = {}) => {
+    if (locked()) return
+    endComposition()
     if (next === value) {
       const el = fieldRef.current
       if (!el) return
@@ -241,7 +255,8 @@ export function TagTextField({
   const travel = (step: -1 | 1) => {
     const h = history.current
     const target = h.stack[h.index + step]
-    if (!target) return
+    if (!target || locked()) return
+    endComposition()
     h.index += step
     h.kind = ''
     pendingCaret.current = { value: target.value, caret: target.caret, focus: false }
@@ -305,9 +320,6 @@ export function TagTextField({
     },
   }
 
-  // A disabled fieldset (the editor while creating) disables inputs, not a contenteditable: the field refuses itself.
-  const locked = () => !!fieldRef.current?.closest('fieldset[disabled]')
-
   // Native: React's onBeforeInput is the old `textInput` event and has no inputType.
   const beforeInput = useRef<(e: InputEvent) => void>(() => {})
   beforeInput.current = (e: InputEvent) => {
@@ -359,14 +371,14 @@ export function TagTextField({
   useEffect(() => {
     const label = labelledBy ? document.getElementById(labelledBy) : null
     const el = fieldRef.current
-    if (!label || !el) return
+    if (!label || !el || disabled) return
     const onClick = () => {
       el.focus()
       setOffsets(el, readValue(el).length)
     }
     label.addEventListener('click', onClick)
     return () => label.removeEventListener('click', onClick)
-  }, [labelledBy])
+  }, [labelledBy, disabled])
 
   // Reads what the browser typed. Typing within one second (or one IME composition, a word on a phone) is one undo step.
   const absorb = (kind: string) => {
@@ -510,21 +522,27 @@ export function TagTextField({
           track()
         }}
         onBlur={(e) => {
+          // An IME that lost the field without a compositionend must not keep the value from being drawn.
+          composing.current = false
           setFocused(false)
           setNav(null)
           onBlur?.(e)
         }}
         onCompositionStart={() => {
           composing.current = true
+          skipCompositionEnd.current = false
           composition.current++
         }}
         // No pause while composing: Android keyboards compose every word, the list would hide while the query is typed.
         onCompositionEnd={() => {
           composing.current = false
-          absorb(`compose${composition.current}`)
+          if (skipCompositionEnd.current) skipCompositionEnd.current = false
+          else absorb(`compose${composition.current}`)
         }}
       />
-      {chips.map((chip) => createPortal(<FieldChip chip={chip} actions={chipActions} />, chip, chipKey(chip)))}
+      {chips.map((chip) =>
+        createPortal(<FieldChip chip={chip} actions={chipActions} disabled={!!disabled} />, chip, chipKey(chip)),
+      )}
       {!disabled && (
         <TagInsertButton
           multiline={multiline}
@@ -574,7 +592,7 @@ type ChipActions = {
 // The chip's face, rendered into the span renderValue made: the menu trigger itself, so the menu needs no anchor.
 // `{X}` of a tag with an icon shows icon and name („als Symbol“); `{!X}` and tags without an icon show the name
 // („als Wort“, as TagText); a tag the catalog doesn't know is outlined dashed.
-function FieldChip({ chip, actions }: { chip: HTMLElement; actions: ChipActions }) {
+function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: ChipActions; disabled: boolean }) {
   const { byId } = useTags()
   const token = chip.getAttribute(CHIP) ?? ''
   const [, bang, id] = /^\{(!?)([^{}]+)\}$/.exec(token) ?? ['', '', token]
@@ -584,6 +602,7 @@ function FieldChip({ chip, actions }: { chip: HTMLElement; actions: ChipActions 
   const label = `Tag ${id}, ${!tag ? 'unbekannt' : asSymbol ? 'als Symbol' : 'als Wort'}`
 
   const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (disabled) return
     if (e.key === 'Backspace' || e.key === 'Delete') {
       e.preventDefault()
       actions.remove(chip)
@@ -595,10 +614,10 @@ function FieldChip({ chip, actions }: { chip: HTMLElement; actions: ChipActions 
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger asChild disabled={disabled}>
         <span
           role="button"
-          tabIndex={0}
+          tabIndex={disabled ? -1 : 0}
           aria-label={label}
           onKeyDown={onKeyDown}
           className={cn(
@@ -617,7 +636,10 @@ function FieldChip({ chip, actions }: { chip: HTMLElement; actions: ChipActions 
           <>
             <DropdownMenuRadioGroup
               value={asSymbol ? 'symbol' : 'word'}
-              onValueChange={(v) => actions.setToken(chip, v === 'word' ? `{!${id}}` : `{${id}}`)}
+              onValueChange={(v) => {
+                // Radix reports the active item too; „als Wort“ of a tag without an icon must not become `{!X}`.
+                if ((v === 'symbol') !== asSymbol) actions.setToken(chip, v === 'word' ? `{!${id}}` : `{${id}}`)
+              }}
             >
               <DropdownMenuRadioItem value="word">als Wort</DropdownMenuRadioItem>
               {hasIcon && <DropdownMenuRadioItem value="symbol">als Symbol</DropdownMenuRadioItem>}
