@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetail } from './RecipeDetail'
@@ -161,7 +161,6 @@ describe('RecipeDetail Link teilen (#513)', () => {
   })
 
   it.each([
-    ['owner', recipe()],
     ['editor', recipe({ owner: 2, editors: [1] })],
     ['viewer', recipe({ owner: 2, viewers: [1] })],
   ])('copies the web link for the %s on the desktop', async (_role, r) => {
@@ -173,11 +172,27 @@ describe('RecipeDetail Link teilen (#513)', () => {
     const link = await screen.findByRole('button', { name: 'Link teilen' })
     const copy = screen.getByRole('button', { name: 'Kopie erstellen' })
     expect(link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const share = screen.queryByRole('button', { name: 'Teilen' })
-    if (share) expect(share.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
     fireEvent.click(link)
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://foodly.kolja-kempe.com/recipes/5'))
   })
+
+  it.each([
+    ['desktop', 1200],
+    ['phone', 390],
+  ])(
+    'has no Link teilen in the head for the owner on the %s (#653); it stays in the Teilen dialog',
+    async (_layout, width) => {
+      setViewport(width)
+      vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+      renderDetail()
+      const share = await screen.findByRole('button', { name: 'Teilen' })
+      expect(screen.queryByRole('button', { name: 'Link teilen' })).toBeNull()
+      fireEvent.click(share)
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByRole('button', { name: 'Link teilen' })).toBeTruthy()
+    },
+  )
 
   it('has no Link teilen in a native build without VITE_APP_URL', async () => {
     vi.stubEnv('VITE_APP_URL', '')
@@ -190,7 +205,7 @@ describe('RecipeDetail Link teilen (#513)', () => {
 
   it('is an icon button on the phone', async () => {
     setViewport(390)
-    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ owner: 2, viewers: [1] }))
     renderDetail()
     const link = await screen.findByRole('button', { name: 'Link teilen' })
     expect(link.className).toContain('phone:size-10')
