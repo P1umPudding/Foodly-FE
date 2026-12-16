@@ -53,9 +53,11 @@ async function renderDetail(recipeId: number) {
   await screen.findByRole('heading', { level: 1 }, WAIT)
 }
 
-// The chip links in the row of the "+" trigger, by their visible name (the letter mark is aria-hidden).
+// The chip links in the row of the panel trigger, by their visible name (the letter mark is aria-hidden).
 function chipNames() {
-  const row = screen.getByRole('button', { name: /Kategorien ändern|Zu Kategorie hinzufügen/ }).parentElement!
+  const row = screen.getByRole('button', {
+    name: /^(Kategorien|Kategorien ändern|Zu Kategorie hinzufügen)$/,
+  }).parentElement!
   return within(row)
     .queryAllByRole('link')
     .map((a) =>
@@ -67,18 +69,19 @@ function chipNames() {
 }
 
 async function openPanel() {
-  fireEvent.click(await screen.findByRole('button', { name: /Kategorien ändern|Zu Kategorie hinzufügen/ }, WAIT))
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^(Kategorien|Kategorien ändern|Zu Kategorie hinzufügen)$/ }, WAIT),
+  )
   return screen.findByRole('dialog', { name: 'Kategorien' }, WAIT)
 }
 
 describe('RecipeDetail · Kategorie-Chips', () => {
   it(
-    'shows the categories in order, linked to their list, and an icon-only "+"',
+    'shows the categories in order, linked to their list, and the pencil "Kategorien"',
     async () => {
       await renderDetail(8)
       await waitFor(() => expect(chipNames()).toEqual(['Favoriten', 'Schnelle Küche']), WAIT)
-      const plus = screen.getByRole('button', { name: 'Kategorien ändern' })
-      expect(plus.textContent).toBe('')
+      expect(screen.getByRole('button', { name: 'Kategorien' }).textContent).toBe('Kategorien')
       expect(screen.getByRole('link', { name: 'Favoriten' }).getAttribute('href')).toBe('/categories/1')
     },
     SLOW,

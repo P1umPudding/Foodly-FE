@@ -1,8 +1,9 @@
-// The category row above a recipe's title: one tinted chip per category it sits in, then "+" to add or remove it.
+// The category row above a recipe's title: one tinted chip per category it sits in, then the trigger of the panel
+// that adds and removes them ("+" while there are none, a pencil once there are, so removing is findable).
 // Categories are personal, so this shows for every visible recipe, including foreign ones.
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { cn } from '@postxl/ui-components'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
@@ -111,8 +112,10 @@ function useCategoryAssign(recipeId: RecipeId, list: UserCategory[]): CategoryAs
 export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
   const categories = useCategories()
   const assign = useCategoryAssign(recipe.id, categories.list)
-  const cats = categories.status === 'ready' ? recipeCategories(recipe, categories.list) : []
-  const showText = categories.status === 'ready' && cats.length === 0
+  const ready = categories.status === 'ready'
+  const cats = ready ? recipeCategories(recipe, categories.list) : []
+  const triggerText = !ready ? null : cats.length === 0 ? 'Zu Kategorie hinzufügen' : 'Kategorien'
+  const TriggerIcon = cats.length === 0 ? Plus : Pencil
 
   // Always rendered, also while loading, so the title doesn't jump down once the categories arrive.
   return (
@@ -139,13 +142,13 @@ export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
             variant="outline"
             size="xs2"
             // With its text showing, the text is the name (label in name, WCAG 2.5.3).
-            aria-label={showText ? undefined : 'Kategorien ändern'}
+            aria-label={triggerText ? undefined : 'Kategorien ändern'}
             // Mockup `.add-cat`: 22 px like the chips, dashed in the stronger border. buttonVariants' own dark:
             // border/background would survive the merge, hence the dark: overrides. Phones get the 40 px tap target.
             className="h-5.5 gap-1 rounded-sm border-dashed border-border-strong bg-transparent px-[7px] text-xs font-medium text-muted-foreground shadow-none phone:h-auto phone:min-h-10 dark:border-border-strong dark:bg-transparent"
           >
-            <Plus aria-hidden className="size-3" />
-            {showText && 'Zu Kategorie hinzufügen'}
+            <TriggerIcon aria-hidden className="size-3" />
+            {triggerText}
           </TriggerButton>
         }
         popover={{ align: 'start', className: 'w-72', 'aria-label': 'Kategorien' }}
