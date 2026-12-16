@@ -69,8 +69,7 @@ describe('Group page (mock mode)', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
       await screen.findByRole('heading', { level: 1, name: 'WG' }, WAIT)
 
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { button: 0, ctrlKey: false })
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }, WAIT))
+      fireEvent.click(screen.getByRole('button', { name: 'Gruppe löschen' }))
       const confirm = await screen.findByRole('alertdialog', { name: 'Gruppe löschen?' }, WAIT)
       within(confirm).getByText('Rezepte, die du geteilt hast, bleiben geteilt.')
       fireEvent.click(within(confirm).getByRole('button', { name: 'Löschen' }))
@@ -87,6 +86,7 @@ describe('Group page (mock mode)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Familie' }, WAIT)
       expect(screen.queryByRole('button', { name: 'Bearbeiten' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Gruppe löschen' })).toBeNull()
     },
     SLOW,
   )

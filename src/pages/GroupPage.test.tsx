@@ -19,6 +19,9 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useTags: () => ({ byId: {}, status: 'ready' }),
 }))
 
+const network = vi.hoisted(() => ({ offline: false }))
+vi.mock('../hooks/useOffline', () => ({ useOffline: () => network.offline }))
+
 const group: Group = { id: 4, name: 'WG', owner: 1, members: [2, 3] }
 
 function renderPage(path = '/groups/4') {
@@ -37,6 +40,7 @@ function renderPage(path = '/groups/4') {
 beforeEach(() => {
   setViewport(1200)
   me.id = 1
+  network.offline = false
   vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
 })
 afterEach(() => vi.restoreAllMocks())
@@ -60,6 +64,7 @@ describe('GroupPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'WG' })
     expect(screen.queryByRole('button', { name: 'Bearbeiten' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Gruppe löschen' })).toBeNull()
   })
 
   it('lets the owner rename the group', async () => {
@@ -93,12 +98,40 @@ describe('GroupPage', () => {
     const del = vi.spyOn(foodly, 'deleteGroup').mockResolvedValue()
     renderPage()
     await screen.findByRole('heading', { level: 1, name: 'WG' })
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { button: 0, ctrlKey: false })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    // Its own button: an ⋯ with only „Löschen“ would be a menu with one entry (#520).
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Gruppe löschen' }))
     expect(del).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
     await screen.findByRole('heading', { level: 1, name: 'Start' })
     expect(del).toHaveBeenCalledWith(4)
+  })
+
+  it.each([1200, 390])('returns focus to „Gruppe löschen“ when the dialog is cancelled (width %i)', async (width) => {
+    setViewport(width)
+    vi.spyOn(foodly, 'getGroup').mockResolvedValue(group)
+    renderPage()
+    await screen.findByRole('heading', { level: 1, name: 'WG' })
+    const button = screen.getByRole('button', { name: 'Gruppe löschen' })
+    fireEvent.click(button)
+    fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it('disables „Gruppe löschen“ offline, with the hint', async () => {
+    network.offline = true
+    vi.spyOn(foodly, 'getGroup').mockResolvedValue(group)
+    const del = vi.spyOn(foodly, 'deleteGroup').mockResolvedValue()
+    renderPage()
+    await screen.findByRole('heading', { level: 1, name: 'WG' })
+    const button = screen.getByRole('button', { name: 'Gruppe löschen' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe('Bearbeiten und Löschen sind offline nicht möglich.')
+    fireEvent.click(button)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(del).not.toHaveBeenCalled()
   })
 
   // AC 4

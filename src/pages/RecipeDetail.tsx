@@ -1,10 +1,20 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ChefHat, Clock, Copy, ListChecks, MoreHorizontal, Pencil, Trash2, Users } from 'lucide-react'
+import {
+  ChefHat,
+  Clock,
+  Copy,
+  ListChecks,
+  MonitorSmartphone,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  Trash2,
+  Users,
+} from 'lucide-react'
 import {
   Button,
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -38,6 +48,8 @@ import { WakeLockToggle } from '../components/WakeLockToggle'
 import { CompactToggle } from '../components/CompactToggle'
 import { RecipeHero, RecipeImages } from '../components/recipe/RecipeImages'
 import { DeleteRecipeDialog } from '../components/recipe/DeleteRecipeDialog'
+import { recipeMenuActions } from '../components/recipe/recipeActions'
+import { ToggleMenuItem } from '../components/ToggleMenuItem'
 import { HeaderActions, HeaderCrumbName } from '../components/shell/PageHeader'
 import { Lightbox } from '../components/recipe/Lightbox'
 import { TriggerButton } from '../components/TriggerButton'
@@ -90,7 +102,7 @@ export function RecipeDetail() {
   const [cloning, setCloning] = useState(false)
   const [cloneError, setCloneError] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const moreTrigger = useRef<HTMLButtonElement>(null)
+  const actionsTrigger = useRef<HTMLButtonElement>(null)
   const openingDelete = useRef(false)
   // Bumped per clone attempt, on every recipe switch and on leaving the page, so a late result of an outdated clone is
   // ignored: a failure shows nothing, a success doesn't pull the user to the copy (#453).
@@ -164,6 +176,7 @@ export function RecipeDetail() {
   const owner = recipe ? isOwner(recipe, currentUserId) : false
   const hasPhoto = allImages.length > 0
   const hasSteps = recipe ? recipe.sections.some((s) => s.steps.length > 0) : false
+  const menuActions = recipeMenuActions({ isDesktop, owner, offlineEnabled, wakeSupported })
 
   return (
     <Page className="pb-10">
@@ -218,10 +231,38 @@ export function RecipeDetail() {
                 <TooltipContent>Rezept bearbeiten</TooltipContent>
               </Tooltip>
             )}
-            {/* Löschen isn't in the mockup's header: a lead decision keeps it reachable behind ⋯ (owner only). On
-                phones ⋯ also takes the action row's two toggles (#301), so there everyone gets it. One element
-                for both layouts, so an open menu survives a resize across the breakpoint. */}
-            {(owner || !isDesktop || offlineEnabled) && (
+            {/* An ⋯ only from two entries on (design.md §3, #520): a single action stands as its own icon button. Löschen
+                isn't in the mockup's header; it sits behind ⋯ unless it is the only entry. On phones ⋯ also takes the
+                action row's two toggles (#301). One element for both layouts, so an open menu survives a resize
+                across the breakpoint; one that falls to a single entry closes. */}
+            {menuActions.length === 1 && menuActions[0] === 'delete' && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <TriggerButton
+                    ref={actionsTrigger}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Rezept löschen"
+                    onClick={() => setDeleteOpen(true)}
+                    className="phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
+                  >
+                    <Trash2 className="size-4" />
+                  </TriggerButton>
+                </TooltipTrigger>
+                <TooltipContent>Rezept löschen</TooltipContent>
+              </Tooltip>
+            )}
+            {menuActions.length === 1 && menuActions[0] === 'offline' && (
+              <HeaderToggle pressed={pinned} onClick={() => setPinned(!pinned)} label="Offline behalten">
+                <Pin className="size-4" />
+              </HeaderToggle>
+            )}
+            {menuActions.length === 1 && menuActions[0] === 'check' && (
+              <HeaderToggle pressed={checkable} onClick={() => setCheckable(!checkable)} label="Zutaten abhaken">
+                <ListChecks className="size-4" />
+              </HeaderToggle>
+            )}
+            {menuActions.length >= 2 && (
               <DropdownMenu modal={false}>
                 <Tooltip>
                   {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs, so it can't sit under
@@ -229,7 +270,7 @@ export function RecipeDetail() {
                   <DropdownMenuTrigger asChild>
                     <TooltipTrigger asChild>
                       <TriggerButton
-                        ref={moreTrigger}
+                        ref={actionsTrigger}
                         variant="ghost"
                         size="icon"
                         aria-label="Weitere Aktionen"
@@ -249,49 +290,44 @@ export function RecipeDetail() {
                     openingDelete.current = false
                   }}
                 >
-                  {!isDesktop && (
-                    <>
-                      {/* preventDefault keeps the menu open, so the new check state shows right away. */}
-                      <DropdownMenuCheckboxItem
-                        checked={checkable}
-                        onCheckedChange={setCheckable}
-                        onSelect={(e) => e.preventDefault()}
-                      >
-                        Zutaten abhaken
-                      </DropdownMenuCheckboxItem>
-                      {wakeSupported && (
-                        <DropdownMenuCheckboxItem
-                          checked={wakeEnabled}
-                          onCheckedChange={setWakeLock}
-                          onSelect={(e) => e.preventDefault()}
-                        >
-                          Bildschirm anlassen
-                        </DropdownMenuCheckboxItem>
-                      )}
-                    </>
-                  )}
-                  {offlineEnabled && (
-                    <DropdownMenuCheckboxItem
-                      checked={pinned}
-                      onCheckedChange={setPinned}
-                      onSelect={(e) => e.preventDefault()}
+                  {menuActions.includes('check') && (
+                    <ToggleMenuItem
+                      checked={checkable}
+                      onCheckedChange={setCheckable}
+                      icon={<ListChecks className="size-4" />}
                     >
+                      Zutaten abhaken
+                    </ToggleMenuItem>
+                  )}
+                  {menuActions.includes('wake') && (
+                    <ToggleMenuItem
+                      checked={wakeEnabled}
+                      onCheckedChange={setWakeLock}
+                      icon={<MonitorSmartphone className="size-4" />}
+                    >
+                      Bildschirm anlassen
+                    </ToggleMenuItem>
+                  )}
+                  {menuActions.includes('offline') && (
+                    <ToggleMenuItem checked={pinned} onCheckedChange={setPinned} icon={<Pin className="size-4" />}>
                       Offline behalten
-                    </DropdownMenuCheckboxItem>
+                    </ToggleMenuItem>
                   )}
-                  {owner && (!isDesktop || offlineEnabled) && <DropdownMenuSeparator />}
-                  {owner && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      className="gap-2"
-                      onSelect={() => {
-                        openingDelete.current = true
-                        setDeleteOpen(true)
-                      }}
-                    >
-                      <Trash2 className="size-4" />
-                      Löschen
-                    </DropdownMenuItem>
+                  {menuActions.includes('delete') && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        className="gap-2"
+                        onSelect={() => {
+                          openingDelete.current = true
+                          setDeleteOpen(true)
+                        }}
+                      >
+                        <Trash2 className="size-4" />
+                        Löschen
+                      </DropdownMenuItem>
+                    </>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -303,7 +339,7 @@ export function RecipeDetail() {
               onOpenChange={setDeleteOpen}
               onCloseAutoFocus={(e) => {
                 e.preventDefault()
-                moreTrigger.current?.focus()
+                actionsTrigger.current?.focus()
               }}
               recipeId={recipe.id}
               name={plainName}
@@ -517,6 +553,38 @@ export function RecipeDetail() {
         </article>
       )}
     </Page>
+  )
+}
+
+// A single on/off action in the header, where it stands in for an ⋯ with one entry (#520). Ghost like the other
+// header icons; "on" is the accent surface, keyed on aria-pressed (see CompactToggle).
+function HeaderToggle({
+  pressed,
+  onClick,
+  label,
+  children,
+}: {
+  pressed: boolean
+  onClick: () => void
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <TriggerButton
+          variant="ghost"
+          size="icon"
+          aria-pressed={pressed}
+          aria-label={label}
+          onClick={onClick}
+          className="phone:size-10 aria-pressed:bg-accent aria-pressed:text-foreground"
+        >
+          {children}
+        </TriggerButton>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 

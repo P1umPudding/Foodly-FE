@@ -102,8 +102,7 @@ it('updates the sidebar count after deleting a recipe (REST)', async () => {
   await favouritesCount('2')
   await screen.findByRole('heading', { name: 'Linsensuppe' })
 
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rezept löschen' }))
   const dialog = within(await screen.findByRole('alertdialog'))
   fireEvent.click(dialog.getByRole('button', { name: 'Löschen' }))
 

@@ -8,15 +8,11 @@ import {
   AvatarFallback,
   AvatarImage,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@postxl/ui-components'
-import { MoreHorizontal, Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
+import { Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
 import { foodly } from '../api'
 import { userImageSrc } from '../api/assets'
 import type { Group, UserId } from '../api/protocol'
@@ -134,8 +130,6 @@ function GroupHead({
   const [dialog, setDialog] = useState<{ kind: 'edit' | 'delete'; open: boolean; key: number } | null>(null)
   const openings = useRef(0)
   const returnFocus = useRef<HTMLButtonElement | null>(null)
-  const moreTrigger = useRef<HTMLButtonElement>(null)
-  const openingDialog = useRef(false)
   const openDialog = (kind: 'edit' | 'delete', opener: HTMLButtonElement | null) => {
     returnFocus.current = opener
     setDialog({ kind, open: true, key: ++openings.current })
@@ -164,7 +158,7 @@ function GroupHead({
           </p>
           {isOwner && offline && (
             <p id={offlineHintId} className="text-sm text-muted-foreground">
-              Bearbeiten ist offline nicht möglich.
+              Bearbeiten und Löschen sind offline nicht möglich.
             </p>
           )}
         </div>
@@ -210,46 +204,25 @@ function GroupHead({
               <TooltipContent>Bearbeiten</TooltipContent>
             </Tooltip>
           )}
-          {/* Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body. */}
-          <DropdownMenu modal={false}>
-            <Tooltip>
-              {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs. */}
-              <DropdownMenuTrigger asChild>
-                <TooltipTrigger asChild>
-                  <TriggerButton
-                    ref={moreTrigger}
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Weitere Aktionen"
-                    className="phone:size-10 touch:size-10"
-                  >
-                    <MoreHorizontal aria-hidden className="size-4" />
-                  </TriggerButton>
-                </TooltipTrigger>
-              </DropdownMenuTrigger>
-              <TooltipContent>Weitere Aktionen</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent
-              align="end"
-              onCloseAutoFocus={(e) => {
-                if (openingDialog.current) e.preventDefault()
-                openingDialog.current = false
-              }}
-            >
-              <DropdownMenuItem
-                variant="destructive"
-                className="gap-2 touch:min-h-10"
-                disabled={offline}
-                onSelect={() => {
-                  openingDialog.current = true
-                  openDialog('delete', moreTrigger.current)
+          {/* Its own button, not an ⋯ with one entry (design.md §3, #520). */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <TriggerButton
+                variant="ghost"
+                size="icon"
+                aria-label="Gruppe löschen"
+                aria-disabled={offline || undefined}
+                aria-describedby={offline ? offlineHintId : undefined}
+                onClick={(e) => {
+                  if (!offline) openDialog('delete', e.currentTarget)
                 }}
+                className="phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
               >
                 <Trash2 aria-hidden className="size-4" />
-                Löschen
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </TriggerButton>
+            </TooltipTrigger>
+            <TooltipContent>Gruppe löschen</TooltipContent>
+          </Tooltip>
         </HeaderActions>
       )}
 

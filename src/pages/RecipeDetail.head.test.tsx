@@ -406,7 +406,7 @@ describe('RecipeDetail actions', () => {
       .split(' ')
       .filter((c) => !c.startsWith('gap-') && !/^(h|px|py)-/.test(c) && !c.startsWith('has-'))
     expect(classesOf(edit)).toEqual(expect.arrayContaining(outline))
-    expect(screen.getByRole('button', { name: 'Weitere Aktionen' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rezept löschen' })).toBeTruthy()
   })
 
   it('never says „Duplizieren“', async () => {

@@ -63,10 +63,10 @@ async function renderDetail(r: Recipe) {
   await waitFor(() => screen.getByRole('heading', { name: r.name }))
 }
 
-// Löschen sits behind the ⋯ menu (#228). Radix opens the menu on keyDown, not on click.
+// On desktop without offline mode Löschen is the owner's only extra action, so it stands as its own button instead
+// of an ⋯ with one entry (#520; with more entries it sits behind ⋯, see RecipeDetail.offline.test.tsx).
 async function openDialog() {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rezept löschen' }))
   return within(await screen.findByRole('alertdialog'))
 }
 
@@ -77,18 +77,18 @@ afterEach(() => {
 })
 
 describe('RecipeDetail delete', () => {
-  it('shows the action to the owner only, behind ⋯', async () => {
+  it('shows the owner a „Rezept löschen“ button, not an ⋯ with one entry', async () => {
     await renderDetail(recipe({ owner: 1 }))
-    expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
     await openDialog()
   })
 
-  it('returns focus to ⋯ when the dialog closes', async () => {
+  it('returns focus to the button when the dialog closes', async () => {
     await renderDetail(recipe())
     const dialog = await openDialog()
     fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Weitere Aktionen' })))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rezept löschen' })))
   })
 
   it.each([
@@ -97,6 +97,7 @@ describe('RecipeDetail delete', () => {
   ])('hides the action from %s', async (_, over) => {
     await renderDetail(recipe(over))
     expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Rezept löschen' })).toBeNull()
   })
 
   it('cancelling does not delete', async () => {
