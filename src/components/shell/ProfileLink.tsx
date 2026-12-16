@@ -1,5 +1,6 @@
-import { Avatar, AvatarFallback, Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
+import { Avatar, AvatarFallback, AvatarImage, Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
 import { Link, useLocation } from 'react-router'
+import { userImageSrc } from '../../api/assets'
 import { useMe } from '../../catalog/CatalogProvider'
 import { PROFILE_PATH, currentFor, inProfileSection } from './nav'
 import { navItemClass } from './navItem'
@@ -7,12 +8,14 @@ import { profileName } from './profileName'
 
 const LABEL = 'Profil & Einstellungen'
 
-// The user's avatar at icon size (mockup `.avatar.xs`, 22 px, 11 px initial, off the text scale), the initial as
-// fallback: in the sidebar's bottom row and as the tab bar's "Profil" icon.
+// The user's avatar at icon size (mockup `.avatar.xs`, 22 px, 11 px initial, off the text scale): the profile picture,
+// the initial as fallback. In the sidebar's bottom row and as the tab bar's "Profil" icon.
 export function ProfileAvatar() {
-  const { initial } = profileName(useMe())
+  const me = useMe()
+  const { initial } = profileName(me)
   return (
     <Avatar aria-hidden className="size-5.5">
+      {me?.profilePicture && <AvatarImage src={userImageSrc(me.profilePicture)} alt="" />}
       <AvatarFallback className="text-[11px] font-semibold">{initial}</AvatarFallback>
     </Avatar>
   )

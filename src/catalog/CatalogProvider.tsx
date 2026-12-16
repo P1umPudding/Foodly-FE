@@ -18,6 +18,7 @@ type Catalog = {
   tags: { byId: Record<TagId, Tag>; status: CatalogStatus; retry: () => void }
   users: { byId: Record<UserId, User>; missing: ReadonlySet<UserId>; request: (id: UserId) => void }
   me: User | null
+  setMe: (change: (me: User) => User) => void
   ingredients: { byId: Record<IngredientId, Ingredient>; status: CatalogStatus; retry: () => void }
   categories: { list: UserCategory[]; status: CategoriesStatus; error: Error | null; retry: () => void }
   refreshCategories: () => void
@@ -212,7 +213,20 @@ function useUserDirectory(me: User | null) {
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const tagsReq = useRequest(() => foodly.listTags(), [])
   const meReq = useRequest(() => foodly.me(), [])
-  const users = useUserDirectory(meReq.data)
+  // Profile edits (#576) replace the loaded `me` until it is loaded again. Through `users` it reaches useUser too.
+  const [edited, setEdited] = useState<{ base: User; me: User } | null>(null)
+  const me = edited && edited.base === meReq.data ? edited.me : meReq.data
+  const loadedMe = meReq.data
+  const setMe = useCallback(
+    (change: (me: User) => User) =>
+      setEdited((prev) => {
+        if (!loadedMe) return prev
+        const current = prev && prev.base === loadedMe ? prev.me : loadedMe
+        return { base: loadedMe, me: change(current) }
+      }),
+    [loadedMe],
+  )
+  const users = useUserDirectory(me)
   const ingredientsReq = useRequest(() => foodly.listIngredients(), [])
   // Not part of the settled gate below: the sidebar and the list show their own loading state.
   const categories = useCategoriesState()
@@ -263,7 +277,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const value: Catalog = {
     tags: { byId: indexBy(tagsReq.data, (t) => t.id), status: tagsReq.status, retry: retryTags },
     users,
-    me: meReq.data,
+    me,
+    setMe,
     ingredients: {
       byId: indexBy(ingredientsReq.data, (i) => i.id),
       status: ingredientsReq.status,
@@ -322,6 +337,10 @@ export function useCurrentUserId(): UserId | null {
 }
 export function useMe(): User | null {
   return useCatalog().me
+}
+// After a profile edit went through: shows the change everywhere without reloading `me`.
+export function useSetMe(): (change: (me: User) => User) => void {
+  return useCatalog().setMe
 }
 export function useCategories() {
   return useCatalog().categories

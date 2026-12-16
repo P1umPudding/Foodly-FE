@@ -3,7 +3,7 @@ import { rest, collectPages } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
-import { resetTagIconCache } from './assets'
+import { registerMockUserImage, resetTagIconCache } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
@@ -732,6 +732,32 @@ export const foodly = {
       : rest.get<{ data: User[] }>(`/users/search?q=${encodeURIComponent(q)}&limit=10`).then((r) => r.data)
   },
 
+  // Own profile (#576): name and picture need the server. Each answer also goes into the offline copy of `me`, so an
+  // offline start shows the new name and picture.
+  updateMe: async (input: { name: string }): Promise<User> => {
+    requireOnline()
+    const user = USE_MOCKS
+      ? await socket.request<User>('users.updateMe', { input })
+      : await rest.patch<User>('/users/me', input)
+    cacheMe(() => user)
+    return user
+  },
+  // Not shrunk: the caller hands in the finished 512 px square (profilePicture.ts). Answers the new hash.
+  setProfilePicture: async (image: Blob): Promise<string> => {
+    requireOnline()
+    const { profilePicture } = USE_MOCKS
+      ? await socket.request<{ profilePicture: string }>('users.setProfilePicture', { size: image.size })
+      : await rest.putBinary<{ profilePicture: string }>('/users/me/profile-picture', image)
+    if (USE_MOCKS) registerMockUserImage(profilePicture, image)
+    cacheMe((me) => ({ ...me, profilePicture }))
+    return profilePicture
+  },
+  deleteProfilePicture: async (): Promise<void> => {
+    requireOnline()
+    await (USE_MOCKS ? socket.request<void>('users.deleteProfilePicture') : rest.del('/users/me/profile-picture'))
+    cacheMe((me) => ({ ...me, profilePicture: null }))
+  },
+
   // Groups (#479, F1 a): lists of people for sharing quickly. Owner and members see one, only the owner changes it.
   // The list comes sorted by name.
   listGroups: (): Promise<Group[]> =>
@@ -788,6 +814,16 @@ async function shareRecipe(id: RecipeId, list: 'editors' | 'viewers', userIds: U
         .catch(ignore),
     )
   return members
+}
+
+function cacheMe(change: (me: User) => User): void {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return
+  inBackground(
+    readCatalog<User>(userId, 'me')
+      .then((me) => me && writeCatalog(userId, 'me', change(me)))
+      .catch(ignore),
+  )
 }
 
 // The backend answers 422 beyond 100 ids or a 2 KB query (100 ids of up to 19 digits stay just under).

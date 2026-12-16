@@ -21,7 +21,7 @@ export async function shrinkImage(file: Blob): Promise<Blob> {
     const scale = MAX_EDGE / longest
     const width = Math.round(bitmap.width * scale)
     const height = Math.round(bitmap.height * scale)
-    const shrunk = await encode(bitmap, width, height)
+    const shrunk = await encode(bitmap, { width, height })
     return shrunk !== null && shrunk.size < file.size ? shrunk : file
   } catch {
     return file
@@ -30,7 +30,8 @@ export async function shrinkImage(file: Blob): Promise<Blob> {
   }
 }
 
-async function decode(file: Blob): Promise<ImageBitmap | null> {
+// Also used for the profile picture (profilePicture.ts).
+export async function decode(file: Blob): Promise<ImageBitmap | null> {
   try {
     return await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
@@ -39,32 +40,41 @@ async function decode(file: Blob): Promise<ImageBitmap | null> {
   }
 }
 
-async function encode(bitmap: ImageBitmap, width: number, height: number): Promise<Blob | null> {
+// `source`: the part of the bitmap to draw (whole bitmap when left out), scaled to width × height.
+export type EncodeTarget = {
+  width: number
+  height: number
+  source?: { x: number; y: number; width: number; height: number }
+  type?: string
+}
+
+export async function encode(bitmap: ImageBitmap, target: EncodeTarget): Promise<Blob | null> {
+  const { width, height, type = OUTPUT_TYPE } = target
   if (typeof OffscreenCanvas === 'function') {
     const canvas = new OffscreenCanvas(width, height)
     const context = canvas.getContext('2d')
     if (!context) return null
-    draw(context, bitmap, width, height)
-    return canvas.convertToBlob({ type: OUTPUT_TYPE, quality: QUALITY })
+    draw(context, bitmap, target)
+    return canvas.convertToBlob({ type, quality: QUALITY })
   }
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const context = canvas.getContext('2d')
   if (!context) return null
-  draw(context, bitmap, width, height)
-  return new Promise((resolve) => canvas.toBlob(resolve, OUTPUT_TYPE, QUALITY))
+  draw(context, bitmap, target)
+  return new Promise((resolve) => canvas.toBlob(resolve, type, QUALITY))
 }
 
 function draw(
   context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
   bitmap: ImageBitmap,
-  width: number,
-  height: number,
+  { width, height, source }: EncodeTarget,
 ) {
   // JPEG has no alpha: transparent PNG areas would turn black.
   context.fillStyle = '#fff'
   context.fillRect(0, 0, width, height)
   context.imageSmoothingQuality = 'high'
-  context.drawImage(bitmap, 0, 0, width, height)
+  if (source) context.drawImage(bitmap, source.x, source.y, source.width, source.height, 0, 0, width, height)
+  else context.drawImage(bitmap, 0, 0, width, height)
 }

@@ -129,5 +129,12 @@ export function imageName(image: ImageRef): string {
 // Until the backend has a user list (B2), REST user data is the mock list, so its hashes 404 here; the
 // avatar then falls back to the initial.
 export function userImageSrc(hash: string): string {
-  return USE_MOCKS ? publicUrl(`users/${hash}.svg`) : backendImageUrl(hash)
+  if (!USE_MOCKS) return backendImageUrl(hash)
+  return mockUserImages.get(hash) ?? publicUrl(`users/${hash}.svg`)
+}
+
+// Mock mode has no server to serve an uploaded profile picture (#576); the page keeps it as an object URL.
+const mockUserImages = new Map<string, string>()
+export function registerMockUserImage(hash: string, image: Blob): void {
+  mockUserImages.set(hash, URL.createObjectURL(image))
 }

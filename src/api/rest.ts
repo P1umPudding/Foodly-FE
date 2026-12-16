@@ -54,11 +54,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T
 }
 
-// The backend reads POST /images as a raw binary body, not JSON — request()
+// The backend reads POST /images and PUT /users/me/profile-picture as a raw binary body, not JSON — request()
 // always sets Content-Type: application/json when a body is present, so this
 // can't reuse it.
-async function requestBinary<T>(path: string, blob: Blob): Promise<T> {
-  const res = await send(path, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob })
+async function requestBinary<T>(method: 'POST' | 'PUT', path: string, blob: Blob): Promise<T> {
+  const res = await send(path, { method, headers: { 'Content-Type': blob.type }, body: blob })
   if (!res.ok) throw await apiError(res)
   return (await res.json()) as T
 }
@@ -75,7 +75,9 @@ export const rest = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: (path: string) => request<void>('DELETE', path),
-  postBinary: <T>(path: string, blob: Blob) => requestBinary<T>(path, blob),
+  patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+  postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
+  putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),
   getBlob: (path: string) => requestBlob(path),
 }
 

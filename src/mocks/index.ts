@@ -151,11 +151,20 @@ function findCategory(id: UserCategoryId | undefined): UserCategory {
 }
 
 // Same rules as the backend (422 there): name trimmed, 1–60 characters; members known, without the owner, max. 50.
-function groupName(name: string): string {
+// Group and profile names alike: trimmed, 1–60 characters.
+function checkedName(name: string): string {
   const trimmed = name.trim()
   if (trimmed.length === 0 || [...trimmed].length > 60)
     throw new ApiError('name must be 1 to 60 characters', 422, 'UNPROCESSABLE', true)
   return trimmed
+}
+
+// A new object, so a `me` handed out earlier doesn't change underneath its holder.
+function replaceMe(change: Partial<User>): User {
+  const index = mockData.users.findIndex((u) => u.id === CURRENT_USER_ID)
+  const me = { ...mockData.users[index], ...change }
+  mockData.users[index] = me
+  return structuredClone(me)
 }
 
 function groupMembers(members: UserId[], owner: UserId): UserId[] {
@@ -261,6 +270,19 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'me':
       return mockData.users.find((u) => u.id === CURRENT_USER_ID) ?? null
+    // Like PATCH /users/me and the profile-picture routes (#576): the name is trimmed, 1–60 characters.
+    case 'users.updateMe': {
+      const { input } = payload as { input: { name: string } }
+      return replaceMe({ name: checkedName(input.name) })
+    }
+    case 'users.setProfilePicture': {
+      if ((payload as { size: number }).size === 0) throw new ApiError('empty body', 422, 'UNPROCESSABLE', true)
+      const { profilePicture } = replaceMe({ profilePicture: `mock-avatar-${nextId++}` })
+      return { profilePicture }
+    }
+    case 'users.deleteProfilePicture':
+      replaceMe({ profilePicture: null })
+      return undefined
     case 'users.search': {
       // Like GET /users/search: case-insensitive substring of the name, never the searching user.
       const q = (payload as { q: string }).q.trim().toLowerCase()
@@ -278,7 +300,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'groups.create': {
       const { input } = payload as { input: GroupInput }
-      const created: Group = { id: nextId++, name: groupName(input.name), owner: CURRENT_USER_ID, members: [] }
+      const created: Group = { id: nextId++, name: checkedName(input.name), owner: CURRENT_USER_ID, members: [] }
       created.members = groupMembers(input.members, created.owner)
       mockData.groups.push(created)
       return structuredClone(created)
@@ -287,7 +309,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const { input } = payload as { input: Partial<GroupInput> }
       const group = ownGroup(id)
       // Check everything first, so a bad field changes nothing.
-      const name = input.name === undefined ? group.name : groupName(input.name)
+      const name = input.name === undefined ? group.name : checkedName(input.name)
       const members = input.members === undefined ? group.members : groupMembers(input.members, group.owner)
       Object.assign(group, { name, members })
       return structuredClone(group)
