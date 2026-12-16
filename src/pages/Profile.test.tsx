@@ -122,6 +122,16 @@ describe('Profile', () => {
     expect(screen.getByRole('link', { name: 'Abkürzungen & Mengen' }).getAttribute('href')).toBe('/glossary')
   })
 
+  it('has Abmelden beside Bearbeiten in the head, not in the account card (#685)', () => {
+    renderProfile()
+    const signOut = screen.getByRole('button', { name: 'Abmelden' })
+    const edit = screen.getByRole('button', { name: 'Bearbeiten' })
+    expect(edit.parentElement).toBe(signOut.parentElement)
+    expect(signOut.className).toContain('text-destructive')
+    expect(signOut.className).toContain('touch:h-10')
+    expect(within(screen.getByRole('region', { name: 'Konto' })).queryByRole('button')).toBeNull()
+  })
+
   it('signs out with Abmelden', () => {
     const signOut = vi.spyOn(foodly.auth, 'signOut').mockResolvedValue()
     renderProfile()

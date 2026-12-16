@@ -12,7 +12,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
-import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
+import { ImagePlus, KeyRound, Loader2, Trash2, X } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -62,11 +62,14 @@ export function ProfileEditDialog({
   onClose,
   me,
   onCloseAutoFocus,
+  onChangePassword,
 }: {
   open: boolean
   onClose: () => void
   me: User
   onCloseAutoFocus?: (e: Event) => void
+  // „Passwort ändern…“ (#685): the caller closes this dialog and opens the password one.
+  onChangePassword?: () => void
 }) {
   const isDesktop = useIsDesktop()
   const offline = useOffline()
@@ -87,6 +90,10 @@ export function ProfileEditDialog({
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
   const trimmed = name.trim()
+  // Unsaved edits would be lost on the way to the password dialog, so the row waits until they are saved or dropped.
+  const dirty = trimmed !== me.name || picture.kind !== 'keep'
+  const passwordBlocked = dirty || offline || pending
+  const passwordHintId = useId()
 
   // The photo's object URL and bitmap live as long as it is the chosen one.
   const newPhoto = picture.kind === 'new' ? picture : null
@@ -313,6 +320,31 @@ export function ProfileEditDialog({
           </p>
         )}
       </div>
+
+      {onChangePassword && (
+        <div className="flex flex-col items-start gap-1">
+          {/* aria-disabled, not disabled: the focus stays put and the reason can be read. */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-2 gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            aria-disabled={passwordBlocked || undefined}
+            aria-describedby={dirty ? passwordHintId : undefined}
+            onClick={() => {
+              if (!passwordBlocked) onChangePassword()
+            }}
+          >
+            <KeyRound aria-hidden className="size-4" />
+            Passwort ändern…
+          </Button>
+          {dirty && (
+            <p id={passwordHintId} className="text-sm text-muted-foreground">
+              Erst speichern oder verwerfen
+            </p>
+          )}
+        </div>
+      )}
 
       {offline && (
         <p id={offlineHintId} className="text-sm text-muted-foreground">
