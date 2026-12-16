@@ -51,30 +51,35 @@ describe('ImageManager', () => {
     )
 
     expect(container.querySelector('img')?.getAttribute('src')).toBe('/api/v1/images/h1')
-    expect(screen.getByText('Hauptbild')).toBeTruthy()
+    expect(screen.getByText('Titelbild')).toBeTruthy()
   })
 
   it('without photos shows the drop area', () => {
     setup(vi.fn(), null, [])
 
     expect(screen.getByText('Fotos hinzufügen')).toBeTruthy()
-    expect(screen.getByText('Das erste wird Hauptbild')).toBeTruthy()
-    expect(screen.queryByText('Bild antippen: als Hauptbild setzen oder entfernen.')).toBeNull()
+    expect(screen.queryByText(/Hauptbild|Titelbild/)).toBeNull()
+    expect(screen.queryByText('Ziehen zum Sortieren, antippen für weitere Aktionen.')).toBeNull()
   })
 
-  it('with photos shows the main image, the gallery and the hint', () => {
-    setup()
+  it('with photos shows the Titelbild, the other images and the hint', () => {
+    const { container } = render(
+      <TooltipProvider>
+        <ImageManager mainImage={ref(1)} images={[ref(2)]} onChange={vi.fn()} onAdd={vi.fn()} />
+      </TooltipProvider>,
+    )
 
-    expect(screen.getByRole('button', { name: 'Hauptbild' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Bild 1' })).toBeTruthy()
-    expect(screen.getByText('Bild antippen: als Hauptbild setzen oder entfernen.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Titelbild' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Bild 2' })).toBeTruthy()
+    expect(screen.getByText('Ziehen zum Sortieren, antippen für weitere Aktionen.')).toBeTruthy()
+    expect(container.textContent).not.toContain('Hauptbild')
   })
 
-  it('a gallery without a main image keeps the drop area above it', () => {
-    setup(vi.fn(), null, [ref(2)])
+  it('without a main image the first image takes position 1', () => {
+    setup(vi.fn(), null, [ref(2), ref(3)])
 
-    expect(screen.getByText('Fotos hinzufügen')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Bild 1' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Titelbild' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Bild 2' })).toBeTruthy()
   })
 
   it('shows an uploaded image right away', async () => {
@@ -133,45 +138,108 @@ describe('ImageManager', () => {
     expect(error.mock.calls[0][0]).toContain('zu groß')
   })
 
-  it('promotes a gallery image to main and demotes the old main', async () => {
-    const onChange = setup()
+  it('"Als Titelbild" moves the image to position 1, the old Titelbild follows it', async () => {
+    const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3)])
 
-    openMenu('Bild 1')
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Als Hauptbild' }))
+    openMenu('Bild 3')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Als Titelbild' }))
 
-    expect(onChange).toHaveBeenCalledWith({ mainImage: ref(2), images: [ref(1)] })
+    expect(onChange).toHaveBeenCalledWith({ mainImage: ref(3), images: [ref(1), ref(2)] })
   })
 
-  it('removes the main image', async () => {
-    const onChange = setup()
+  it('"Nach vorn" and "Nach hinten" move the image one place', async () => {
+    const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3)])
 
-    openMenu('Hauptbild')
-    expect(screen.queryByRole('menuitem', { name: 'Als Hauptbild' })).toBeNull()
+    openMenu('Bild 2')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Nach hinten' }))
+    expect(onChange).toHaveBeenLastCalledWith({ mainImage: ref(1), images: [ref(3), ref(2)] })
+
+    openMenu('Bild 2')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Nach vorn' }))
+    expect(onChange).toHaveBeenLastCalledWith({ mainImage: ref(2), images: [ref(1), ref(3)] })
+  })
+
+  it('the Titelbild can only move back, the last image only forward', async () => {
+    setup(vi.fn(), ref(1), [ref(2)])
+    const disabled = (name: string) => screen.getByRole('menuitem', { name }).getAttribute('data-disabled') !== null
+
+    openMenu('Titelbild')
+    await screen.findByRole('menuitem', { name: 'Entfernen' })
+    expect(screen.queryByRole('menuitem', { name: 'Als Titelbild' })).toBeNull()
+    expect(disabled('Nach vorn')).toBe(true)
+    expect(disabled('Nach hinten')).toBe(false)
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    openMenu('Bild 2')
+    await screen.findByRole('menuitem', { name: 'Entfernen' })
+    expect(disabled('Nach vorn')).toBe(false)
+    expect(disabled('Nach hinten')).toBe(true)
+  })
+
+  it('removing the Titelbild makes the next image the Titelbild', async () => {
+    const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3)])
+
+    openMenu('Titelbild')
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
 
-    expect(onChange).toHaveBeenCalledWith({ mainImage: null })
+    expect(onChange).toHaveBeenCalledWith({ mainImage: ref(2), images: [ref(3)] })
   })
 
-  it('removes a gallery image', async () => {
-    const onChange = setup(vi.fn(), null, [ref(2), ref(3)])
+  it('removes the last image', async () => {
+    const onChange = setup(vi.fn(), ref(1), [])
 
-    openMenu('Bild 1')
+    openMenu('Titelbild')
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
 
-    expect(onChange).toHaveBeenCalledWith({ images: [ref(3)] })
+    expect(onChange).toHaveBeenCalledWith({ mainImage: null, images: [] })
   })
 
-  it('after "Als Hauptbild" focus lands on the new main image', async () => {
+  it('removes another image', async () => {
+    const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3)])
+
+    openMenu('Bild 2')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
+
+    expect(onChange).toHaveBeenCalledWith({ mainImage: ref(1), images: [ref(3)] })
+  })
+
+  it('a click opens the menu', async () => {
+    setup()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bild 2' }))
+
+    expect(await screen.findByRole('menuitem', { name: 'Als Titelbild' })).toBeTruthy()
+  })
+
+  it('after "Als Titelbild" focus stays on the moved image, now the Titelbild', async () => {
     render(
       <TooltipProvider>
         <Draft initial={{ mainImage: ref(1), images: [ref(2)] }} />
       </TooltipProvider>,
     )
+    const moved = screen.getByRole('button', { name: 'Bild 2' })
 
-    openMenu('Bild 1')
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Als Hauptbild' }))
+    openMenu('Bild 2')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Als Titelbild' }))
 
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hauptbild' })))
+    await waitFor(() => expect(document.activeElement).toBe(moved))
+    expect(moved.getAttribute('aria-label')).toBe('Titelbild')
+  })
+
+  it('after "Nach hinten" focus stays on the moved image', async () => {
+    render(
+      <TooltipProvider>
+        <Draft initial={{ mainImage: ref(1), images: [ref(2), ref(3)] }} />
+      </TooltipProvider>,
+    )
+    const moved = screen.getByRole('button', { name: 'Bild 2' })
+
+    openMenu('Bild 2')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Nach hinten' }))
+
+    await waitFor(() => expect(document.activeElement).toBe(moved))
+    expect(moved.getAttribute('aria-label')).toBe('Bild 3')
   })
 
   it('after "Entfernen" focus lands on the upload, not the page', async () => {
@@ -181,10 +249,33 @@ describe('ImageManager', () => {
       </TooltipProvider>,
     )
 
-    openMenu('Bild 1')
+    openMenu('Bild 2')
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
 
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Fotos hinzufügen')))
+  })
+
+  it('drag & drop by keyboard: dropped on position 1 the image becomes the Titelbild', async () => {
+    // jsdom has no layout: the tiles sit in one row, 100 px apart, in their DOM order.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const tiles = [...(this.parentElement?.children ?? [])]
+      const left = Math.max(0, tiles.indexOf(this)) * 100
+      return { left, x: left, top: 0, y: 0, width: 90, height: 90, right: left + 90, bottom: 90, toJSON: () => ({}) }
+    })
+    const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3)])
+    const tile = screen.getByRole('button', { name: 'Bild 3' })
+    tile.focus()
+    const key = (code: string, k: string) => fireEvent.keyDown(document.activeElement ?? tile, { code, key: k })
+
+    key('Space', ' ')
+    // The sensor listens from the next tick on.
+    await new Promise((r) => setTimeout(r, 0))
+    key('ArrowLeft', 'ArrowLeft')
+    key('ArrowLeft', 'ArrowLeft')
+    key('Space', ' ')
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ mainImage: ref(3), images: [ref(1), ref(2)] }))
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('a disabled manager takes no uploads', () => {
@@ -205,7 +296,7 @@ describe('ImageManager', () => {
     )
     const block = container.querySelector('.group\\/images')
 
-    openMenu('Hauptbild')
+    openMenu('Titelbild')
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
 
     await waitFor(() => expect(document.activeElement).toBe(block))

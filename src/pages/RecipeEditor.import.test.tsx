@@ -450,7 +450,7 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 50 } as Recipe)
     await importFrom(chefkoch)
 
-    expect(await screen.findByText('Hauptbild')).toBeTruthy()
+    expect(await screen.findByText('Titelbild')).toBeTruthy()
     expect(importImage).toHaveBeenCalledWith('https://img.example.org/carbonara.jpg', expect.any(AbortSignal))
     fireEvent.click(createButton())
 
@@ -482,7 +482,7 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
     expect(importImage.mock.calls[0][1].aborted).toBe(true)
     await act(async () => arrive({ id: 77 } as ImageRef))
 
-    expect(screen.queryByText('Hauptbild')).toBeNull()
+    expect(screen.queryByText('Titelbild')).toBeNull()
     fireEvent.click(createButton())
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ mainImage: null })))
   })
@@ -508,7 +508,7 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
     const link = screen.getByRole('link', { name: /^Bild öffnen/ })
     expect(link.getAttribute('href')).toBe('https://img.example.org/carbonara.jpg')
     expect(link.getAttribute('target')).toBe('_blank')
-    expect(screen.queryByText('Hauptbild')).toBeNull()
+    expect(screen.queryByText('Titelbild')).toBeNull()
     expect(screen.getByDisplayValue(/Bild: https:\/\/img\.example\.org\/carbonara\.jpg/)).toBeTruthy()
 
     fireEvent.click(createButton())
