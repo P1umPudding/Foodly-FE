@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -28,6 +29,8 @@ import { useTags } from '../../catalog/CatalogProvider'
 import { findTag } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useVisualViewportInset } from '../../hooks/useVisualViewportInset'
+import { reducedMotion } from '../../lib/reducedMotion'
 import { TAG_TOKEN, tagTokenRanges } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
 import { ResponsivePanel } from '../ResponsivePanel'
@@ -76,6 +79,13 @@ const SINGLE_LINE = 'block content-center overflow-x-auto overflow-y-hidden whit
 const PLACEHOLDER =
   'empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]'
 const DISABLED = 'aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
+// `expandOnFocus` (#638): in use, at least 4 lines and at most half of what the keyboard leaves visible (it overlays
+// the page, so `dvh` alone would still count the part under it), scrolling inside; at rest at most 3 lines, the rest
+// faded out.
+const EXPANDED = 'min-h-[calc(4lh+1rem+2px)] max-h-[calc((100dvh-var(--vv-inset,0px))/2)] overflow-y-auto'
+const AT_REST = 'max-h-[calc(3lh+1rem+2px)] overflow-hidden'
+const FADED = '[mask-image:linear-gradient(to_bottom,black_calc(100%-1lh),transparent)]'
+const RESIZE = 'transition-[color,box-shadow,min-height,max-height] duration-200 ease-out'
 
 type Snapshot = { value: string; caret: number }
 type History = { stack: Snapshot[]; index: number; kind: string; at: number }
@@ -105,18 +115,24 @@ export function TagTextField({
   placeholder,
   rows = 2,
   variant,
+  expandOnFocus = false,
+  onActiveChange,
   ...fieldProps
 }: FieldProps & {
   value: string
   onValueChange: (value: string) => void
   multiline?: boolean
   wrapperClassName?: string
+  // Multiline only: grows while in use (#638), see EXPANDED / AT_REST.
+  expandOnFocus?: boolean
+  // In use: the focus is in the field or in what belongs to it (its „Tag einfügen“ panel, a chip's menu).
+  onActiveChange?: (active: boolean) => void
 }) {
   const { list, add } = useTags()
   const addRecipeTag = useAddRecipeTag()
   const isDesktop = useIsDesktop()
   const listId = useId()
-  const rootRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const fieldRef = useRef<HTMLDivElement>(null)
 
@@ -134,6 +150,61 @@ export function TagTextField({
   const [chips, setChips] = useState<HTMLElement[]>([])
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
+  const expands = expandOnFocus && multiline
+  const [active, setActive] = useState(false)
+  // More text than the 3 lines at rest show.
+  const [clipped, setClipped] = useState(false)
+  const leaving = useRef<number | undefined>(undefined)
+  const activeChange = useRef(onActiveChange)
+  activeChange.current = onActiveChange
+  // React focus events bubble through portals, so the panel and chip menus count as inside. Leaving is decided a tick
+  // later: moving from the field to its panel is a blur followed by a focus, which must not shrink the field between.
+  const markActive = (next: boolean) => {
+    window.clearTimeout(leaving.current)
+    const apply = () => {
+      setActive(next)
+      activeChange.current?.(next)
+    }
+    if (next) apply()
+    else leaving.current = window.setTimeout(apply)
+  }
+  useEffect(() => {
+    return () => window.clearTimeout(leaving.current)
+  }, [])
+  // Measured whenever the field's size settles: right after the blur it is still shrinking (and on phones still full
+  // width), and a turned phone wraps the text anew.
+  useLayoutEffect(() => {
+    const el = fieldRef.current
+    if (!expands || active || !el) return
+    const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [expands, active, value])
+  // Growing, and the keyboard opening, must not push the field out of sight. After the resize transition.
+  useEffect(() => {
+    if (!expands || !active) return
+    const show = () => fieldRef.current?.scrollIntoView?.({ block: 'nearest' })
+    const timer = window.setTimeout(show, reducedMotion() ? 0 : 200)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', show)
+    return () => {
+      window.clearTimeout(timer)
+      vv?.removeEventListener('resize', show)
+    }
+  }, [expands, active, value])
+  // The keyboard's height, for the upper limit (the keyboard overlays the page, see useVisualViewportInset); followed
+  // only by the field in use.
+  const insetRef = useVisualViewportInset<HTMLDivElement>()
+  const setRoot = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootRef.current = el
+      insetRef(expands && active ? el : null)
+    },
+    [expands, active, insetRef],
+  )
   // The `#` that Escape closed: it stays closed until no `#` is active any more or another one is.
   const [dismissed, setDismissed] = useState<number | null>(null)
   // The highlighted option, valid for the query it was picked in; otherwise the first one once text follows the `#`.
@@ -486,7 +557,12 @@ export function TagTextField({
   }
 
   return (
-    <div ref={rootRef} className={cn('group/tagfield relative', wrapperClassName)}>
+    <div
+      ref={setRoot}
+      className={cn('group/tagfield relative', wrapperClassName)}
+      onFocus={expands ? () => markActive(true) : undefined}
+      onBlur={expands ? () => markActive(false) : undefined}
+    >
       <div
         ref={fieldRef}
         {...fieldProps}
@@ -507,6 +583,8 @@ export function TagTextField({
           'cursor-text',
           PLACEHOLDER,
           DISABLED,
+          expands && (active ? EXPANDED : cn(AT_REST, clipped && FADED)),
+          expands && !reducedMotion() && RESIZE,
           className,
           !disabled && 'pr-8',
         )}
