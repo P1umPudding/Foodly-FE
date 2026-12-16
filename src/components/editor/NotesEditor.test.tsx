@@ -1,8 +1,15 @@
-import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { useState, type ReactElement } from 'react'
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@postxl/ui-components'
 import { NotesEditor } from './NotesEditor'
 import type { DraftNote } from '../../editor/draft'
+
+// TagTextField reads the tag catalog, and its „Tag einfügen“ button has a tooltip.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
+}))
 
 function Stateful({ initial }: { initial: DraftNote[] }) {
   const [notes, setNotes] = useState(initial)

@@ -1,4 +1,4 @@
-import { Textarea } from '@postxl/ui-components'
+import { TagTextField } from './TagTextField'
 import { RowMenu } from './RowMenu'
 
 // Mockup `.ed-step`: grey number, a two-line field without resize grip (audit E10, E11), ⋮ menu.
@@ -28,12 +28,13 @@ export function StepRow({
       <span className="mt-2 grid size-6 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground tabular-nums">
         {index + 1}
       </span>
-      <Textarea
+      <TagTextField
+        multiline
         aria-label={`Schritt ${index + 1}`}
         rows={2}
         className="field-sizing-fixed min-h-0 resize-none"
         value={text}
-        onChange={(e) => onChange(e.target.value)}
+        onValueChange={onChange}
       />
       <RowMenu
         label={`Schritt ${index + 1}: Aktionen`}

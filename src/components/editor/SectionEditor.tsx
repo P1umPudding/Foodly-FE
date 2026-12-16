@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Card, CardContent, Input } from '@postxl/ui-components'
+import { Card, CardContent } from '@postxl/ui-components'
 import { ClipboardPaste, Plus } from 'lucide-react'
 import { TriggerButton } from '../TriggerButton'
 import { COL_HEAD } from './EditorSidebar'
@@ -8,6 +8,7 @@ import { IngredientLineButton } from './IngredientLineButton'
 import { IngredientSheet } from './IngredientSheet'
 import { PasteIngredientsDialog } from './PasteIngredientsDialog'
 import { RowMenu } from './RowMenu'
+import { TagTextField } from './TagTextField'
 import { StepRow } from './StepRow'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { ADD_BUTTON_LOOK } from './addButton'
@@ -90,13 +91,14 @@ export function SectionEditor({
         <div className="mb-2 flex items-center gap-2">
           {/* The name is the card's heading (mockup `.ed-sec-name`): a borderless field until hovered or focused. text-lg is
               the app's heading token (as SectionHeader); no Input size prop gives a heading. */}
-          <Input
+          <TagTextField
             variant="discreet"
             aria-label="Abschnittsname"
             placeholder="Abschnitt ohne Namen"
-            className="flex-1 border-dashed border-b-border-strong px-1 text-lg font-semibold hover:border-solid hover:border-b-input focus:border-solid focus:border-b-input dark:bg-transparent"
+            wrapperClassName="min-w-0 flex-1"
+            className="border-dashed border-b-border-strong px-1 text-lg font-semibold hover:border-solid hover:border-b-input focus:border-solid focus:border-b-input dark:bg-transparent"
             value={section.name}
-            onChange={(e) => onChange({ ...section, name: e.target.value })}
+            onValueChange={(name) => onChange({ ...section, name })}
           />
           <RowMenu
             label={`Abschnitt ${index + 1}: Aktionen`}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Alert, AlertDescription, AlertTitle, Button, Spinner, toast } from '@postxl/ui-components'
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
@@ -29,6 +29,8 @@ import { Page } from '../components/shell/Page'
 import { TriggerButton } from '../components/TriggerButton'
 import { ImportRecipeDialog } from '../components/editor/ImportRecipeDialog'
 import { DiscardDraftDialog } from '../components/editor/DiscardDraftDialog'
+import { TagFieldContext } from '../editor/tagField'
+import { sameTag } from '../api/tags'
 import { ADD_BUTTON_LOOK } from '../components/editor/addButton'
 import type { ImageId, ImageRef, Nutrition, RecipeId } from '../api/protocol'
 
@@ -58,6 +60,14 @@ export function RecipeEditor() {
   const [incoming] = useState(() => (isNew ? readImported(location.state) : null))
   const [draft, setDraft] = useState<Draft | null>(
     isNew ? (incoming ? draftFromImported(incoming) : emptyDraft()) : null,
+  )
+  // A tag created from a text field (#569) joins the recipe's tags, so the save creates it (editor/tagField.ts).
+  const tagField = useMemo(
+    () => ({
+      addRecipeTag: (id: string) =>
+        setDraft((d) => (d === null || d.tags.some((t) => sameTag(t, id)) ? d : { ...d, tags: [...d.tags, id] })),
+    }),
+    [],
   )
   // The photo of „Rezept aus Foto“, when it should become the recipe image (#400): uploaded at Anlegen.
   const [photo] = useState(() => (incoming?.photoId ? handedPhoto(incoming.photoId) : null))
@@ -461,67 +471,71 @@ export function RecipeEditor() {
       {notice}
 
       {/* `contents`: the fieldset only disables its controls during Anlegen, it adds no box of its own. */}
-      <fieldset disabled={creating} className="contents">
-        {/* Desktop: main column + side column (mockup `.editor`). Phone: both columns dissolve into one flow, ordered
-            by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side.
-            `phone:items-stretch`: the desktop `items-start` would shrink that flow's blocks to their content (#407). */}
-        <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
-          <div className="flex flex-col gap-[18px] phone:contents">
-            {isNew && incoming === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
-            <BasicsCard draft={draft} onChange={patch} />
+      <TagFieldContext.Provider value={tagField}>
+        <fieldset disabled={creating} className="contents">
+          {/* Desktop: main column + side column (mockup `.editor`). Phone: both columns dissolve into one flow, ordered
+              by the side column's blocks (images first, notes/source/hint last). DOM order stays main → side.
+              `phone:items-stretch`: the desktop `items-start` would shrink that flow's blocks to their content (#407). */}
+          <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
+            <div className="flex flex-col gap-[18px] phone:contents">
+              {isNew && incoming === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
+              <BasicsCard draft={draft} onChange={patch} />
 
-            {draft.sections.map((section, i) => (
-              <SectionEditor
-                key={section.key}
-                section={section}
-                index={i}
-                total={draft.sections.length}
-                onChange={(next) => patch({ sections: draft.sections.map((s) => (s.key === section.key ? next : s)) })}
-                onUp={() => patch({ sections: move(draft.sections, section.key, -1) })}
-                onDown={() => patch({ sections: move(draft.sections, section.key, 1) })}
-                onRemove={() => patch({ sections: draft.sections.filter((s) => s.key !== section.key) })}
-                onRemovedFocus={() => addSection.current?.focus()}
-                showTimerHint={i === 0}
+              {draft.sections.map((section, i) => (
+                <SectionEditor
+                  key={section.key}
+                  section={section}
+                  index={i}
+                  total={draft.sections.length}
+                  onChange={(next) =>
+                    patch({ sections: draft.sections.map((s) => (s.key === section.key ? next : s)) })
+                  }
+                  onUp={() => patch({ sections: move(draft.sections, section.key, -1) })}
+                  onDown={() => patch({ sections: move(draft.sections, section.key, 1) })}
+                  onRemove={() => patch({ sections: draft.sections.filter((s) => s.key !== section.key) })}
+                  onRemovedFocus={() => addSection.current?.focus()}
+                  showTimerHint={i === 0}
+                />
+              ))}
+
+              <div className="flex flex-col gap-1.5">
+                <TriggerButton
+                  ref={addSection}
+                  variant="outline"
+                  className={`w-full gap-1.5 touch:h-10 ${ADD_BUTTON_LOOK}`}
+                  onClick={() => patch({ sections: [...draft.sections, newSection()] })}
+                >
+                  <Plus className="size-4" />
+                  Abschnitt hinzufügen
+                </TriggerButton>
+                <p className="text-xs text-muted-foreground">
+                  Abschnitte nur, wenn das Rezept Teile hat (z. B. Soße und Pasta). Ein Abschnitt ohne Namen ist der
+                  Normalfall.
+                </p>
+              </div>
+            </div>
+
+            {/* top: header (60 px) + the page's top padding. */}
+            <div className="sticky top-[84px] flex flex-col gap-[22px] phone:contents">
+              <EditorSidebar
+                draft={draft}
+                onChange={patch}
+                onAddImage={(image) => {
+                  uploadedNow(image)
+                  setDraft((d) => (d === null ? d : addImage(d, image)))
+                  // A photo of their own answers the hint; a still-loading import keeps holding Anlegen.
+                  setImageImport((state) => (state?.status === 'failed' ? null : state))
+                }}
+                onUploadingChange={setUploading}
+                uploadDisabled={finishing}
+                imageImport={imageImport}
+                onSkipImageImport={stopImageImport}
+                photoPending={photo !== null}
               />
-            ))}
-
-            <div className="flex flex-col gap-1.5">
-              <TriggerButton
-                ref={addSection}
-                variant="outline"
-                className={`w-full gap-1.5 touch:h-10 ${ADD_BUTTON_LOOK}`}
-                onClick={() => patch({ sections: [...draft.sections, newSection()] })}
-              >
-                <Plus className="size-4" />
-                Abschnitt hinzufügen
-              </TriggerButton>
-              <p className="text-xs text-muted-foreground">
-                Abschnitte nur, wenn das Rezept Teile hat (z. B. Soße und Pasta). Ein Abschnitt ohne Namen ist der
-                Normalfall.
-              </p>
             </div>
           </div>
-
-          {/* top: header (60 px) + the page's top padding. */}
-          <div className="sticky top-[84px] flex flex-col gap-[22px] phone:contents">
-            <EditorSidebar
-              draft={draft}
-              onChange={patch}
-              onAddImage={(image) => {
-                uploadedNow(image)
-                setDraft((d) => (d === null ? d : addImage(d, image)))
-                // A photo of their own answers the hint; a still-loading import keeps holding Anlegen.
-                setImageImport((state) => (state?.status === 'failed' ? null : state))
-              }}
-              onUploadingChange={setUploading}
-              uploadDisabled={finishing}
-              imageImport={imageImport}
-              onSkipImageImport={stopImageImport}
-              photoPending={photo !== null}
-            />
-          </div>
-        </div>
-      </fieldset>
+        </fieldset>
+      </TagFieldContext.Provider>
 
       <HeaderActions>
         {isNew ? (

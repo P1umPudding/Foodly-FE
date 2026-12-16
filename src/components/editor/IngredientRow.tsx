@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { IngredientPicker } from './IngredientPicker'
 import { RowMenu } from './RowMenu'
 import { SuggestInput } from './SuggestInput'
+import { TagTextField } from './TagTextField'
 import { UNITS } from '../../editor/units'
 import type { DraftIngredient } from '../../editor/draft'
 import type { IngredientId } from '../../api/protocol'
@@ -94,12 +95,12 @@ export function IngredientRow({
       <UnitInput value={line.unit} onChange={(unit) => onChange({ unit })} />
       <IngredientPicker value={line.ingredient} text={line.text} {...pickHandlers(line, onChange)} />
       {/* Free text keeps its whole name in `text` (nothing is split), so there is no Zusatz to edit. */}
-      <Input
+      <TagTextField
         aria-label="Zusatz"
         disabled={!isCatalog}
         aria-describedby={isCatalog ? undefined : zusatzHintId}
         value={isCatalog ? line.text : ''}
-        onChange={(e) => onChange({ text: e.target.value })}
+        onValueChange={(text) => onChange({ text })}
       />
       {!isCatalog && (
         <span id={zusatzHintId} className="sr-only">

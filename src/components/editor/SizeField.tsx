@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { Input, Label, ToggleGroup, cn } from '@postxl/ui-components'
 import { FocusToggleGroupItem } from '../list/FocusToggleGroupItem'
 import { SEG_ITEM, SEG_ITEM_ON, SEG_ITEM_STATE, SEG_TRACK } from '../list/Segment'
+import { TagTextField } from './TagTextField'
 import type { Draft, SizeMode } from '../../editor/draft'
 
 // sizeNumber and sizeText are mutually exclusive in the model (PortionScaler
@@ -81,12 +82,12 @@ export function SizeField({
             aria-describedby={shownError !== null ? errorId : undefined}
           />
         )}
-        <Input
+        <TagTextField
           aria-label="Bezeichnung"
-          className="flex-1"
+          wrapperClassName="flex-1"
           placeholder={mode === 'portions' ? '{Portionen}' : '26 cm {Springform}'}
           value={sizeText}
-          onChange={(e) => onChange({ sizeText: e.target.value })}
+          onValueChange={(text) => onChange({ sizeText: text })}
         />
       </div>
       {shownError !== null && (

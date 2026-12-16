@@ -1,8 +1,8 @@
 import { useRef } from 'react'
-import { Textarea } from '@postxl/ui-components'
 import { Plus } from 'lucide-react'
 import { TriggerButton } from '../TriggerButton'
 import { RowMenu } from './RowMenu'
+import { TagTextField } from './TagTextField'
 import { move, newNote } from '../../editor/draft'
 import type { DraftNote } from '../../editor/draft'
 
@@ -17,12 +17,13 @@ export function NotesEditor({ notes, onChange }: { notes: DraftNote[]; onChange:
           key={note.key}
           className="mb-1.5 grid grid-cols-[minmax(0,1fr)_30px] items-start gap-1 touch:grid-cols-[minmax(0,1fr)_40px]"
         >
-          <Textarea
+          <TagTextField
+            multiline
             aria-label={`Notiz ${i + 1}`}
             rows={2}
             className="min-h-0 resize-none"
             value={note.text}
-            onChange={(e) => onChange(notes.map((n) => (n.key === note.key ? { ...n, text: e.target.value } : n)))}
+            onValueChange={(text) => onChange(notes.map((n) => (n.key === note.key ? { ...n, text } : n)))}
           />
           <RowMenu
             label={`Notiz ${i + 1}: Aktionen`}

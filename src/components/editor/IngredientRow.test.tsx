@@ -11,6 +11,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
     byId: { 1: { id: 1, name: 'Zwiebel' }, 2: { id: 2, name: 'Schalotte' } },
     status: 'ready',
   }),
+  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
 }))
 
 // Holds the line in state like SectionEditor does, so the row re-renders with each patch.
