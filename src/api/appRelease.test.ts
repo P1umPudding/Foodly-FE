@@ -135,6 +135,12 @@ describe('app update (#562)', () => {
     ).toEqual({ status: 'offline' })
   })
 
+  it('counts a server without an APK as current', async () => {
+    expect(await checkAppUpdate(1, URLS, () => Promise.reject(new AppNotReleasedError()))).toEqual({
+      status: 'current',
+    })
+  })
+
   it('keeps a failed request while online an error', async () => {
     onLine(true)
     await expect(checkAppUpdate(1, URLS, () => Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow(

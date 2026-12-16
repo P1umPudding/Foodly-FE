@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { act, render, screen } from '@testing-library/react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 
 const m = vi.hoisted(() => ({ autoCheck: vi.fn(), toast: vi.fn() }))
 vi.mock('../../hooks/useAppUpdate', () => ({ autoCheckAppUpdate: m.autoCheck }))
@@ -16,6 +16,7 @@ function renderAt() {
   render(
     <MemoryRouter initialEntries={['/']} useTransitions={false}>
       <AppUpdateToast />
+      <Link to="/profile">Zum Profil</Link>
       <Routes>
         <Route path="/" element={null} />
         <Route path="/profile" element={<p>Profil</p>} />
@@ -34,6 +35,18 @@ describe('AppUpdateToast', () => {
     expect(options.action.label).toBe('Ansehen')
     options.action.onClick()
     await screen.findByText('Profil')
+  })
+
+  it('checks once, also when the route changes while the check runs', async () => {
+    let resolve!: (value: unknown) => void
+    m.autoCheck.mockReturnValue(new Promise((r) => (resolve = r)))
+    renderAt()
+    const link = screen.getByRole('link', { name: 'Zum Profil' })
+    act(() => link.click())
+    await screen.findByText('Profil')
+    expect(m.autoCheck).toHaveBeenCalledTimes(1)
+    resolve({ status: 'available', versionName: 'x', apkUrl: 'https://x/app/foodly.apk' })
+    await vi.waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
   })
 
   it('stays quiet when the app is current or the check was skipped', async () => {

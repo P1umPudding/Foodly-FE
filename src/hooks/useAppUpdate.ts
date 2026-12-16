@@ -18,6 +18,7 @@ export const canCheckAppUpdate = (): boolean => platform() === 'android' && rele
 
 let state: AppUpdateState = { phase: 'idle' }
 let running: Promise<AppUpdate | null> | null = null
+let autoChecked = false
 const listeners = new Set<() => void>()
 
 function set(next: AppUpdateState) {
@@ -50,19 +51,23 @@ export function checkedToday(lastCheck: number | null, now: number): boolean {
   return new Date(lastCheck).toDateString() === new Date(now).toDateString()
 }
 
-// At most once a day. Only an answer from the server counts as the day's check: offline or failed, the next start
-// tries again.
+// Once per start and at most once a day. Only an answer from the server counts as the day's check: offline or failed,
+// the next start tries again. Silent: the profile only learns of a new version, never of a check nobody asked for.
 export async function autoCheckAppUpdate(now = Date.now()): Promise<AppUpdate | null> {
-  if (!canCheckAppUpdate()) return null
+  if (autoChecked || !canCheckAppUpdate()) return null
+  autoChecked = true
+  let result: AppUpdate
   try {
     const stored = await withBridgeTimeout(loadPref(LAST_CHECK_KEY))
     if (checkedToday(stored === null ? null : Number(stored), now)) return null
+    result = await foodly.appUpdate()
   } catch (error) {
     console.error(error)
     return null
   }
-  const result = await checkForAppUpdate()
-  if (result && result.status !== 'offline') await savePref(LAST_CHECK_KEY, String(now)).catch(console.error)
+  if (result.status === 'offline') return result
+  void savePref(LAST_CHECK_KEY, String(now)).catch(console.error)
+  if (result.status === 'available' && state.phase !== 'checking') set({ phase: 'done', result })
   return result
 }
 
@@ -78,4 +83,5 @@ export function useAppUpdate(): AppUpdateState {
 export function resetAppUpdateForTests() {
   state = { phase: 'idle' }
   running = null
+  autoChecked = false
 }

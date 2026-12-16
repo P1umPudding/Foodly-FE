@@ -10,6 +10,7 @@ vi.mock('../native/storage', () => ({
   withBridgeTimeout: <T>(p: Promise<T>) => p,
 }))
 
+import { act, renderHook } from '@testing-library/react'
 import { foodly } from '../api'
 import {
   autoCheckAppUpdate,
@@ -17,6 +18,7 @@ import {
   checkedToday,
   LAST_CHECK_KEY,
   resetAppUpdateForTests,
+  useAppUpdate,
 } from './useAppUpdate'
 
 const AVAILABLE = {
@@ -38,6 +40,12 @@ afterEach(() => {
 })
 
 const at = (iso: string) => new Date(iso).getTime()
+// A new start of the app: the once-per-start guard and the shared state begin afresh; Preferences stay.
+const nextStart = (now: number) => {
+  resetAppUpdateForTests()
+  return autoCheckAppUpdate(now)
+}
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('checkedToday', () => {
   it('is true for the same calendar day, false for the day before and without a check', () => {
@@ -64,11 +72,11 @@ describe('canCheckAppUpdate', () => {
 describe('autoCheckAppUpdate', () => {
   it('checks once a day and remembers when', async () => {
     const check = vi.spyOn(foodly, 'appUpdate').mockResolvedValue(AVAILABLE)
-    expect(await autoCheckAppUpdate(at('2026-12-16T08:00:00'))).toEqual(AVAILABLE)
+    expect(await nextStart(at('2026-12-16T08:00:00'))).toEqual(AVAILABLE)
     expect(m.prefs.get(LAST_CHECK_KEY)).toBe(String(at('2026-12-16T08:00:00')))
-    expect(await autoCheckAppUpdate(at('2026-12-16T20:00:00'))).toBeNull()
+    expect(await nextStart(at('2026-12-16T20:00:00'))).toBeNull()
     expect(check).toHaveBeenCalledTimes(1)
-    expect(await autoCheckAppUpdate(at('2026-12-17T07:00:00'))).toEqual(AVAILABLE)
+    expect(await nextStart(at('2026-12-17T07:00:00'))).toEqual(AVAILABLE)
     expect(check).toHaveBeenCalledTimes(2)
   })
 
@@ -80,10 +88,10 @@ describe('autoCheckAppUpdate', () => {
       .mockRejectedValueOnce(new Error('HTTP 403'))
       .mockResolvedValueOnce({ status: 'current' })
     const now = at('2026-12-16T08:00:00')
-    expect(await autoCheckAppUpdate(now)).toEqual({ status: 'offline' })
-    expect(await autoCheckAppUpdate(now)).toBeNull()
+    expect(await nextStart(now)).toEqual({ status: 'offline' })
+    expect(await nextStart(now)).toBeNull()
     expect(m.prefs.has(LAST_CHECK_KEY)).toBe(false)
-    expect(await autoCheckAppUpdate(now)).toEqual({ status: 'current' })
+    expect(await nextStart(now)).toEqual({ status: 'current' })
     expect(m.prefs.get(LAST_CHECK_KEY)).toBe(String(now))
     expect(check).toHaveBeenCalledTimes(3)
   })
@@ -93,5 +101,31 @@ describe('autoCheckAppUpdate', () => {
     const check = vi.spyOn(foodly, 'appUpdate')
     expect(await autoCheckAppUpdate()).toBeNull()
     expect(check).not.toHaveBeenCalled()
+  })
+
+  it('runs once per start', async () => {
+    const check = vi.spyOn(foodly, 'appUpdate').mockResolvedValue({ status: 'offline' })
+    await autoCheckAppUpdate(at('2026-12-16T08:00:00'))
+    expect(await autoCheckAppUpdate(at('2026-12-16T08:00:01'))).toBeNull()
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the profile only about a new version', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderHook(() => useAppUpdate())
+    vi.spyOn(foodly, 'appUpdate').mockRejectedValueOnce(new Error('HTTP 403'))
+    await nextStart(at('2026-12-16T08:00:00'))
+    await flush()
+    expect(result.current).toEqual({ phase: 'idle' })
+
+    vi.spyOn(foodly, 'appUpdate').mockResolvedValueOnce({ status: 'current' })
+    await nextStart(at('2026-12-16T08:00:00'))
+    await flush()
+    expect(result.current).toEqual({ phase: 'idle' })
+
+    m.prefs.clear()
+    vi.spyOn(foodly, 'appUpdate').mockResolvedValueOnce(AVAILABLE)
+    await act(() => nextStart(at('2026-12-17T08:00:00')))
+    expect(result.current).toEqual({ phase: 'done', result: AVAILABLE })
   })
 })

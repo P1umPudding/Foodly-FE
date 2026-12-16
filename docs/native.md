@@ -251,7 +251,8 @@ nativer Code). Offline oder bei einem Fehler steht ein Hinweis darunter, kein Di
 
 - **Automatisch:** beim Start höchstens einmal pro Kalendertag (`foodly.appUpdateCheckedAt` in Preferences); nur eine
   Antwort des Servers zählt, offline oder nach einem Fehler prüft der nächste Start erneut. Bei einer neuen Version der
-  Toast „Neue App-Version verfügbar“ mit „Ansehen“ (ins Profil).
+  Toast „Neue App-Version verfügbar“ mit „Ansehen“ (ins Profil), das dann gleich „Update auf …“ zeigt. Sonst bleibt
+  die Prüfung still (kein Hinweis im Profil). Liegt noch keine APK auf dem Server, gilt die App als aktuell.
 - **Lesen erlaubt:** Die App läuft unter `https://localhost` ohne CSP; `version.json` erlaubt jeden Origin
   (`Access-Control-Allow-Origin: *`, `src/securityHeaders.ts`), also reicht `fetch`, kein `CapacitorHttp`.
 - **Cloudflare-Challenge:** Beantwortet `foodly.kolja-kempe.com` Anfragen aus der App mit einer Challenge (`403`, ohne

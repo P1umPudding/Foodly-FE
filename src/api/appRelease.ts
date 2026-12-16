@@ -91,6 +91,8 @@ export async function checkAppUpdate(
     data = await loadLatest()
   } catch (error) {
     if (!navigator.onLine) return { status: 'offline' }
+    // No APK on the server (yet): nothing newer than the installed app.
+    if (error instanceof AppNotReleasedError) return { status: 'current' }
     throw error
   }
   const latest = parseLatestApp(data)
