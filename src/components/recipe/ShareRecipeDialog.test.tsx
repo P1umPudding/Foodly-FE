@@ -31,6 +31,12 @@ vi.mock('../../lib/shareLink', async (importOriginal) => ({
   shareLink,
 }))
 
+const toast = vi.hoisted(() => ({ success: vi.fn() }))
+vi.mock('@postxl/ui-components', async (original) => ({
+  ...(await original<typeof import('@postxl/ui-components')>()),
+  toast,
+}))
+
 const offline = vi.hoisted(() => ({ value: false }))
 vi.mock('../../hooks/useOffline', () => ({ useOffline: () => offline.value }))
 
@@ -63,12 +69,13 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
 function renderDialog(r: Recipe = recipe()) {
   const onClose = vi.fn()
   const onSaved = vi.fn()
+  const onTransferred = vi.fn()
   render(
     <TooltipProvider>
-      <ShareRecipeDialog open onClose={onClose} recipe={r} onSaved={onSaved} />
+      <ShareRecipeDialog open onClose={onClose} recipe={r} onSaved={onSaved} onTransferred={onTransferred} />
     </TooltipProvider>,
   )
-  return { onClose, onSaved }
+  return { onClose, onSaved, onTransferred }
 }
 
 const searchField = () => screen.getByLabelText('Person hinzufügen') as HTMLInputElement
@@ -91,6 +98,7 @@ let setEditors: ReturnType<typeof vi.spyOn>
 let setViewers: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
+  toast.success.mockClear()
   shareLink.mockReset().mockResolvedValue(undefined)
   setViewport(1200)
   offline.value = false
@@ -365,14 +373,14 @@ describe('ShareRecipeDialog', () => {
     const r = recipe({ viewers: [2] })
     const { rerender } = render(
       <TooltipProvider>
-        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} />
+        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} onTransferred={vi.fn()} />
       </TooltipProvider>,
     )
     expect(saveButton().getAttribute('aria-disabled')).toBeNull()
     offline.value = true
     rerender(
       <TooltipProvider>
-        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} />
+        <ShareRecipeDialog open onClose={vi.fn()} recipe={r} onSaved={vi.fn()} onTransferred={vi.fn()} />
       </TooltipProvider>,
     )
     screen.getByRole('heading', { name: 'Rezept teilen' })
@@ -402,5 +410,97 @@ describe('ShareRecipeDialog', () => {
     expect(sheet.querySelector('[aria-hidden].rounded-sm')).toBeTruthy() // the grip
     expect(document.activeElement).not.toBe(searchField())
     screen.getByRole('button', { name: 'Abbrechen' })
+  })
+})
+
+describe('ShareRecipeDialog: Zum Besitzer machen (#553)', () => {
+  const openRoleMenu = async (name: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: `Rolle von ${name}` }), { key: 'Enter' })
+    await screen.findByRole('option', { name: /^Bearbeiter/ })
+  }
+  const makeOwnerOption = () => screen.queryByRole('option', { name: 'Zum Besitzer machen' })
+  const handedOver = (): Recipe => recipe({ owner: 2, editors: [1] })
+
+  it('offers it only for editors the server knows, not for viewers or people just made editors', async () => {
+    renderDialog(recipe({ editors: [2], viewers: [3] }))
+    await openRoleMenu('Mara')
+    expect(makeOwnerOption()).toBeTruthy()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+
+    await openRoleMenu('Jonas')
+    expect(makeOwnerOption()).toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: /^Bearbeiter/ }))
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    await openRoleMenu('Jonas')
+    expect(makeOwnerOption()).toBeNull()
+  })
+
+  it('is disabled offline', async () => {
+    offline.value = true
+    renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    expect(makeOwnerOption()!.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('asks first; Abbrechen changes nothing', async () => {
+    const transfer = vi.spyOn(foodly, 'transferOwnership')
+    const { onClose, onTransferred } = renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    const confirm = await screen.findByRole('alertdialog')
+    expect(within(confirm).getByText(/wird Besitzer von/).textContent).toBe(
+      'Mara wird Besitzer von ‚Suppe‘. Du bleibst Bearbeiter. Rückgängig machen kann das danach nur Mara.',
+    )
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(transfer).not.toHaveBeenCalled()
+    expect(onTransferred).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Rolle von Mara' }).textContent).toBe('Bearbeiter')
+  })
+
+  it('hands the recipe over, says so and passes the new recipe on', async () => {
+    const transfer = vi.spyOn(foodly, 'transferOwnership').mockResolvedValue(handedOver())
+    const { onClose, onTransferred } = renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Besitzer machen' }))
+    await waitFor(() => expect(onTransferred).toHaveBeenCalledWith(handedOver()))
+    expect(transfer).toHaveBeenCalledWith(5, 2)
+    expect(toast.success).toHaveBeenCalledWith('Mara ist jetzt Besitzer')
+    expect(onClose).toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+  })
+
+  it('warns that unsaved changes go', async () => {
+    renderDialog(recipe({ editors: [2], viewers: [3] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Jonas entfernen' }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    within(await screen.findByRole('alertdialog')).getByText(/Nicht gespeicherte Änderungen gehen verloren\./)
+  })
+
+  it('shows an error in the confirmation and stays open', async () => {
+    vi.spyOn(foodly, 'transferOwnership')
+      .mockRejectedValueOnce(new ApiError('nope', 422, 'UNPROCESSABLE', true))
+      .mockRejectedValueOnce(new ApiError('Access denied', 403, 'FORBIDDEN', true))
+    const { onClose, onTransferred } = renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    const confirm = await screen.findByRole('alertdialog')
+    const go = within(confirm).getByRole('button', { name: 'Zum Besitzer machen' })
+    fireEvent.click(go)
+    expect((await within(confirm).findByRole('alert')).textContent).toBe(
+      'Das hat nicht geklappt. Bitte versuch es noch einmal.',
+    )
+    await waitFor(() => expect(go.getAttribute('aria-disabled')).toBeNull())
+    fireEvent.click(go)
+    await waitFor(() =>
+      expect(within(confirm).getByRole('alert').textContent).toBe('Du kannst dieses Rezept nicht mehr teilen.'),
+    )
+    expect(onTransferred).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })

@@ -755,6 +755,16 @@ export const foodly = {
   setEditors: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> => shareRecipe(id, 'editors', userIds),
   setViewers: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> => shareRecipe(id, 'viewers', userIds),
 
+  // The owner hands the recipe to one of its editors (#553) and becomes an editor; the answer is the recipe as GET now
+  // returns it to them.
+  transferOwnership: async (id: RecipeId, userId: UserId): Promise<Recipe> => {
+    requireOnline()
+    const recipe = USE_MOCKS
+      ? await socket.request<Recipe>('recipes.transferOwner', { id, userId })
+      : await rest.put<Recipe>(`/recipes/${id}/owner`, { userId })
+    return updateCached(recipe)
+  },
+
   // Name search for the people picker. The server leaves the searching user out.
   searchUsers: async (q: string): Promise<User[]> => {
     requireOnline()

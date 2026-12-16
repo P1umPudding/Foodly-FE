@@ -56,7 +56,7 @@ import { RecipeCategoryChips } from '../components/category/RecipeCategoryChips'
 import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
 import { ShareLinkButton } from '../components/recipe/ShareLinkButton'
 import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
-import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
+import type { Recipe, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
 import { formatRecipeTimes } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
@@ -81,9 +81,11 @@ export function RecipeDetail() {
   const { id } = useParams()
   const recipeId = Number(id)
   const { status, data: loaded, error, reload } = useRequest(() => foodly.getRecipe(recipeId), [recipeId])
-  // The lists a share just saved (#480): the head shows them at once, without reloading the recipe. Tied to the
-  // loaded object, so the next load (another recipe, a retry) brings its own lists.
-  const [shared, setShared] = useState<{ base: Recipe; members: RecipeMembers } | null>(null)
+  // The lists a share just saved (#480), or the whole recipe after a handover of the ownership (#553): the head shows
+  // them at once, without reloading the recipe. Tied to the loaded object, so the next load (another recipe, a retry)
+  // brings its own.
+  const [shared, setShared] = useState<{ base: Recipe; members: Partial<Recipe> } | null>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const recipe = useMemo(
     () => (loaded && shared?.base === loaded ? { ...loaded, ...shared.members } : loaded),
     [loaded, shared],
@@ -189,6 +191,11 @@ export function RecipeDetail() {
               <ShareRecipeButton
                 recipe={recipe}
                 onSaved={(members) => loaded && setShared({ base: loaded, members })}
+                onTransferred={(updated) => {
+                  if (loaded) setShared({ base: loaded, members: updated })
+                  // „Teilen“ leaves with the ownership, so the focus can't go back to it.
+                  requestAnimationFrame(() => titleRef.current?.focus())
+                }}
               />
             )}
             <ShareLinkButton recipeId={recipe.id} name={plainName} />
@@ -418,9 +425,11 @@ export function RecipeDetail() {
                   tracking are spec values without a token. The arbitrary 32 px brings no line height, so without one a
                   two-line title overlapped itself (body's 20 px). */}
               <h1
+                ref={titleRef}
+                tabIndex={-1}
                 // Leading after the size: tailwind-merge drops a line height that precedes a font size.
                 className={cn(
-                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground',
+                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground outline-none',
                   hasPhoto ? 'text-2xl' : 'text-[32px]',
                   'leading-[1.15]',
                 )}

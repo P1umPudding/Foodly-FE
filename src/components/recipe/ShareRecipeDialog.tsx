@@ -1,11 +1,19 @@
 // „Rezept teilen“ (#480): who may edit or view the recipe. Dialog on the desktop, bottom sheet on the phone, the same
 // shell as CategoryEditDialog (design note in #480). Nothing is saved before „Speichern“; the caller keys it per
-// opening, so every opening starts from the recipe's lists.
+// opening, so every opening starts from the recipe's lists. „Zum Besitzer machen“ (#553) is saved at once after its own
+// confirmation; the dialog then closes, because the former owner may no longer share.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Dialog,
   DialogClose,
@@ -16,6 +24,7 @@ import {
   DialogTitle,
   Sheet,
   SheetClose,
+  toast,
 } from '@postxl/ui-components'
 import { foodly, ApiError } from '../../api'
 import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
@@ -24,7 +33,7 @@ import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
-import { useTags } from '../../catalog/CatalogProvider'
+import { useTags, useUserLookup } from '../../catalog/CatalogProvider'
 import { BottomSheet } from '../BottomSheet'
 import { PeoplePicker, type PickedPerson } from '../people/PeoplePicker'
 
@@ -33,6 +42,7 @@ const DESCRIPTION = 'Lege fest, wer dieses Rezept sehen oder bearbeiten kann.'
 export const SHARE_OFFLINE_HINT = 'Teilen geht nur online.'
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
 const NO_LONGER = 'Du kannst dieses Rezept nicht mehr teilen.'
+const TRANSFER_FAILED = 'Das hat nicht geklappt. Bitte versuch es noch einmal.'
 
 function initialPeople(recipe: Recipe): PickedPerson[] {
   return [
@@ -45,17 +55,25 @@ function initialPeople(recipe: Recipe): PickedPerson[] {
 
 const sameIds = (a: UserId[], b: UserId[]) => a.length === b.length && a.every((id) => b.includes(id))
 
+const listsOf = (people: PickedPerson[]): RecipeMembers => ({
+  editors: people.filter((p) => p.role === 'editor').map((p) => p.id),
+  viewers: people.filter((p) => p.role === 'viewer').map((p) => p.id),
+})
+
 export function ShareRecipeDialog({
   open,
   onClose,
   recipe,
   onSaved,
+  onTransferred,
   onCloseAutoFocus,
 }: {
   open: boolean
   onClose: () => void
   recipe: Recipe
   onSaved: (members: RecipeMembers) => void
+  // The recipe as the server returns it after the handover; the caller is an editor in it.
+  onTransferred: (recipe: Recipe) => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const isDesktop = useIsDesktop()
@@ -74,6 +92,9 @@ export function ShareRecipeDialog({
   const inFlight = useRef(false)
   // Only a shortcut: still loading or failed, the section just isn't there.
   const groups = useRequest(() => foodly.listGroups(), [])
+  const [newOwner, setNewOwner] = useState<UserId | null>(null)
+  const lists = listsOf(people)
+  const unsaved = !sameIds(lists.editors, saved.editors) || !sameIds(lists.viewers, saved.viewers)
 
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
@@ -90,9 +111,8 @@ export function ShareRecipeDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (inFlight.current || offline || error === 'gone') return
-    const editors = people.filter((p) => p.role === 'editor').map((p) => p.id)
-    const viewers = people.filter((p) => p.role === 'viewer').map((p) => p.id)
-    if (sameIds(editors, saved.editors) && sameIds(viewers, saved.viewers)) {
+    const { editors, viewers } = lists
+    if (!unsaved) {
       onClose()
       return
     }
@@ -135,6 +155,12 @@ export function ShareRecipeDialog({
       emptyText="Noch mit niemandem geteilt."
       searchRef={searchRef}
       listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
+      // Only someone who is an editor on the server and still one here: anyone else, the server refuses (422).
+      makeOwner={{
+        eligible: (p) => p.role === 'editor' && saved.editors.includes(p.id),
+        disabled: offline,
+        onPick: setNewOwner,
+      }}
     />
   )
 
@@ -187,6 +213,19 @@ export function ShareRecipeDialog({
       </>
     )
 
+  const makeOwnerDialog = newOwner !== null && (
+    <MakeOwnerDialog
+      recipe={recipe}
+      userId={newOwner}
+      unsaved={unsaved}
+      onCancel={() => setNewOwner(null)}
+      onDone={(updated) => {
+        onTransferred(updated)
+        onClose()
+      }}
+    />
+  )
+
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -206,6 +245,7 @@ export function ShareRecipeDialog({
             {notices}
             <DialogFooter>{footer(DialogClose)}</DialogFooter>
           </form>
+          {makeOwnerDialog}
         </DialogContent>
       </Dialog>
     )
@@ -225,7 +265,77 @@ export function ShareRecipeDialog({
           {notices}
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
+        {makeOwnerDialog}
       </BottomSheet>
     </Sheet>
+  )
+}
+
+function MakeOwnerDialog({
+  recipe,
+  userId,
+  unsaved,
+  onCancel,
+  onDone,
+}: {
+  recipe: Recipe
+  userId: UserId
+  unsaved: boolean
+  onCancel: () => void
+  onDone: (recipe: Recipe) => void
+}) {
+  const { byId: tags } = useTags()
+  const name = useUserLookup(userId).user?.name ?? 'Unbekannte Person'
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // State lags a fast double click; the ref doesn't.
+  const inFlight = useRef(false)
+
+  const confirm = async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setPending(true)
+    setError(null)
+    try {
+      const updated = await foodly.transferOwnership(recipe.id, userId)
+      toast.success(`${name} ist jetzt Besitzer`)
+      onDone(updated)
+    } catch (err) {
+      inFlight.current = false
+      setPending(false)
+      setError(err instanceof ApiError && (err.status === 403 || err.status === 404) ? NO_LONGER : TRANSFER_FAILED)
+    }
+  }
+
+  return (
+    <AlertDialog open onOpenChange={(next) => !next && !pending && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Zum Besitzer machen?</AlertDialogTitle>
+          <AlertDialogDescription>
+            <strong>{name}</strong> wird Besitzer von ‚{plainTagText(recipe.name, tags)}‘. Du bleibst Bearbeiter.
+            Rückgängig machen kann das danach nur {name}.{unsaved && ' Nicht gespeicherte Änderungen gehen verloren.'}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Abbrechen</AlertDialogCancel>
+          {/* A plain Button, not AlertDialogAction: that one closes the dialog before the request has answered.
+              aria-disabled keeps the focus inside while it runs, as in DeleteRecipeDialog. */}
+          <Button
+            onClick={() => void confirm()}
+            aria-disabled={pending || undefined}
+            className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          >
+            {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+            Zum Besitzer machen
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

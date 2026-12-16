@@ -2,7 +2,7 @@
 // is in, each with a role or without (`roles={false}`). The list lives in the caller, which saves it as a whole.
 // Look and wording: design note in #480 (§3, §5).
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { Plus, Search, Users, X } from 'lucide-react'
+import { Crown, Plus, Search, Users, X } from 'lucide-react'
 import {
   Avatar,
   AvatarFallback,
@@ -13,6 +13,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
   cn,
@@ -37,6 +38,10 @@ const ROLE_HINT: Record<PersonRole, string> = {
   viewer: 'Kann das Rezept nur ansehen',
 }
 const ROLE_ORDER: PersonRole[] = ['editor', 'viewer']
+// Not a role: picking it in the role menu asks the caller to hand over the ownership (#553).
+const MAKE_OWNER = 'make-owner'
+
+export type MakeOwner = { eligible: (person: PickedPerson) => boolean; disabled: boolean; onPick: (id: UserId) => void }
 
 export const MIN_QUERY = 2
 const DEBOUNCE_MS = 300
@@ -56,6 +61,7 @@ export function PeoplePicker({
   emptyText,
   searchRef,
   listClassName,
+  makeOwner,
 }: {
   // Shown first as „Besitzer“; it is always the current user here (only the owner shares or edits a group).
   owner: UserId
@@ -70,6 +76,8 @@ export function PeoplePicker({
   searchRef?: RefObject<HTMLInputElement>
   // E.g. the desktop dialog's inner scroll, so search and footer stay put.
   listClassName?: string
+  // „Zum Besitzer machen“ in the role menu of the rows `eligible` accepts; none, no entry.
+  makeOwner?: MakeOwner
 }) {
   const [announcement, setAnnouncement] = useState('')
   const ownSearchRef = useRef<HTMLInputElement>(null)
@@ -159,6 +167,11 @@ export function PeoplePicker({
                 disabled={disabled}
                 onRole={(role) => setRole(p.id, role)}
                 onRemove={() => remove(p.id)}
+                makeOwner={
+                  makeOwner?.eligible(p)
+                    ? { disabled: disabled || makeOwner.disabled, onPick: () => makeOwner.onPick(p.id) }
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -376,6 +389,7 @@ function PersonRow({
   disabled,
   onRole,
   onRemove,
+  makeOwner,
 }: {
   person: PickedPerson
   // The user as the search returned it, until (or if never) the catalog has them.
@@ -384,6 +398,7 @@ function PersonRow({
   disabled: boolean
   onRole: (role: PersonRole) => void
   onRemove: () => void
+  makeOwner?: { disabled: boolean; onPick: () => void }
 }) {
   const user = useUserLookup(person.id).user ?? fallback
   const name = user?.name ?? UNKNOWN_NAME
@@ -392,7 +407,11 @@ function PersonRow({
       <PersonAvatar user={user} />
       <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
       {roles && (
-        <Select value={person.role} onValueChange={(v) => onRole(v as PersonRole)} disabled={disabled}>
+        <Select
+          value={person.role}
+          onValueChange={(v) => (v === MAKE_OWNER ? makeOwner?.onPick() : onRole(v as PersonRole))}
+          disabled={disabled}
+        >
           <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={`Rolle von ${name}`}>
             {/* Explicit value text: the items also carry their explanation line, which the trigger must not show. */}
             <SelectValue>{ROLE_LABEL[person.role]}</SelectValue>
@@ -406,6 +425,17 @@ function PersonRow({
                 </span>
               </SelectItem>
             ))}
+            {makeOwner && (
+              <>
+                <SelectSeparator />
+                <SelectItem value={MAKE_OWNER} disabled={makeOwner.disabled}>
+                  <span className="flex items-center gap-2">
+                    <Crown aria-hidden className="size-4" />
+                    Zum Besitzer machen
+                  </span>
+                </SelectItem>
+              </>
+            )}
           </SelectContent>
         </Select>
       )}

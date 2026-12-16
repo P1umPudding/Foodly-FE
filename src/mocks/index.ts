@@ -437,6 +437,20 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       recipe[other] = recipe[other].filter((u) => !ids.includes(u))
       return { editors: [...recipe.editors], viewers: [...recipe.viewers] }
     }
+    case 'recipes.transferOwner': {
+      // Same rules as PUT /recipes/:id/owner (#552): only the owner, only to a direct editor.
+      const { userId } = payload as { userId: UserId }
+      const recipe = mockData.recipes.find((r) => r.id === id)
+      if (!recipe) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
+      if (recipe.owner !== CURRENT_USER_ID) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
+      if (userId === recipe.owner || !recipe.editors.includes(userId))
+        throw new ApiError('userId must be a direct editor of the recipe', 422, 'UNPROCESSABLE', true)
+      recipe.editors = [...recipe.editors.filter((u) => u !== userId), recipe.owner].sort((a, b) => a - b)
+      recipe.owner = userId
+      // The caller is an editor from now on, with a fresh access date.
+      recipe.myAccessSince = new Date().toISOString()
+      return structuredClone(recipe)
+    }
     case 'comments.list':
       return [...commentsOf(id as RecipeId)]
     case 'comments.add': {
