@@ -9,7 +9,8 @@ import type { Recipe } from '../api/protocol'
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 
-// Desktop: there ⋯ only exists for the owner, so a viewer's menu comes from offline mode alone.
+// Desktop: the toggles sit in the action row there, so „Offline behalten“ and the owner's „Löschen“ are the only
+// header extras; ⋯ only exists when both are there (#520).
 vi.mock('../hooks/useIsDesktop', () => ({ useIsDesktop: () => true }))
 
 const navigate = vi.fn()
@@ -77,14 +78,31 @@ describe('RecipeDetail „Offline behalten“', () => {
   it('is not offered while offline mode is off', async () => {
     await renderDetail(recipe({ owner: 2 }))
     expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Offline behalten' })).toBeNull()
   })
 
-  it('pins the recipe from the ⋯ menu, also for viewers', async () => {
+  it('gives a viewer a „Offline behalten“ toggle instead of an ⋯ with one entry', async () => {
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
     vi.spyOn(foodly.offline, 'isPinned').mockResolvedValue(false)
     const setPinned = vi.spyOn(foodly.offline, 'setPinned').mockResolvedValue()
     const r = recipe({ owner: 2 })
     await renderDetail(r)
+
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    const toggle = screen.getByRole('button', { name: 'Offline behalten' })
+    await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'))
+    fireEvent.click(toggle)
+    expect(setPinned).toHaveBeenCalledWith(r, true)
+    await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'))
+  })
+
+  it("pins the recipe from the owner's ⋯ menu, next to „Löschen“", async () => {
+    saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
+    vi.spyOn(foodly.offline, 'isPinned').mockResolvedValue(false)
+    const setPinned = vi.spyOn(foodly.offline, 'setPinned').mockResolvedValue()
+    const r = recipe({ owner: 1 })
+    await renderDetail(r)
+    expect(screen.queryByRole('button', { name: 'Rezept löschen' })).toBeNull()
 
     openMenu()
     const item = await screen.findByRole('menuitemcheckbox', { name: 'Offline behalten' })
@@ -96,5 +114,18 @@ describe('RecipeDetail „Offline behalten“', () => {
         'true',
       ),
     )
+  })
+})
+
+describe('RecipeDetail ⋯ with „Löschen“ and „Offline behalten“', () => {
+  it('returns focus to ⋯ when the delete dialog closes', async () => {
+    saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
+    vi.spyOn(foodly.offline, 'isPinned').mockResolvedValue(false)
+    await renderDetail(recipe({ owner: 1 }))
+    openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Weitere Aktionen' })))
   })
 })

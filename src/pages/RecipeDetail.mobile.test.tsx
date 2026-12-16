@@ -110,6 +110,7 @@ describe('RecipeDetail on phones (#301)', () => {
     ['editor', EDITOR],
     ['viewer', VIEWER],
   ])('gives the %s „Zutaten abhaken“ behind ⋯, switchable, with its state', async (_role, over) => {
+    stubWakeLock()
     await renderDetail(over)
     const menu = await openMenu()
     const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
@@ -120,6 +121,40 @@ describe('RecipeDetail on phones (#301)', () => {
     // The menu stays open, so the new state shows right away.
     expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' }).getAttribute('aria-checked')).toBe('true')
     expect(rowToggle('Zutaten abhaken').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+  })
+
+  it('shows every toggle item with an icon left and its state as a switch right, on and off', async () => {
+    stubWakeLock()
+    await renderDetail(OWNER)
+    const menu = await openMenu()
+    const item = menu.getByRole('menuitemcheckbox', { name: 'Bildschirm anlassen' })
+    const [icon, label, indicator] = Array.from(item.children)
+    expect(icon.tagName.toLowerCase()).toBe('svg')
+    expect(label.textContent).toBe('Bildschirm anlassen')
+    expect(indicator.getAttribute('role')).toBe('switch')
+    expect(indicator.getAttribute('aria-hidden')).toBe('true')
+    expect(indicator.getAttribute('data-state')).toBe('unchecked')
+    for (const entry of [...menu.getAllByRole('menuitemcheckbox'), menu.getByRole('menuitem', { name: 'Löschen' })])
+      expect(entry.firstElementChild?.tagName.toLowerCase()).toBe('svg')
+
+    fireEvent.click(item)
+    expect(item.getAttribute('aria-checked')).toBe('true')
+    expect(indicator.getAttribute('data-state')).toBe('checked')
+  })
+
+  it.each([
+    ['editor', EDITOR],
+    ['viewer', VIEWER],
+  ])('gives the %s without Wake Lock a „Zutaten abhaken“ toggle instead of ⋯ (#520)', async (_role, over) => {
+    await renderDetail(over)
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    // The first is the header's; the action row's (hidden on phones by CSS) follows.
+    const [header, row] = screen.getAllByRole('button', { name: 'Zutaten abhaken' })
+    expect(header.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(header)
+    expect(header.getAttribute('aria-pressed')).toBe('true')
+    expect(row.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
   })
 
@@ -176,6 +211,7 @@ describe('RecipeDetail on phones (#301)', () => {
     ['editor', EDITOR],
     ['viewer', VIEWER],
   ])('has no „Löschen“ for the %s', async (_role, over) => {
+    stubWakeLock()
     await renderDetail(over)
     expect((await openMenu()).queryByRole('menuitem', { name: 'Löschen' })).toBeNull()
   })
@@ -195,13 +231,14 @@ describe('RecipeDetail on phones (#301)', () => {
       expect(pencil).not.toContain(outlineOnly)
   })
 
-  it('drops the toggle items when the window grows to desktop with the menu open', async () => {
+  it('closes ⋯ when growing to desktop leaves only „Löschen“, which becomes its own button', async () => {
     await renderDetail(OWNER)
     const menu = await openMenu()
     expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })).toBeTruthy()
     setViewport(1024)
-    expect(screen.queryByRole('menuitemcheckbox')).toBeNull()
-    expect(screen.getByRole('menuitem', { name: 'Löschen' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Rezept löschen' })).toBeTruthy()
   })
 })
 
@@ -217,11 +254,11 @@ describe('RecipeDetail on desktop (#301: unchanged)', () => {
     expect(rowToggle('Bildschirm anlassen')).toBeTruthy()
   })
 
-  it('keeps ⋯ owner-only with just „Löschen“', async () => {
+  it('gives the owner a „Rezept löschen“ button instead of an ⋯ with one entry (#520)', async () => {
     await renderDetail(OWNER, 1024)
-    const menu = await openMenu()
-    expect(menu.queryAllByRole('menuitemcheckbox')).toHaveLength(0)
-    expect(menu.getAllByRole('menuitem').map((el) => el.textContent?.trim())).toEqual(['Löschen'])
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Rezept löschen' }))
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
   })
 
   it.each([

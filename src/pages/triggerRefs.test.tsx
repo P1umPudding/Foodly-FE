@@ -32,7 +32,12 @@ afterEach(() => vi.unstubAllEnvs())
 // Each mock call waits 250 ms, and the first render pays for the fresh module graph.
 const SLOW = 10_000
 
-function renderAt(path: string) {
+// On a desktop the recipe's owner has only „Löschen“, which then is its own button (#520); on a phone „Zutaten
+// abhaken“ joins it in ⋯.
+const PHONE = 390
+
+function renderAt(path: string, width = 1200) {
+  setViewport(width)
   render(
     <MemoryRouter useTransitions={false} initialEntries={[path]}>
       <App />
@@ -52,15 +57,16 @@ const titleField = () => screen.findByLabelText('Titel', undefined, { timeout: 3
 // Ahead of the behaviour tests: each ⋯ must render for the first time here, or React would already have warned.
 describe('no ref warning on render', () => {
   it.each([
-    ['/recipes/2', () => findTrigger('Weitere Aktionen')],
-    ['/categories', () => findTrigger('Aktionen für „Favoriten“')],
-    ['/recipes/new', titleField],
-    ['/recipes/2/edit', titleField],
+    ['/recipes/2', PHONE, () => findTrigger('Weitere Aktionen')],
+    ['/recipes/2', 1200, () => findTrigger('Rezept löschen')],
+    ['/categories', 1200, () => findTrigger('Aktionen für „Favoriten“')],
+    ['/recipes/new', 1200, titleField],
+    ['/recipes/2/edit', 1200, titleField],
   ])(
-    '%s',
-    async (path, ready) => {
+    '%s (width %i)',
+    async (path, width, ready) => {
       const before = consoleError.mock.calls.length
-      renderAt(path)
+      renderAt(path, width)
       await ready()
       expect(refWarnings(before)).toEqual([])
     },
@@ -70,12 +76,12 @@ describe('no ref warning on render', () => {
 
 describe('the ⋯ behind a tooltip', () => {
   it.each([
-    ['/recipes/2', 'Weitere Aktionen', 'Weitere Aktionen'],
-    ['/categories', 'Aktionen für „Favoriten“', 'Aktionen'],
+    ['/recipes/2', PHONE, 'Weitere Aktionen', 'Weitere Aktionen'],
+    ['/categories', 1200, 'Aktionen für „Favoriten“', 'Aktionen'],
   ])(
     '%s: tooltip on focus, the menu replaces it on click',
-    async (path, name, tooltip) => {
-      renderAt(path)
+    async (path, width, name, tooltip) => {
+      renderAt(path, width)
       const trigger = await findTrigger(name)
       fireEvent.focus(trigger)
       const tip = await screen.findByRole('tooltip')
@@ -93,7 +99,7 @@ describe('the ⋯ behind a tooltip', () => {
   it.each(['/recipes/2'])(
     '%s: Escape closes the menu and returns focus to ⋯',
     async (path) => {
-      renderAt(path)
+      renderAt(path, PHONE)
       const trigger = await findTrigger('Weitere Aktionen')
       fireEvent.keyDown(trigger, { key: 'Enter' })
       fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' })
