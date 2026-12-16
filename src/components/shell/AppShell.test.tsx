@@ -88,7 +88,7 @@ describe('AppShell on the desktop', () => {
     renderAt('/recipes')
     const header = screen.getByRole('banner')
     expect(header.className).toContain('h-(--site-nav-h)')
-    expect(header.closest('.min-h-screen')!.className).not.toContain('--site-nav-h')
+    expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(false)
   })
 
   it('shows the sidebar with the destinations, "Neues Rezept" and the categories', () => {
@@ -414,7 +414,7 @@ describe('AppShell on the phone', () => {
     const header = screen.getByRole('banner')
     expect(header.className).toContain('h-(--site-nav-h)')
     expect(header.className.split(/\s+/)).toContain('pt-[env(safe-area-inset-top)]')
-    expect(header.closest('.min-h-screen')!.className).toContain('[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]')
+    expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
   })
 
   it('opens a page from the tab bar at the top, at once (#526)', () => {
@@ -558,9 +558,8 @@ describe('AppShell on the phone', () => {
       expect(screen.queryByRole('link', { name: 'Neues Rezept' })).toBeNull()
       // The page reaches the bottom edge: no tab-bar padding, no tab-bar inset for fixed bars.
       expect(screen.getByRole('main').parentElement!.className.split(/\s+/)).not.toContain('pb-(--shell-bottom)')
-      const shell = screen.getByRole('banner').closest('.min-h-screen')!.className.split(/\s+/)
-      expect(shell).toContain('[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]')
-      expect(shell).not.toContain('[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]')
+      expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
+      expect(document.documentElement.hasAttribute('data-shell-tabbar')).toBe(false)
     },
   )
 
@@ -579,9 +578,7 @@ describe('AppShell on the phone', () => {
     mainNav()
     screen.getByRole('link', { name: 'Neues Rezept' })
     expect(screen.getByRole('main').parentElement!.className.split(/\s+/)).toContain('pb-(--shell-bottom)')
-    expect(screen.getByRole('banner').closest('.min-h-screen')!.className.split(/\s+/)).toContain(
-      '[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]',
-    )
+    expect(document.documentElement.hasAttribute('data-shell-tabbar')).toBe(true)
   })
 
   it('has no "+" button and no avatar on sub-pages', () => {
