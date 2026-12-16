@@ -4,6 +4,7 @@ import { TagText } from '../TagText'
 import { RatingMeta } from './Stars'
 import { RoleCollabIndicator } from './RoleCollabIndicator'
 import { CategoryLine } from './CategoryDots'
+import { TileTagBadge } from './TileTagBadge'
 import { formatMinutes, visibleRating } from '../../api/views'
 import { useRecipeImageSrc } from './useRecipeImageSrc'
 import { useCurrentUserId, useUser } from '../../catalog/CatalogProvider'
@@ -31,7 +32,7 @@ export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; catego
   return (
     <Link
       to={`/recipes/${recipe.id}`}
-      className="group flex min-w-0 flex-col gap-2 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group relative flex min-w-0 flex-col gap-2 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <div className="aspect-[4/3] overflow-hidden rounded-lg bg-muted">
         {photo !== null ? (
@@ -80,6 +81,9 @@ export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; catego
           </div>
         )}
       </div>
+      {/* Last in the DOM, so the link reads name-first; placed on the media slot's top right, which is the tile's
+          own top right (the tile is relative). Outside the <img>, so the photo's hover zoom leaves it in place. */}
+      <TileTagBadge tags={recipe.tags} />
     </Link>
   )
 }

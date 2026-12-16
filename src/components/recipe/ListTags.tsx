@@ -11,7 +11,7 @@ import { pickListTags } from './listTags'
 const FADE = '[mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]'
 
 // Measured, so only a line that really overflows fades (like CompactName's tooltip).
-function useOverflows(ref: RefObject<HTMLElement | null>, deps: unknown[]): boolean {
+export function useOverflows(ref: RefObject<HTMLElement | null>, deps: unknown[]): boolean {
   const [overflows, setOverflows] = useState(false)
   useEffect(() => {
     const el = ref.current
