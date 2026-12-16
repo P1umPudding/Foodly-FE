@@ -303,6 +303,10 @@ function SortableImage({
   // Space starts or ends a keyboard drag; the button's own click on its keyup must not open the menu.
   const spaceClick = useRef(false)
   const label = positionLabel(index)
+  // A menu left open on this tile would stay anchored to the invisible placeholder.
+  useEffect(() => {
+    if (isDragging) setOpen(false)
+  }, [isDragging])
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === ' ') spaceClick.current = true
@@ -317,6 +321,8 @@ function SortableImage({
   return (
     <div
       ref={setNodeRef}
+      // Transform, not Translate: a tile moving to or from position 1 takes that slot's size while sorting (its photo
+      // is squeezed for the moment); translated only, the large Titelbild would cover the thumbnails.
       // eslint-disable-next-line react/forbid-dom-props -- dnd-kit moves the tiles by a per-frame transform
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
@@ -344,6 +350,10 @@ function SortableImage({
             }}
             onTouchStart={(e) => listeners?.onTouchStart?.(e)}
             onKeyDown={onKeyDown}
+            // The keyup's click (if any) has run by the next task; a flag left over would swallow a later click.
+            onKeyUp={(e) => {
+              if (e.key === ' ') setTimeout(() => (spaceClick.current = false))
+            }}
             onClick={() => {
               if (spaceClick.current) spaceClick.current = false
               else setOpen((o) => !o)
