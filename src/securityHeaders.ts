@@ -40,6 +40,12 @@ export function securityHeaders({ scriptHashes, api }: { scriptHashes: string[];
     '  Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=()',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  X-Content-Type-Options: nosniff',
+    // The Android APK (#560, scripts/build-apk.sh). version.json is read by the app from its own origin.
+    '/app/foodly.apk',
+    '  Content-Type: application/vnd.android.package-archive',
+    '/app/version.json',
+    '  Cache-Control: no-cache',
+    '  Access-Control-Allow-Origin: *',
     '',
   ].join('\n')
 }
