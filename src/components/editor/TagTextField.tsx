@@ -565,8 +565,9 @@ export function TagTextField({
   const refocus = () => {
     const el = fieldRef.current
     if (!el) return false
-    el.focus()
+    // Read before focusing: the focus event tracks the browser's own caret (where it left the field) over it (#687).
     const { start, end } = selection.current ?? { start: value.length, end: value.length }
+    el.focus()
     setOffsets(el, start, end)
     return true
   }
