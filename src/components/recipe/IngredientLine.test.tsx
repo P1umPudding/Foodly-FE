@@ -103,6 +103,14 @@ describe('IngredientLine — catalog name', () => {
     expect(renderLinked({ amount: '1' }, 3)).toBe('Zwiebeln')
   })
 
+  it('uses the plural with a container unit when weightPlural is set', () => {
+    expect(renderLinked({ amount: '1', unit: 'Dose' })).toBe('Zwiebeln')
+  })
+
+  it('keeps the singular with a part unit', () => {
+    expect(renderLinked({ amount: '3', unit: 'Scheiben' })).toBe('Zwiebel')
+  })
+
   it('falls back to the inlined name for an entry missing from the catalog', () => {
     expect(renderLinked({ ingredient: { id: 99, name: 'Kapern' }, amount: '2' })).toBe('Kapern')
   })
