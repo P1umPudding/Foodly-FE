@@ -34,7 +34,16 @@ import {
 import { cacheRecipeImages, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
 import { shrinkImage } from './shrinkImage'
-import { fetchAppRelease, type AppRelease } from './appRelease'
+import {
+  checkAppUpdate,
+  fetchAppRelease,
+  fetchLatestApp,
+  releaseUrls,
+  type AppRelease,
+  type AppUpdate,
+} from './appRelease'
+import { appUrl } from '../lib/shareLink'
+import { nativeAppBuild } from '../native/appInfo'
 import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
@@ -610,6 +619,17 @@ export const foodly = {
 
   // The Android app's release beside the web build (#561): version and APK size from /app/version.json.
   appRelease: (): Promise<AppRelease> => (USE_MOCKS ? socket.request<AppRelease>('app.release') : fetchAppRelease()),
+
+  // „Nach Updates suchen“ in the Android app (#562): version.json from VITE_APP_URL against the installed versionCode.
+  // Only where canCheckAppUpdate() (src/hooks/useAppUpdate.ts); elsewhere it throws.
+  appUpdate: async (): Promise<AppUpdate> => {
+    const urls = releaseUrls(appUrl())
+    const installed = await nativeAppBuild()
+    if (!urls || installed === null) throw new Error('Keine Update-Prüfung in dieser Umgebung')
+    return checkAppUpdate(installed, urls, () =>
+      USE_MOCKS ? socket.request<unknown>('app.latest') : fetchLatestApp(urls.versionUrl),
+    )
+  },
 
   // Own recipes (F4, B19) from the search's `total`; the mock counts its data the same way.
   countMyRecipes: (): Promise<number> =>

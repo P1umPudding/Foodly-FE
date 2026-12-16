@@ -1,8 +1,8 @@
-const m = vi.hoisted(() => ({ getInfo: vi.fn<() => Promise<{ version: string }>>() }))
+const m = vi.hoisted(() => ({ getInfo: vi.fn<() => Promise<{ version: string; build?: string }>>() }))
 
 vi.mock('@capacitor/app', () => ({ App: { getInfo: m.getInfo } }))
 
-import { nativeAppVersion } from './appInfo'
+import { nativeAppBuild, nativeAppVersion } from './appInfo'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -29,5 +29,24 @@ describe('nativeAppVersion', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     m.getInfo.mockRejectedValue(new Error('not implemented'))
     expect(await nativeAppVersion()).toBeNull()
+  })
+})
+
+describe('nativeAppBuild', () => {
+  it('is null on the web', async () => {
+    expect(await nativeAppBuild()).toBeNull()
+    expect(m.getInfo).not.toHaveBeenCalled()
+  })
+
+  it('reads the versionCode in the app', async () => {
+    nativeShell()
+    m.getInfo.mockResolvedValue({ version: '2026.12.15-abc1234', build: '812' })
+    expect(await nativeAppBuild()).toBe(812)
+  })
+
+  it('is null for a build the plugin cannot name', async () => {
+    nativeShell()
+    m.getInfo.mockResolvedValue({ version: '1.0', build: '' })
+    expect(await nativeAppBuild()).toBeNull()
   })
 })

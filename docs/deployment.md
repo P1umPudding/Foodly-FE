@@ -167,8 +167,8 @@ jeden Upload.
 - **Cloudflare-Challenge:** Am 16.12.2026 beantwortete `foodly.kolja-kempe.com` Anfragen ohne Browser (`curl` aus
   einem Rechenzentrum) mit einer Challenge (`403`, `cf-mitigated: challenge`). Dann bricht der Handbetrieb mit einer
   Meldung ab. Abhilfe: in Cloudflare (Security → WAF bzw. Bot-Einstellungen) `/app/*` von der Challenge ausnehmen,
-  oder von Hand mit `FOODLY_BUILD_APK=1` deployen. Die Ausnahme braucht spätere APK-Funktionen ohnehin („Nach Updates
-  suchen“ liest `version.json` aus der App).
+  oder von Hand mit `FOODLY_BUILD_APK=1` deployen. Die Ausnahme braucht „Nach Updates suchen“ (#562) ohnehin: die App
+  liest `version.json` per `fetch`, eine Challenge lässt die Prüfung scheitern (Hinweis im Profil, `docs/native.md`).
 
 **Lokal bauen** (Kolja, Laptop): JDK 21 (Gradle 8.14.3 läuft nicht mit neueren JDKs, das Skript bricht sonst ab;
 `JAVA_HOME` darauf setzen) und das Android-SDK (Android Studio, `ANDROID_HOME`, Platform 36, Build-Tools).
