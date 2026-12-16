@@ -127,6 +127,7 @@ Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags
   Datei #647.
 - Handy-Feinschliff: Menüs als Sheet #597, Überscrollen #628, Tab-Leiste und Kopfzeile #629, Start-Kategorien #631,
   Lightbox #613/#614, Editor #637/#638/#641/#642/#643, Autofokus #639, Ziehen #630, Offline-Speicher #640.
+- **Planer und Einkauf** (Daniel): Phase 10 und 11 unten, Backend #658 → #659, Breakdown für das Frontend folgt.
 
 ---
 
@@ -372,6 +373,30 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
     der statischen Tabelle `src/nutrition/` (Mock und REST gleich); optionales Rezeptfeld `nutrition` (Import, #358)
     geht vor. Echte Daten/Dichten: #389.
 - (weiteres nach Bedarf)
+
+---
+
+## Phase 10 — Planer  (geplant, Stand 2026-12-16)
+
+Wunsch von Daniel (16.12.): ein Kalender mit Tages-, Wochen- und Monatsansicht. Pro Tag kann man für Frühstück, Mittag und Abend
+beliebig viele Einträge planen, als Rezept oder als Freitext. Es gibt einen persönlichen Plan und einen pro Gruppe, alle
+Personen der Gruppe planen mit. Im Gruppenplan stehen nur Rezepte, die die ganze Gruppe sehen darf. Pro Eintrag gibt es
+Portionen. Dazu kommen „Einplanen“ im Rezept, „Woche kopieren“ und auf der Startseite „Heute geplant“.
+Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
+
+- **Backend:** #658 (nach #598).
+- **Frontend:** P1–P8 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #658. Die Handy-Tab-Leiste wird
+  Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
+
+## Phase 11 — Einkauf  (geplant, Stand 2026-12-16)
+
+Einkaufslisten, persönlich oder für eine Gruppe. Positionen lassen sich aus dem Plan (Zeitraum) oder aus einzelnen
+Rezepten übernehmen. Gleiche Zutaten werden zusammengefasst, wenn sich die Einheit umrechnen lässt, Vorrats-Zutaten sind
+abwählbar. Die Positionen sind nach Supermarkt-Bereich sortiert. Abhaken wird synchronisiert: Das FE fragt etwa alle 5 s
+per ETag/304 nach (WebSocket später) und hakt auch offline ab. Startet nach Phase 10.
+
+- **Backend:** #659 (nach #658).
+- **Frontend:** E1–E6 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #659.
 
 ---
 
