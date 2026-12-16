@@ -1,7 +1,7 @@
 // What the quantity popover (#514) shows: the scaled amount in other units. General conversions (g ↔ kg ↔ mg,
 // ml ↔ l ↔ cl, EL 15 ml, TL 5 ml, Tasse 250 ml) are exact; volume ↔ weight and pieces → weight go through the catalog
 // entry (#532) and are approximations ("≈"). Only readable values are kept, at most four: exact ones first, then the
-// nearest unit first.
+// same kind (volume, weight), then the nearest unit.
 import { MASS, SPOON_ML, VOLUME_ML, gramsPerUnit, type Convertible } from './grams'
 import { unitKey } from './unitKey'
 import { amountValues } from '../api/views'
@@ -134,7 +134,7 @@ function densityOf(entry: Convertible): number | null {
 }
 
 // gramsPerUnit (#550), plus the derived density for volume units the entry has no own weight or density for.
-export function gramsPer(unit: string | null, entry: Convertible): number | null {
+function gramsPer(unit: string | null, entry: Convertible): number | null {
   const own = gramsPerUnit(unit, entry)
   if (own !== null) return own
   const key = unitKey(unit)
@@ -143,17 +143,15 @@ export function gramsPer(unit: string | null, entry: Convertible): number | null
   return ml !== undefined && density !== null ? ml * density : null
 }
 
-// Grams for one amount, a range counted at its midpoint (as the recipe's nutrition does); null when unknown.
-export function gramsFor(amount: string | null, unit: string | null, entry: Convertible): number | null {
-  const values = amountValues(amount)
-  const perUnit = gramsPer(unit, entry)
-  if (!values || perUnit === null) return null
-  return (perUnit * values.reduce((a, b) => a + b, 0)) / values.length
-}
-
 // `amount` is the shown, already scaled amount; a range converts at both ends ("2–3 EL" → "30–45 ml"). Pieces and
-// other units ("Zehe", "Bund", no unit) only convert to weight, and only through the catalog.
-export function conversions(amount: string | null, unit: string | null, entry?: Convertible): string[] {
+// other units ("Zehe", "Bund", no unit) only convert to weight, and only through the catalog. `approximate` marks every
+// value, for an amount that is itself one ("ca. 2").
+export function conversions(
+  amount: string | null,
+  unit: string | null,
+  entry?: Convertible,
+  approximate = false,
+): string[] {
   const values = amountValues(amount)
   if (!values) return []
   const source = unitKey(unit)
@@ -162,7 +160,7 @@ export function conversions(amount: string | null, unit: string | null, entry?: 
   const sourceSize = sizeOf(source) ?? perUnit
   if (sourceSize == null) return []
 
-  const found: { text: string; approx: boolean; distance: number }[] = []
+  const found: { text: string; approx: boolean; cross: boolean; distance: number }[] = []
   for (const target of TARGETS) {
     if (target.key === source) continue
     // Centilitres only for what is already measured in litres: "3 cl" for two spoons of sugar reads oddly.
@@ -171,7 +169,7 @@ export function conversions(amount: string | null, unit: string | null, entry?: 
     let approx: boolean
     if (dimension === target.dimension) {
       converted = values.map((v) => (v * sizeOf(source)!) / target.size)
-      approx = false
+      approx = approximate
     } else {
       // No "Zehe → ml": pieces only become weight.
       if (!entry || perUnit === null || (dimension === null && target.dimension === 'volume')) continue
@@ -180,16 +178,19 @@ export function conversions(amount: string | null, unit: string | null, entry?: 
       converted = values.map((v) => (v * perUnit) / targetGrams)
       approx = true
     }
-    if (converted.some((v) => v < target.min || v >= target.max)) continue
     const rounded = converted.map(target.round)
-    // A rounding that moves the value noticeably ("100 ml" → "½ Tasse") is an approximation too.
-    if (rounded.some((r, i) => Math.abs(r - converted[i]) > converted[i] * 0.02)) approx = true
-    const text = `${rounded.map(target.number).join('–')} ${target.label(Math.max(...rounded))}`
+    // The maximum after rounding too: 3,9 TL must not show as "4 TL" when TL stops below 4.
+    if (converted.some((v) => v < target.min) || rounded.some((r) => r < target.min || r >= target.max)) continue
+    // Any rounding ("100 ml" → "6¾ EL") makes an exact conversion an approximation.
+    if (rounded.some((r, i) => Math.abs(r - converted[i]) > converted[i] * 1e-9)) approx = true
+    const [from, to] = [rounded[0], rounded[rounded.length - 1]]
+    const number = from === to ? target.number(from) : `${target.number(from)}–${target.number(to)}`
+    const text = `${number} ${target.label(to)}`
     const distance = Math.abs(Math.log(target.size / sourceSize))
-    found.push({ text: approx ? `≈ ${text}` : text, approx, distance })
+    found.push({ text: approx ? `≈ ${text}` : text, approx, cross: dimension !== target.dimension, distance })
   }
   return found
-    .sort((a, b) => Number(a.approx) - Number(b.approx) || a.distance - b.distance)
+    .sort((a, b) => Number(a.approx) - Number(b.approx) || Number(a.cross) - Number(b.cross) || a.distance - b.distance)
     .slice(0, MAX_CONVERSIONS)
     .map((c) => c.text)
 }

@@ -5,7 +5,9 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@postxl/ui-components'
 import { TagText } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
-import { conversions, gramsFor } from '../../glossary/convert'
+import { conversions } from '../../glossary/convert'
+import { toGrams } from '../../glossary/grams'
+import { amountValue } from '../../api/views'
 import { findAbbreviation, normalizeUnit } from '../../glossary/units'
 import { nutrientLine } from '../../nutrition/compute'
 import type { Ingredient } from '../../api/protocol'
@@ -45,9 +47,11 @@ export function QuantityPopover({
   entry?: Ingredient
 }) {
   const long = unit ? longForm(unit) : null
-  const converted = conversions(amount, unit || null, entry)
+  // A prefix ("ca. 2") makes every conversion approximate.
+  const converted = conversions(amount, unit || null, entry, amountText !== (amount ?? ''))
   const per100g = entry?.nutritionPer100g ?? null
-  const grams = entry && per100g ? gramsFor(amount, unit || null, entry) : null
+  // toGrams, like the recipe's nutrition table, so both count the same lines; a range at its midpoint.
+  const grams = entry && per100g ? toGrams(amountValue(amount), unit || null, entry) : null
   const forAmount = per100g && grams !== null ? nutrientLine(per100g, grams) : null
   const per100 = per100g ? nutrientLine(per100g) : null
   const synonyms = entry ? synonymsOf(entry) : []
@@ -68,7 +72,8 @@ export function QuantityPopover({
         <TriggerButton
           variant="bare"
           aria-label={long ? `${label} (${long})` : label}
-          className="cursor-pointer rounded-sm underline decoration-dotted underline-offset-2"
+          // The text alone is far below 40 px; on touch an invisible ::after widens the tap area (docs/design.md §7).
+          className="relative cursor-pointer rounded-sm underline decoration-dotted underline-offset-2 touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3"
         >
           {quantity}
         </TriggerButton>
@@ -84,7 +89,9 @@ export function QuantityPopover({
         )}
         {per100 && (
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Nährwerte</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              {forAmount ? `Nährwerte für ${label}` : 'Nährwerte'}
+            </p>
             {forAmount && <p className="tabular-nums">{forAmount}</p>}
             <p className="text-xs text-muted-foreground tabular-nums">pro 100 g: {per100}</p>
           </div>

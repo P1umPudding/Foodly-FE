@@ -122,8 +122,11 @@ export function nutrientLine(per100g: NutritionPer100g, grams = 100): string | n
   const parts = NUTRIENT_KEYS.flatMap((key) => {
     // `== null`: a catalog cached offline before a nutrient existed lacks the field.
     const per100 = per100g[key]
-    if (per100 == null || (!REQUIRED.includes(key) && per100 <= 0)) return []
-    const shown = formatNutrient(key, (per100 * grams) / 100)
+    if (per100 == null) return []
+    const value = (per100 * grams) / 100
+    // Rounded, not raw: "0,006 g Zucker" would read "0 g Zucker".
+    if (!REQUIRED.includes(key) && formatNutrient(key, value) === formatNutrient(key, 0)) return []
+    const shown = formatNutrient(key, value)
     return [key === 'kcal' ? shown : `${shown} ${SHORT_LABELS[key]}`]
   })
   return parts.length > 0 ? `≈ ${parts.join(' · ')}` : null

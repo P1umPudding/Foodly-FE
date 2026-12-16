@@ -139,6 +139,10 @@ describe('nutrientLine (#514)', () => {
     expect(nutrientLine(per100g, 200)).toBe('≈ 600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
   })
 
+  it('leaves out an optional value that rounds to 0 for a small amount', () => {
+    expect(nutrientLine(per100g, 10)).toBe('≈ 30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
+  })
+
   it('is per 100 g by default', () => {
     expect(nutrientLine(per100g)).toBe('≈ 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
   })

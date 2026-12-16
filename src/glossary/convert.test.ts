@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { conversions, gramsFor } from './convert'
+import { conversions } from './convert'
 import { ingredient } from '../test/ingredients'
 
 const zucker = ingredient(1, 'Zucker', { unitWeights: [{ unit: 'el', grams: 12 }] })
@@ -43,9 +43,19 @@ describe('conversions', () => {
     expect(conversions('1', 'TL')).not.toContain(expect.stringMatching(/Tasse/))
   })
 
+  it('marks every value of an approximate amount', () => {
+    expect(conversions('2', 'EL', zucker, true)).toEqual(['≈ 30 ml', '≈ 24 g'])
+  })
+
+  it('checks the readable range after rounding and merges a range whose ends round alike', () => {
+    expect(conversions('19,5', 'ml')).not.toContain('≈ 4 TL')
+    expect(conversions('65–75', 'ml')).toContain('≈ ¼ Tasse')
+  })
+
   it('shows spoons and cups in quarters', () => {
     expect(conversions('2', 'TL')).toContain('≈ ¾ EL')
     expect(conversions('375', 'ml')).toContain('1½ Tassen')
+    expect(conversions('100', 'ml')).toContain('≈ 6¾ EL')
     expect(conversions('125', 'ml')).toContain('½ Tasse')
   })
 
@@ -71,16 +81,5 @@ describe('conversions', () => {
   it('shows at most four, exact ones first, then the nearest unit', () => {
     // Candidates: 500 ml, 50 cl, 2 Tassen, ≈ 500 g, ≈ 0,5 kg.
     expect(conversions('0,5', 'l', sahne)).toEqual(['2 Tassen', '50 cl', '500 ml', '≈ 0,5 kg'])
-  })
-})
-
-describe('gramsFor', () => {
-  it('counts a range at its midpoint', () => {
-    expect(gramsFor('2–4', 'EL', zucker)).toBe(36)
-  })
-
-  it('is null without a gram conversion', () => {
-    expect(gramsFor('2', 'Handvoll', zucker)).toBeNull()
-    expect(gramsFor('etwas', 'g', zucker)).toBeNull()
   })
 })
