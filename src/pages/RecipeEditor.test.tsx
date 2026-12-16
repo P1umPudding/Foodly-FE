@@ -5,6 +5,7 @@ import { RecipeEditor } from './RecipeEditor'
 import { ApiError, foodly } from '../api'
 import { NetworkError } from '../api/http'
 import type { Recipe } from '../api/protocol'
+import { typeText, fieldText } from '../test/tagField'
 
 const navigate = vi.fn()
 let params: { id?: string } = {}
@@ -97,7 +98,7 @@ describe('RecipeEditor · new', () => {
     }
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: 9, name: 'Linsensuppe' }))
     view()
-    expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Linsensuppe')
+    expect(fieldText(screen.getByLabelText('Titel'))).toBe('Linsensuppe')
     expect(screen.queryByRole('link', { name: 'Foto' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
     await waitFor(() => expect(create).toHaveBeenCalled())
@@ -112,7 +113,7 @@ describe('RecipeEditor · new', () => {
     vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: 42 }))
     view()
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Neues Rezept' } })
+    typeText(screen.getByLabelText('Titel'), 'Neues Rezept')
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
     await waitFor(() =>
@@ -127,7 +128,7 @@ describe('RecipeEditor · new', () => {
     vi.spyOn(foodly, 'createRecipe').mockResolvedValue(recipe({ id: -1 }))
     view()
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Offline' } })
+    typeText(screen.getByLabelText('Titel'), 'Offline')
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/-1', { replace: true }))
@@ -153,9 +154,9 @@ describe('RecipeEditor · edit', () => {
     const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
     view()
 
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
+    typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     expect(update).toHaveBeenCalledWith(
@@ -171,9 +172,9 @@ describe('RecipeEditor · edit', () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
     const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
     view()
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
+    typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     expect(refreshTags).not.toHaveBeenCalled()
 
@@ -190,7 +191,7 @@ describe('RecipeEditor · edit', () => {
     const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
     view()
 
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
     const file = new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })
     fireEvent.change(screen.getByLabelText('Fotos hinzufügen'), { target: { files: [file] } })
 
@@ -205,8 +206,8 @@ describe('RecipeEditor · edit', () => {
     vi.spyOn(foodly, 'updateRecipe').mockRejectedValue(new Error('offline'))
     view()
 
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'X' } })
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
+    typeText(screen.getByLabelText('Titel'), 'X')
 
     await waitFor(() => screen.getByText('Nicht gespeichert'), { timeout: 3000 })
     expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
@@ -273,7 +274,7 @@ describe('RecipeEditor · edit', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }))
     expect(screen.getByTestId('editor-skeleton')).toBeTruthy()
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
     expect(get).toHaveBeenCalledTimes(2)
     expect(screen.queryByText('Kein Zugriff')).toBeNull()
   })
@@ -335,9 +336,9 @@ describe('RecipeEditor · edit', () => {
     const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(loaded)
     view()
 
-    await waitFor(() => expect((screen.getByLabelText('Zusatz') as HTMLInputElement).value).toBe('gehackt'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Zusatz'))).toBe('gehackt'))
 
-    fireEvent.change(screen.getByLabelText('Zusatz'), { target: { value: 'nach Geschmack' } })
+    typeText(screen.getByLabelText('Zusatz'), 'nach Geschmack')
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     expect(update.mock.calls[0][1].sections[0].ingredients[0]).toMatchObject({ ingredient: 1, text: 'nach Geschmack' })
@@ -349,7 +350,7 @@ describe('RecipeEditor · edit', () => {
     vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
     view()
 
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
     expect(screen.getAllByLabelText('Abschnittsname')).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: /abschnitt hinzufügen/i }))
@@ -366,13 +367,13 @@ describe('RecipeEditor · edit', () => {
     vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
     view()
 
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
     fireEvent.click(screen.getByRole('button', { name: /abschnitt hinzufügen/i }))
-    fireEvent.change(screen.getAllByLabelText('Abschnittsname')[1], { target: { value: 'Teig' } })
+    typeText(screen.getAllByLabelText('Abschnittsname')[1], 'Teig')
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Abschnitt 1: Aktionen' }), { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Nach unten' }))
-    expect((screen.getAllByLabelText('Abschnittsname')[0] as HTMLInputElement).value).toBe('Teig')
+    expect(fieldText(screen.getAllByLabelText('Abschnittsname')[0])).toBe('Teig')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Abschnitt 2: Aktionen' }), { key: 'Enter' })
@@ -402,7 +403,7 @@ describe('RecipeEditor · portion count below 1', () => {
     await waitFor(() => expect(count().value).toBe('4'))
 
     fireEvent.change(count(), { target: { value: '0' } })
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
+    typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
     await pastDebounce()
 
     expect(update).not.toHaveBeenCalled()
@@ -434,7 +435,7 @@ describe('RecipeEditor · portion count below 1', () => {
     view()
     await waitFor(() => expect(count().value).toBe('4'))
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
+    typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
     fireEvent.change(count(), { target: { value: '0' } })
     await pastDebounce()
 
@@ -456,7 +457,7 @@ describe('RecipeEditor · portion count below 1', () => {
     await waitFor(() => expect(count().value).toBe('0'))
 
     expect(screen.getByText('Mindestens 1 Portion.')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
+    typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
     await pastDebounce()
     expect(update).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Fertig' }).getAttribute('aria-disabled')).toBe('true')
@@ -504,7 +505,7 @@ describe('RecipeEditor · portion count below 1', () => {
     const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
     const { unmount } = view()
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Neues Rezept' } })
+    typeText(screen.getByLabelText('Titel'), 'Neues Rezept')
     fireEvent.change(count(), { target: { value: '0' } })
 
     const create = vi.spyOn(foodly, 'createRecipe')

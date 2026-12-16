@@ -11,6 +11,7 @@ import { guardLeave } from '../editor/leaveGuard'
 import { importedState } from '../editor/imported'
 import { routerPath } from '../editor/useLeaveGuard'
 import { lazyPageLoaded } from '../test/lazyRoutes'
+import { typeText, fieldText } from '../test/tagField'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 
@@ -108,7 +109,7 @@ const PASTA = {
   sections: [{ id: 1, name: null, ingredients: [], steps: ['Kochen.'] }],
 } as Recipe
 
-const title = () => (screen.getByLabelText('Titel') as HTMLInputElement).value
+const title = () => fieldText(screen.getByLabelText('Titel'))
 const dialog = () => screen.queryByRole('alertdialog', { name: 'Entwurf verwerfen?' })
 
 describe('RecipeEditor · Entwurf verwerfen?', () => {
@@ -131,7 +132,7 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
 
   it('asks for a typed draft too, and on the back arrow goes back once agreed', async () => {
     await renderAt(['/recipes', '/recipes/new'])
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Eigenes' } })
+    typeText(screen.getByLabelText('Titel'), 'Eigenes')
 
     fireEvent.click(screen.getByLabelText('Zurück'))
     expect(dialog()).toBeTruthy()
@@ -182,7 +183,7 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
     vi.spyOn(foodly, 'updateRecipe').mockResolvedValue({} as Recipe)
     await renderAt(['/recipes/5/edit'])
     await waitFor(() => expect(title()).toBe('Pasta'))
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta neu' } })
+    typeText(screen.getByLabelText('Titel'), 'Pasta neu')
     fireEvent.click(screen.getByText('elsewhere'))
     expect(await screen.findByText('Elsewhere')).toBeTruthy()
   })
@@ -203,7 +204,7 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
       return event.defaultPrevented
     }
     expect(close()).toBe(false)
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Eigenes' } })
+    typeText(screen.getByLabelText('Titel'), 'Eigenes')
     await act(async () => {})
     expect(close()).toBe(true)
   })

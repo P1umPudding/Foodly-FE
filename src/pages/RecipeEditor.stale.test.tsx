@@ -1,10 +1,11 @@
 // The editor against the mock backend (#558): saves carry the updatedAt they build on, so the editor's own saves pass
 // and a change made elsewhere meanwhile turns the next save into a conflict entry instead of overwriting it.
 import 'fake-indexeddb/auto'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreateRecipe, Recipe } from '../api/protocol'
+import { typeText, fieldText } from '../test/tagField'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 
@@ -77,11 +78,11 @@ describe('RecipeEditor · changed elsewhere (#558)', () => {
         <RecipeEditor />
       </TooltipProvider>,
     )
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
     for (const name of ['Pasta eins', 'Pasta zwei']) {
       later(1000)
-      fireEvent.change(title(), { target: { value: name } })
+      typeText(title(), name)
       await pastDebounce()
       await waitFor(() => expect(mockData.recipes.find((r) => r.id === id)?.name).toBe(name))
     }
@@ -94,7 +95,7 @@ describe('RecipeEditor · changed elsewhere (#558)', () => {
     await mockRequest('recipes.update', { id, input: { ...input, name: 'Pasta von woanders' } })
 
     later(1000)
-    fireEvent.change(title(), { target: { value: 'Pasta drei' } })
+    typeText(title(), 'Pasta drei')
     await pastDebounce()
     await waitFor(() =>
       expect(foodly.offline.conflicts()).toEqual([
@@ -105,7 +106,7 @@ describe('RecipeEditor · changed elsewhere (#558)', () => {
         }),
       ]),
     )
-    await waitFor(() => expect(title().value).toBe('Pasta von woanders'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta von woanders'))
     expect(screen.getByText('Das Rezept wurde inzwischen an anderer Stelle geändert')).toBeTruthy()
     expect(mockData.recipes.find((r) => r.id === id)?.name).toBe('Pasta von woanders')
   })

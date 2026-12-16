@@ -137,10 +137,11 @@ export function IngredientSheet({
             </p>
           </div>
           <div>
-            <Label htmlFor={`${id}-extra`}>Zusatz</Label>
+            <Label id={`${id}-extra-label`}>Zusatz</Label>
             {/* Free text keeps its whole name in `text` (nothing is split), so there is no Zusatz to edit. */}
             <TagTextField
               id={`${id}-extra`}
+              aria-labelledby={`${id}-extra-label`}
               wrapperClassName="mt-1.5"
               className="h-10"
               placeholder="z. B. gehackt, nach Geschmack"

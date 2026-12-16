@@ -8,6 +8,13 @@ import { foodly } from '../api'
 import { allPendingSaves, resetPendingSaves } from '../api/pendingSaves'
 import type { Recipe } from '../api/protocol'
 import { lazyPageLoaded } from '../test/lazyRoutes'
+import { typeText, fieldText } from '../test/tagField'
+
+const typeRefused = (field: HTMLElement) =>
+  !fireEvent(
+    field,
+    new InputEvent('beforeinput', { inputType: 'insertText', data: 'x', bubbles: true, cancelable: true }),
+  )
 
 // The mode is read when the modules load, so pin REST before the imports run (vi.hoisted),
 // whatever the shell env or .env.local sets.
@@ -77,13 +84,13 @@ describe('RecipeEditorRoute · remount on route change', () => {
       </TooltipProvider>,
     )
 
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta 5'))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta 5'))
 
     fireEvent.click(screen.getByText('go new'))
 
     // Without the remount key the stale draft (recipe 5) would linger, and
     // autosave would PUT updateRecipe(5, ...) while the header says "Neues Rezept".
-    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe(''))
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe(''))
     expect(screen.getByRole('button', { name: 'Anlegen' })).toBeTruthy()
   })
 })
@@ -157,8 +164,8 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
   const fertig = () => screen.getByRole('button', { name: 'Fertig' }) as HTMLButtonElement
 
   async function openAndRename(title: string) {
-    await waitFor(() => expect(titleInput().value).toBe('Pasta 5'))
-    fireEvent.change(titleInput(), { target: { value: title } })
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta 5'))
+    typeText(titleInput(), title)
   }
 
   it('navigates only after the PUT landed, so the detail shows the new title', async () => {
@@ -189,7 +196,7 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
     await openAndRename('Pasta 1')
     await waitFor(() => expect(updateRecipe).toHaveBeenCalledTimes(1), { timeout: 2000 }) // debounce fired
 
-    fireEvent.change(titleInput(), { target: { value: 'Pasta 2' } })
+    typeText(titleInput(), 'Pasta 2')
     fireEvent.click(fertig())
 
     act(() => puts[0].resolve())
@@ -247,7 +254,7 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
   it('navigates straight away without unsaved changes', async () => {
     const { updateRecipe } = server()
     await renderEditor()
-    await waitFor(() => expect(titleInput().value).toBe('Pasta 5'))
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta 5'))
 
     fireEvent.click(fertig())
 
@@ -274,7 +281,7 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
   it('opened another way, Fertig replaces the editor with the detail page', async () => {
     server()
     await renderEditor(['/recipes', '/recipes/5/edit'])
-    await waitFor(() => expect(titleInput().value).toBe('Pasta 5'))
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta 5'))
 
     fireEvent.click(fertig())
     expect(await screen.findByText('Detail: Pasta 5')).toBeTruthy()
@@ -298,7 +305,7 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
         </BrowserRouter>
       </TooltipProvider>,
     )
-    await waitFor(() => expect(titleInput().value).toBe('Pasta 5'))
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta 5'))
 
     fireEvent.click(fertig())
 
@@ -321,7 +328,7 @@ describe('RecipeEditorRoute · Fertig waits for the save', () => {
         </BrowserRouter>
       </TooltipProvider>,
     )
-    await waitFor(() => expect(titleInput().value).toBe('Pasta 5'))
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta 5'))
 
     fireEvent.click(fertig())
     await waitFor(() => expect(go).toHaveBeenCalledWith(-1))
@@ -409,8 +416,8 @@ describe('RecipeEditorRoute · leaving another way', () => {
   const titleInput = () => screen.getByLabelText('Titel') as HTMLInputElement
 
   async function openAndRename(title: string) {
-    await waitFor(() => expect(titleInput().value).toBe('Pasta 5'))
-    fireEvent.change(titleInput(), { target: { value: title } })
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta 5'))
+    typeText(titleInput(), title)
   }
 
   it('holds the detail GET until the unmount PUT landed, so it shows the new title', async () => {
@@ -457,13 +464,13 @@ describe('RecipeEditorRoute · leaving another way', () => {
 
     act(() => puts[0].resolve())
 
-    await waitFor(() => expect(titleInput().value).toBe('Pasta neu'))
+    await waitFor(() => expect(fieldText(titleInput())).toBe('Pasta neu'))
   })
 
   it('registers nothing when leaving a new, not yet created recipe', async () => {
     server()
     await renderEditor('/recipes/new')
-    fireEvent.change(titleInput(), { target: { value: 'Entwurf' } })
+    typeText(titleInput(), 'Entwurf')
 
     fireEvent.click(screen.getByText('to detail'))
     // The typed title is at risk, so leaving asks first (#400).
@@ -517,7 +524,7 @@ describe('RecipeEditorRoute · Anlegen', () => {
   const anlegen = () => screen.getByRole('button', { name: 'Anlegen' })
 
   async function startCreate() {
-    fireEvent.change(titleInput(), { target: { value: 'Neu' } })
+    typeText(titleInput(), 'Neu')
     fireEvent.click(anlegen())
     await waitFor(() => expect(anlegen().getAttribute('aria-busy')).toBe('true'))
   }
@@ -528,7 +535,8 @@ describe('RecipeEditorRoute · Anlegen', () => {
     await startCreate()
 
     // Via the fieldset: the controls' own `disabled` stays false, only :disabled reflects the lock.
-    expect(titleInput().matches(':disabled')).toBe(true)
+    // The title is a contenteditable field, which a fieldset can't disable: it refuses input itself.
+    expect(typeRefused(titleInput())).toBe(true)
     expect(screen.getByRole('button', { name: /abschnitt hinzufügen/i }).matches(':disabled')).toBe(true)
     expect(screen.getByLabelText('Fotos hinzufügen').matches(':disabled')).toBe(true)
     expect(anlegen().getAttribute('aria-disabled')).toBe('true')
@@ -556,10 +564,10 @@ describe('RecipeEditorRoute · Anlegen', () => {
     await act(async () => pending[0].reject(new Error('Anlegen fehlgeschlagen')))
 
     expect(error).toHaveBeenCalledWith('Rezept konnte nicht angelegt werden: Anlegen fehlgeschlagen')
-    expect(titleInput().matches(':disabled')).toBe(false)
+    expect(typeRefused(titleInput())).toBe(false)
     expect(anlegen().getAttribute('aria-disabled')).toBe('false')
     // Still in the editor, with what was typed.
-    expect(titleInput().value).toBe('Neu')
+    expect(fieldText(titleInput())).toBe('Neu')
     expect(screen.queryByText('Detail')).toBeNull()
   })
 

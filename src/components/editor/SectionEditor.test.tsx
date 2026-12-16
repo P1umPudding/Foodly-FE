@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SectionEditor } from './SectionEditor'
 import { setViewport } from '../../test/viewport'
 import type { DraftSection } from '../../editor/draft'
+import { typeText, fieldText } from '../../test/tagField'
 
 vi.mock('../../catalog/CatalogProvider', () => ({
   useIngredients: () => ({
@@ -172,7 +173,9 @@ describe('SectionEditor', () => {
 
   it('names an unnamed section "Abschnitt ohne Namen"', () => {
     setup(vi.fn(), { ...section, name: '' })
-    expect(screen.getByPlaceholderText('Abschnitt ohne Namen')).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Abschnittsname' }).getAttribute('aria-placeholder')).toBe(
+      'Abschnitt ohne Namen',
+    )
   })
 
   it.each([
@@ -189,7 +192,7 @@ describe('SectionEditor', () => {
   it('edits the section name', () => {
     const onChange = setup()
 
-    fireEvent.change(screen.getByLabelText('Abschnittsname'), { target: { value: 'Teig' } })
+    typeText(screen.getByLabelText('Abschnittsname'), 'Teig')
 
     expect(onChange.mock.calls[0][0].name).toBe('Teig')
   })
@@ -218,9 +221,9 @@ describe('SectionEditor: Mehrere einfügen', () => {
     expect(screen.getByRole('dialog', { name: 'Mehrere Zutaten einfügen' })).toBeTruthy()
     const insert = screen.getByRole('button', { name: 'Einfügen' }) as HTMLButtonElement
     expect(insert.disabled).toBe(true)
-    fireEvent.change(field, { target: { value: '  \n ' } })
+    typeText(field, '  \n ')
     expect(insert.disabled).toBe(true)
-    fireEvent.change(field, { target: { value: lines } })
+    typeText(field, lines)
     fireEvent.click(insert)
 
     const rows = onChange.mock.calls[0][0].ingredients
@@ -261,7 +264,7 @@ describe('SectionEditor: Mehrere einfügen', () => {
     await waitFor(() => expect(document.activeElement).toBe(field))
     expect(screen.getByRole('dialog', { name: 'Mehrere Zutaten einfügen' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Schließen' })).toBeTruthy()
-    fireEvent.change(field, { target: { value: lines } })
+    typeText(field, lines)
     fireEvent.click(screen.getByRole('button', { name: 'Einfügen' }))
 
     expect(withoutKeys(onChange.mock.calls[0][0].ingredients.slice(2))).toEqual(added)
@@ -274,7 +277,7 @@ describe('SectionEditor: Mehrere einfügen', () => {
 
     const field = openPaste()
     await waitFor(() => expect(document.activeElement).toBe(field))
-    fireEvent.change(field, { target: { value: lines } })
+    typeText(field, lines)
     await new Promise((r) => setTimeout(r, 10))
     fireEvent.pointerDown(document.body)
     await new Promise((r) => setTimeout(r, 50))
@@ -298,7 +301,7 @@ describe('SectionEditor: Mehrere einfügen', () => {
     const onChange = setup()
 
     const field = openPaste()
-    fireEvent.change(field, { target: { value: lines } })
+    typeText(field, lines)
     fireEvent.keyDown(field, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
@@ -374,7 +377,7 @@ describe('SectionEditor on the phone', () => {
     expect((within(sheet).getByRole('textbox', { name: 'Menge' }) as HTMLInputElement).value).toBe('ca. 800')
     expect((within(sheet).getByRole('combobox', { name: 'Einheit' }) as HTMLInputElement).value).toBe('g')
     expect((within(sheet).getByRole('combobox', { name: 'Zutat' }) as HTMLInputElement).value).toBe('Zwiebel')
-    expect((within(sheet).getByRole('textbox', { name: 'Zusatz' }) as HTMLInputElement).value).toBe('gehackt')
+    expect(fieldText(within(sheet).getByRole('textbox', { name: 'Zusatz' }))).toBe('gehackt')
     expect(within(sheet).getByRole('button', { name: 'g', pressed: true })).toBeTruthy()
   })
 
@@ -501,7 +504,7 @@ describe('SectionEditor on the phone', () => {
 
     const sheet = await openRow(/Salz/)
     const extra = within(sheet).getByRole('textbox', { name: 'Zusatz' })
-    expect(extra).toHaveProperty('disabled', true)
+    expect(extra.getAttribute('aria-disabled')).toBe('true')
     expect(extra.getAttribute('aria-describedby')).toBeTruthy()
     expect(within(sheet).getByText('Zusatz nur bei Zutaten aus dem Katalog')).toBeTruthy()
   })

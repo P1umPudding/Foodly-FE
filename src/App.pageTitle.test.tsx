@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,7 @@ import { useRequest } from './hooks/useRequest'
 import { setViewport } from './test/viewport'
 import type { Recipe } from './api/protocol'
 import { lazyPageLoaded } from './test/lazyRoutes'
+import { fieldText } from './test/tagField'
 
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
 vi.mock('./components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
@@ -130,7 +131,7 @@ describe('page title shown once', () => {
 
   it('edit recipe: title only in the header', async () => {
     await renderAt('/recipes/5/edit')
-    await screen.findByDisplayValue('Pancakes')
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pancakes'))
     expectTitleOnce('Rezept bearbeiten')
     expect(h1s()).toHaveLength(1)
   })

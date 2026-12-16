@@ -13,6 +13,7 @@ import chefkoch from '../import/fixtures/chefkoch.html?raw'
 import eatsmarter from '../import/fixtures/eatsmarter.json?raw'
 import none from '../import/fixtures/none.html?raw'
 import type { ImageRef, Recipe } from '../api/protocol'
+import { fieldText } from '../test/tagField'
 
 const navigate = vi.fn()
 let locationState: unknown = null
@@ -52,7 +53,10 @@ const view = () =>
 const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'URL' }))
 const typeUrl = (url: string) =>
   fireEvent.change(screen.getByLabelText('Webadresse des Rezepts'), { target: { value: url } })
-const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
+const value = (label: string) => {
+  const el = screen.getByLabelText(label)
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : fieldText(el)
+}
 const segment = (name: string) => screen.getByRole('radio', { name }) as HTMLButtonElement
 const switchTo = (name: string) => fireEvent.click(segment(name))
 const importButton = () => screen.getByRole('button', { name: 'Importieren' }) as HTMLButtonElement
@@ -86,8 +90,8 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(value('Gesamtzeit')).toBe('25')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByDisplayValue('https://www.example.org/rezepte/carbonara?ref=x')).toBeTruthy()
-    expect(screen.getByDisplayValue('Spaghetti in Salzwasser kochen.')).toBeTruthy()
-    expect(screen.getByDisplayValue('Speck anbraten.')).toBeTruthy()
+    expect(fieldText(screen.getByRole('textbox', { name: 'Schritt 1' }))).toBe('Spaghetti in Salzwasser kochen.')
+    expect(fieldText(screen.getByRole('textbox', { name: 'Schritt 2' }))).toBe('Speck anbraten.')
     expect(screen.getAllByDisplayValue('Spaghetti').length).toBeGreaterThan(0)
   })
 
@@ -515,7 +519,9 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
     expect(link.getAttribute('href')).toBe('https://img.example.org/carbonara.jpg')
     expect(link.getAttribute('target')).toBe('_blank')
     expect(screen.queryByText('Titelbild')).toBeNull()
-    expect(screen.getByDisplayValue(/Bild: https:\/\/img\.example\.org\/carbonara\.jpg/)).toBeTruthy()
+    expect(fieldText(screen.getByRole('textbox', { name: 'Notiz 1' }))).toMatch(
+      /Bild: https:\/\/img\.example\.org\/carbonara\.jpg/,
+    )
 
     fireEvent.click(createButton())
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ mainImage: null })))

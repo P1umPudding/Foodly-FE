@@ -11,6 +11,7 @@ import { foodly } from '../api'
 import { resetPendingSaves } from '../api/pendingSaves'
 import type { Recipe } from '../api/protocol'
 import { lazyPageLoaded } from '../test/lazyRoutes'
+import { typeText } from '../test/tagField'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 
@@ -108,7 +109,7 @@ describe('RecipeEditor in the shell header', () => {
     await renderAt('/recipes/5/edit')
 
     await waitFor(() => expect(screen.getByLabelText('Titel')).toBeTruthy())
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'X' } })
+    typeText(screen.getByLabelText('Titel'), 'X')
 
     await waitFor(() => expect(header().getByText('Nicht gespeichert')).toBeTruthy(), { timeout: 3000 })
     expect(header().getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
@@ -148,7 +149,7 @@ describe('RecipeEditor in the shell header', () => {
     vi.spyOn(foodly, 'uploadImage').mockImplementation(() => new Promise((r) => (finish = r)))
     await renderAt('/recipes/new')
 
-    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Neu' } })
+    typeText(screen.getByLabelText('Titel'), 'Neu')
     const file = new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })
     fireEvent.change(screen.getByLabelText('Fotos hinzufügen'), { target: { files: [file] } })
 
