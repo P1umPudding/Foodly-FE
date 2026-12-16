@@ -2,7 +2,6 @@ import { Card, CardContent, Label, NumberInput } from '@postxl/ui-components'
 import { SizeField } from './SizeField'
 import { TagPicker } from './TagPicker'
 import { TagTextField } from './TagTextField'
-import { TagText } from '../TagText'
 import { sizeNumberError } from '../../editor/draft'
 import type { Draft } from '../../editor/draft'
 
@@ -43,20 +42,15 @@ export function BasicsCard({ draft, onChange }: { draft: Draft; onChange: (patch
     <Card className="py-0">
       <CardContent className="flex flex-col gap-4 p-4 phone:p-3.5">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="recipe-name">Titel</Label>
+          <Label id="recipe-name-label">Titel</Label>
           <TagTextField
             id="recipe-name"
+            aria-labelledby="recipe-name-label"
             value={draft.name}
             placeholder="Cremige Pilz-Pasta"
             className="h-11 text-xl font-semibold md:text-xl"
             onValueChange={(name) => onChange({ name })}
           />
-          {/* {Tag} tokens render as icons on the detail page — show what they'll become. */}
-          {draft.name.includes('{') && (
-            <p className="text-muted-foreground">
-              Vorschau: <TagText value={draft.name} />
-            </p>
-          )}
         </div>
 
         <div className="grid grid-cols-[repeat(2,minmax(0,160px))] gap-3 phone:grid-cols-2 phone:gap-2">

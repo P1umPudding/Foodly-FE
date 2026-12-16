@@ -8,6 +8,7 @@ import { foodly } from '../api'
 import type { Conflict } from '../api/offline/conflicts'
 import type { QueueEvent } from '../api/offline/queue'
 import type { Recipe } from '../api/protocol'
+import { typeText, fieldText } from '../test/tagField'
 
 const navigate = vi.fn()
 let params: { id?: string } = {}
@@ -101,22 +102,22 @@ describe('RecipeEditor · conflict', () => {
       .mockResolvedValueOnce(recipe(5, 'Pasta vom Server'))
     const update = vi.spyOn(foodly, 'updateRecipe').mockImplementation(async (id, input) => recipe(id, input.name))
     view()
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
     // An edit whose debounce is still running when the conflict arrives. Here autosave switching off already stops it;
     // the guard against saving the refused draft on unmount is the next test's.
-    fireEvent.change(title(), { target: { value: 'Pasta abgelehnt' } })
+    typeText(title(), 'Pasta abgelehnt')
     fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
     await pastDebounce()
 
     expect(screen.getByText(NOTICE)).toBeTruthy()
-    await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta vom Server'))
     expect(get).toHaveBeenCalledTimes(2)
     await pastDebounce()
     expect(update).not.toHaveBeenCalled()
 
     // Autosave is back for real edits, and the notice goes with the first one.
-    fireEvent.change(title(), { target: { value: 'Pasta neu' } })
+    typeText(title(), 'Pasta neu')
     expect(screen.queryByText(NOTICE)).toBeNull()
     await pastDebounce()
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
@@ -128,9 +129,9 @@ describe('RecipeEditor · conflict', () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(-3, 'Offline neu'))
     const update = vi.spyOn(foodly, 'updateRecipe').mockImplementation(async (id, input) => recipe(id, input.name))
     const { unmount } = view()
-    await waitFor(() => expect(title().value).toBe('Offline neu'))
+    await waitFor(() => expect(fieldText(title())).toBe('Offline neu'))
 
-    fireEvent.change(title(), { target: { value: 'Offline neu 2' } })
+    typeText(title(), 'Offline neu 2')
     fire({
       type: 'conflict',
       conflict: conflict({ recipeId: null, tempId: -3, action: 'Neues Rezept anlegen', status: 422 }),
@@ -147,14 +148,14 @@ describe('RecipeEditor · conflict', () => {
     params = { id: '5' }
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5, 'Pasta'))
     const first = view()
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
     fire({ type: 'conflict', conflict: conflict({ status: 404 }), kind: 'update' })
     expect(navigate).toHaveBeenCalledWith('/recipes', { replace: true })
     first.unmount()
 
     navigate.mockReset()
     view()
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
     fire({ type: 'conflict', conflict: conflict({ status: 403 }), kind: 'update' })
     expect(navigate).toHaveBeenCalledWith('/recipes/5', { replace: true })
   })
@@ -163,7 +164,7 @@ describe('RecipeEditor · conflict', () => {
     params = { id: '5' }
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5, 'Pasta'))
     view()
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
     fire({ type: 'conflict', conflict: conflict({ recipeId: 6 }), kind: 'update' })
     fire({ type: 'conflict', conflict: conflict({ status: 404 }), kind: 'rating' })
@@ -177,7 +178,7 @@ describe('RecipeEditor · conflict', () => {
     vi.spyOn(foodly.offline, 'resolveId').mockImplementation((id) => (id === -3 ? 7 : id))
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(7, 'Offline neu'))
     view()
-    await waitFor(() => expect(title().value).toBe('Offline neu'))
+    await waitFor(() => expect(fieldText(title())).toBe('Offline neu'))
 
     fire({ type: 'conflict', conflict: conflict({ recipeId: 7 }), kind: 'update' })
     expect(screen.getByText(NOTICE)).toBeTruthy()
@@ -191,15 +192,15 @@ describe('RecipeEditor · conflict', () => {
       .mockResolvedValueOnce(recipe(5, 'Pasta vom Server'))
     const update = vi.spyOn(foodly, 'updateRecipe').mockImplementation(async (id, input) => recipe(id, input.name))
     view()
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
     fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
     await waitFor(() => expect(screen.getByText('Rezept konnte nicht geladen werden')).toBeTruthy())
     expect(screen.getByText(NOTICE)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /erneut versuchen/i }))
-    await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
-    fireEvent.change(title(), { target: { value: 'Pasta neu' } })
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta vom Server'))
+    typeText(title(), 'Pasta neu')
     await pastDebounce()
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta neu' }), expect.anything()),
@@ -218,9 +219,9 @@ describe('RecipeEditor · conflict', () => {
         return new Promise((resolve) => (finish = () => resolve(recipe(id, input.name))))
       })
       view()
-      await waitFor(() => expect(title().value).toBe('Pasta'))
+      await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
-      fireEvent.change(title(), { target: { value: 'Pasta abgelehnt' } })
+      typeText(title(), 'Pasta abgelehnt')
       await pastDebounce()
       await waitFor(() => expect(screen.getByText('Speichert …')).toBeTruthy())
       expect(sent?.aborted).toBe(false)
@@ -229,7 +230,7 @@ describe('RecipeEditor · conflict', () => {
       // The API drops the save at its next step (queue.test.ts); here it ends anyway, as a PUT already sent would.
       expect(sent?.aborted).toBe(true)
       await act(async () => finish())
-      await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
+      await waitFor(() => expect(fieldText(title())).toBe('Pasta vom Server'))
 
       expect(screen.getByText(NOTICE)).toBeTruthy()
       expect(screen.queryByText('Gespeichert')).toBeNull()
@@ -243,14 +244,14 @@ describe('RecipeEditor · conflict', () => {
         .mockResolvedValueOnce(recipe(5, 'Pasta vom Server'))
       vi.spyOn(foodly, 'updateRecipe').mockImplementation(async (id, input) => recipe(id, input.name))
       view()
-      await waitFor(() => expect(title().value).toBe('Pasta'))
+      await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
-      fireEvent.change(title(), { target: { value: 'Pasta offline' } })
+      typeText(title(), 'Pasta offline')
       await pastDebounce()
       await waitFor(() => expect(screen.getByText('Gespeichert')).toBeTruthy())
 
       fire({ type: 'conflict', conflict: conflict({}), kind: 'update' })
-      await waitFor(() => expect(title().value).toBe('Pasta vom Server'))
+      await waitFor(() => expect(fieldText(title())).toBe('Pasta vom Server'))
 
       expect(screen.getByText(NOTICE)).toBeTruthy()
       expect(screen.queryByText('Gespeichert')).toBeNull()

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { IngredientRow } from './IngredientRow'
 import { newIngredient } from '../../editor/draft'
 import type { DraftIngredient } from '../../editor/draft'
+import { typeText, fieldText } from '../../test/tagField'
 
 vi.mock('../../catalog/CatalogProvider', () => ({
   useIngredients: () => ({
@@ -64,15 +65,15 @@ const catalogLine = (over: Partial<DraftIngredient> = {}): DraftIngredient => ({
 describe('IngredientRow · Zusatz', () => {
   it('edits the Zusatz once a catalog ingredient is picked', () => {
     const { line } = setup(newIngredient())
-    expect(zusatz().disabled).toBe(true)
+    expect(zusatz().getAttribute('aria-disabled')).toBe('true')
 
     pick('Zwiebel')
-    expect(zusatz().disabled).toBe(false)
+    expect(zusatz().getAttribute('aria-disabled')).toBeNull()
     expect(zusatz().hasAttribute('aria-describedby')).toBe(false)
 
-    fireEvent.change(zusatz(), { target: { value: 'nach Geschmack' } })
+    typeText(zusatz(), 'nach Geschmack')
 
-    expect(zusatz().value).toBe('nach Geschmack')
+    expect(fieldText(zusatz())).toBe('nach Geschmack')
     expect(line()).toMatchObject({ ingredient: 1, text: 'nach Geschmack' })
   })
 
@@ -82,14 +83,14 @@ describe('IngredientRow · Zusatz', () => {
     pick('Schalotte')
 
     expect(line()).toMatchObject({ ingredient: 2, text: 'gehackt' })
-    expect(zusatz().value).toBe('gehackt')
+    expect(fieldText(zusatz())).toBe('gehackt')
   })
 
   it('has no active Zusatz on a free-text row, whose name lives in text', () => {
     const { line } = setup(catalogLine({ ingredient: null, text: 'Salz' }))
 
-    expect(zusatz().disabled).toBe(true)
-    expect(zusatz().value).toBe('')
+    expect(zusatz().getAttribute('aria-disabled')).toBe('true')
+    expect(fieldText(zusatz())).toBe('')
     const hintId = zusatz().getAttribute('aria-describedby')
     expect(hintId && document.getElementById(hintId)?.textContent).toBe('Zusatz nur bei Zutaten aus dem Katalog')
     expect(nameField().value).toBe('Salz')
@@ -102,7 +103,7 @@ describe('IngredientRow · Zusatz', () => {
     pick('Zwiebel')
 
     expect(line()).toMatchObject({ ingredient: 1, text: '' })
-    expect(zusatz().value).toBe('')
+    expect(fieldText(zusatz())).toBe('')
   })
 
   it('replaces a catalog ingredient and its Zusatz with free text without mixing them', () => {
@@ -112,14 +113,14 @@ describe('IngredientRow · Zusatz', () => {
     fireEvent.click(screen.getByRole('option', { name: '„Zimtstange“ als Freitext übernehmen' }))
 
     expect(line()).toMatchObject({ ingredient: null, text: 'Zimtstange' })
-    expect(zusatz().disabled).toBe(true)
+    expect(zusatz().getAttribute('aria-disabled')).toBe('true')
   })
 
   it('keeps the catalog ingredient and its Zusatz while the name is being typed over', () => {
     const { line } = setup(catalogLine({ text: 'gehackt' }))
 
     fireEvent.change(nameField(), { target: { value: 'Schal' } })
-    expect(zusatz().disabled).toBe(false)
+    expect(zusatz().getAttribute('aria-disabled')).toBeNull()
     expect(line()).toMatchObject({ ingredient: 1, text: 'gehackt' })
 
     fireEvent.keyDown(nameField(), { key: 'Escape' })

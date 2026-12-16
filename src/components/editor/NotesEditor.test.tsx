@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { NotesEditor } from './NotesEditor'
 import type { DraftNote } from '../../editor/draft'
+import { fieldText } from '../../test/tagField'
 
 // TagTextField reads the tag catalog, and its „Tag einfügen“ button has a tooltip.
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
@@ -20,7 +21,7 @@ const notes: DraftNote[] = [
   { key: 1, text: 'Erste' },
   { key: 2, text: 'Zweite' },
 ]
-const texts = () => screen.getAllByRole('textbox').map((t) => (t as HTMLTextAreaElement).value)
+const texts = () => screen.getAllByRole('textbox').map((t) => fieldText(t))
 const openMenu = (n: number) =>
   fireEvent.keyDown(screen.getByRole('button', { name: `Notiz ${n}: Aktionen` }), { key: 'Enter' })
 
@@ -28,7 +29,7 @@ describe('NotesEditor', () => {
   it('shows each note as a multi-line field with a ⋮ menu instead of arrow and bin buttons', () => {
     render(<Stateful initial={notes} />)
 
-    expect(screen.getByLabelText('Notiz 1').tagName).toBe('TEXTAREA')
+    expect(screen.getByLabelText('Notiz 1').getAttribute('aria-multiline')).toBe('true')
     expect(screen.queryByRole('button', { name: 'Nach oben' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Notiz 2: Aktionen' })).toBeTruthy()
   })

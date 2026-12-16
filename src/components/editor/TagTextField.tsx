@@ -1,27 +1,52 @@
 import {
   forwardRef,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type ComponentPropsWithoutRef,
+  type FormEvent,
   type KeyboardEvent,
-  type SyntheticEvent,
 } from 'react'
-import { Input, Textarea, cn } from '@postxl/ui-components'
-import { Hash } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Input,
+  cn,
+  inputVariants,
+} from '@postxl/ui-components'
+import { Hash, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
+import { findTag } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { TAG_TOKEN, tagTokenRanges } from '../../lib/tagTokens'
+import { FOCUS_RING } from '../focusRing'
 import { ResponsivePanel } from '../ResponsivePanel'
+import { TagIcon } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { bringIntoView, scrollParent } from './SuggestInput'
 import { TagOptionList } from './TagOptionList'
 import { takeTagName, tagOptions, type TagOption } from './tagOptions'
-
-type Field = HTMLInputElement | HTMLTextAreaElement
-type Selection = { start: number; end: number }
+import {
+  CHIP,
+  getOffsets,
+  isCanonical,
+  offsetAt,
+  readValue,
+  renderValue,
+  setOffsets,
+  type Offsets,
+} from './tagFieldDom'
 
 // The `#` before the caret that the quick path completes: at the start or after whitespace or „(“ (so „C#“ stays
 // text), followed by no whitespace, brace or further `#`.
@@ -30,18 +55,44 @@ export function hashTrigger(text: string, caret: number): { start: number; query
   return m ? { start: caret - m[1].length - 1, query: m[1] } : null
 }
 
-type FieldProps = Omit<
-  ComponentPropsWithoutRef<'input'> & ComponentPropsWithoutRef<'textarea'>,
-  'value' | 'onChange'
-> & {
+type FieldProps = Omit<ComponentPropsWithoutRef<'div'>, 'onChange' | 'children' | 'placeholder' | 'defaultValue'> & {
   variant?: 'discreet'
+  placeholder?: string
+  // Minimum height in lines (multiline); the field grows with its text.
+  rows?: 1 | 2 | 3
+  disabled?: boolean
 }
 
-// A recipe text field (title, Zusatz, step, note, section name, size) where `{tag}` tokens count (TAG_TOKEN), with two
-// ways to insert one without knowing the syntax (#569): the „Tag einfügen“ button (desktop popover, phone sheet,
-// like an emoji menu) inserts at the caret, and a `#` typed in the text opens the suggestions below the field, as
-// with @-mentions. A picked or newly created tag becomes `{<name>}`. A new tag also joins the recipe's tags
+// postxl's Textarea look (its variants aren't exported); `field-sizing` is moot, the field grows by itself.
+const MULTILINE =
+  'border-input aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:bg-input/30 block w-full rounded-md border bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] whitespace-pre-wrap break-words'
+const MIN_ROWS = {
+  1: 'min-h-[calc(1lh+1rem+2px)]',
+  2: 'min-h-[calc(2lh+1rem+2px)]',
+  3: 'min-h-[calc(3lh+1rem+2px)]',
+} as const
+// An input scrolls sideways instead of wrapping; `block` because postxl's `flex` would make every chip a flex item.
+const SINGLE_LINE = 'block content-center overflow-x-auto overflow-y-hidden whitespace-pre [scrollbar-width:none]'
+const PLACEHOLDER =
+  'empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]'
+const DISABLED = 'aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
+
+type Snapshot = { value: string; caret: number }
+type History = { stack: Snapshot[]; index: number; kind: string; at: number }
+const HISTORY_LIMIT = 100
+const newHistory = (value: string): History => ({ stack: [{ value, caret: value.length }], index: 0, kind: '', at: 0 })
+
+// A recipe text field (title, Zusatz, step, note, section name, size) where `{tag}` tokens count (TAG_TOKEN). Each
+// token shows as a chip (#570) with a menu „als Wort“/„als Symbol“/„Entfernen“; the value stays the string with
+// braces. Two ways to insert a tag without knowing the syntax (#569): the „Tag einfügen“ button (desktop popover, phone
+// sheet) inserts at the caret, and a `#` typed in the text opens the suggestions below the field, as with
+// @-mentions. A picked or newly created tag becomes `{<name>}`; a new tag also joins the recipe's tags
 // (useAddRecipeTag).
+//
+// The field is a contenteditable `div` (no editor library: text, line breaks and one atom are all it needs). The
+// browser types into it itself (IME, autocorrect, dictation); every `input` is read back into the string
+// (tagFieldDom.ts). Everything else (Enter, paste, cut, chip removal, inserts, undo) edits the string and lets the DOM
+// follow. Rendering alone never reports a change, so showing a recipe never autosaves it.
 export function TagTextField({
   value,
   onValueChange,
@@ -51,6 +102,9 @@ export function TagTextField({
   disabled,
   onBlur,
   onKeyDown,
+  placeholder,
+  rows = 2,
+  variant,
   ...fieldProps
 }: FieldProps & {
   value: string
@@ -64,14 +118,20 @@ export function TagTextField({
   const listId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  // The postxl Textarea doesn't forward a ref: find the field in the wrapper.
-  const field = () => rootRef.current?.querySelector<Field>('input:not([type=hidden]), textarea') ?? null
+  const fieldRef = useRef<HTMLDivElement>(null)
 
   // The field's last selection, for the button: the click blurs the field first.
-  const selection = useRef<Selection | null>(null)
-  // Where the caret goes once the value with the inserted token has rendered; tied to that value, so a parent that
-  // ignored the change doesn't get its caret moved on some later edit.
-  const pendingCaret = useRef<{ value: string; caret: number } | null>(null)
+  const selection = useRef<Offsets | null>(null)
+  // Where the caret goes once the value with an edit has rendered; tied to that value, so a parent that ignored the
+  // change doesn't get its caret moved on some later edit. `focus`: take the focus back too (chip menu).
+  const pendingCaret = useRef<{ value: string; caret: number; focus: boolean } | null>(null)
+  // The last value this field reported; any other value came from outside and starts a new undo history.
+  const reported = useRef(value)
+  const history = useRef<History>(newHistory(value))
+  const composing = useRef(false)
+  const composition = useRef(0)
+  const skipCompositionEnd = useRef(false)
+  const [chips, setChips] = useState<HTMLElement[]>([])
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
   // The `#` that Escape closed: it stays closed until no `#` is active any more or another one is.
@@ -87,21 +147,52 @@ export function TagTextField({
   const activeIndex = Math.min(nav && nav.query === query ? nav.index : query === '' ? -1 : 0, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
 
-  const track = (el: Field) => {
-    const { selectionStart: start, selectionEnd: end } = el
-    if (start === null || end === null) return
-    selection.current = { start, end }
-    setCaret(start === end ? start : null)
+  const remember = (offsets: Offsets) => {
+    selection.current = offsets
+    setCaret(offsets.start === offsets.end ? offsets.start : null)
+  }
+  const track = () => {
+    const el = fieldRef.current
+    const offsets = el && getOffsets(el)
+    if (offsets) remember(offsets)
   }
 
+  const collectChips = () => {
+    const found = [...(fieldRef.current?.querySelectorAll<HTMLElement>(`[${CHIP}]`) ?? [])]
+    setChips((prev) => (prev.length === found.length && prev.every((c, i) => c === found[i]) ? prev : found))
+  }
+
+  const draw = (el: HTMLElement, next: string) => {
+    renderValue(el, next, 'inline')
+    collectChips()
+  }
+
+  // After every render, not only when `value` changes: a parent that didn't take a change leaves the DOM showing text
+  // the value doesn't have.
   useLayoutEffect(() => {
-    const el = field()
-    const pending = pendingCaret.current
-    pendingCaret.current = null
-    if (!pending || !el || pending.value !== value) return
-    el.setSelectionRange(pending.caret, pending.caret)
-    track(el)
-  }, [value])
+    const el = fieldRef.current
+    if (!el) return
+    if (value !== reported.current) {
+      reported.current = value
+      history.current = newHistory(value)
+    }
+    const pending = pendingCaret.current?.value === value ? pendingCaret.current : null
+    if (pending) pendingCaret.current = null
+    // Never under an IME's feet: compositionend catches up.
+    if (composing.current) return
+    const hasFocus = el.ownerDocument.activeElement === el
+    let at = pending?.caret ?? null
+    if (readValue(el) !== value || !isCanonical(el, value)) {
+      if (at === null && hasFocus) at = getOffsets(el)?.end ?? null
+      draw(el, value)
+    }
+    if (at === null) return
+    if (pending?.focus && !hasFocus) el.focus()
+    if (el.ownerDocument.activeElement === el) {
+      setOffsets(el, at)
+      track()
+    } else remember({ start: at, end: at })
+  })
 
   useLayoutEffect(() => {
     // Phones: the list opens below the field, where the on-screen keyboard may cover it (as SuggestInput's
@@ -113,15 +204,82 @@ export function TagTextField({
     bringIntoView(container, root)
   }, [isDesktop, expanded, query])
 
+  const record = (next: string, at: number, kind: string) => {
+    const h = history.current
+    const now = Date.now()
+    const merge = kind !== 'edit' && kind === h.kind && h.index > 0 && (kind.startsWith('compose') || now - h.at < 1000)
+    h.stack = h.stack.slice(0, h.index + 1)
+    if (merge) h.stack[h.index] = { value: next, caret: at }
+    else {
+      h.stack.push({ value: next, caret: at })
+      if (h.stack.length > HISTORY_LIMIT + 1) h.stack.shift()
+      h.index = h.stack.length - 1
+    }
+    h.kind = kind
+    h.at = now
+  }
+
+  const report = (next: string) => {
+    reported.current = next
+    onValueChange(next)
+  }
+
+  // A disabled fieldset (the editor while creating) disables inputs, not a contenteditable: the field refuses itself.
+  const locked = () => !!disabled || !!fieldRef.current?.closest('fieldset[disabled]')
+
+  // An edit of ours ends a running IME composition: the DOM is drawn anew, and the compositionend that may still come
+  // must not read the old composed text back over it (a `#` pick tapped while Gboard composes the query).
+  const endComposition = () => {
+    if (!composing.current) return
+    composing.current = false
+    skipCompositionEnd.current = true
+  }
+
+  // Replaces the value through the string; the DOM follows on the next render, the caret lands at `at`.
+  const edit = (next: string, at: number, { focus = false } = {}) => {
+    if (locked()) return
+    endComposition()
+    if (next === value) {
+      const el = fieldRef.current
+      if (!el) return
+      if (focus) el.focus()
+      setOffsets(el, at)
+      track()
+      return
+    }
+    pendingCaret.current = { value: next, caret: at, focus }
+    record(next, at, 'edit')
+    report(next)
+  }
+
+  const travel = (step: -1 | 1) => {
+    const h = history.current
+    const target = h.stack[h.index + step]
+    if (!target || locked()) return
+    endComposition()
+    h.index += step
+    h.kind = ''
+    pendingCaret.current = { value: target.value, caret: target.caret, focus: false }
+    report(target.value)
+  }
+
+  const currentSelection = (): Offsets => {
+    const el = fieldRef.current
+    return (el && getOffsets(el)) ?? selection.current ?? { start: value.length, end: value.length }
+  }
+
+  const replaceSelection = (text: string) => {
+    const { start, end } = currentSelection()
+    edit(value.slice(0, start) + text + value.slice(end), start + text.length)
+  }
+
   // Replaces [start, end) with the tag's token; false: the text makes no tag.
   const insert = (name: string, start: number, end: number): boolean => {
     const taken = takeTagName(list, name, add)
     if (!taken) return false
     if (taken.created) addRecipeTag(taken.id)
     const token = `{${taken.id}}`
-    const next = value.slice(0, start) + token + value.slice(end)
-    pendingCaret.current = { value: next, caret: start + token.length }
-    onValueChange(next)
+    edit(value.slice(0, start) + token + value.slice(end), start + token.length)
     return true
   }
 
@@ -133,80 +291,269 @@ export function TagTextField({
     setNav(null)
   }
 
-  const onFieldKeyDown = (e: KeyboardEvent<Field>) => {
-    onKeyDown?.(e as KeyboardEvent<HTMLInputElement> & KeyboardEvent<HTMLTextAreaElement>)
-    if (!expanded || !trigger) return
-    if (e.key === 'Escape') {
-      // Only the list closes. Radix sees Escape first (capture phase); a surrounding sheet that found the expanded
-      // combobox has already prevented its own close (IngredientSheet), so defaultPrevented is no reason to skip this.
-      e.preventDefault()
-      e.stopPropagation()
-      setDismissed(trigger.start)
-      return
-    }
-    if (e.defaultPrevented) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const from = activeIndex < 0 ? (e.key === 'ArrowDown' ? -1 : 0) : activeIndex
-      const next = (from + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
-      setNav({ query, index: next })
-      document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      // The Enter that ends an IME composition belongs to the composition (229: Android keyboards report keys while
-      // composing that way). With nothing highlighted (a bare `#`) Enter and Tab do what they always do; Tab only
-      // takes an option picked with the arrow keys, so tabbing out of „… #3“ never creates a tag.
-      if (e.nativeEvent.isComposing || e.keyCode === 229 || activeIndex < 0) return
-      if (e.key === 'Tab' && nav?.query !== query) return
-      e.preventDefault()
-      pickHash(options[activeIndex])
-    }
+  // A chip's place in the value.
+  const chipRange = (chip: HTMLElement) => {
+    const el = fieldRef.current
+    const parent = chip.parentNode
+    if (!el || !parent || !el.contains(chip)) return null
+    const start = offsetAt(el, parent, [...parent.childNodes].indexOf(chip))
+    return { start, end: start + (chip.getAttribute(CHIP) ?? '').length }
   }
 
-  const sync = (e: SyntheticEvent<Field>) => track(e.currentTarget)
+  const chipActions: ChipActions = {
+    setToken: (chip, token) => {
+      const range = chipRange(chip)
+      if (range)
+        edit(value.slice(0, range.start) + token + value.slice(range.end), range.start + token.length, { focus: true })
+    },
+    remove: (chip) => {
+      const range = chipRange(chip)
+      if (range) edit(value.slice(0, range.start) + value.slice(range.end), range.start, { focus: true })
+    },
+    leave: (chip, side) => {
+      const range = chipRange(chip)
+      const el = fieldRef.current
+      if (!range || !el) return
+      el.focus()
+      setOffsets(el, side === 'before' ? range.start : range.end)
+      track()
+    },
+  }
 
-  const shared = {
-    ...fieldProps,
-    disabled,
-    value,
-    role: expanded ? 'combobox' : undefined,
-    'aria-expanded': expanded ? true : undefined,
-    'aria-controls': expanded ? listId : undefined,
-    'aria-autocomplete': expanded ? ('list' as const) : undefined,
-    'aria-activedescendant': expanded && activeIndex >= 0 ? optionId(activeIndex) : undefined,
-    className: cn(className, !disabled && 'pr-8'),
-    onChange: (e: { currentTarget: Field }) => {
-      onValueChange(e.currentTarget.value)
-      track(e.currentTarget)
-    },
-    onSelect: sync,
-    onFocus: (e: SyntheticEvent<Field>) => {
-      setFocused(true)
-      track(e.currentTarget)
-    },
-    onBlur: (e: SyntheticEvent<Field>) => {
-      setFocused(false)
-      setNav(null)
-      onBlur?.(e as never)
-    },
-    onKeyDown: onFieldKeyDown,
-    // No pause while composing: Android keyboards compose every word, the list would hide while the query is typed.
-    onCompositionEnd: sync,
+  // Native: React's onBeforeInput is the old `textInput` event and has no inputType.
+  const beforeInput = useRef<(e: InputEvent) => void>(() => {})
+  beforeInput.current = (e: InputEvent) => {
+    const type = e.inputType
+    if (locked()) e.preventDefault()
+    else if (type === 'historyUndo' || type === 'historyRedo') {
+      e.preventDefault()
+      travel(type === 'historyUndo' ? -1 : 1)
+    } else if (type.startsWith('format') || type === 'insertFromDrop' || type === 'deleteByDrag') {
+      // Only text: no bold, no HTML dragged in.
+      e.preventDefault()
+    } else if (type === 'insertParagraph' || type === 'insertLineBreak') {
+      e.preventDefault()
+      if (multiline && !composing.current) replaceSelection('\n')
+    } else if ((type === 'deleteContentBackward' || type === 'deleteContentForward') && e.cancelable) {
+      // A chip goes in one step. (Keyboards that send this uncancellable delete natively; `input` reads the result.)
+      const el = fieldRef.current
+      const sel = el && getOffsets(el)
+      if (!sel || sel.start !== sel.end) return
+      const back = type === 'deleteContentBackward'
+      const token = tagTokenRanges(value).find((r) => (back ? r.end : r.start) === sel.start)
+      if (!token) return
+      e.preventDefault()
+      edit(value.slice(0, token.start) + value.slice(token.end), token.start)
+    }
+  }
+  useEffect(() => {
+    const el = fieldRef.current
+    if (!el) return
+    const listener = (e: Event) => beforeInput.current(e as InputEvent)
+    el.addEventListener('beforeinput', listener)
+    return () => el.removeEventListener('beforeinput', listener)
+  }, [])
+
+  const onSelectionChange = useRef(track)
+  onSelectionChange.current = track
+  useEffect(() => {
+    const doc = fieldRef.current?.ownerDocument
+    if (!doc) return
+    const listener = () => {
+      if (doc.activeElement === fieldRef.current) onSelectionChange.current()
+    }
+    doc.addEventListener('selectionchange', listener)
+    return () => doc.removeEventListener('selectionchange', listener)
+  }, [])
+
+  // `<label for>` doesn't reach a div: a click on the label named by aria-labelledby focuses the field.
+  const labelledBy = fieldProps['aria-labelledby']
+  useEffect(() => {
+    const label = labelledBy ? document.getElementById(labelledBy) : null
+    const el = fieldRef.current
+    if (!label || !el || disabled) return
+    const onClick = () => {
+      el.focus()
+      setOffsets(el, readValue(el).length)
+    }
+    label.addEventListener('click', onClick)
+    return () => label.removeEventListener('click', onClick)
+  }, [labelledBy, disabled])
+
+  // Reads what the browser typed. Typing within one second (or one IME composition, a word on a phone) is one undo step.
+  const absorb = (kind: string) => {
+    const el = fieldRef.current
+    if (!el) return
+    const next = readValue(el)
+    const at = getOffsets(el)?.end ?? next.length
+    if (next !== value) {
+      record(next, at, kind)
+      report(next)
+    }
+    collectChips()
+    if (!composing.current && !isCanonical(el, next)) {
+      // A typed `{…}` becomes a chip, browser leftovers (`<div>`, `<br>`) go; the caret keeps its place in the string.
+      draw(el, next)
+      setOffsets(el, at)
+    }
+    track()
+  }
+
+  const onInput = (e: FormEvent<HTMLDivElement>) => {
+    const native = e.nativeEvent as InputEvent
+    const type = native.inputType ?? ''
+    const kind =
+      type === 'insertCompositionText'
+        ? `compose${composition.current}`
+        : type === 'insertText'
+          ? /\s/.test(native.data ?? '')
+            ? 'edit'
+            : 'type'
+          : type.startsWith('delete') && !type.includes('By')
+            ? 'delete'
+            : 'edit'
+    absorb(kind)
+  }
+
+  const onFieldKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(e)
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey
+    const key = e.key.toLowerCase()
+    if (mod && (key === 'z' || (key === 'y' && !e.shiftKey))) {
+      e.preventDefault()
+      travel(key === 'y' || e.shiftKey ? 1 : -1)
+      return
+    }
+    if (expanded && trigger) {
+      if (e.key === 'Escape') {
+        // Only the list closes. Radix sees Escape first (capture phase); a surrounding sheet that found the expanded
+        // combobox has already prevented its own close (IngredientSheet), so defaultPrevented is no reason to skip.
+        e.preventDefault()
+        e.stopPropagation()
+        setDismissed(trigger.start)
+        return
+      }
+      if (e.defaultPrevented) return
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const from = activeIndex < 0 ? (e.key === 'ArrowDown' ? -1 : 0) : activeIndex
+        const next = (from + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
+        setNav({ query, index: next })
+        document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        // The Enter that ends an IME composition belongs to the composition (229: Android keyboards report keys
+        // while composing that way). With nothing highlighted (a bare `#`) Enter and Tab do what they always do; Tab
+        // only takes an option picked with the arrow keys, so tabbing out of „… #3“ never creates a tag.
+        const taken =
+          !e.nativeEvent.isComposing &&
+          e.keyCode !== 229 &&
+          activeIndex >= 0 &&
+          (e.key === 'Enter' || nav?.query === query)
+        if (taken) {
+          e.preventDefault()
+          pickHash(options[activeIndex])
+          return
+        }
+      }
+    }
+    // A single line has no Enter (beforeinput covers the browser; this covers anything that only sends keys).
+    if (e.key === 'Enter' && !multiline && !e.nativeEvent.isComposing) e.preventDefault()
+  }
+
+  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    // Only text, never HTML. A token in another spelling of a known tag takes the catalog's, as `#VEG` does.
+    e.preventDefault()
+    if (locked()) return
+    let text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
+    if (!multiline) text = text.replace(/\n/g, ' ')
+    text = text.replace(TAG_TOKEN, (full, bang: string, id: string) => {
+      const tag = findTag(list, id)
+      return tag ? `{${bang}${tag.id}}` : full
+    })
+    replaceSelection(text)
+  }
+
+  // The clipboard gets the tokens, not the chips' names, so cut and paste keeps the tags.
+  const onCopy = (e: ClipboardEvent<HTMLDivElement>, cut: boolean) => {
+    const el = fieldRef.current
+    const sel = el && getOffsets(el)
+    if (!sel || sel.start === sel.end) return
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', value.slice(sel.start, sel.end))
+    if (cut && !locked()) edit(value.slice(0, sel.start) + value.slice(sel.end), sel.start)
   }
 
   return (
     <div ref={rootRef} className={cn('group/tagfield relative', wrapperClassName)}>
-      {multiline ? <Textarea {...shared} /> : <Input {...shared} />}
+      <div
+        ref={fieldRef}
+        {...fieldProps}
+        contentEditable={disabled ? 'false' : 'true'}
+        suppressContentEditableWarning
+        role={expanded ? 'combobox' : 'textbox'}
+        aria-multiline={multiline || undefined}
+        aria-placeholder={placeholder}
+        aria-disabled={disabled || undefined}
+        aria-expanded={expanded ? true : undefined}
+        aria-controls={expanded ? listId : undefined}
+        aria-autocomplete={expanded ? 'list' : undefined}
+        aria-activedescendant={expanded && activeIndex >= 0 ? optionId(activeIndex) : undefined}
+        data-placeholder={placeholder}
+        tabIndex={disabled ? -1 : 0}
+        className={cn(
+          multiline ? cn(MULTILINE, MIN_ROWS[rows]) : cn(inputVariants({ variant }), SINGLE_LINE),
+          'cursor-text',
+          PLACEHOLDER,
+          DISABLED,
+          className,
+          !disabled && 'pr-8',
+        )}
+        onInput={onInput}
+        onKeyDown={onFieldKeyDown}
+        onKeyUp={track}
+        onMouseUp={track}
+        onPaste={onPaste}
+        onCopy={(e) => onCopy(e, false)}
+        onCut={(e) => onCopy(e, true)}
+        onFocus={() => {
+          setFocused(true)
+          track()
+        }}
+        onBlur={(e) => {
+          // An IME that lost the field without a compositionend must not keep the value from being drawn.
+          composing.current = false
+          setFocused(false)
+          setNav(null)
+          onBlur?.(e)
+        }}
+        onCompositionStart={() => {
+          composing.current = true
+          skipCompositionEnd.current = false
+          composition.current++
+        }}
+        // No pause while composing: Android keyboards compose every word, the list would hide while the query is typed.
+        onCompositionEnd={() => {
+          composing.current = false
+          if (skipCompositionEnd.current) skipCompositionEnd.current = false
+          else absorb(`compose${composition.current}`)
+        }}
+      />
+      {chips.map((chip) =>
+        createPortal(<FieldChip chip={chip} actions={chipActions} disabled={!!disabled} />, chip, chipKey(chip)),
+      )}
       {!disabled && (
         <TagInsertButton
           multiline={multiline}
           selection={() => selection.current ?? { start: value.length, end: value.length }}
           onInsert={insert}
           onClosed={() => {
-            const el = field()
+            const el = fieldRef.current
             if (!el) return false
             el.focus()
             const { start, end } = selection.current ?? { start: value.length, end: value.length }
-            el.setSelectionRange(start, end)
+            setOffsets(el, start, end)
             return true
           }}
         />
@@ -228,6 +575,87 @@ export function TagTextField({
   )
 }
 
+const chipKeys = new WeakMap<HTMLElement, string>()
+let chipCount = 0
+function chipKey(chip: HTMLElement): string {
+  let key = chipKeys.get(chip)
+  if (!key) chipKeys.set(chip, (key = `chip-${++chipCount}`))
+  return key
+}
+
+type ChipActions = {
+  setToken: (chip: HTMLElement, token: string) => void
+  remove: (chip: HTMLElement) => void
+  leave: (chip: HTMLElement, side: 'before' | 'after') => void
+}
+
+// The chip's face, rendered into the span renderValue made: the menu trigger itself, so the menu needs no anchor.
+// `{X}` of a tag with an icon shows icon and name („als Symbol“); `{!X}` and tags without an icon show the name
+// („als Wort“, as TagText); a tag the catalog doesn't know is outlined dashed.
+function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: ChipActions; disabled: boolean }) {
+  const { byId } = useTags()
+  const token = chip.getAttribute(CHIP) ?? ''
+  const [, bang, id] = /^\{(!?)([^{}]+)\}$/.exec(token) ?? ['', '', token]
+  const tag = byId[id]
+  const hasIcon = !!tag && tag.svg !== null
+  const asSymbol = hasIcon && bang !== '!'
+  const label = `Tag ${id}, ${!tag ? 'unbekannt' : asSymbol ? 'als Symbol' : 'als Wort'}`
+
+  const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (disabled) return
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault()
+      actions.remove(chip)
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      actions.leave(chip, e.key === 'ArrowLeft' ? 'before' : 'after')
+    }
+  }
+
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <span
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          className={cn(
+            'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
+            FOCUS_RING,
+            tag ? 'bg-muted' : 'border border-dashed border-border-strong',
+          )}
+        >
+          {asSymbol && <TagIcon tag={tag} alt="" size="sm" />}
+          {asSymbol && ' '}
+          {id}
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {tag && (
+          <>
+            <DropdownMenuRadioGroup
+              value={asSymbol ? 'symbol' : 'word'}
+              onValueChange={(v) => {
+                // Radix reports the active item too; „als Wort“ of a tag without an icon must not become `{!X}`.
+                if ((v === 'symbol') !== asSymbol) actions.setToken(chip, v === 'word' ? `{!${id}}` : `{${id}}`)
+              }}
+            >
+              <DropdownMenuRadioItem value="word">als Wort</DropdownMenuRadioItem>
+              {hasIcon && <DropdownMenuRadioItem value="symbol">als Symbol</DropdownMenuRadioItem>}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem className="gap-2" onSelect={() => actions.remove(chip)}>
+          <Trash2 className="size-4" />
+          Entfernen
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 // The „Tag einfügen“ button and its panel: a search field over the tag suggestions. Without text the most used tags,
 // while typing the matching ones plus „hinzufügen“; Enter takes the highlighted option, else the typed text.
 function TagInsertButton({
@@ -237,7 +665,7 @@ function TagInsertButton({
   onClosed,
 }: {
   multiline: boolean
-  selection: () => Selection
+  selection: () => Offsets
   onInsert: (name: string, start: number, end: number) => boolean
   // Gives focus back to the field; false: the field is gone.
   onClosed: () => boolean

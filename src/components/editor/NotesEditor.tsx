@@ -20,8 +20,6 @@ export function NotesEditor({ notes, onChange }: { notes: DraftNote[]; onChange:
           <TagTextField
             multiline
             aria-label={`Notiz ${i + 1}`}
-            rows={2}
-            className="min-h-0 resize-none"
             value={note.text}
             onValueChange={(text) => onChange(notes.map((n) => (n.key === note.key ? { ...n, text } : n)))}
           />

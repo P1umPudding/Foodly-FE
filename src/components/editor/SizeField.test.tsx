@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { SizeField } from './SizeField'
 import { sizeNumberError } from '../../editor/draft'
+import { fieldText } from '../../test/tagField'
 
 // TagTextField reads the tag catalog, and its „Tag einfügen“ button has a tooltip.
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
@@ -95,7 +96,7 @@ describe('SizeField', () => {
 
     expect(screen.getByText(/Portionen: Beim Kochen wählt man die Anzahl, Mengen rechnen sich um\./)).toBeTruthy()
     expect(screen.getByText(/„26 cm \{Springform\}“/)).toBeTruthy()
-    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).placeholder).toBe('26 cm {Springform}')
+    expect(screen.getByLabelText('Bezeichnung').getAttribute('aria-placeholder')).toBe('26 cm {Springform}')
   })
 
   it('hides the number input in text mode', () => {
@@ -104,7 +105,7 @@ describe('SizeField', () => {
     expect(screen.queryByLabelText('Anzahl')).toBeNull()
     // No @testing-library/jest-dom in this project (toHaveValue isn't available)
     // — read the DOM value directly, see RecipeList.search.test.tsx for the same idiom.
-    expect((screen.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('28 cm {Springform}')
+    expect(fieldText(screen.getByLabelText('Bezeichnung'))).toBe('28 cm {Springform}')
   })
 
   it.each(['0', '-2'])('flags %s once the field is left', (value) => {

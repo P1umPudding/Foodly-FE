@@ -2,12 +2,13 @@
 // queue keeps that save out of it. The conflict itself is fed to the editor's listener; that the queue emits it
 // before a waiting write's queue step is queue.test.ts's business.
 import 'fake-indexeddb/auto'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
 import { clearOfflineStore, offlineGet } from '../api/offline/db'
 import type { QueueEvent, QueuedOp } from '../api/offline/queue'
+import { typeText, fieldText } from '../test/tagField'
 
 vi.mock('react-router', () => ({
   useParams: () => ({ id: '5' }),
@@ -94,7 +95,7 @@ describe('RecipeEditor · conflict while a save is on its way (offline)', () => 
       </TooltipProvider>,
     )
     const title = () => screen.getByLabelText('Titel') as HTMLInputElement
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
 
     // Holds the save on its way to the queue: queueRecipeWrite reads the cached copy before it enqueues.
     let release!: () => void
@@ -107,7 +108,7 @@ describe('RecipeEditor · conflict while a save is on its way (offline)', () => 
       return actual.readCachedRecipe(...args)
     })
 
-    fireEvent.change(title(), { target: { value: 'Pasta verworfen' } })
+    typeText(title(), 'Pasta verworfen')
     await waitFor(() => expect(readCached).toHaveBeenCalledTimes(1), { timeout: 3000 })
 
     act(() =>
@@ -122,7 +123,7 @@ describe('RecipeEditor · conflict while a save is on its way (offline)', () => 
     release()
 
     await waitFor(() => expect(screen.getByText('Deine Offline-Änderung wurde abgelehnt')).toBeTruthy())
-    await waitFor(() => expect(title().value).toBe('Pasta'))
+    await waitFor(() => expect(fieldText(title())).toBe('Pasta'))
     const queued = (await offlineGet<QueuedOp[]>('queue', '1')) ?? []
     expect(queued).toEqual([])
     expect(foodly.offline.queueState().pending).toBe(0)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { TagTextField, hashTrigger } from './TagTextField'
@@ -9,6 +9,8 @@ import { IngredientSheet } from './IngredientSheet'
 import { newIngredient, type DraftIngredient } from '../../editor/draft'
 import type { IngredientId } from '../../api/protocol'
 import type { Tag } from '../../api/protocol'
+import { getOffsets, setOffsets } from './tagFieldDom'
+import { fieldText, typeText } from '../../test/tagField'
 
 // Mock mode: the icon src is known at once, without a fetch.
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
@@ -43,25 +45,38 @@ afterAll(() => vi.unstubAllEnvs())
 
 function setup(initial = '', { multiline = false } = {}) {
   const addRecipeTag = vi.fn()
+  const onValueChange = vi.fn()
   function Harness() {
     const [value, setValue] = useState(initial)
     return (
       <TagFieldContext.Provider value={{ addRecipeTag }}>
-        <TagTextField aria-label="Schritt" multiline={multiline} value={value} onValueChange={setValue} />
+        <TagTextField
+          aria-label="Schritt"
+          multiline={multiline}
+          value={value}
+          onValueChange={(v) => {
+            onValueChange(v)
+            setValue(v)
+          }}
+        />
       </TagFieldContext.Provider>
     )
   }
   render(<Harness />, { wrapper: TooltipProvider })
-  const field = screen.getByRole('textbox', { name: 'Schritt' }) as HTMLInputElement
+  const field = screen.getByRole('textbox', { name: 'Schritt' })
   field.focus()
-  return { field, addRecipeTag }
+  return { field, addRecipeTag, onValueChange }
 }
 
-// Types at the end: jsdom puts the caret behind a value set from outside.
-const type = (field: HTMLInputElement, value: string) => fireEvent.change(field, { target: { value } })
-const caretAt = (field: HTMLInputElement, start: number, end = start) => {
-  field.setSelectionRange(start, end)
-  fireEvent.select(field)
+// Types the whole text, caret at the end.
+const type = typeText
+const caretAt = (field: HTMLElement, start: number, end = start) => {
+  setOffsets(field, start, end)
+  fireEvent(document, new Event('selectionchange'))
+}
+const caret = (field: HTMLElement) => {
+  const o = getOffsets(field)
+  return o && [o.start, o.end]
 }
 const suggestions = () => screen.queryByRole('listbox')
 
@@ -91,10 +106,10 @@ describe('TagTextField · Tag einfügen', () => {
     ).toEqual(['Vegan', 'Vegetarisch', 'Scharf'])
     fireEvent.click(within(list).getByRole('option', { name: 'Vegan' }))
 
-    expect(field.value).toBe('Mit {Vegan}Salat')
+    expect(fieldText(field)).toBe('Mit {Vegan}Salat')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(field))
-    expect([field.selectionStart, field.selectionEnd]).toEqual([11, 11])
+    expect(caret(field)).toEqual([11, 11])
     expect(addRecipeTag).not.toHaveBeenCalled()
   })
 
@@ -107,7 +122,7 @@ describe('TagTextField · Tag einfügen', () => {
     expect(screen.getByRole('option', { name: '„Grillen“ hinzufügen' })).toBeTruthy()
     fireEvent.keyDown(search, { key: 'Enter' })
 
-    expect(field.value).toBe('Mit {Grillen}')
+    expect(fieldText(field)).toBe('Mit {Grillen}')
     expect(catalog.list.map((t) => t.id)).toContain('Grillen')
     expect(addRecipeTag).toHaveBeenCalledWith('Grillen')
   })
@@ -120,7 +135,7 @@ describe('TagTextField · Tag einfügen', () => {
     const search = await screen.findByRole('combobox', { name: 'Tag suchen' })
     fireEvent.change(search, { target: { value: 'scharf' } })
     fireEvent.keyDown(search, { key: 'Enter' })
-    expect(field.value).toBe('Scharf:{Scharf}')
+    expect(fieldText(field)).toBe('Scharf:{Scharf}')
   })
 })
 
@@ -139,10 +154,10 @@ describe('TagTextField · #', () => {
     expect(field.getAttribute('aria-activedescendant')).toBe(options[0].id)
 
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(field.value).toBe('Dazu {Vegan}')
-    expect([field.selectionStart, field.selectionEnd]).toEqual([12, 12])
+    expect(fieldText(field)).toBe('Dazu {Vegan}')
+    expect(caret(field)).toEqual([12, 12])
     expect(suggestions()).toBeNull()
-    expect(field.getAttribute('role')).toBeNull()
+    expect(field.getAttribute('role')).toBe('textbox')
     expect(addRecipeTag).not.toHaveBeenCalled()
   })
 
@@ -153,14 +168,14 @@ describe('TagTextField · #', () => {
     const options = screen.getAllByRole('option')
     expect(field.getAttribute('aria-activedescendant')).toBe(options[1].id)
     fireEvent.click(screen.getByRole('option', { name: 'Vegetarisch' }))
-    expect(field.value).toBe('{Vegetarisch}')
+    expect(fieldText(field)).toBe('{Vegetarisch}')
   })
 
   it('uses the catalog spelling: #VEGAN → {Vegan}', () => {
     const { field } = setup()
     type(field, '#VEGAN')
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(field.value).toBe('{Vegan}')
+    expect(fieldText(field)).toBe('{Vegan}')
   })
 
   it('replaces only the # word before the caret, in the middle of the text', () => {
@@ -168,8 +183,8 @@ describe('TagTextField · #', () => {
     type(field, 'Salat #schar mit Brot')
     caretAt(field, 12)
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(field.value).toBe('Salat {Scharf} mit Brot')
-    expect(field.selectionStart).toBe(14)
+    expect(fieldText(field)).toBe('Salat {Scharf} mit Brot')
+    expect(caret(field)).toEqual([14, 14])
   })
 
   it('keeps the # as a character on Escape and inserts nothing', () => {
@@ -178,12 +193,12 @@ describe('TagTextField · #', () => {
     expect(suggestions()).toBeTruthy()
     fireEvent.keyDown(field, { key: 'Escape' })
     expect(suggestions()).toBeNull()
-    expect(field.value).toBe('Nr. #')
+    expect(fieldText(field)).toBe('Nr. #')
     // The same # stays closed while typing on, and Enter is the field's again.
     type(field, 'Nr. #1')
     expect(suggestions()).toBeNull()
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(field.value).toBe('Nr. #1')
+    expect(fieldText(field)).toBe('Nr. #1')
     // A new # opens again.
     type(field, 'Nr. #1 #')
     expect(suggestions()).toBeTruthy()
@@ -194,7 +209,7 @@ describe('TagTextField · #', () => {
     type(field, '#neu')
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„neu“ hinzufügen'])
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(field.value).toBe('{neu}')
+    expect(fieldText(field)).toBe('{neu}')
     expect(catalog.list.map((t) => t.id)).toContain('neu')
     expect(addRecipeTag).toHaveBeenCalledWith('neu')
   })
@@ -205,7 +220,7 @@ describe('TagTextField · #', () => {
     expect(suggestions()).toBeNull()
     type(field, '#veg ')
     expect(suggestions()).toBeNull()
-    expect(field.value).toBe('#veg ')
+    expect(fieldText(field)).toBe('#veg ')
   })
 
   it('leaves Enter during an IME composition alone and keeps the list open while composing (Android)', () => {
@@ -215,23 +230,23 @@ describe('TagTextField · #', () => {
     expect(suggestions()).toBeTruthy()
     fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
     fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 })
-    expect(field.value).toBe('#veg')
+    expect(fieldText(field)).toBe('#veg')
     fireEvent.compositionEnd(field)
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(field.value).toBe('{Vegan}')
+    expect(fieldText(field)).toBe('{Vegan}')
   })
 
   it('takes an option on Tab only once it was picked with the arrow keys', () => {
     const { field, addRecipeTag } = setup()
     type(field, 'Siehe #3')
     expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(true) // not prevented: focus moves on as usual
-    expect(field.value).toBe('Siehe #3')
+    expect(fieldText(field)).toBe('Siehe #3')
     expect(addRecipeTag).not.toHaveBeenCalled()
 
     type(field, '#veg')
     fireEvent.keyDown(field, { key: 'ArrowDown' })
     expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(false)
-    expect(field.value).toBe('{Vegetarisch}')
+    expect(fieldText(field)).toBe('{Vegetarisch}')
   })
 
   it('replaces the whole # word, also behind the caret', () => {
@@ -239,7 +254,235 @@ describe('TagTextField · #', () => {
     type(field, '#vegetari')
     caretAt(field, 4)
     fireEvent.click(screen.getByRole('option', { name: 'Vegan' }))
-    expect(field.value).toBe('{Vegan}')
+    expect(fieldText(field)).toBe('{Vegan}')
+  })
+})
+
+const chip = (name: string) => screen.getByRole('button', { name })
+const chipNames = () =>
+  screen
+    .queryAllByRole('button')
+    .map((b) => b.getAttribute('aria-label') ?? '')
+    .filter((n) => /^Tag .+, /.test(n))
+const openChipMenu = async (button: HTMLElement) => {
+  fireEvent.keyDown(button, { key: 'Enter' })
+  return screen.findByRole('menu')
+}
+const beforeInput = (field: HTMLElement, inputType: string) =>
+  fireEvent(field, new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }))
+const clipboard = (data: Record<string, string>) => ({
+  getData: (type: string) => data[type] ?? '',
+  setData: vi.fn(),
+})
+
+describe('TagTextField · Chips (#570)', () => {
+  it('shows every token as a chip, named for screen readers, and rendering alone reports no change', () => {
+    const { field, onValueChange } = setup('Mit {Vegan}, {!Vegetarisch}, {Scharf} und {foo}', { multiline: true })
+    expect(chipNames()).toEqual([
+      'Tag Vegan, als Symbol',
+      'Tag Vegetarisch, als Wort',
+      'Tag Scharf, als Wort',
+      'Tag foo, unbekannt',
+    ])
+    expect(chip('Tag Vegan, als Symbol').querySelector('img')).toBeTruthy()
+    expect(chip('Tag Vegetarisch, als Wort').querySelector('img')).toBeNull()
+    expect(fieldText(field)).toBe('Mit {Vegan}, {!Vegetarisch}, {Scharf} und {foo}')
+    expect(field.textContent).not.toContain('{')
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('shows a value set from outside without reporting it', () => {
+    const onValueChange = vi.fn()
+    const { rerender } = render(<TagTextField aria-label="Schritt" value="a" onValueChange={onValueChange} />, {
+      wrapper: TooltipProvider,
+    })
+    rerender(<TagTextField aria-label="Schritt" value="a {Vegan}" onValueChange={onValueChange} />)
+    expect(chipNames()).toEqual(['Tag Vegan, als Symbol'])
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('„als Wort“, „als Symbol“ and „Entfernen“ change exactly the one token', async () => {
+    const { field } = setup('A {Vegan} B {Vegan}')
+    const [first, second] = screen.getAllByRole('button', { name: 'Tag Vegan, als Symbol' })
+
+    fireEvent.click(within(await openChipMenu(second)).getByRole('menuitemradio', { name: 'als Wort' }))
+    expect(fieldText(field)).toBe('A {Vegan} B {!Vegan}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    fireEvent.click(within(await openChipMenu(first)).getByRole('menuitem', { name: 'Entfernen' }))
+    expect(fieldText(field)).toBe('A  B {!Vegan}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    expect(caret(field)).toEqual([2, 2])
+
+    const menu = await openChipMenu(chip('Tag Vegan, als Wort'))
+    expect(within(menu).getByRole('menuitemradio', { name: 'als Wort' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'als Symbol' }))
+    expect(fieldText(field)).toBe('A  B {Vegan}')
+  })
+
+  it('offers „als Symbol“ only for a tag with an icon', async () => {
+    setup('{Scharf}')
+    const menu = await openChipMenu(chip('Tag Scharf, als Wort'))
+    expect(within(menu).queryByRole('menuitemradio', { name: 'als Symbol' })).toBeNull()
+    expect(within(menu).getByRole('menuitemradio', { name: 'als Wort' })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: 'Entfernen' })).toBeTruthy()
+  })
+
+  it('Backspace behind a chip and Delete in front of it remove the whole chip', () => {
+    const { field } = setup('a {Vegan}b')
+    caretAt(field, 9)
+    expect(beforeInput(field, 'deleteContentBackward')).toBe(false)
+    expect(fieldText(field)).toBe('a b')
+    expect(chipNames()).toEqual([])
+
+    type(field, 'a {Vegan}b')
+    caretAt(field, 2)
+    expect(beforeInput(field, 'deleteContentForward')).toBe(false)
+    expect(fieldText(field)).toBe('a b')
+
+    // Plain text is the browser's to delete.
+    caretAt(field, 1)
+    expect(beforeInput(field, 'deleteContentBackward')).toBe(true)
+  })
+
+  it('a focused chip goes with Backspace or Delete', () => {
+    const { field } = setup('{Vegan} {Scharf}')
+    fireEvent.keyDown(chip('Tag Vegan, als Symbol'), { key: 'Backspace' })
+    expect(fieldText(field)).toBe(' {Scharf}')
+    fireEvent.keyDown(chip('Tag Scharf, als Wort'), { key: 'Delete' })
+    expect(fieldText(field)).toBe(' ')
+  })
+
+  it('pastes plain text only: a token becomes a chip in the catalog spelling, HTML stays text', () => {
+    const { field } = setup('ab')
+    caretAt(field, 1)
+    fireEvent.paste(field, { clipboardData: clipboard({ 'text/plain': ' mit {vegan} ' }) })
+    expect(fieldText(field)).toBe('a mit {Vegan} b')
+    expect(chipNames()).toEqual(['Tag Vegan, als Symbol'])
+
+    type(field, '')
+    fireEvent.paste(field, { clipboardData: clipboard({ 'text/plain': 'fett', 'text/html': '<b>fett</b>' }) })
+    expect(fieldText(field)).toBe('fett')
+    expect(field.querySelector('b')).toBeNull()
+  })
+
+  it('turns line breaks of pasted text into spaces in a single-line field and keeps them in a multi-line one', () => {
+    const single = setup('')
+    fireEvent.paste(single.field, { clipboardData: clipboard({ 'text/plain': 'a\r\nb' }) })
+    expect(fieldText(single.field)).toBe('a b')
+    cleanup()
+
+    const multi = setup('', { multiline: true })
+    fireEvent.paste(multi.field, { clipboardData: clipboard({ 'text/plain': 'a\r\nb' }) })
+    expect(fieldText(multi.field)).toBe('a\nb')
+  })
+
+  it('makes a typed token a chip once its brace closes', () => {
+    const { field } = setup('')
+    type(field, 'mit {Vega')
+    expect(chipNames()).toEqual([])
+    type(field, 'mit {Vegan}')
+    expect(chipNames()).toEqual(['Tag Vegan, als Symbol'])
+    expect(fieldText(field)).toBe('mit {Vegan}')
+    expect(caret(field)).toEqual([11, 11])
+  })
+
+  it('copies and cuts the tokens, not the chip names', () => {
+    const { field } = setup('a {Vegan} b')
+    caretAt(field, 0, 9)
+    const copy = clipboard({})
+    fireEvent.copy(field, { clipboardData: copy })
+    expect(copy.setData).toHaveBeenCalledWith('text/plain', 'a {Vegan}')
+    const cut = clipboard({})
+    fireEvent.cut(field, { clipboardData: cut })
+    expect(cut.setData).toHaveBeenCalledWith('text/plain', 'a {Vegan}')
+    expect(fieldText(field)).toBe(' b')
+  })
+
+  it('breaks lines only in a multi-line field', () => {
+    const single = setup('ab')
+    caretAt(single.field, 1)
+    expect(beforeInput(single.field, 'insertParagraph')).toBe(false)
+    expect(fieldText(single.field)).toBe('ab')
+    cleanup()
+
+    const multi = setup('ab', { multiline: true })
+    caretAt(multi.field, 2)
+    beforeInput(multi.field, 'insertLineBreak')
+    expect(fieldText(multi.field)).toBe('ab\n')
+    expect(caret(multi.field)).toEqual([3, 3])
+  })
+
+  it('undoes and redoes its own edits, by key and by the browser', () => {
+    const { field } = setup('')
+    type(field, 'a')
+    type(field, 'a {Vegan}')
+    fireEvent.keyDown(field, { key: 'z', ctrlKey: true })
+    expect(fieldText(field)).toBe('a')
+    fireEvent.keyDown(field, { key: 'z', metaKey: true, shiftKey: true })
+    expect(fieldText(field)).toBe('a {Vegan}')
+    beforeInput(field, 'historyUndo')
+    beforeInput(field, 'historyUndo')
+    expect(fieldText(field)).toBe('')
+    beforeInput(field, 'historyRedo')
+    expect(fieldText(field)).toBe('a')
+  })
+
+  it('keeps a # pick tapped while an IME still composes the query', () => {
+    const { field } = setup()
+    fireEvent.compositionStart(field)
+    type(field, '#veg')
+    fireEvent.click(screen.getByRole('option', { name: 'Vegan' }))
+    expect(fieldText(field)).toBe('{Vegan}')
+    // The keyboard's late compositionend must not bring `#veg` back.
+    fireEvent.compositionEnd(field)
+    expect(fieldText(field)).toBe('{Vegan}')
+  })
+
+  it('„als Wort“ of a tag without an icon, already a word, changes nothing', async () => {
+    const { field, onValueChange } = setup('{Scharf}')
+    fireEvent.click(
+      within(await openChipMenu(chip('Tag Scharf, als Wort'))).getByRole('menuitemradio', { name: 'als Wort' }),
+    )
+    expect(fieldText(field)).toBe('{Scharf}')
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('a disabled field takes no paste and its chips do nothing', () => {
+    const onValueChange = vi.fn()
+    render(<TagTextField aria-label="Zusatz" disabled value="a {Vegan}" onValueChange={onValueChange} />, {
+      wrapper: TooltipProvider,
+    })
+    const field = screen.getByRole('textbox', { name: 'Zusatz' })
+    fireEvent.paste(field, { clipboardData: clipboard({ 'text/plain': 'x' }) })
+    const button = chip('Tag Vegan, als Symbol')
+    expect(button.tabIndex).toBe(-1)
+    fireEvent.keyDown(button, { key: 'Backspace' })
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('refuses input inside a disabled fieldset', () => {
+    render(
+      <fieldset disabled>
+        <TagTextField aria-label="Titel" value="x" onValueChange={vi.fn()} />
+      </fieldset>,
+      { wrapper: TooltipProvider },
+    )
+    expect(beforeInput(screen.getByRole('textbox', { name: 'Titel' }), 'insertText')).toBe(false)
+  })
+
+  it('leaves the chips and undo of a field in a disabled fieldset alone', () => {
+    const onValueChange = vi.fn()
+    render(
+      <fieldset disabled>
+        <TagTextField aria-label="Titel" value="{Vegan}" onValueChange={onValueChange} />
+      </fieldset>,
+      { wrapper: TooltipProvider },
+    )
+    fireEvent.keyDown(chip('Tag Vegan, als Symbol'), { key: 'Delete' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Titel' }), { key: 'z', ctrlKey: true })
+    expect(onValueChange).not.toHaveBeenCalled()
   })
 })
 
@@ -265,14 +508,14 @@ describe('TagTextField in the phone IngredientSheet', () => {
       )
     }
     render(<Harness />, { wrapper: TooltipProvider })
-    const zusatz = (await screen.findByRole('textbox', { name: 'Zusatz' })) as HTMLInputElement
+    const zusatz = await screen.findByRole('textbox', { name: 'Zusatz' })
     zusatz.focus()
     type(zusatz, '#veg')
     expect(suggestions()).toBeTruthy()
 
     fireEvent.keyDown(zusatz, { key: 'Escape' })
     expect(suggestions()).toBeNull()
-    expect(zusatz.value).toBe('#veg')
+    expect(fieldText(zusatz)).toBe('#veg')
     expect(onClose).not.toHaveBeenCalled()
 
     fireEvent.keyDown(zusatz, { key: 'Escape' })

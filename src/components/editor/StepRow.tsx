@@ -28,14 +28,7 @@ export function StepRow({
       <span className="mt-2 grid size-6 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground tabular-nums">
         {index + 1}
       </span>
-      <TagTextField
-        multiline
-        aria-label={`Schritt ${index + 1}`}
-        rows={2}
-        className="field-sizing-fixed min-h-0 resize-none"
-        value={text}
-        onValueChange={onChange}
-      />
+      <TagTextField multiline aria-label={`Schritt ${index + 1}`} value={text} onValueChange={onChange} />
       <RowMenu
         label={`Schritt ${index + 1}: Aktionen`}
         canMoveUp={canMoveUp}

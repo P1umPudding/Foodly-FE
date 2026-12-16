@@ -9,6 +9,7 @@ import type { ImageRef, Recipe } from '../api/protocol'
 import { importedState } from '../editor/imported'
 import { handOverPhoto } from '../editor/photoHandoff'
 import { lazyPageLoaded } from '../test/lazyRoutes'
+import { typeText } from '../test/tagField'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 
@@ -104,7 +105,7 @@ it('new recipe: Anlegen keeps the uploads it sends and deletes the one removed b
   const del = mocks(1, 2)
   const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 42 } as Recipe)
   await renderAt('/recipes/new')
-  fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Neu' } })
+  typeText(screen.getByLabelText('Titel'), 'Neu')
   await addPhotos(2, 2)
   await remove('Bild 2')
 
