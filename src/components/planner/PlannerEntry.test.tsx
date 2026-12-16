@@ -109,19 +109,22 @@ const to = new Date(2026, 11, 20)
 describe('WeekGrid', () => {
   it('shows two entries per cell and opens the rest with „+n weitere“', () => {
     const entries = [1, 2, 3].map((id) => entry({ id, position: id, text: `Gang ${id}` }))
-    wrap(<WeekGrid days={groupByDayAndMeal(entries, from, to)} today="2026-12-16" groups={[wg]} />)
+    const onAdd = vi.fn()
+    wrap(<WeekGrid days={groupByDayAndMeal(entries, from, to)} today="2026-12-16" groups={[wg]} onAdd={onAdd} />)
     const dinner = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
     expect(within(dinner).queryByText('Gang 3')).toBeNull()
     fireEvent.click(within(dinner).getByRole('button', { name: '+1 weitere' }))
     within(dinner).getByText('Gang 3')
-    expect(within(dinner).queryByRole('button')).toBeNull()
+    expect(within(dinner).queryByRole('button', { name: /weitere/ })).toBeNull()
     // The button is gone, so focus goes to the opened cell rather than the page.
     expect(document.activeElement).toBe(dinner)
     expect(screen.getAllByRole('group')).toHaveLength(21)
+    fireEvent.click(within(dinner).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' }))
+    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'dinner')
   })
 
   it('marks today in its column head', () => {
-    wrap(<WeekGrid days={groupByDayAndMeal([], from, to)} today="2026-12-16" groups={[]} />)
+    wrap(<WeekGrid days={groupByDayAndMeal([], from, to)} today="2026-12-16" groups={[]} onAdd={vi.fn()} />)
     const today = document.querySelector('[aria-current="date"]') as HTMLElement
     expect(today.textContent).toBe('Mi 16.12.')
     expect(today.querySelector('.bg-sidebar-accent')).not.toBeNull()
@@ -129,12 +132,13 @@ describe('WeekGrid', () => {
 })
 
 describe('WeekList', () => {
-  it('has a sticky head per day, „Nichts geplant“ for empty meals, and scrolls to today once per week', () => {
+  it('has a sticky head per day, „+ Frühstück“ rows for empty meals, and scrolls to today once per week', () => {
     const scroll = vi.fn()
     // jsdom has no scrollIntoView.
     Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true })
     const days = groupByDayAndMeal([entry({ id: 1, text: 'Suppe' })], from, to)
-    const { rerender } = wrap(<WeekList days={days} today="2026-12-16" groups={[]} />)
+    const onAdd = vi.fn()
+    const { rerender } = wrap(<WeekList days={days} today="2026-12-16" groups={[]} onAdd={onAdd} />)
     const heads = screen.getAllByRole('heading', { level: 3 })
     expect(heads.map((h) => h.textContent)).toEqual([
       'Mo 14.12.',
@@ -148,7 +152,11 @@ describe('WeekList', () => {
     expect(heads[0].className).toContain('sticky')
     const today = screen.getByRole('region', { name: 'Mi 16.12.Heute' })
     within(today).getByText('Suppe')
-    expect(within(today).getAllByText('Nichts geplant')).toHaveLength(2)
+    within(today).getByRole('button', { name: 'Mi 16.12., Frühstück: einplanen' })
+    fireEvent.click(within(today).getByRole('button', { name: 'Mi 16.12., Mittag: einplanen' }))
+    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'lunch')
+    // A filled meal keeps a „+“ for a further entry.
+    within(today).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' })
     expect(scroll).toHaveBeenCalledTimes(1)
     expect(scroll.mock.contexts[0]).toBe(today)
     expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
@@ -156,7 +164,7 @@ describe('WeekList', () => {
     rerender(
       <MemoryRouter useTransitions={false}>
         <TooltipProvider>
-          <WeekList days={[...days]} today="2026-12-16" groups={[]} />
+          <WeekList days={[...days]} today="2026-12-16" groups={[]} onAdd={onAdd} />
         </TooltipProvider>
       </MemoryRouter>,
     )

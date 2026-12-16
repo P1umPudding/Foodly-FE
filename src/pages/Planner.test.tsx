@@ -188,7 +188,7 @@ describe('Planner', () => {
     // An empty month still shows its grid and the day's empty meals.
     await screen.findByTestId('month-grid')
     expect(screen.queryByText('Noch nichts geplant')).toBeNull()
-    expect(screen.getAllByText('Nichts geplant')).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: /^Mi 16\.12\., .*: einplanen$/ })).toHaveLength(3)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Sa 02.01., nichts geplant' }))
     expect(search()).toBe('?view=month&date=2027-01-02')
@@ -287,6 +287,27 @@ describe('Planner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
     await screen.findByRole('link', { name: 'Pfannkuchen' })
     expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('plans from „Rezept einplanen“ for today’s dinner and loads the week again', async () => {
+    const saved = entry({ id: 7, date: '2026-12-16', meal: 'dinner', groupId: 4, text: 'Essen gehen' })
+    const list = vi.spyOn(foodly.mealPlan, 'list').mockResolvedValueOnce([]).mockResolvedValueOnce([saved])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
+    renderPage('/planner?plan=4')
+    fireEvent.click(await screen.findByRole('button', { name: 'Rezept einplanen' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByRole('radio', { name: 'Abend' }).getAttribute('aria-checked')).toBe('true')
+    // The filter's group is the preset plan.
+    expect(dialog.getByRole('radio', { name: 'WG' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'dinner', groupId: 4, text: 'Essen gehen' })
+    expect(list).toHaveBeenCalledTimes(2)
+    within(await screen.findByRole('group', { name: 'Mi 16.12., Abend' })).getByText('Essen gehen')
   })
 
   it('shows „Noch nichts geplant“ for an empty week', async () => {
