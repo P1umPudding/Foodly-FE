@@ -1,8 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react'
+import { useState, type ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@postxl/ui-components'
 import { SizeField } from './SizeField'
 import { sizeNumberError } from '../../editor/draft'
+
+// TagTextField reads the tag catalog, and its „Tag einfügen“ button has a tooltip.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
+}))
 
 // Holds the number like the editor draft does and derives the error the same way BasicsCard does.
 function Stateful({ initial }: { initial: number | null }) {

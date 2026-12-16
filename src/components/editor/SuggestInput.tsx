@@ -13,7 +13,7 @@ import { Input, cn } from '@postxl/ui-components'
 export type Suggestion = { id: string; label: ReactNode }
 
 // The nearest ancestor that scrolls, stopping short of the page itself.
-function scrollParent(el: HTMLElement): HTMLElement | null {
+export function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
     if (/^(auto|scroll)$/.test(getComputedStyle(p).overflowY)) return p
   }
@@ -22,7 +22,7 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 
 // block: 'nearest' within one container only; Element.scrollIntoView would also scroll every outer ancestor and can
 // pan the iOS visual viewport.
-function bringIntoView(container: HTMLElement, el: HTMLElement) {
+export function bringIntoView(container: HTMLElement, el: HTMLElement) {
   const box = container.getBoundingClientRect()
   const rect = el.getBoundingClientRect()
   if (rect.bottom > box.bottom) container.scrollTop += rect.bottom - box.bottom

@@ -51,6 +51,14 @@ describe('TagChips in REST mode', () => {
     expect(container.querySelectorAll('img')).toHaveLength(1)
   })
 
+  it('always names the tag, also next to its icon (#569)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(icon as unknown as Response)
+    render(<TagChips tags={['vegan']} />)
+    await vi.waitFor(() => expect(chip('vegan').querySelector('img')).toBeTruthy())
+    expect(chip('vegan').querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(chip('vegan').textContent).toBe('vegan')
+  })
+
   it('drops a broken icon and keeps the name', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(icon as unknown as Response)
     const { container } = render(<TagChips tags={['vegan']} />)

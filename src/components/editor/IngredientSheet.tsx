@@ -5,6 +5,7 @@ import { Button, Input, Label, Sheet, SheetClose } from '@postxl/ui-components'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { BottomSheet } from '../BottomSheet'
 import { IngredientPicker } from './IngredientPicker'
+import { TagTextField } from './TagTextField'
 import { UnitInput, pickHandlers } from './IngredientRow'
 import type { DraftIngredient } from '../../editor/draft'
 
@@ -138,14 +139,15 @@ export function IngredientSheet({
           <div>
             <Label htmlFor={`${id}-extra`}>Zusatz</Label>
             {/* Free text keeps its whole name in `text` (nothing is split), so there is no Zusatz to edit. */}
-            <Input
+            <TagTextField
               id={`${id}-extra`}
-              className="mt-1.5 h-10"
+              wrapperClassName="mt-1.5"
+              className="h-10"
               placeholder="z. B. gehackt, nach Geschmack"
               disabled={!isCatalog}
               aria-describedby={isCatalog ? undefined : `${id}-extra-hint`}
               value={isCatalog ? line.text : ''}
-              onChange={(e) => onChange({ text: e.target.value })}
+              onValueChange={(text) => onChange({ text })}
             />
             {!isCatalog && (
               <p id={`${id}-extra-hint`} className={HINT}>

@@ -1,16 +1,14 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Input, cn } from '@postxl/ui-components'
+import { Button, Input } from '@postxl/ui-components'
 import { X } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { TagIcon } from '../TagText'
 import { CatalogLoadError } from '../CatalogLoadError'
-import { TAG_MAX_LENGTH, findTag, normalizeTagName, sameTag, tagKey, tagLength } from '../../api/tags'
+import { TAG_MAX_LENGTH, findTag, normalizeTagName, sameTag, tagLength } from '../../api/tags'
+import { tagOptions, type TagOption } from './tagOptions'
+import { TagOptionList } from './TagOptionList'
 import { similarTag } from '../../lib/similarTag'
 import type { Tag, TagId } from '../../api/protocol'
-
-const SUGGESTED = 8
-
-type Option = { kind: 'tag'; id: TagId } | { kind: 'create'; name: TagId }
 
 // One field with the chosen tags as chips and an input "Tag hinzufügen" (mockup `.tags-input`); the suggestions open
 // right below it (a combobox, no popover with a search field of its own): on focus the most used tags, while typing
@@ -44,22 +42,8 @@ export function TagPicker({
   const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
 
   const typed = normalizeTagName(query)
-  const key = tagKey(typed)
   const tooLong = typed !== '' && !findTag(list, typed) && tagLength(typed) > TAG_MAX_LENGTH
-  const options: Option[] =
-    typed === ''
-      ? list
-          .filter((t) => !chosen(t.id))
-          .slice(0, SUGGESTED)
-          .map((t) => ({ kind: 'tag', id: t.id }))
-      : [
-          ...list
-            .filter((t) => !chosen(t.id) && tagKey(t.id).includes(key))
-            // A stable sort: the exact match on top, the rest in usage order.
-            .sort((a, b) => Number(tagKey(b.id) === key) - Number(tagKey(a.id) === key))
-            .map((t): Option => ({ kind: 'tag', id: t.id })),
-          ...(findTag(list, typed) || chosen(typed) || tooLong ? [] : [{ kind: 'create' as const, name: typed }]),
-        ]
+  const options = tagOptions(list, query, { excluded: chosen })
   const activeIndex = Math.min(active, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
 
@@ -94,7 +78,7 @@ export function TagPicker({
     setActive(-1)
   }
 
-  const pick = (option: Option) => {
+  const pick = (option: TagOption) => {
     if (option.kind === 'tag') {
       choose(option.id)
       setQuery('')
@@ -240,38 +224,16 @@ export function TagPicker({
           />
         </div>
         {expanded && (
-          <div
+          <TagOptionList
             id={listId}
-            role="listbox"
-            aria-label={typed === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
-            className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-          >
-            {options.map((option, i) => (
-              <div
-                key={option.kind === 'tag' ? option.id : `+${option.name}`}
-                id={optionId(i)}
-                role="option"
-                aria-selected={i === activeIndex}
-                // mousedown would blur the input (and close the list) before the click lands.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(option)}
-                onMouseMove={() => setActive(i)}
-                className={cn(
-                  'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 touch:min-h-10',
-                  i === activeIndex && 'bg-accent text-accent-foreground',
-                )}
-              >
-                {option.kind === 'tag' ? (
-                  <>
-                    <TagIcon tag={tagOf(option.id)} alt="" size="sm" hashFallback />
-                    {option.id}
-                  </>
-                ) : (
-                  <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
-                )}
-              </div>
-            ))}
-          </div>
+            label={typed === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
+            options={options}
+            activeIndex={activeIndex}
+            optionId={optionId}
+            onPick={pick}
+            onHover={setActive}
+            className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 rounded-md border bg-popover text-popover-foreground shadow-md"
+          />
         )}
         {/* Outside the listbox (only options belong in there); a live region, so typing into nothing is announced. */}
         <p role="status" id={hintId} className="absolute inset-x-0 top-full z-20">

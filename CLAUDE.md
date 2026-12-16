@@ -135,7 +135,8 @@ There's no server code and no secrets in the repo.
   `useUser(id)` reports unknown ids, batched into one `foodly.getUsers` call;
   `useUserLookup(id)` also says when a lookup settled without a user, `unknown`).
   `src/list/` — recipe-list state (filters, sort, search, URL, persistence).
-  `src/editor/` — recipe-editor draft + autosave. `src/timers/` —
+  `src/editor/` — recipe-editor draft + autosave (`tagField.ts`: a tag created in a recipe text joins the recipe's
+  tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`). `src/timers/` —
   cooking timers per user.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
