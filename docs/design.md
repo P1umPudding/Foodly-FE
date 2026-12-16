@@ -143,15 +143,17 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   dann „Kategorien“ (Punkt, Name, Anzahl), unten Profil (Avatar). Einklappbar auf 64 px mit Tooltips. Unter 1024 px
   startet sie eingeklappt; eine selbst gewählte Einstellung (pro Gerät gemerkt) hat Vorrang (#222). Kopfzeile: Titel
   oder Breadcrumb, Seitenaktionen, Timer-Knopf.
-- **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label), Kopfzeile mit Titel, Aktionen, Timer-Knopf und ganz
-  rechts dem **Avatar → Profil** (auf Hauptseiten; Unterseiten haben stattdessen links den Zurück-Pfeil).
-  Der Avatar (Handy) bzw. der Profil-Eintrag unten in der Seitenleiste führt zur Profilseite `/profile` (#245):
+- **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label) mit vier Tabs: Start, Rezepte, Gruppen und rechts
+  **Profil**, dessen Icon der Avatar in Icon-Größe ist (22 px, Initiale als Rückfall; #537). Profil ist aktiv auf
+  `/profile` und seinen Unterseiten `/categories` und `/glossary`. Kopfzeile mit Titel, Aktionen und Timer-Knopf,
+  **kein Avatar** (Unterseiten haben links den Zurück-Pfeil).
+  Der Profil-Tab (Handy) bzw. der Profil-Eintrag unten in der Seitenleiste führt zur Profilseite `/profile` (#245):
   Kopf mit Avatar und Name (ohne Rezeptzahl bis B19), „Darstellung“ mit Segment „Design“ (Hell/Dunkel/System),
   „Kategorien ›“ und „Abmelden“ in Rot (nur REST). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
-  `/profile` ist eine Hauptseite (kein Zurück-Pfeil, kein Avatar, Handy-Titel „Profil“);
-  Elternseite von `/categories` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
+  `/profile` ist eine Hauptseite (kein Zurück-Pfeil, Handy-Titel „Profil“);
+  Elternseite von `/categories` und `/glossary` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
 - **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`) und Gruppen (`/groups`,
-  #495; aktiv auch auf einer Gruppenseite). Planer und Einkauf kommen in Leiste und Tabs, wenn ihre Phase kommt –
+  #495; aktiv auch auf einer Gruppenseite), auf dem Handy dazu Profil (#537). Planer und Einkauf kommen in Leiste und Tabs, wenn ihre Phase kommt –
   keine Platzhalter-Einträge.
 - **Zurück folgt dem Verlauf;** ohne Verlauf (Direktlink) zur logischen Elternseite (Rezept → Rezepte).
 - **Ein Filter filtert nur**, er navigiert nie. Zur Kategorie-Seite führen Seitenleiste, Start-Kacheln und

@@ -1,9 +1,12 @@
 import { Link } from 'react-router'
 import { cn } from '@postxl/ui-components'
-import { SHELL_NAV_STATE, NAV_DESTINATIONS, currentFor, inSection } from './nav'
+import type { ReactNode } from 'react'
+import { PROFILE_PATH, SHELL_NAV_STATE, NAV_DESTINATIONS, currentFor, inProfileSection, inSection } from './nav'
+import { ProfileAvatar } from './ProfileLink'
 import { useNavState } from './useNavState'
 
-// Phone navigation (below 761 px): the same destinations as the sidebar, icon + label.
+// Phone navigation (below 761 px): the same destinations as the sidebar, icon + label, plus "Profil" with the user's
+// avatar as its icon (#537). The sidebar has the profile in its bottom row, so it is no NAV_DESTINATIONS entry.
 export function TabBar() {
   const { pathname, hrefFor } = useNavState()
   return (
@@ -15,26 +18,52 @@ export function TabBar() {
     >
       {/* No category entries here, so unlike the sidebar "Rezepte" stays current on a category view. A plain Link:
           NavLink drops aria-current whenever its own route doesn't match, and /recipes doesn't match a category page. */}
-      {NAV_DESTINATIONS.map(({ label, path, icon: Icon }) => {
-        const active = inSection(pathname, path)
-        return (
-          <Link
-            key={path}
-            to={hrefFor(path)}
-            state={SHELL_NAV_STATE}
-            aria-current={active ? currentFor(pathname, path) : undefined}
-            // text-[11px]: mockup `.tabbar a`, below the xs step.
-            className={cn(
-              'flex flex-1 flex-col items-center justify-center gap-[3px] text-[11px] font-medium',
-              // Inactive stays muted, not the mockup's subtle: design.md keeps subtle off small text.
-              active ? 'text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            <Icon className="size-5.5" />
-            {label}
-          </Link>
-        )
-      })}
+      {NAV_DESTINATIONS.map(({ label, path, icon: Icon }) => (
+        <Tab
+          key={path}
+          to={hrefFor(path)}
+          label={label}
+          current={inSection(pathname, path) ? currentFor(pathname, path) : undefined}
+        >
+          <Icon className="size-5.5" />
+        </Tab>
+      ))}
+      <Tab
+        to={PROFILE_PATH}
+        label="Profil"
+        current={inProfileSection(pathname) ? currentFor(pathname, PROFILE_PATH) : undefined}
+      >
+        <ProfileAvatar />
+      </Tab>
     </nav>
+  )
+}
+
+function Tab({
+  to,
+  label,
+  current,
+  children,
+}: {
+  to: string
+  label: string
+  current: 'page' | 'location' | undefined
+  children: ReactNode
+}) {
+  return (
+    <Link
+      to={to}
+      state={SHELL_NAV_STATE}
+      aria-current={current}
+      // text-[11px]: mockup `.tabbar a`, below the xs step.
+      className={cn(
+        'flex flex-1 flex-col items-center justify-center gap-[3px] text-[11px] font-medium',
+        // Inactive stays muted, not the mockup's subtle: design.md keeps subtle off small text.
+        current ? 'text-foreground' : 'text-muted-foreground',
+      )}
+    >
+      {children}
+      {label}
+    </Link>
   )
 }

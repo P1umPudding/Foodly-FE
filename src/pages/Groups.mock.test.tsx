@@ -52,19 +52,17 @@ describe('Groups (mock mode)', () => {
   )
 
   it(
-    'shows the Gruppen tab between Rezepte and the avatar on the phone',
+    'shows the Gruppen tab between Rezepte and Profil on the phone',
     async () => {
       setViewport(390)
       renderAt('/groups')
       await lazyPageLoaded()
       await screen.findByRole('list', { name: 'Meine Gruppen' }, WAIT)
       const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
-      expect(
-        within(nav)
-          .getAllByRole('link')
-          .map((a) => a.textContent),
-      ).toEqual(['Start', 'Rezepte', 'Gruppen'])
-      screen.getByRole('link', { name: 'Profil & Einstellungen' })
+      const links = within(nav).getAllByRole('link')
+      expect(links.map((a) => a.textContent).slice(0, 3)).toEqual(['Start', 'Rezepte', 'Gruppen'])
+      expect(links[3]).toBe(within(nav).getByRole('link', { name: 'Profil' }))
+      expect(links).toHaveLength(4)
     },
     SLOW,
   )

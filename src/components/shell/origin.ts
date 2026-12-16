@@ -1,7 +1,7 @@
 // Subpages (recipe, category, editor, settings such as /categories and /glossary) and where their header's back arrow and
 // breadcrumb lead. The breadcrumb's first part is the page the user came from (mockup: "Start / Spaghetti …"); this
 // file holds the pure rules, the tracking per history entry lives in useOrigin.
-import { isCategoryPage } from './nav'
+import { PROFILE_PATH, PROFILE_SUBPAGES, isCategoryPage } from './nav'
 
 export type Origin = { label: string; href: string }
 
@@ -10,7 +10,7 @@ const RECIPE_EDIT = /^\/recipes\/([^/]+)\/edit$/
 const RECIPE_FROM_PHOTO = '/recipes/new/photo'
 const COOK_MODE = /^\/recipes\/[^/]+\/cook$/
 // Settings opened from the profile page: header shows back arrow + title, back leads to the profile.
-const SETTINGS_PAGES = ['/categories', '/glossary']
+const SETTINGS_PAGES = PROFILE_SUBPAGES
 
 // Cook mode runs without the shell, so it is no subpage; the Toaster still needs to know it.
 export function isCookMode(pathname: string): boolean {
@@ -33,7 +33,7 @@ export function parentHref(pathname: string): string {
   if (edit) return `/recipes/${edit[1]}`
   if (pathname === RECIPE_FROM_PHOTO) return '/recipes/new'
   // Settings: the mockup leads back to the profile page.
-  if (SETTINGS_PAGES.includes(pathname)) return '/profile'
+  if (SETTINGS_PAGES.includes(pathname)) return PROFILE_PATH
   return '/recipes'
 }
 
