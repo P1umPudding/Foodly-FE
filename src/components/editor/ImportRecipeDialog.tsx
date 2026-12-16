@@ -20,12 +20,13 @@ import {
   Textarea,
 } from '@postxl/ui-components'
 import { QrCode, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router'
 import { BottomSheet } from '../BottomSheet'
 import { Segment } from '../list/Segment'
 import { foodly } from '../../api'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
-import { extractRecipe, MAX_SOURCE_LENGTH } from '../../import/jsonLd'
+import { extractRecipe, MAX_SOURCE_LENGTH, NoRecipeError } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
 import type { ImportErrorKind } from '../../api/importPage'
 import { isNative } from '../../native/platform'
@@ -37,7 +38,10 @@ const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrS
 const CAMERA_FAILED = 'Die Kamera ließ sich nicht öffnen.'
 
 const TITLE = 'Aus URL importieren'
-const HINT = 'Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
+// Any public page that embeds a schema.org Recipe works (#538); the site names are examples, there is no list.
+const HINT =
+  'Funktioniert mit den meisten Rezeptseiten, z. B. Chefkoch, Lecker und vielen Food-Blogs. Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
+const LINK_CLASS = 'rounded-sm underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring'
 
 type Mode = 'url' | 'source'
 const MODES: { value: Mode; label: string }[] = [
@@ -67,7 +71,11 @@ export function ImportRecipeDialog({
   const [mode, setMode] = useState<Mode>('url')
   const [source, setSource] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // No machine-readable recipe points on to the photo import (#538). A pasted text may just be the wrong one, so it
+  // isn't blamed on the page.
+  const [error, setError] = useState<{ text: string; noRecipeIn: Mode | null } | null>(null)
+  const fail = (e: unknown, from: Mode) =>
+    setError({ text: errorMessage(e, 'Import fehlgeschlagen.'), noRecipeIn: e instanceof NoRecipeError ? from : null })
   // The address the browser refused (mock mode) or the server couldn't fetch (REST mode, after the device attempt); the hint and its link stay tied to it
   // until the address changes.
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null)
@@ -131,7 +139,7 @@ export function ImportRecipeDialog({
         setMode('source')
         setFocusAfterFetch({ id: 'import-source' })
       } else {
-        setError(errorMessage(e, 'Import fehlgeschlagen.'))
+        fail(e, 'url')
         setFocusAfterFetch({ id: 'import-url' })
       }
     } finally {
@@ -206,7 +214,7 @@ export function ImportRecipeDialog({
     try {
       finish(source, typedUrl)
     } catch (e) {
-      setError(errorMessage(e, 'Import fehlgeschlagen.'))
+      fail(e, 'source')
     }
   }
 
@@ -336,7 +344,7 @@ export function ImportRecipeDialog({
                       }
                     : undefined
                 }
-                className="rounded-sm underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                className={LINK_CLASS}
               >
                 Seite öffnen<span className="sr-only"> (neuer Tab)</span>
               </a>
@@ -361,7 +369,20 @@ export function ImportRecipeDialog({
       )}
       {error !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {error.text}
+          {error.noRecipeIn !== null && (
+            <>
+              {' '}
+              {error.noRecipeIn === 'url'
+                ? 'Diese Seite stellt ihr Rezept nicht maschinenlesbar bereit.'
+                : 'Im eingefügten Text steckt kein maschinenlesbares Rezept.'}{' '}
+              Du kannst es{' '}
+              <Link to="/recipes/new/photo" className={LINK_CLASS}>
+                als Foto importieren
+              </Link>
+              .
+            </>
+          )}
         </p>
       )}
       {foodly.importFetchesOnDeviceOnly() && (
