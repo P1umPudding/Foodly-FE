@@ -1,6 +1,7 @@
 // The profile's „Offline“ section (Phase 8): the per-device settings, the space Foodly's offline store takes (recipes
-// and images apart, #640), „Jetzt synchronisieren“, „Cache leeren“ and „Nur Bilder löschen“. The storage limit applies on the next cache write or sync. With offline
-// mode off only the switch shows, plus the usage row while the store still holds data, so it can still be emptied.
+// and images apart, #640), „Jetzt synchronisieren“, „Cache leeren“ and „Nur Bilder löschen“. The storage limit
+// applies on the next cache write or sync. With offline mode off only the switch shows, plus the usage row while the
+// store still holds data, so it can still be emptied.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -345,8 +346,10 @@ export function OfflineSettings() {
         failure="Löschen fehlgeschlagen"
         clear={foodly.offline.clearImages}
         onCleared={refreshUsage}
-        // The button goes with the images; „Cache leeren“ beside it stays.
-        focusAfterClear={() => document.getElementById('offline-clear-cache')?.focus()}
+        // The button goes with the images; „Cache leeren“ beside it stays, unless offline mode is off and nothing is left.
+        focusAfterClear={() =>
+          (document.getElementById('offline-clear-cache') ?? document.getElementById('offline-mode-switch'))?.focus()
+        }
       />
     </section>
   )

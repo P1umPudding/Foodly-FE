@@ -16,6 +16,7 @@ import {
 import type { CachedRecipe } from './cache'
 import { clearOfflineStore, offlineEntries, offlineGet, offlineKeys, offlinePut, offlineUsageBytes, sizeOf } from './db'
 import { cacheRecipeImages, offlineImageUrl } from './images'
+import { syncOffline } from './sync'
 import { DEFAULT_OFFLINE_SETTINGS, loadOfflineSettings, saveOfflineSettings } from './settings'
 
 const ME = 7
@@ -121,9 +122,20 @@ describe('„Nur Bilder löschen“', () => {
     await inFlight
     expect(await offlineKeys('images')).toEqual([])
 
-    await cacheRecipeImages(recipe(2, 'next'))
+    await cacheRecipe(ME, recipe(2, 'next'), { opened: true })
+    expect(await syncOffline(ME, { getRecipe: async (id) => recipe(id, 'next'), catalogs: {} })).toBe('done')
     expect(fetchSpy).toHaveBeenCalledOnce()
     expect(await offlineKeys('images')).toEqual([])
+  })
+
+  it('puts the previous mode back when the clear fails', async () => {
+    await cacheImage('a', image(3000))
+    vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementationOnce(() => {
+      throw new Error('kaputt')
+    })
+    await expect(foodly.offline.clearImages()).rejects.toThrow('kaputt')
+    expect(loadOfflineSettings().images).toBe('always')
+    expect(await offlineKeys('images')).toEqual(['a'])
   })
 
   it('drops the in-memory copies, so offline the placeholder shows', async () => {

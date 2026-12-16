@@ -551,9 +551,16 @@ const offline = {
   storage: storageBreakdown,
   // „Nur Bilder löschen“ (#640): „Bilder speichern“ goes to „Aus“ first, so no sync stores new ones, then the images
   // go and every recipe's bytes are measured again for the limit. Recipes and waiting changes stay.
+  // A failed clear puts the previous mode back: the images are still there, and the error says nothing happened.
   clearImages: async (): Promise<void> => {
-    saveOfflineSettings({ ...loadOfflineSettings(), images: 'off' })
-    await clearCachedImages()
+    const before = loadOfflineSettings()
+    saveOfflineSettings({ ...before, images: 'off' })
+    try {
+      await clearCachedImages()
+    } catch (error) {
+      saveOfflineSettings({ ...loadOfflineSettings(), images: before.images })
+      throw error
+    }
     forgetOfflineImageUrls()
     await enforceOfflineLimits(limitBytes())
   },
