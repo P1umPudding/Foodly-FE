@@ -7,9 +7,14 @@ import {
   PointerSensor,
   TouchSensor,
   closestCenter,
+  defaultDropAnimationSideEffects,
+  pointerWithin,
   useSensor,
   useSensors,
   type Announcements,
+  type ClientRect,
+  type CollisionDetection,
+  type DropAnimation,
   type UniqueIdentifier,
 } from '@dnd-kit/core'
 import {
@@ -18,8 +23,9 @@ import {
   rectSortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
+  type SortingStrategy,
 } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
+import { CSS, getEventCoordinates, type Coordinates } from '@dnd-kit/utilities'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,6 +78,58 @@ const announcements: Announcements = {
       : 'Abgelegt, Reihenfolge unverändert.',
   onDragCancel: () => 'Verschieben abgebrochen, Reihenfolge unverändert.',
 }
+// Only the thumbnails sort among themselves (all the same size, so they just slide). A move to or from position 1
+// doesn't shift anything while dragging: the Titelbild slot and the row keep their sizes, the target gets a frame
+// (#643). Scaled into the other zone's size, a tile would float over the row and the hint.
+const rowSortingStrategy: SortingStrategy = (args) => {
+  if (args.index === 0 || args.activeIndex <= 0 || args.overIndex <= 0) return null
+  const shift = rectSortingStrategy(args)
+  return shift && { ...shift, scaleX: 1, scaleY: 1 }
+}
+
+// The slot under the finger is the target, whatever the size of the dragged image; in the gap between two tiles the
+// nearest one. Let go outside the images, nothing moves.
+const GAP_SLACK = 8
+const collisionDetection: CollisionDetection = (args) => {
+  // The keyboard lines the overlay's top-left corner up with the chosen slot (`sortableKeyboardCoordinates`); its
+  // centre would lie on another tile while a Titelbild-sized overlay sits on a thumbnail.
+  const p = args.pointerCoordinates ?? { x: args.collisionRect.left + 1, y: args.collisionRect.top + 1 }
+  const under = pointerWithin({ ...args, pointerCoordinates: p })
+  if (under.length > 0) return under
+  const near = [...args.droppableRects.values()].some(
+    (r) =>
+      p.x >= r.left - GAP_SLACK &&
+      p.x <= r.right + GAP_SLACK &&
+      p.y >= r.top - GAP_SLACK &&
+      p.y <= r.bottom + GAP_SLACK,
+  )
+  if (!near) return []
+  const point: ClientRect = { left: p.x, right: p.x, top: p.y, bottom: p.y, width: 0, height: 0 }
+  return closestCenter({ ...args, collisionRect: point })
+}
+
+// dnd-kit moves the overlay's wrapper onto the tile's final slot; the card inside (`DragCard`) shrinks or grows back
+// into the wrapper at the same time, to the slot's size. Its last props are frozen during the drop, so a cancel over
+// the other zone would otherwise fly home at that zone's size.
+const hideTile = defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } } })
+const dropAnimation: DropAnimation = {
+  // The card's own size transition takes as long.
+  duration: 150,
+  sideEffects: (args) => {
+    const card = args.dragOverlay.node.querySelector<HTMLElement>('[data-drag-card]')
+    if (card) {
+      card.style.left = card.style.top = '0px'
+      card.style.width = `${args.active.rect.width}px`
+      card.style.height = `${args.active.rect.height}px`
+    }
+    return hideTile(args)
+  },
+}
+
+// `start`: the dragged tile's rect, `at`: where the drag started (the keyboard has no point).
+type Drag = { id: UniqueIdentifier; start: DOMRect | null; at: Coordinates | null }
+type Target = { width: number; height: number; hero: boolean }
+
 const screenReaderInstructions = {
   draggable:
     'Leertaste: Bild aufnehmen, dann mit den Pfeiltasten verschieben und mit Leertaste ablegen, Escape bricht ab. Eingabetaste: Menü.',
@@ -149,8 +207,9 @@ export function ImageManager({
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
     }),
   )
-  const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
-  const activeIndex = order.findIndex((image) => image.id === activeId)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const [target, setTarget] = useState<Target | null>(null)
+  const activeIndex = order.findIndex((image) => image.id === drag?.id)
   const reduce = reducedMotion()
 
   return (
@@ -194,18 +253,37 @@ export function ImageManager({
       ) : (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={collisionDetection}
           accessibility={{ announcements, screenReaderInstructions }}
-          onDragStart={({ active }) => setActiveId(active.id)}
-          onDragCancel={() => setActiveId(null)}
+          onDragStart={({ active, activatorEvent }) => {
+            // Measured here: dnd-kit's own `active.rect` is the overlay's, not yet laid out at this point.
+            const tile =
+              activatorEvent.target instanceof Element ? activatorEvent.target.closest('[data-image-tile]') : null
+            setDrag({
+              id: active.id,
+              start: tile?.getBoundingClientRect() ?? null,
+              at: getEventCoordinates(activatorEvent),
+            })
+            setTarget(null)
+          }}
+          onDragOver={({ over }) =>
+            setTarget(
+              over && {
+                width: over.rect.width,
+                height: over.rect.height,
+                hero: over.data.current?.sortable.index === 0,
+              },
+            )
+          }
+          onDragCancel={() => setDrag(null)}
           onDragEnd={({ active, over }) => {
-            setActiveId(null)
+            setDrag(null)
             const from = order.findIndex((image) => image.id === active.id)
             const to = order.findIndex((image) => image.id === over?.id)
             if (from >= 0 && to >= 0 && from !== to) move(from, to)
           }}
         >
-          <SortableContext items={order.map((image) => image.id)} strategy={rectSortingStrategy}>
+          <SortableContext items={order.map((image) => image.id)} strategy={rowSortingStrategy}>
             {/* The long-press sort keeps the page's touch-action, so the content's rubber band must skip it (#628). */}
             <div data-no-rubber-band className="relative grid grid-cols-4 gap-1.5 phone:grid-cols-5">
               {order.map((image, i) => (
@@ -233,22 +311,15 @@ export function ImageManager({
             </div>
           </SortableContext>
           {createPortal(
-            <DragOverlay dropAnimation={reduce ? null : undefined}>
-              {activeIndex >= 0 && (
-                <div
-                  className={cn(
-                    'size-full overflow-hidden shadow-xl ring-1 ring-black/10',
-                    activeIndex === 0 ? 'rounded-lg' : 'rounded-md',
-                    !reduce && 'scale-105',
-                  )}
-                >
-                  <RecipeImage
-                    image={order[activeIndex]}
-                    alt=""
-                    className="size-full object-cover"
-                    fallbackClassName="size-full"
-                  />
-                </div>
+            <DragOverlay dropAnimation={reduce ? null : dropAnimation} transition={reduce ? 'none' : undefined}>
+              {drag && activeIndex >= 0 && (
+                <DragCard
+                  image={order[activeIndex]}
+                  drag={drag}
+                  target={target}
+                  hero={activeIndex === 0}
+                  reduce={reduce}
+                />
               )}
             </DragOverlay>,
             document.body,
@@ -273,6 +344,54 @@ export function ImageManager({
   )
 }
 
+// The one visible copy of the dragged image. dnd-kit fixes the overlay to the dragged tile's size and measures its only
+// child for the drop; the card inside takes the size of the slot it is over (Titelbild or thumbnail), around the point
+// the finger holds, so the finger keeps holding the same spot of the photo.
+function DragCard({
+  image,
+  drag: { start, at },
+  target,
+  hero,
+  reduce,
+}: {
+  image: ImageRef
+  drag: Drag
+  target: Target | null
+  hero: boolean
+  reduce: boolean
+}) {
+  // Share (0..1) of the photo under the finger. The keyboard has none: it lines the overlay up with the target's
+  // top-left corner (`sortableKeyboardCoordinates`), so the card grows from there.
+  const share = (v: number | undefined, from: number, size: number) =>
+    v === undefined || size === 0 ? 0 : Math.min(1, Math.max(0, (v - from) / size))
+  const size = start && target && { width: target.width, height: target.height }
+  return (
+    // Stays the overlay's only child and keeps the dragged tile's size: dnd-kit measures it for the drop.
+    <div className="relative size-full">
+      <div
+        data-drag-card
+        // eslint-disable-next-line react/forbid-dom-props -- the size of the slot under the finger, measured while dragging
+        style={
+          start && size
+            ? {
+                ...size,
+                left: share(at?.x, start.left, start.width) * (start.width - size.width),
+                top: share(at?.y, start.top, start.height) * (start.height - size.height),
+              }
+            : undefined
+        }
+        className={cn(
+          'absolute inset-0 overflow-hidden shadow-xl ring-1 ring-black/10',
+          (target ? target.hero : hero) ? 'rounded-lg' : 'rounded-md',
+          !reduce && 'transition-[width,height,left,top] duration-150 ease-out',
+        )}
+      >
+        <RecipeImage image={image} alt="" className="size-full object-cover" fallbackClassName="size-full" />
+      </div>
+    </div>
+  )
+}
+
 // The image itself is the menu trigger (mockup: "Bild antippen") and the drag handle. The menu opens on click rather
 // than Radix's pointerdown, so a press that turns into a drag doesn't open it; Enter still opens it by keyboard,
 // Space picks the image up.
@@ -293,16 +412,21 @@ function SortableImage({
   onRemove: () => void
   onRemoved: () => void
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging, active } = useSortable({
-    id: image.id,
-    transition: reduce ? null : undefined,
-  })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, active, over, activeIndex, overIndex } =
+    useSortable({
+      id: image.id,
+      transition: reduce ? null : undefined,
+    })
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const removed = useRef(false)
   // Space starts or ends a keyboard drag; the button's own click on its keyup must not open the menu.
   const spaceClick = useRef(false)
   const label = positionLabel(index)
+  // Sorting within the row slides the placeholder into the target slot; to or from the Titelbild the target slot itself
+  // is marked.
+  const inRow = activeIndex > 0 && overIndex > 0
+  const isTarget = over !== null && over.id !== active?.id && (inRow ? isDragging : over.id === image.id)
   // A menu left open on this tile would stay anchored to the invisible placeholder.
   useEffect(() => {
     if (isDragging) setOpen(false)
@@ -321,15 +445,12 @@ function SortableImage({
   return (
     <div
       ref={setNodeRef}
-      // Transform, not Translate: a tile moving to or from position 1 takes that slot's size while sorting (its photo
-      // is squeezed for the moment); translated only, the large Titelbild would cover the thumbnails.
+      // Transform, not Translate: after a drop a tile that changed zones slides from its old slot's size into the new
+      // one (scaled from its top-left corner); while dragging only thumbnails move, unscaled (`rowSortingStrategy`).
       // eslint-disable-next-line react/forbid-dom-props -- dnd-kit moves the tiles by a per-frame transform
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        'relative overflow-hidden',
-        index === 0 ? HERO : THUMB,
-        isDragging && 'border-2 border-dashed border-muted-foreground/60 bg-muted',
-      )}
+      data-image-tile
+      className={cn('relative origin-top-left overflow-hidden', index === 0 ? HERO : THUMB, isDragging && 'bg-muted')}
     >
       <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
@@ -341,7 +462,7 @@ function SortableImage({
             aria-label={label}
             className={cn(
               'block size-full cursor-pointer touch-manipulation select-none [-webkit-touch-callout:none]',
-              isDragging && 'opacity-0',
+              isDragging && 'opacity-30',
             )}
             onPointerDown={(e) => {
               spaceClick.current = false
@@ -408,6 +529,13 @@ function SortableImage({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {isTarget && (
+        <span
+          data-drop-target
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-[inherit] border-2 border-dashed border-foreground/70"
+        />
+      )}
     </div>
   )
 }
