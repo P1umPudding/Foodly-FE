@@ -9,6 +9,8 @@ import { ChevronLeft, Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
 import { useIsDesktop, useIsWideDesktop } from '../../hooks/useIsDesktop'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useRubberBand } from '../../hooks/useRubberBand'
 import { SHELL_NAV_STATE, isCategoryPage, routeTitle } from './nav'
 import { useHasAppHistory } from '../../hooks/useHasAppHistory'
 import { PageHeaderContext } from './PageHeader'
@@ -55,6 +57,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The editor takes the whole phone screen: no tab bar there (#218), so the page gets the bottom edge.
   const tabBar = !isDesktop && subpage !== 'editor'
   useScrollTopOnPush(pathname)
+  // Only the content springs at the page's ends; header and tab bar stay put (#628).
+  const rubberBand = useRubberBand<HTMLElement>(useCoarsePointer())
 
   // The page's crumb name, stamped with the path it was set on: on a switch between two recipes the old name must not
   // show (or be remembered) for the new one until that page reports its own.
@@ -93,7 +97,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
           <div
             className={cn(
-              'flex min-w-0 flex-1 flex-col',
+              // clip: the pulled-down content must not lengthen the page (no scroll container, sticky still works).
+              'flex min-w-0 flex-1 flex-col touch:overflow-y-clip',
               tabBar && 'pb-(--shell-bottom)',
               // Side insets in landscape: the sidebar takes the left one on the desktop layout.
               isDesktop
@@ -142,7 +147,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <TimerPanel />
             </header>
             <OfflineBanner />
-            <main className="flex-1">{children}</main>
+            <main ref={rubberBand} className="flex-1">
+              {children}
+            </main>
           </div>
           {tabBar && <TabBar />}
           {/* Moving or resizing this button? The phone bottom padding of RecipeList's and CategoryPage's wrappers

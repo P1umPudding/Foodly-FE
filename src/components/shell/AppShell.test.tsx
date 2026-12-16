@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
 import { ThemeProvider } from '../../theme/ThemeProvider'
 import { TimerProvider } from '../../timers/TimerProvider'
-import { setViewport } from '../../test/viewport'
+import { setCoarsePointer, setViewport } from '../../test/viewport'
 
 const CATEGORIES = [
   {
@@ -745,5 +745,41 @@ describe('Timer button in the header', () => {
     fireEvent.click(within(panel).getByRole('button', { name: '10 min' }))
     fireEvent.click(within(panel).getByRole('button', { name: 'Starten' }))
     expect(screen.getByRole('button', { name: 'Timer' }).textContent).toBe('10:00')
+  })
+})
+
+// #628: at the page's ends only the content springs; header and tab bar never move.
+describe('Rubber band on touch', () => {
+  const pullDown = (target: Element) => {
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] })
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 110 }] })
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 210 }] })
+  }
+  beforeEach(() => {
+    setViewport(375)
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+  })
+  afterEach(() => setCoarsePointer(false))
+
+  it('moves only the content when pulled at the top, and back to rest on release', () => {
+    setCoarsePointer(true)
+    renderAt('/recipes')
+    const main = screen.getByRole('main')
+    pullDown(screen.getByRole('button', { name: 'count 0' }))
+    expect(main.style.transform).toBe('translateY(35px)')
+    expect(screen.getByRole('banner').style.transform).toBe('')
+    expect(mainNav().closest('nav')!.style.transform).toBe('')
+    expect(main.contains(screen.getByRole('banner'))).toBe(false)
+    expect(main.contains(mainNav())).toBe(false)
+    fireEvent.touchEnd(main, { touches: [] })
+    fireEvent.transitionEnd(main)
+    expect(main.style.transform).toBe('')
+  })
+
+  it('is off without a coarse pointer (desktop, mouse, trackpad)', () => {
+    setViewport(1280)
+    renderAt('/recipes')
+    pullDown(screen.getByRole('button', { name: 'count 0' }))
+    expect(screen.getByRole('main').style.transform).toBe('')
   })
 })

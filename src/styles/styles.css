@@ -205,7 +205,8 @@
   }
   /* Phones: dragging past the top or bottom of the page made the browser stretch (Android) or bounce (iOS) the whole
      viewport, sticky header and fixed tab bar included (#564). `none` on the root scroller drops that effect and the
-     browser's pull-to-refresh; the page just stops at its ends. Only y, so Chrome's horizontal history swipe stays;
+     browser's pull-to-refresh; the content's own rubber band (`useRubberBand` on the shell's <main>, #628) springs
+     instead. Only y, so Chrome's horizontal history swipe stays;
      only touch, so the desktop keeps its trackpad rubber band. Inner scrollers and sheets are not affected. */
   @media (pointer: coarse) {
     html {
