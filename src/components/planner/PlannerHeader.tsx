@@ -25,6 +25,7 @@ export function PlannerHeader({
   onNext: () => void
 }) {
   const desktop = useIsDesktop()
+  const [previous, next] = view === 'month' ? ['Voriger Monat', 'Nächster Monat'] : ['Vorige Woche', 'Nächste Woche']
   const segment = (full: boolean) => (
     <Segment
       aria-label="Ansicht"
@@ -33,10 +34,9 @@ export function PlannerHeader({
       withLabels
       full={full}
       itemClassName={full ? 'h-10' : 'h-8'}
-      // The month view comes with P4 (#666).
       options={[
         { value: 'week', label: 'Woche' },
-        { value: 'month', label: 'Monat', disabled: true },
+        { value: 'month', label: 'Monat' },
       ]}
     />
   )
@@ -47,10 +47,10 @@ export function PlannerHeader({
         <Button variant="outline" size="sm" className="touch:h-10" onClick={onToday}>
           Heute
         </Button>
-        <StepButton label="Vorige Woche" onClick={onPrevious}>
+        <StepButton label={previous} onClick={onPrevious}>
           <ChevronLeft aria-hidden className="size-4" />
         </StepButton>
-        <StepButton label="Nächste Woche" onClick={onNext}>
+        <StepButton label={next} onClick={onNext}>
           <ChevronRight aria-hidden className="size-4" />
         </StepButton>
         <h2 className="ml-1 text-lg font-semibold tabular-nums" aria-live="polite">

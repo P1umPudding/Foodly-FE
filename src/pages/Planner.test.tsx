@@ -118,15 +118,87 @@ describe('Planner', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('23.–29. Nov.')
   })
 
-  it('keeps the month view disabled until P4', async () => {
-    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
-    vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+  it('switches between week and month, keeps view and date in the URL and loads the month’s whole grid', async () => {
+    const list = vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage()
-    await screen.findByText('Noch nichts geplant')
-    const month = screen.getByRole('radio', { name: 'Monat' })
-    expect(month.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(month)
-    expect(search()).toBe('')
+    await screen.findByTestId('week-grid')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Monat' }))
+    expect(search()).toBe('?view=month&date=2026-12-16')
+    await screen.findByTestId('month-grid')
+    expect(list).toHaveBeenLastCalledWith({ from: '2026-11-30', to: '2027-01-03' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Dez. 2026')
+    expect(screen.getByRole('radio', { name: 'Monat' }).getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Woche' }))
+    expect(search()).toBe('?view=week&date=2026-12-16')
+    await screen.findByTestId('week-grid')
+    fireEvent.click(screen.getByRole('button', { name: 'Browser zurück' }))
+    expect(search()).toBe('?view=month&date=2026-12-16')
+    await screen.findByTestId('month-grid')
+  })
+
+  it('shows the month with today’s list below, and a click on a day selects it', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    renderPage('/planner?view=week&date=2026-12-16')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Monat' }))
+    const day = await screen.findByRole('region', { name: 'Mi 16.12.Heute' })
+    expect(within(day).getByText('Reste')).toBeTruthy()
+    within(day).getByText('Kein Zugriff')
+    const today = screen.getByRole('button', { name: 'Mi 16.12., 2 Einträge' })
+    expect(today.getAttribute('aria-pressed')).toBe('true')
+    expect(todayMark()).toBe(today)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }))
+    expect(search()).toBe('?view=month&date=2026-12-14')
+    // The month stays; the list below shows the chosen day.
+    screen.getByTestId('month-grid')
+    const monday = screen.getByRole('region', { name: 'Mo 14.12.' })
+    expect(within(monday).getByRole('link', { name: 'Pfannkuchen' }).getAttribute('href')).toBe('/recipes/3')
+    expect(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }).getAttribute('aria-pressed')).toBe('true')
+    expect(today.getAttribute('aria-pressed')).toBe('false')
+    // Picking a day of the same month replaces: Back leaves the month instead of walking through the picked days.
+    fireEvent.click(screen.getByRole('button', { name: 'Browser zurück' }))
+    expect(search()).toBe('?view=week&date=2026-12-16')
+  })
+
+  it('steps by month to the 1st, back to today in today’s month, and a day of the next month switches to it', async () => {
+    const list = vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+    renderPage('/planner?view=month&date=2026-12-16')
+    await screen.findByTestId('month-grid')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nächster Monat' }))
+    expect(search()).toBe('?view=month&date=2027-01-01')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ from: '2026-12-28', to: '2027-01-31' }))
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Jan. 2027')
+    await screen.findByRole('region', { name: 'Fr 01.01.' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Voriger Monat' }))
+    expect(search()).toBe('?view=month&date=2026-12-16')
+
+    // An empty month still shows its grid and the day's empty meals.
+    await screen.findByTestId('month-grid')
+    expect(screen.queryByText('Noch nichts geplant')).toBeNull()
+    expect(screen.getAllByText('Nichts geplant')).toHaveLength(3)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sa 02.01., nichts geplant' }))
+    expect(search()).toBe('?view=month&date=2027-01-02')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Jan. 2027')
+  })
+
+  it('shows the dots on the phone and the tapped day’s list below', async () => {
+    setViewport(390)
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    renderPage('/planner?view=month&date=2026-12-16')
+    const today = await screen.findByRole('button', { name: 'Mi 16.12., 2 Einträge' })
+    expect(within(today).getAllByTestId('planner-dot')).toHaveLength(2)
+    expect(within(today).queryByText('Reste')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }))
+    within(screen.getByRole('region', { name: 'Mo 14.12.' })).getByRole('link', { name: 'Pfannkuchen' })
   })
 
   it('filters by plan in the FE and keeps the filter in the URL', async () => {
@@ -181,12 +253,11 @@ describe('Planner', () => {
     screen.getByText('Reste')
   })
 
-  it('keeps the week for a month link until the month view exists, and „Heute“ on today’s week replaces', async () => {
+  it('„Heute“ on today’s week replaces', async () => {
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
-    renderPage('/planner?view=month&date=2026-12-16')
+    renderPage('/planner?view=week&date=2026-12-16')
     await screen.findByText('Noch nichts geplant')
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('14.–20. Dez.')
     fireEvent.click(screen.getByRole('button', { name: 'Nächste Woche' }))
     expect(search()).toBe('?view=week&date=2026-12-23')
     fireEvent.click(screen.getByRole('button', { name: 'Heute' }))

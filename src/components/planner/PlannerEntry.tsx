@@ -2,17 +2,13 @@
 // („Kein Zugriff“, spec B-P). `cell` is the desktop grid's compact line, `row` the phone list's with a meta line.
 import { Link } from 'react-router'
 import { cn } from '@postxl/ui-components'
-import type { MealPlanEntry, UserCategory } from '../../api/protocol'
+import type { MealPlanEntry } from '../../api/protocol'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { categoryColorVars } from '../../lib/categoryColor'
 import { TagText } from '../TagText'
+import { firstCategory } from './EntryDot'
 import { GroupMark } from './GroupMark'
-
-// The colour comes from the user's own categories; the server sends none (spec „Daten je Ansicht“).
-function firstCategory(categories: UserCategory[], recipeId: number): UserCategory | undefined {
-  return categories.find((c) => c.recipes.includes(recipeId))
-}
 
 export function PlannerEntry({
   entry,
