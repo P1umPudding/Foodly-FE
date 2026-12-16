@@ -11,3 +11,6 @@ export const EMPTY_INVITE_CODE = 'Bitte gib deinen Einladungscode ein.'
 export const INVITE_CODE_HINT = 'Foodly ist noch geschlossen. Den Code bekommst du von uns.'
 export const INVITE_INVALID = 'Dieser Code ist ungültig oder schon benutzt.'
 export const REGISTRATION_CLOSED = 'Registrieren ist gerade nicht möglich.'
+// Password repetition (#578).
+export const EMPTY_PASSWORD_REPEAT = 'Bitte wiederhole dein Passwort.'
+export const PASSWORDS_DIFFER = 'Die Passwörter stimmen nicht überein.'

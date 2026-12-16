@@ -5,31 +5,29 @@ import { Alert, AlertDescription, Button, Spinner } from '@postxl/ui-components'
 import { ApiError, foodly } from '../api'
 import { AuthCard, AuthLink } from '../components/auth/AuthCard'
 import { AuthField } from '../components/auth/AuthField'
+import { NewPasswordFields, newPasswordErrors } from '../components/auth/NewPasswordFields'
 import {
   EMPTY_EMAIL,
   EMPTY_INVITE_CODE,
   EMPTY_NAME,
   INVITE_CODE_HINT,
   INVITE_INVALID,
-  PASSWORD_HINT,
-  PASSWORD_MIN_LENGTH,
   REGISTRATION_CLOSED,
   TOO_MANY_ATTEMPTS,
 } from '../components/auth/texts'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
-const FIELDS = ['inviteCode', 'name', 'email', 'password'] as const
+const FIELDS = ['inviteCode', 'name', 'email', 'password', 'passwordRepeat'] as const
 type Field = (typeof FIELDS)[number]
 type Errors = Partial<Record<Field, string>>
 
 const GENERIC = 'Registrieren hat nicht geklappt. Bitte versuch es noch einmal.'
 
 function validate(values: Record<Field, string>): Errors {
-  const errors: Errors = {}
+  const errors: Errors = newPasswordErrors(values.password, values.passwordRepeat)
   if (!values.inviteCode.trim()) errors.inviteCode = EMPTY_INVITE_CODE
   if (!values.name.trim()) errors.name = EMPTY_NAME
   if (!values.email.trim()) errors.email = EMPTY_EMAIL
-  if (values.password.length < PASSWORD_MIN_LENGTH) errors.password = PASSWORD_HINT
   return errors
 }
 
@@ -80,6 +78,7 @@ export function Register() {
     name: '',
     email: '',
     password: '',
+    passwordRepeat: '',
   }))
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [errors, setErrors] = useState<Errors>({})
@@ -93,6 +92,7 @@ export function Register() {
     name: useRef<HTMLInputElement>(null),
     email: useRef<HTMLInputElement>(null),
     password: useRef<HTMLInputElement>(null),
+    passwordRepeat: useRef<HTMLInputElement>(null),
   }
 
   useEffect(() => {
@@ -111,8 +111,11 @@ export function Register() {
     if (field === 'inviteCode') setRejectedCode(false)
   }
   // Like Login: checked on leaving only once edited.
+  // A repetition already checked is checked again with the password, so fixing either field clears the mismatch.
   const blur = (field: Field) => () => {
-    if (touched[field]) setErrors((e) => ({ ...e, [field]: validate(values)[field] }))
+    const found = validate(values)
+    const recheck = field === 'password' && touched.passwordRepeat ? { passwordRepeat: found.passwordRepeat } : {}
+    if (touched[field]) setErrors((e) => ({ ...e, [field]: found[field], ...recheck }))
   }
 
   async function submit(event: FormEvent) {
@@ -211,18 +214,17 @@ export function Register() {
           error={emailError}
           inputRef={refs.email}
         />
-        <AuthField
-          id="register-password"
-          label="Passwort"
-          type="password"
-          autoComplete="new-password"
-          revealable
-          value={values.password}
-          onChange={change('password')}
-          onBlur={blur('password')}
-          error={errors.password}
-          hint={PASSWORD_HINT}
-          inputRef={refs.password}
+        <NewPasswordFields
+          idPrefix="register"
+          password={values.password}
+          passwordRepeat={values.passwordRepeat}
+          onPasswordChange={change('password')}
+          onPasswordRepeatChange={change('passwordRepeat')}
+          onPasswordBlur={blur('password')}
+          onPasswordRepeatBlur={blur('passwordRepeat')}
+          errors={errors}
+          passwordRef={refs.password}
+          passwordRepeatRef={refs.passwordRepeat}
         />
         {failure && (
           <Alert variant="destructive">

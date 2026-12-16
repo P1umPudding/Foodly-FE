@@ -25,11 +25,12 @@ const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const noteOf = (input: HTMLInputElement) => document.getElementById(input.getAttribute('aria-describedby') ?? '')
 const reply = (respond: () => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => respond())
 
-function fill(name: string, email: string, password: string, inviteCode = ' k7m2qx9pab') {
+function fill(name: string, email: string, password: string, inviteCode = ' k7m2qx9pab', passwordRepeat = password) {
   fireEvent.change(field('Einladungscode'), { target: { value: inviteCode } })
   fireEvent.change(field('Name'), { target: { value: name } })
   fireEvent.change(field('E-Mail'), { target: { value: email } })
   fireEvent.change(field('Passwort'), { target: { value: password } })
+  fireEvent.change(field('Passwort wiederholen'), { target: { value: passwordRepeat } })
 }
 
 async function submit() {
@@ -82,6 +83,69 @@ describe('Register', () => {
     fireEvent.change(field('Passwort'), { target: { value: 'short' } })
     fireEvent.blur(field('Passwort'))
     expect(field('Passwort').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  describe('password repetition (#578)', () => {
+    it('sits below the password as a new-password field', () => {
+      renderAuthRoutes('/register', { register: <Register /> })
+      const repeat = field('Passwort wiederholen')
+      expect(repeat.type).toBe('password')
+      expect(repeat.getAttribute('autocomplete')).toBe('new-password')
+      expect(field('Passwort').compareDocumentPosition(repeat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('rejects a different repetition at the field without a request', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      renderAuthRoutes('/register', { register: <Register /> })
+      fill('Kim', 'kim@example.com', 'password123', ' k7m2qx9pab', 'password124')
+      await submit()
+      expect(fetchSpy).not.toHaveBeenCalled()
+      const repeat = field('Passwort wiederholen')
+      expect(repeat.getAttribute('aria-invalid')).toBe('true')
+      expect(noteOf(repeat)?.textContent).toBe('Die Passwörter stimmen nicht überein.')
+      expect(field('Passwort').getAttribute('aria-invalid')).toBeNull()
+      expect(document.activeElement).toBe(repeat)
+    })
+
+    it('requires the repetition', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      renderAuthRoutes('/register', { register: <Register /> })
+      fill('Kim', 'kim@example.com', 'password123', ' k7m2qx9pab', '')
+      await submit()
+      expect(fetchSpy).not.toHaveBeenCalled()
+      const repeat = field('Passwort wiederholen')
+      expect(repeat.getAttribute('aria-invalid')).toBe('true')
+      expect(noteOf(repeat)?.textContent).toBe('Bitte wiederhole dein Passwort.')
+    })
+
+    it('shows the mismatch on leaving the repetition and clears it once the password matches', () => {
+      renderAuthRoutes('/register', { register: <Register /> })
+      fireEvent.change(field('Passwort'), { target: { value: 'password12' } })
+      fireEvent.change(field('Passwort wiederholen'), { target: { value: 'password123' } })
+      fireEvent.blur(field('Passwort wiederholen'))
+      expect(noteOf(field('Passwort wiederholen'))?.textContent).toBe('Die Passwörter stimmen nicht überein.')
+
+      fireEvent.change(field('Passwort'), { target: { value: 'password123' } })
+      fireEvent.blur(field('Passwort'))
+      expect(field('Passwort wiederholen').getAttribute('aria-invalid')).toBeNull()
+    })
+
+    it('does not check an untouched repetition on leaving it', () => {
+      renderAuthRoutes('/register', { register: <Register /> })
+      fireEvent.blur(field('Passwort wiederholen'))
+      expect(field('Passwort wiederholen').getAttribute('aria-invalid')).toBeNull()
+    })
+
+    it('shows and hides both fields with the one show-password button', () => {
+      renderAuthRoutes('/register', { register: <Register /> })
+      expect(screen.getAllByRole('button', { name: 'Passwort anzeigen' })).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: 'Passwort anzeigen' }))
+      expect(field('Passwort').type).toBe('text')
+      expect(field('Passwort wiederholen').type).toBe('text')
+      fireEvent.click(screen.getByRole('button', { name: 'Passwort verbergen' }))
+      expect(field('Passwort').type).toBe('password')
+      expect(field('Passwort wiederholen').type).toBe('password')
+    })
   })
 
   it('on 409 points to the e-mail field with a sign-in link carrying the e-mail', async () => {
@@ -234,6 +298,7 @@ describe('Register', () => {
       fireEvent.change(field('Name'), { target: { value: 'Kim' } })
       fireEvent.change(field('E-Mail'), { target: { value: 'kim@example.com' } })
       fireEvent.change(field('Passwort'), { target: { value: 'password123' } })
+      fireEvent.change(field('Passwort wiederholen'), { target: { value: 'password123' } })
       await submit()
       expect(await screen.findByText('app /recipes/5')).toBeTruthy()
       expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).inviteCode).toBe('ABC23')
