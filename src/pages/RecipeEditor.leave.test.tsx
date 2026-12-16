@@ -16,6 +16,15 @@ import { typeText, fieldText } from '../test/tagField'
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({
+    list: [
+      { id: 7, user: 1, name: 'Suppen', recipes: [], order: null, color: '#16a34a', colorLight: null, colorDark: null },
+    ],
+    status: 'ready',
+    error: null,
+    retry: () => {},
+  }),
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
@@ -138,6 +147,36 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
     expect(dialog()).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
     expect(await screen.findByText('List')).toBeTruthy()
+  })
+
+  it('a picked category alone counts as a draft; Verwerfen leaves without any category request (#637)', async () => {
+    const list = vi.spyOn(foodly, 'listCategories')
+    const assign = vi.spyOn(foodly, 'setCategoryRecipes')
+    await renderAt(['/recipes', '/recipes/new'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suppen' }))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByLabelText('Zurück'))
+    expect(dialog()).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+
+    expect(await screen.findByText('List')).toBeTruthy()
+    expect(list).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('a category picked and taken off again is no draft', async () => {
+    await renderAt(['/recipes', '/recipes/new'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suppen' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suppen' }))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByLabelText('Zurück'))
+
+    expect(await screen.findByText('List')).toBeTruthy()
+    expect(dialog()).toBeNull()
   })
 
   it('Back from an imported draft to the empty new recipe shows that empty one after Verwerfen', async () => {

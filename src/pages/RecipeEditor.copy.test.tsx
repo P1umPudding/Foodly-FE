@@ -21,6 +21,8 @@ vi.mock('react-router', () => ({
 
 const refreshCategories = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => refreshCategories,
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useTag: () => undefined,
@@ -155,7 +157,6 @@ describe('RecipeEditor · Kopie erstellen', () => {
     expect(writes.create).not.toHaveBeenCalled()
     expect(setRecipes).toHaveBeenCalledTimes(1)
     expect(setRecipes).toHaveBeenCalledWith(7, [3, 5, 99])
-    expect(refreshCategories).toHaveBeenCalled()
   })
 
   it('drops the nutrition when the size turns into free text, since it would change meaning', async () => {

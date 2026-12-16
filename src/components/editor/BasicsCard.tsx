@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Card, CardContent, Label, NumberInput } from '@postxl/ui-components'
 import { SizeField } from './SizeField'
 import { TagPicker } from './TagPicker'
@@ -35,9 +36,17 @@ function MinutesField({
   )
 }
 
-// The main card of the editor (mockup `.ed-basics`): title, times, size and tags. Source and notes live in the side
-// column.
-export function BasicsCard({ draft, onChange }: { draft: Draft; onChange: (patch: Partial<Draft>) => void }) {
+// The main card of the editor (mockup `.ed-basics`): title, times, size, tags and the user's categories (`categories`,
+// not part of the draft, #637). Source and notes live in the side column.
+export function BasicsCard({
+  draft,
+  onChange,
+  categories,
+}: {
+  draft: Draft
+  onChange: (patch: Partial<Draft>) => void
+  categories?: ReactNode
+}) {
   return (
     <Card className="py-0">
       <CardContent className="flex flex-col gap-4 p-4 phone:p-3.5">
@@ -80,6 +89,8 @@ export function BasicsCard({ draft, onChange }: { draft: Draft; onChange: (patch
           <Label htmlFor="recipe-tags">Tags</Label>
           <TagPicker inputId="recipe-tags" value={draft.tags} onChange={(tags) => onChange({ tags })} />
         </div>
+
+        {categories}
       </CardContent>
     </Card>
   )

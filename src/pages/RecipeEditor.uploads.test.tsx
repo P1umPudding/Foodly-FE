@@ -14,6 +14,8 @@ import { typeText } from '../test/tagField'
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),

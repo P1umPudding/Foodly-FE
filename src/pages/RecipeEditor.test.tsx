@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditor } from './RecipeEditor'
 import { ApiError, foodly } from '../api'
 import { NetworkError } from '../api/http'
-import type { Recipe } from '../api/protocol'
+import type { Recipe, UserCategory } from '../api/protocol'
 import { typeText, fieldText } from '../test/tagField'
 
 const navigate = vi.fn()
@@ -19,9 +19,13 @@ vi.mock('react-router', () => ({
 }))
 
 const refreshCategories = vi.hoisted(() => vi.fn())
+// The user's own categories (#637); empty unless a test sets them.
+const myCategories = vi.hoisted(() => ({ list: [] as UserCategory[] }))
 // A tag named „Neu“ counts as created on this device and not yet known to the server (#568).
 const refreshTags = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: myCategories.list, status: 'ready', error: null, retry: () => {} }),
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => refreshCategories,
   useTags: () => ({
     byId: {},
@@ -74,6 +78,7 @@ afterEach(() => {
   vi.useRealTimers()
   navigate.mockReset()
   refreshCategories.mockClear()
+  myCategories.list = []
   params = {}
   locationState = null
 })
@@ -120,7 +125,8 @@ describe('RecipeEditor · new', () => {
       expect(foodly.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ name: 'Neues Rezept' })),
     )
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42', { replace: true }))
-    expect(refreshCategories).toHaveBeenCalledTimes(1)
+    // No category picked: no category request, and no catalog reload (#637).
+    expect(refreshCategories).not.toHaveBeenCalled()
   })
 
   it('goes to the local copy of a recipe created offline', async () => {
@@ -164,6 +170,28 @@ describe('RecipeEditor · edit', () => {
       expect.objectContaining({ name: 'Pasta bianca', time: '20 min' }),
       expect.anything(),
     )
+  })
+
+  it('a recipe shared for editing: only the own categories, written on their own, never in the recipe PUT (#637)', async () => {
+    params = { id: '5' }
+    myCategories.list = [
+      { id: 7, user: 1, name: 'Suppen', recipes: [], order: null, color: '#16a34a', colorLight: null, colorDark: null },
+    ]
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
+    const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
+    const assign = vi.spyOn(foodly, 'setCategoryRecipes').mockResolvedValue({ ...myCategories.list[0], recipes: [5] })
+    view()
+    await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Suppen' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(7, [5]))
+    expect(update).not.toHaveBeenCalled()
+
+    typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(update.mock.calls[0][1]).not.toHaveProperty('categories')
   })
 
   it('reloads the tag catalog after a save only when the recipe carries a tag created here (#568)', async () => {

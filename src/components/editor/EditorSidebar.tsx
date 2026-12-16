@@ -114,9 +114,6 @@ export function EditorSidebar({
           onChange={(e) => onChange({ source: e.target.value })}
         />
       </Block>
-      <p className="text-xs text-muted-foreground phone:order-last">
-        Kategorien setzt du im Rezept über „+“ – gehört nicht zum Rezept selbst.
-      </p>
     </>
   )
 }

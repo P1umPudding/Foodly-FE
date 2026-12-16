@@ -16,6 +16,7 @@ import { typeText } from '../test/tagField'
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useCurrentUserId: () => 1,
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
   useCategories: () => ({ status: 'ready', list: [] }),

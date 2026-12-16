@@ -24,6 +24,7 @@ vi.mock('./components/category/RecipeCategoryChips', () => ({ RecipeCategoryChip
 // links carry the same words, but they are links, not titles, so the checks stay inside header and main.
 
 vi.mock('./catalog/CatalogProvider', () => ({
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => () => {},
   useCurrentUserId: () => 1,
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
