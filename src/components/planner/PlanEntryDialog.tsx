@@ -67,9 +67,23 @@ function usePlanEntryDraft(preset: PlanEntryPreset, onSaved: (entry: MealPlanEnt
   const offlineHintId = useId()
   const trimmed = text.trim()
 
-  const setRecipe = (next: Recipe) => {
+  // Any change answers the last error (the 422 belongs to the plan and recipe it was sent with).
+  const changed =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v)
+      setError(null)
+    }
+  const setRecipe = (next: Recipe | null) => {
     setRecipeState(next)
     setServings(portionsOf(next))
+    setError(null)
+  }
+  // A group's list only holds the recipes every member sees (filters.group), so a recipe chosen for oneself may not be
+  // plannable there: the choice starts over instead of failing with the 422 on save.
+  const choosePlan = (next: PlanTarget) => {
+    if (next !== plan && next !== 'me') setRecipe(null)
+    setPlan(next)
     setError(null)
   }
 
@@ -104,19 +118,19 @@ function usePlanEntryDraft(preset: PlanEntryPreset, onSaved: (entry: MealPlanEnt
 
   return {
     kind,
-    setKind,
+    setKind: changed(setKind),
     recipe,
     setRecipe,
     servings,
     setServings,
     text,
-    setText,
+    setText: changed(setText),
     date,
-    setDate,
+    setDate: changed(setDate),
     meal,
-    setMeal,
+    setMeal: changed(setMeal),
     plan,
-    setPlan,
+    setPlan: choosePlan,
     pending,
     error,
     offline,
@@ -209,9 +223,10 @@ export function PlanEntryDialog({
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId()
   return (
-    <div className="flex flex-col gap-1.5">
-      <span aria-hidden className="text-xs text-muted-foreground">
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
+      <span id={id} className="text-xs text-muted-foreground">
         {label}
       </span>
       {children}
@@ -323,7 +338,8 @@ const calendarText = {
     formatWeekdayName: (day: Date) => WEEKDAYS_FROM_MONDAY[(day.getDay() + 6) % 7],
   },
   labels: {
-    labelDayButton: (day: Date) => formatDayLabel(day),
+    labelDayButton: (day: Date, modifiers: { today?: boolean; selected?: boolean }) =>
+      `${formatDayLabel(day)}${modifiers.today ? ', heute' : ''}${modifiers.selected ? ', ausgewählt' : ''}`,
     labelNext: () => 'Nächster Monat',
     labelPrevious: () => 'Voriger Monat',
     labelGrid: (month: Date) => formatRangeTitle('month', month),
@@ -389,7 +405,7 @@ function ServingsStepper({ value, base, onChange }: { value: number; base: numbe
         <Minus aria-hidden className="size-4" />
       </Button>
       <output aria-live="polite" className="min-w-8 text-center text-sm tabular-nums">
-        {value}
+        {value.toLocaleString('de-DE')}
       </output>
       <Button
         type="button"

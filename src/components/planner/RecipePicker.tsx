@@ -53,7 +53,13 @@ export function RecipePicker({
   }, [hasMore, loadMore, loadMoreError])
 
   return (
-    <div className="flex min-h-0 flex-col gap-2">
+    <div
+      className="flex min-h-0 flex-col gap-2"
+      // Enter in the search must not submit the form with a recipe chosen earlier.
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault()
+      }}
+    >
       <SearchInput
         value={query}
         onChange={setQuery}

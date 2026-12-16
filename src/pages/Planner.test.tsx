@@ -1,7 +1,7 @@
 // The planner page against the API (REST, the test default), with foodly spied on (#664).
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { TooltipProvider } from '@postxl/ui-components'
+import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import type { Group, MealPlanEntry } from '../api/protocol'
@@ -308,6 +308,22 @@ describe('Planner', () => {
     expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'dinner', groupId: 4, text: 'Essen gehen' })
     expect(list).toHaveBeenCalledTimes(2)
     within(await screen.findByRole('group', { name: 'Mi 16.12., Abend' })).getByText('Essen gehen')
+  })
+
+  it('says where an entry went that the shown week doesn’t contain', async () => {
+    const saved = entry({ id: 7, date: '2026-12-23', meal: 'lunch', text: 'Essen gehen' })
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
+    const success = vi.spyOn(toast, 'success')
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rezept einplanen' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
+    await waitFor(() => expect(success).toHaveBeenCalledWith('Eingeplant: Mi 23.12., Mittag'))
   })
 
   it('shows „Noch nichts geplant“ for an empty week', async () => {

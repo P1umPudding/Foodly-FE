@@ -73,24 +73,35 @@ it('plans a free text at the end of a meal (#667)', { timeout: 10_000 }, async (
   expect(texts[texts.length - 1]).toBe('Essen gehen')
 })
 
+// The UI only offers a group the recipes it may see; a recipe given from outside (P7, from the recipe) can still miss.
 it('keeps the dialog open with the hint when the group can’t see the recipe (#667)', { timeout: 10_000 }, async () => {
   setViewport(1200)
+  const { foodly } = await import('../api')
+  const { CatalogProvider } = await import('../catalog/CatalogProvider')
+  const { PlanEntryDialog } = await import('../components/planner/PlanEntryDialog')
+  const { TooltipProvider } = await import('@postxl/ui-components')
+  // Ofengemüse is the user's own, shared with nobody; WG Küche is group 1.
+  const recipe = await foodly.getRecipe(4)
+  const onSaved = vi.fn()
   render(
-    <MemoryRouter useTransitions={false} initialEntries={['/planner']}>
-      <App />
+    <MemoryRouter useTransitions={false}>
+      <CatalogProvider>
+        <TooltipProvider>
+          <PlanEntryDialog
+            open
+            preset={{ date: new Date(), meal: 'lunch', plan: 1, recipe }}
+            groups={await foodly.listGroups()}
+            onSaved={onSaved}
+            onClose={() => {}}
+          />
+        </TooltipProvider>
+      </CatalogProvider>
     </MemoryRouter>,
   )
-  await lazyPageLoaded()
-  const dialog = await planIn(`${formatDayLabel(new Date())}, Mittag`)
-  fireEvent.change(dialog.getByRole('textbox', { name: 'Rezept suchen' }), { target: { value: 'Ofen' } })
-  // Ofengemüse is the user's own, shared with nobody.
-  fireEvent.click(await dialog.findByRole('button', { name: 'Ofengemüse' }, { timeout: 3000 }))
-  const trigger = dialog.getByRole('button', { name: 'Gruppe wählen' })
-  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'WG Küche' }))
+  const dialog = within(await screen.findByRole('dialog'))
   fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
   expect((await dialog.findByRole('alert')).textContent).toBe(
     'Nicht alle in der Gruppe sehen dieses Rezept. Teile es zuerst mit der Gruppe.',
   )
-  screen.getByRole('dialog')
+  expect(onSaved).not.toHaveBeenCalled()
 })

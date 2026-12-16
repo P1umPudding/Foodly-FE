@@ -7,7 +7,7 @@ import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
 import type { Meal } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
-import { Button } from '@postxl/ui-components'
+import { Button, toast } from '@postxl/ui-components'
 import { DemoHint } from '../components/DemoHint'
 import { PlanEntryDialog, type PlanEntryPreset } from '../components/planner/PlanEntryDialog'
 import { DayMeals } from '../components/planner/DayMeals'
@@ -35,7 +35,7 @@ import {
   toISORange,
   weekRange,
 } from '../planner/dates'
-import { groupByDayAndMeal } from '../planner/grouping'
+import { groupByDayAndMeal, MEAL_LABELS } from '../planner/grouping'
 import { usePlanEntries, useOnReturn } from '../planner/usePlanEntries'
 import { effectivePlan, filterEntries, parsePlannerState, plannerSearch, type PlannerState } from '../planner/urlState'
 
@@ -173,9 +173,16 @@ export function Planner() {
           preset={planning.preset}
           groups={groups.data ?? []}
           onClose={() => setPlanning(null)}
-          onSaved={() => {
+          onSaved={(entry) => {
             setPlanning(null)
             reload()
+            // Planned for another period or plan than the one shown: say so, or it looks like nothing happened.
+            const { from, to } = toISORange(range)
+            const shownHere = entry.date >= from && entry.date <= to && filterEntries([entry], plan).length > 0
+            if (!shownHere) {
+              const day = parseISODate(entry.date)
+              toast.success(`Eingeplant: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
+            }
           }}
         />
       )}

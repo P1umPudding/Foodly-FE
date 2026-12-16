@@ -56,11 +56,14 @@ function renderDialog(preset = wednesdayLunch, groups: Group[] = [wg]) {
 const submit = () => screen.getByRole('button', { name: 'Einplanen' })
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 16, 9, 30))
   network.offline = false
   setViewport(1200)
   setCoarsePointer(false)
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   setCoarsePointer(false)
 })
@@ -146,6 +149,31 @@ describe('PlanEntryDialog', () => {
     await waitFor(() => expect(search).toHaveBeenLastCalledWith({ sort: { field: 'name', order: 'asc' } }, 1))
   })
 
+  it('clears an error on a change and starts the recipe over when a group is chosen', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes], cursor: null })
+    const create = vi.spyOn(foodly.mealPlan, 'create').mockRejectedValueOnce(new Error('Server nicht erreichbar'))
+    renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Pfannkuchen' }))
+    fireEvent.click(submit())
+    await screen.findByRole('alert')
+    expect(create).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('radio', { name: 'Abend' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
+    expect((submit() as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Mehr Portionen' })).toBeNull()
+  })
+
+  it('stops Enter in the search from reaching the form', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes], cursor: null })
+    renderDialog()
+    await screen.findByRole('button', { name: 'Pfannkuchen' })
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    screen.getByRole('textbox', { name: 'Rezept suchen' }).dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
   it('blocks „Einplanen“ offline and says why', async () => {
     network.offline = true
     vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes], cursor: null })
@@ -178,7 +206,7 @@ describe('PlanEntryDialog', () => {
     await screen.findByRole('button', { name: 'Pfannkuchen' })
     expect(document.activeElement?.tagName).not.toBe('INPUT')
     expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
-    const day = within(screen.getByRole('dialog')).getByRole('button', { name: 'Mi 16.12.' })
+    const day = within(screen.getByRole('dialog')).getByRole('button', { name: 'Mi 16.12., heute, ausgewählt' })
     expect(day).toBeTruthy()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Do 17.12.' }))
     expect(screen.getByText('Do 17.12.', { selector: 'span' })).toBeTruthy()
