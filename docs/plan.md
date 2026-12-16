@@ -401,6 +401,15 @@ per ETag/304 nach (WebSocket später) und hakt auch offline ab. Startet nach Pha
 - **Backend:** #659 (nach #658).
 - **Frontend:** E1–E6 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #659.
 
+## Zutaten-Analyse im Admin-Bereich (#529)  (geplant, Stand 2026-12-16)
+
+Tab „Zutaten“ unter `/admin` (#603): Freitext-Zutaten gruppiert mit Vorschlägen, Verwendung der Katalogeinträge, Änderungsliste
+für den Katalog (ein Worker setzt sie als Backend-PR um). Spec: `docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md`.
+
+- **Sofort, parallel:** #701 (Gruppierung), #702 (Entwurf), Backend #703 (Lese-Endpunkte), Backend #704 (Werkzeug Änderungslisten).
+- **Nach #603:** #705 (API/Mocks/Tab) → #706 (Gemappt) und #707 (Freitexte, nach #701) → #708 (Aktionen, nach #702) → #709 und #710.
+- Tag-Nutzungsübersicht: #696 (geparkt bis zum Tag-Rework #695).
+
 ---
 
 ## Vorschläge für zukünftige Features (unsortiert)
