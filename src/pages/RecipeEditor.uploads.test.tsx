@@ -6,6 +6,8 @@ import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import { RecipeEditorRoute } from '../App'
 import { foodly } from '../api'
 import type { ImageRef, Recipe } from '../api/protocol'
+import { importedState } from '../editor/imported'
+import { handOverPhoto } from '../editor/photoHandoff'
 import { lazyPageLoaded } from '../test/lazyRoutes'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
@@ -47,7 +49,7 @@ const PASTA = {
   sections: [{ id: 1, name: null, ingredients: [], steps: ['Kochen.'] }],
 } as Recipe
 
-async function renderAt(path: string) {
+async function renderAt(path: string | { pathname: string; state: unknown }) {
   render(
     <TooltipProvider>
       <MemoryRouter useTransitions={false} initialEntries={[path]}>
@@ -76,7 +78,8 @@ async function addPhotos(count: number, images: number) {
     (_, i) => new File([new Uint8Array([i])], `${i}.png`, { type: 'image/png' }),
   )
   fireEvent.change(screen.getByLabelText('Fotos hinzufügen'), { target: { files } })
-  await waitFor(() => expect(screen.getByRole('button', { name: `Bild ${images}` })).toBeTruthy())
+  const name = images === 1 ? 'Titelbild' : `Bild ${images}`
+  await waitFor(() => expect(screen.getByRole('button', { name })).toBeTruthy())
   await waitFor(() => expect(screen.queryByText('Lädt hoch …')).toBeNull())
 }
 
@@ -168,4 +171,25 @@ it('existing recipe: an upload whose save failed goes when the editor is left', 
   fireEvent.click(screen.getByText('elsewhere'))
   expect(await screen.findByText('Elsewhere')).toBeTruthy()
   await waitFor(() => expect(del.mock.calls).toEqual([['h77']]))
+})
+
+it('leaving while Anlegen still uploads the photo deletes nothing the create sends', async () => {
+  const del = mocks(1)
+  let photoUploaded!: (image: ImageRef) => void
+  vi.mocked(foodly.uploadImage).mockReturnValueOnce(new Promise((resolve) => (photoUploaded = resolve)))
+  const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 42 } as Recipe)
+  const photoId = handOverPhoto(new Blob(['jpeg'], { type: 'image/jpeg' }))
+  await renderAt({
+    pathname: '/recipes/new',
+    state: importedState({ draft: { name: 'Linsensuppe' }, info: { kind: 'photo' }, photoId }),
+  })
+  await addPhotos(1, 1)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  fireEvent.click(screen.getByText('elsewhere'))
+  expect(await screen.findByText('Elsewhere')).toBeTruthy()
+  photoUploaded(ref(2))
+  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ mainImage: 1, images: [2] })))
+  await new Promise((r) => setTimeout(r, 0))
+  expect(del).not.toHaveBeenCalled()
 })

@@ -139,6 +139,7 @@ export function RecipeEditor() {
 
   useEffect(() => {
     draftRef.current = draft
+    if (draft) uploads.observe(imageIdsOf(draft))
   })
 
   // The notice stays through the reload and goes with the user's first edit after it.
@@ -331,6 +332,9 @@ export function RecipeEditor() {
     if (!draft || creatingRef.current || cannotCreate) return
     creatingRef.current = true
     setCreating(true)
+    // Covers the photo upload before the POST too: leaving meanwhile must not delete what the create will send.
+    let settle!: () => void
+    creation.current = new Promise<void>((resolve) => (settle = resolve))
     try {
       // Before the recipe, so it is created with its image. Kept: a retry after a failed create doesn't upload again.
       let photoFailed = false
@@ -348,9 +352,7 @@ export function RecipeEditor() {
         sendableNutrition(importedNutrition) && draft.sizeMode === 'portions' && draft.sizeNumber !== null
           ? importedNutrition
           : undefined
-      const request = foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })
-      creation.current = request
-      const created = await request
+      const recipe = await foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })
       lastSaved.current = imageIdsOf(withPhoto)
       // Removed before Anlegen: no recipe holds them.
       uploads.release(lastSaved.current)
@@ -360,10 +362,11 @@ export function RecipeEditor() {
       // A new recipe can't be given a category yet, so this changes nothing today; keeps the sidebar right once it can.
       refreshCategories()
       // replace: Back leads to where the user came from, not to the empty new-recipe editor.
-      if (alive.current) void navigate(`/recipes/${created.id}`, { replace: true })
+      if (alive.current) void navigate(`/recipes/${recipe.id}`, { replace: true })
     } catch (e) {
       toast.error(`Rezept konnte nicht angelegt werden: ${errorMessage(e, 'unbekannter Fehler')}`)
     } finally {
+      settle()
       creatingRef.current = false
       if (alive.current) setCreating(false)
     }

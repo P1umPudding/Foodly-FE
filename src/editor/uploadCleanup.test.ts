@@ -13,6 +13,7 @@ it('after a save deletes the uploads neither saved nor still in the draft, once'
   uploads.track(ref(1))
   uploads.track(ref(2))
   uploads.track(ref(3))
+  uploads.observe([1, 2, 3])
   uploads.release([1], [2])
   expect(remove.mock.calls).toEqual([['h3']])
   uploads.release([1], [2])
@@ -22,8 +23,18 @@ it('after a save deletes the uploads neither saved nor still in the draft, once'
 it('a saved upload removed later goes with the next save without it', () => {
   const { remove, uploads } = setup()
   uploads.track(ref(1))
+  uploads.observe([1])
   uploads.release([1])
   uploads.release([])
+  expect(remove.mock.calls).toEqual([['h1']])
+})
+
+it('a save keeps an upload no rendered draft has shown yet; closing deletes it', () => {
+  const { remove, uploads } = setup()
+  uploads.track(ref(1))
+  uploads.release([], [])
+  expect(remove).not.toHaveBeenCalled()
+  uploads.close([])
   expect(remove.mock.calls).toEqual([['h1']])
 })
 

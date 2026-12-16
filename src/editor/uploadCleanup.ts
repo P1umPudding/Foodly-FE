@@ -8,7 +8,9 @@ import type { Hash, ImageId, ImageRef } from '../api/protocol'
 export type ImageIds = Iterable<ImageId>
 
 export class UploadCleanup {
-  private readonly uploads = new Map<ImageId, Hash>()
+  // `inDraft`: the upload has reached a rendered draft. Until then a save can't tell it from a removed one: it is in
+  // neither the saved value nor the draft the editor last rendered.
+  private readonly uploads = new Map<ImageId, { hash: Hash; inDraft: boolean }>()
   // The recipe's state as loaded: the same bytes uploaded again come back under the same id.
   private readonly loaded = new Set<ImageId>()
   private closed = false
@@ -26,29 +28,40 @@ export class UploadCleanup {
     if (this.loaded.has(image.id)) return
     // An upload that lands after the editor closed belongs to no draft any more.
     if (this.closed) this.delete(image.hash)
-    else this.uploads.set(image.id, image.hash)
+    else this.uploads.set(image.id, { hash: image.hash, inDraft: false })
+  }
+
+  observe(draftIds: ImageIds): void {
+    for (const id of draftIds) {
+      const upload = this.uploads.get(id)
+      if (upload) upload.inDraft = true
+    }
   }
 
   // After a save: uploads neither in the saved state nor in the draft being edited go. The others stay tracked, saved
   // or not: a later save without them deletes them too.
   release(saved: ImageIds, inUse: ImageIds = []): void {
-    const keep = new Set([...saved, ...inUse])
-    for (const [id, hash] of this.uploads) {
-      if (keep.has(id)) continue
-      this.uploads.delete(id)
-      this.delete(hash)
-    }
+    this.drop(saved, inUse, false)
   }
 
   // The editor left: everything not in the last saved state goes, and so does anything uploaded from now on.
   close(saved: ImageIds): void {
-    this.release(saved)
+    this.drop(saved, [], true)
     this.closed = true
   }
 
   // StrictMode remounts the editor after a simulated unmount.
   reopen(): void {
     this.closed = false
+  }
+
+  private drop(saved: ImageIds, inUse: ImageIds, evenUnseen: boolean): void {
+    const keep = new Set([...saved, ...inUse])
+    for (const [id, { hash, inDraft }] of this.uploads) {
+      if (keep.has(id) || !(inDraft || evenUnseen)) continue
+      this.uploads.delete(id)
+      this.delete(hash)
+    }
   }
 
   private delete(hash: Hash): void {
