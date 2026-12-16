@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toGrams } from './grams'
+import { gramsPerUnit, toGrams } from './grams'
 import { amountValue } from '../api/views'
 import { ingredient } from '../test/ingredients'
 
@@ -62,5 +62,14 @@ describe('toGrams', () => {
     expect(grams(null, 'g', mehl)).toBeNull()
     expect(grams('1', 'Prise', salz)).toBeNull()
     expect(grams('1', 'Kiste', zwiebel)).toBeNull()
+  })
+})
+
+describe('gramsPerUnit for a Stange (#616)', () => {
+  const base = { densityGPerMl: null, pieceWeightG: 15, unitWeights: [] }
+  it('counts as one piece unless the entry has its own Stange weight', () => {
+    expect(gramsPerUnit('Stangen', base)).toBe(15)
+    expect(gramsPerUnit('Stange', { ...base, unitWeights: [{ unit: 'stange', grams: 20 }] })).toBe(20)
+    expect(gramsPerUnit('Stange', { ...base, pieceWeightG: null })).toBeNull()
   })
 })

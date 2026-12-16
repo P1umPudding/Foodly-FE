@@ -1,7 +1,7 @@
 // Nutrition for the recipe detail (#351), from the ingredient catalog's values per 100 g (#550). Carbohydrates exclude
 // fibre there (German labelling), so nothing is subtracted; part of the values are estimates, hence the "≈".
 import { toGrams } from '../glossary/grams'
-import { amountValue, hasPortions } from '../api/views'
+import { amountValue, hasPortions, ingredientParts } from '../api/views'
 import { TAG_TOKEN } from '../lib/tagTokens'
 import type { Ingredient, IngredientId, Nutrition, NutritionPer100g, Recipe } from '../api/protocol'
 
@@ -32,31 +32,66 @@ function scale(values: Partial<Totals>, factor: number): Partial<Totals> {
 
 export type CatalogById = Record<IngredientId, Ingredient | undefined>
 
-// Sum for the recipe at base size. `missing` names every line left out: free text, an entry without values, no
-// amount or a unit without a gram conversion. A single unknown value counts as 0.
+// Why a line was left out, by cause (#616): what the reader can fix differs. `unconvertible` carries the quantity as the
+// recipe states it (base size), the groups hold each name once.
+export type MissingLines = {
+  unconvertible: { name: string; quantity: string }[]
+  freeText: string[]
+  noAmount: string[]
+  noValues: string[]
+}
+
+const noneMissing = (): MissingLines => ({ unconvertible: [], freeText: [], noAmount: [], noValues: [] })
+
+// How many ingredients the groups name together; a name in two groups counts once.
+export function missingCount(missing: MissingLines): number {
+  return new Set([
+    ...missing.unconvertible.map((m) => m.name),
+    ...missing.freeText,
+    ...missing.noAmount,
+    ...missing.noValues,
+  ]).size
+}
+
+// Sum for the recipe at base size. `missing` names every line left out, by cause: free text, an entry without values,
+// no amount, or an amount whose unit has no gram conversion. A single unknown value counts as 0.
 export function computeNutrition(
   recipe: Pick<Recipe, 'sections'>,
   catalog: CatalogById,
 ): {
   base: Totals
   counted: number
-  missing: string[]
+  missing: MissingLines
 } {
   const base = zero()
-  const missing: string[] = []
+  const missing = noneMissing()
   let counted = 0
   for (const line of recipe.sections.flatMap((s) => s.ingredients)) {
     const entry = line.ingredient ? catalog[line.ingredient.id] : undefined
     const per100g = entry?.nutritionPer100g ?? null
-    const grams = entry && per100g ? toGrams(amountValue(line.amount), line.unit, entry) : null
-    if (!per100g || grams === null) {
-      // The catalog name only ("Salz", not "Salz nach Geschmack"); free text without its tag braces.
-      const name = (entry?.name ?? line.ingredient?.name ?? line.text ?? '').replace(TAG_TOKEN, '$2').trim()
-      if (name && !missing.includes(name)) missing.push(name)
+    const amount = amountValue(line.amount)
+    const grams = entry && per100g ? toGrams(amount, line.unit, entry) : null
+    if (per100g && grams !== null) {
+      counted++
+      for (const key of NUTRIENT_KEYS) base[key] += ((per100g[key] ?? 0) * grams) / 100
       continue
     }
-    counted++
-    for (const key of NUTRIENT_KEYS) base[key] += ((per100g[key] ?? 0) * grams) / 100
+    // The catalog name only ("Salz", not "Salz nach Geschmack"); free text without its tag braces.
+    const name = (entry?.name ?? line.ingredient?.name ?? line.text ?? '').replace(TAG_TOKEN, '$2').trim()
+    if (!name) continue
+    // A linked line whose id the catalog lacks has no values either: linking can't help there, so it is no free text.
+    const group = !line.ingredient
+      ? missing.freeText
+      : !per100g
+        ? missing.noValues
+        : amount === null
+          ? missing.noAmount
+          : null
+    if (group) {
+      if (!group.includes(name)) group.push(name)
+    } else if (!missing.unconvertible.some((m) => m.name === name)) {
+      missing.unconvertible.push({ name, quantity: ingredientParts(line).quantity })
+    }
   }
   return { base, counted, missing }
 }
@@ -68,7 +103,7 @@ export type NutritionView = {
   // Optional nutrients worth a row: from the source whenever given, computed ones only when above 0.
   keys: NutrientKey[]
   counted: number
-  missing: string[]
+  missing: MissingLines
 }
 
 export function nutritionView(
@@ -86,7 +121,7 @@ export function nutritionView(
       total: scale(given, (portions ?? 1) * factor),
       keys: NUTRIENT_KEYS.filter((k) => given[k] !== undefined),
       counted: 0,
-      missing: [],
+      missing: noneMissing(),
     }
   }
   const { base, counted, missing } = computeNutrition(recipe, catalog)

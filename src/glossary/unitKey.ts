@@ -6,7 +6,7 @@ import { findAbbreviation, normalizeUnit } from './units'
 const FORMS: Record<string, string[]> = {
   st: ['stück', 'stücke', 'stk', 'stck', 'st'],
   pck: ['packung', 'packungen', 'päckchen', 'pck', 'pckg', 'pkg', 'pkt', 'pack'],
-  bd: ['bund', 'bunde', 'bd'],
+  bd: ['bund', 'bunde', 'bündel', 'bündeln', 'bd'],
   ds: ['dose', 'dosen', 'ds'],
   pr: ['prise', 'prisen', 'pr'],
   zehe: ['zehe', 'zehen', 'knoblauchzehe', 'knoblauchzehen'],
