@@ -30,6 +30,7 @@ import { ROW_DIVIDER } from '../components/rowDivider'
 import { Page } from '../components/shell/Page'
 import { profileName } from '../components/shell/profileName'
 import { AppVersion } from '../components/profile/AppVersion'
+import { AppUpdate } from '../components/profile/AppUpdate'
 import { InstallApp } from '../components/profile/InstallApp'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
 import { ProfileEditDialog } from '../components/profile/ProfileEditDialog'
@@ -93,6 +94,8 @@ export function Profile() {
         <OfflineSettings />
 
         <InstallApp />
+
+        <AppUpdate />
 
         {/* The mockup shows this card without a heading; the sr-only one keeps it out of „Darstellung“ for
             heading navigation. */}

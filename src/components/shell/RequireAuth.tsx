@@ -11,6 +11,7 @@ import { TimerProvider } from '../../timers/TimerProvider'
 import type { LoginState } from '../auth/loginState'
 import { AppShell } from './AppShell'
 import { AppToaster } from './AppToaster'
+import { AppUpdateToast } from './AppUpdateToast'
 import { OfflineSync } from './OfflineSync'
 import { UpdateToast } from './UpdateToast'
 
@@ -36,6 +37,7 @@ export function RequireAuth() {
         <AppToaster />
         <OfflineSync />
         <UpdateToast />
+        <AppUpdateToast />
       </CatalogProvider>
     </TimerProvider>
   )

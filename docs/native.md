@@ -240,6 +240,27 @@ Alle Releases sind mit demselben Schlüssel (Alias `foodly`, bei Kolja) signiert
 Debug-Builds (`npm run cap:sync`, Android Studio) bleiben bei `versionCode` 1 und „1.0“. Ablauf, Secrets, lokaler Bau
 und Workflow: [`deployment.md`](deployment.md), Abschnitt 7.
 
+## Nach Updates suchen (Android, #562)
+
+Im Profil der Android-App steht „App-Update“ mit „Nach Updates suchen“ (im Browser und unter iOS nicht). Die App liest
+`${VITE_APP_URL}/app/version.json` (nur HTTPS, `cache: 'no-store'`, `foodly.appUpdate()`) und vergleicht `versionCode`
+mit dem installierten (`App.getInfo().build`, `src/native/appInfo.ts`). Ist er größer: „Update auf <versionName>“, das
+`${VITE_APP_URL}/app/foodly.apk` mit `openExternal` im Browser (Custom Tab) öffnet; Android lädt die Datei herunter, der
+Nutzer öffnet und installiert sie. Kein eigener Installer (kein `REQUEST_INSTALL_PACKAGES`, kein FileProvider, kein
+nativer Code). Offline oder bei einem Fehler steht ein Hinweis darunter, kein Dialog.
+
+- **Automatisch:** beim Start höchstens einmal pro Kalendertag (`foodly.appUpdateCheckedAt` in Preferences); nur eine
+  Antwort des Servers zählt, offline oder nach einem Fehler prüft der nächste Start erneut. Bei einer neuen Version der
+  Toast „Neue App-Version verfügbar“ mit „Ansehen“ (ins Profil), das dann gleich „Update auf …“ zeigt. Sonst bleibt
+  die Prüfung still (kein Hinweis im Profil). Liegt noch keine APK auf dem Server, gilt die App als aktuell.
+- **Lesen erlaubt:** Die App läuft unter `https://localhost` ohne CSP; `version.json` erlaubt jeden Origin
+  (`Access-Control-Allow-Origin: *`, `src/securityHeaders.ts`), also reicht `fetch`, kein `CapacitorHttp`.
+- **Cloudflare-Challenge:** Beantwortet `foodly.kolja-kempe.com` Anfragen aus der App mit einer Challenge (`403`, ohne
+  CORS-Header), meldet die Prüfung „Prüfung gerade nicht möglich“. Abhilfe wie in [`deployment.md`](deployment.md),
+  Abschnitt 7: `/app/*` von der Challenge ausnehmen.
+- Ein Mock-Build ohne `VITE_APP_URL` zeigt den Abschnitt nicht; mit ihm ist die Mock-App immer aktuell
+  (`versionCode` 1).
+
 ## Prüfliste
 
 Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iOS:
@@ -342,6 +363,19 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
   - API ≥ 31, Geräteübertragung (auf API ≤ 30 deckt `backup_rules.xml` sie mit ab, kein eigener Test): vor
     `backupnow` `adb shell settings put secure backup_local_transport_parameters "is_encrypted=true,is_device_transfer=true"`,
     sonst gleich; danach `adb shell settings delete secure backup_local_transport_parameters`.
+
+- [ ] Nach Updates suchen (#562), Android, mit zwei signierten Release-APKs (alt und neu, `versionCode` verschieden,
+      die neue liegt unter `/app/foodly.apk` auf dem Server):
+  - Alte APK installieren, anmelden, einen Timer stellen, ein Rezept offline speichern (Offline-Modus an).
+  - Profil → „Nach Updates suchen“: „Update auf <versionName>“ mit dem Hinweis zum Browser erscheint. Im Flugmodus
+    stattdessen der Offline-Hinweis, kein Dialog.
+  - Am nächsten Tag (oder das Gerätedatum einen Tag vorstellen; App-Daten nicht löschen, sonst fehlt die Anmeldung für
+    den letzten Punkt) beim Start der Toast „Neue App-Version verfügbar“, „Ansehen“ führt ins Profil. Ein zweiter
+    Start am selben Tag zeigt keinen Toast.
+  - „Update auf …“: Der Browser lädt `foodly.apk`. Download öffnen, „Installieren“ bestätigen (beim ersten Mal die
+    Erlaubnis für den Browser geben).
+  - Nach dem Update: weiter angemeldet, Timer, Offline-Rezept und Theme sind da; unten im Profil die neue
+    `versionName`; „Nach Updates suchen“ meldet „Foodly ist aktuell.“
 
 ## Web-App installieren (PWA)
 

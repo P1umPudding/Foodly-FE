@@ -340,6 +340,9 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'app.release':
       return { versionName: '2026.12.15-abc1234', size: 8_400_000 }
+    // The debug build's versionCode (docs/native.md): a mock app is always up to date.
+    case 'app.latest':
+      return { versionName: '1.0', versionCode: 1 }
     // Like the REST branch: the search's `total` with accessRights ['owner'].
     case 'recipes.countMine':
       return mockData.recipes.filter((r) => r.owner === CURRENT_USER_ID).length

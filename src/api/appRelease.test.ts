@@ -1,4 +1,11 @@
-import { APK_URL, AppNotReleasedError, fetchAppRelease } from './appRelease'
+import {
+  APK_URL,
+  AppNotReleasedError,
+  checkAppUpdate,
+  fetchAppRelease,
+  fetchLatestApp,
+  releaseUrls,
+} from './appRelease'
 
 const json = (body: unknown, init?: ResponseInit) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' }, ...init })
@@ -48,5 +55,96 @@ describe('fetchAppRelease', () => {
     await expect(fetchAppRelease()).rejects.toThrow('unerwarteter Inhalt')
     fetchMock.mockResolvedValueOnce(json(null))
     await expect(fetchAppRelease()).rejects.toThrow('unerwarteter Inhalt')
+  })
+})
+
+describe('app update (#562)', () => {
+  const URLS = {
+    versionUrl: 'https://foodly.example/app/version.json',
+    apkUrl: 'https://foodly.example/app/foodly.apk',
+  }
+  const onLine = (value: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value)
+
+  it('builds the release URLs from an https web address only', () => {
+    expect(releaseUrls('https://foodly.example')).toEqual(URLS)
+    expect(releaseUrls('http://foodly.example')).toBeNull()
+    expect(releaseUrls(null)).toBeNull()
+  })
+
+  it('reads version.json from the absolute URL, never cached, without cookies', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(RELEASE))
+    expect(await fetchLatestApp(URLS.versionUrl)).toEqual(RELEASE)
+    expect(fetchMock).toHaveBeenCalledWith(
+      URLS.versionUrl,
+      expect.objectContaining({ cache: 'no-store', credentials: 'omit' }),
+    )
+  })
+
+  it('fails on a Cloudflare challenge and on the SPA page', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('<html>challenge</html>', { status: 403, headers: { 'Content-Type': 'text/html' } }),
+    )
+    await expect(fetchLatestApp(URLS.versionUrl)).rejects.toThrow('HTTP 403')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }),
+    )
+    await expect(fetchLatestApp(URLS.versionUrl)).rejects.toBeInstanceOf(AppNotReleasedError)
+  })
+
+  it('offers a newer versionCode with its versionName and the APK URL', async () => {
+    expect(await checkAppUpdate(811, URLS, async () => RELEASE)).toEqual({
+      status: 'available',
+      versionName: '2026.12.15-abc1234',
+      apkUrl: URLS.apkUrl,
+    })
+  })
+
+  it('is current for the same or an older versionCode', async () => {
+    expect(await checkAppUpdate(812, URLS, async () => RELEASE)).toEqual({ status: 'current' })
+    expect(await checkAppUpdate(900, URLS, async () => RELEASE)).toEqual({ status: 'current' })
+  })
+
+  it('rejects broken version.json', async () => {
+    for (const data of [
+      null,
+      'x',
+      { versionName: 'a' },
+      { versionName: '', versionCode: 3 },
+      { ...RELEASE, versionCode: '812' },
+      { ...RELEASE, versionCode: 1.5 },
+    ]) {
+      await expect(checkAppUpdate(1, URLS, async () => data)).rejects.toThrow('unerwarteter Inhalt')
+    }
+    await expect(checkAppUpdate(1, URLS, () => Promise.reject(new SyntaxError('Unexpected token')))).rejects.toThrow(
+      SyntaxError,
+    )
+  })
+
+  it('reports offline without asking the server, and when the request fails offline', async () => {
+    onLine(false)
+    const load = vi.fn(async () => RELEASE)
+    expect(await checkAppUpdate(1, URLS, load)).toEqual({ status: 'offline' })
+    expect(load).not.toHaveBeenCalled()
+
+    const online = onLine(true)
+    expect(
+      await checkAppUpdate(1, URLS, () => {
+        online.mockReturnValue(false)
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }),
+    ).toEqual({ status: 'offline' })
+  })
+
+  it('counts a server without an APK as current', async () => {
+    expect(await checkAppUpdate(1, URLS, () => Promise.reject(new AppNotReleasedError()))).toEqual({
+      status: 'current',
+    })
+  })
+
+  it('keeps a failed request while online an error', async () => {
+    onLine(true)
+    await expect(checkAppUpdate(1, URLS, () => Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow(
+      'Failed to fetch',
+    )
   })
 })
