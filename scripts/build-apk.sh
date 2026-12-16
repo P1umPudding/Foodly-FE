@@ -28,8 +28,12 @@ ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-foodly}
 for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD; do
   [ -n "${!name:-}" ] || die "$name is not set (environment only, never in a file)"
 done
-# apksigner reads the passwords from the environment (env:NAME), so they never appear in an argument list.
+# apksigner reads the passwords from the environment (env:NAME), so they never appear in an argument list. Everything
+# else (npm, Capacitor, Gradle and their plugins) runs without the signing secrets.
 export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
+without_secrets() {
+  env -u ANDROID_KEYSTORE_BASE64 -u ANDROID_KEYSTORE_PASSWORD -u ANDROID_KEY_PASSWORD "$@"
+}
 
 java_bin=${JAVA_HOME:+$JAVA_HOME/bin/}java
 java_version=$("$java_bin" -version 2>&1 | sed -n -E 's/.*version "([0-9]+)[^"]*".*/\1/p' | head -n1) ||
@@ -40,8 +44,11 @@ java_version=$("$java_bin" -version 2>&1 | sed -n -E 's/.*version "([0-9]+)[^"]*
 android_home=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 [ -n "$android_home" ] && [ -d "$android_home" ] || die "ANDROID_HOME is not set or missing (Android SDK)"
 export ANDROID_HOME=$android_home
-build_tools=$(find "$android_home/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n1) || true
-[ -n "$build_tools" ] && [ -x "$build_tools/apksigner" ] && [ -x "$build_tools/zipalign" ] ||
+# Newest by version number (36.0.0 after 9.0.0); no sort -V, which older macOS lacks.
+build_tools=$(cd "$android_home/build-tools" 2>/dev/null && for d in */; do echo "${d%/}"; done |
+  awk -F. '{ printf "%05d%05d%05d %s\n", $1, $2, $3, $0 }' | sort | tail -n1 | cut -d' ' -f2-) || true
+build_tools=$android_home/build-tools/$build_tools
+[ -x "$build_tools/apksigner" ] && [ -x "$build_tools/zipalign" ] ||
   die "no build-tools with apksigner and zipalign in $android_home/build-tools"
 
 require_clean_tree
@@ -56,18 +63,19 @@ version_name=$(TZ=UTC0 git log -1 --date=format-local:%Y.%m.%d --format=%cd)-${c
 work=$(mktemp -d)
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo "==> native build against $FOODLY_API_URL ($version_name, versionCode $version_code)"
 # Shell variables beat .env.native(.local), so this is always a REST build.
-env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" VITE_APP_URL="$FOODLY_APP_URL" \
+without_secrets env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" VITE_APP_URL="$FOODLY_APP_URL" \
   npm run build:native
 check_rest_bundle
-npx cap sync android
+without_secrets npx cap sync android
 
 echo "==> gradle assembleRelease"
-(cd android && ./gradlew --no-daemon --console=plain assembleRelease \
+(cd android && without_secrets ./gradlew --no-daemon --console=plain assembleRelease \
   -PfoodlyVersionCode="$version_code" -PfoodlyVersionName="$version_name")
 unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
 [ -f "$unsigned" ] || die "gradle produced no $unsigned"
@@ -78,7 +86,7 @@ echo "==> sign with key $ANDROID_KEY_ALIAS"
 keystore=$work/release.jks
 (
   umask 077
-  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d >"$keystore" 2>/dev/null
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode >"$keystore" 2>/dev/null
 ) || die "ANDROID_KEYSTORE_BASE64 is not valid base64"
 "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
   --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \

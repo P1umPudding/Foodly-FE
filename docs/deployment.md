@@ -178,6 +178,14 @@ scripts/build-apk.sh /tmp/apk                       # nur die APK
 Historie für `versionCode`, Temurin 21, `FOODLY_BUILD_APK` und die Secrets/Variablen. Das Android-SDK ist auf
 `ubuntu-latest` vorinstalliert (`ANDROID_HOME` gesetzt); fehlende Pakete lädt Gradle selbst.
 
+> **Reihenfolge:** Den Ausschnitt eintragen, **bevor** dieser Stand nach `production` geht. `deploy-fe.sh` verlangt
+> jetzt `FOODLY_APP_URL` und lädt ohne `FOODLY_BUILD_APK=1` die live liegende APK; mit dem alten Workflow bricht der
+> nächste Deploy ab (auch das Web-FE).
+
+Ein Deploy mit `FOODLY_BUILD_APK=1` von `main` (Notfall) bekommt die Commit-Anzahl von `main`. Ein späterer Stand aus
+`production` mit kleinerer Zahl wäre für Android ein Downgrade und ließe sich nicht als Update installieren; im
+normalen Ablauf (`main` per Merge-Commit nach `production`) passiert das nicht.
+
 ```yaml
     steps:
       - uses: actions/checkout@v5

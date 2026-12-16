@@ -1,7 +1,7 @@
 // scripts/build-apk.sh (#560), run for real in a throwaway git repo. java, npm, npx, gradlew, zipalign and apksigner
 // are stubs: the build writes a minimal REST bundle, gradle an "unsigned APK", apksigner records what it got. The real
 // build with a test keystore is in the PR (it needs JDK 21 and the Android SDK).
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
@@ -28,7 +28,7 @@ const git = (...args: string[]) => {
   const result = spawnSync('git', args, {
     cwd: dir,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '', HOME: dir, GIT_CONFIG_NOSYSTEM: '1' },
+    env: { PATH: process.env.PATH ?? '', HOME: dir, GIT_CONFIG_NOSYSTEM: '1', TZ: 'UTC0' },
   })
   if (result.status !== 0) throw new Error(result.stderr)
   return result.stdout.trim()
@@ -36,25 +36,26 @@ const git = (...args: string[]) => {
 const commit = (message: string) =>
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', message)
 
+const buildEnv = (env: Record<string, string>) => ({
+  PATH: `${join(dir, 'stubs')}:${process.env.PATH ?? ''}`,
+  HOME: dir,
+  GIT_CONFIG_NOSYSTEM: '1',
+  TMPDIR: join(dir, 'tmp'),
+  ANDROID_HOME: join(dir, 'sdk'),
+  FOODLY_API_URL: API,
+  FOODLY_APP_URL: 'https://foodly.example.de',
+  ANDROID_KEYSTORE_BASE64: KEYSTORE_BASE64,
+  ANDROID_KEY_ALIAS: 'foodly',
+  ...SECRETS,
+  ...env,
+})
 const buildApk = (env: Record<string, string> = {}) =>
-  spawnSync('bash', ['scripts/build-apk.sh', 'out'], {
-    cwd: dir,
-    encoding: 'utf8',
-    env: {
-      PATH: `${join(dir, 'stubs')}:${process.env.PATH ?? ''}`,
-      HOME: dir,
-      GIT_CONFIG_NOSYSTEM: '1',
-      TMPDIR: join(dir, 'tmp'),
-      ANDROID_HOME: join(dir, 'sdk'),
-      FOODLY_API_URL: API,
-      FOODLY_APP_URL: 'https://foodly.example.de',
-      ANDROID_KEYSTORE_BASE64: KEYSTORE_BASE64,
-      ANDROID_KEY_ALIAS: 'foodly',
-      ...SECRETS,
-      ...env,
-    },
-  })
+  spawnSync('bash', ['scripts/build-apk.sh', 'out'], { cwd: dir, encoding: 'utf8', env: buildEnv(env) })
 const signLog = () => readFileSync(join(dir, 'apksigner.log'), 'utf8')
+
+// Records VITE_MOCK and whether any signing secret reached a build step (they must not).
+const secretsSeen = (log: string) =>
+  `echo "VITE_MOCK=[\${VITE_MOCK-unset}] secrets=[\${ANDROID_KEYSTORE_BASE64-}\${ANDROID_KEYSTORE_PASSWORD-}\${ANDROID_KEY_PASSWORD-}]" > ${log}`
 
 function script(path: string, body: string) {
   mkdirSync(dirname(join(dir, path)), { recursive: true })
@@ -72,6 +73,7 @@ echo "keystore: $ks" >> "$log"
 [ "$ANDROID_KEYSTORE_PASSWORD" = "${SECRETS.ANDROID_KEYSTORE_PASSWORD}" ] && echo "store password ok" >> "$log"
 [ "$ANDROID_KEY_PASSWORD" = "${SECRETS.ANDROID_KEY_PASSWORD}" ] && echo "key password ok" >> "$log"
 [ -z "$FAIL_SIGN" ] || exit 1
+[ -z "$SLOW_SIGN" ] || { echo "signing" >> "$log"; sleep 30; }
 cp "${'$'}{@: -1}" "$(printf '%s\\n' "$@" | sed -n '/^--out$/{n;p}')"`
 
 beforeEach(() => {
@@ -83,14 +85,19 @@ beforeEach(() => {
   script('stubs/java', 'echo "openjdk version \\"${FAKE_JAVA:-21.0.5}\\" 2024-10-15" >&2')
   script(
     'stubs/npm',
-    `mkdir -p dist/assets && echo "const api = \\"$VITE_API_URL\\", app = \\"$VITE_APP_URL\\"" > dist/assets/index-abc.js`,
+    `${secretsSeen('npm.log')}
+mkdir -p dist/assets && echo "const api = \\"$VITE_API_URL\\", app = \\"$VITE_APP_URL\\"" > dist/assets/index-abc.js`,
   )
   script('stubs/npx', `echo "$*" >> npx.log`)
   script(
     'android/gradlew',
     `echo "$*" > ../gradle.log
+${secretsSeen('../gradle-env.log')}
 mkdir -p app/build/outputs/apk/release && printf 'unsigned apk' > app/build/outputs/apk/release/app-release-unsigned.apk`,
   )
+  // 9.0.0 sorts after 36.0.0 as text: the script must pick by version number.
+  script('sdk/build-tools/9.0.0/zipalign', 'exit 1')
+  script('sdk/build-tools/9.0.0/apksigner', 'exit 1')
   script('sdk/build-tools/35.0.0/zipalign', 'exit 1')
   script('sdk/build-tools/35.0.0/apksigner', 'exit 1')
   script('sdk/build-tools/36.0.0/zipalign', 'cp "$4" "$5"')
@@ -128,6 +135,8 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
       size: apk.length,
     })
     expect(result.stdout).toContain('Signer #1 certificate DN: CN=Test')
+    expect(readFileSync(join(dir, 'npm.log'), 'utf8').trim()).toBe('VITE_MOCK=[] secrets=[]')
+    expect(readFileSync(join(dir, 'gradle-env.log'), 'utf8').trim()).toMatch(/secrets=\[\]$/)
   })
 
   it('hands the signer the keystore and the passwords from the environment, then deletes the keystore', () => {
@@ -151,6 +160,24 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     expect(result.stderr).toContain('apksigner sign failed')
     expect(existsSync(signLog().match(/keystore: (.*)/)![1])).toBe(false)
     expect(existsSync(join(dir, 'out/foodly.apk'))).toBe(false)
+  })
+
+  it('deletes the keystore when the run is aborted while signing', async () => {
+    const child = spawn('bash', ['scripts/build-apk.sh', 'out'], {
+      cwd: dir,
+      env: buildEnv({ SLOW_SIGN: '1' }),
+      detached: true,
+      stdio: 'ignore',
+    })
+    const exited = new Promise((resolve) => child.on('exit', resolve))
+    for (let i = 0; i < 100 && !(existsSync(join(dir, 'apksigner.log')) && signLog().includes('signing')); i++)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    const keystore = signLog().match(/keystore: (.*)/)![1]
+    expect(existsSync(keystore)).toBe(true)
+    process.kill(-child.pid!, 'SIGINT') // Ctrl-C: the whole process group
+    await exited
+    expect(existsSync(keystore)).toBe(false)
+    expect(existsSync(dirname(keystore))).toBe(false)
   })
 
   it('refuses another JDK than 21', () => {

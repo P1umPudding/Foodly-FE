@@ -47,6 +47,7 @@ fi
 
 apk_dir=$(mktemp -d)
 trap 'rm -rf "$apk_dir"' EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

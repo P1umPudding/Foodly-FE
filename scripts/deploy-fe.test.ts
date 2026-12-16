@@ -84,8 +84,7 @@ fi
 
 // What a real build-apk.sh leaves in its output folder.
 const fakeBuildApk = `printf 'signed apk' > "$1/foodly.apk"
-sum=$(sha256sum "$1/foodly.apk" | cut -d' ' -f1)
-printf '{"versionCode": 42, "sha256": "%s", "size": 10}\\n' "$sum" > "$1/version.json"`
+echo '${JSON.stringify({ versionCode: 42, sha256: createHash('sha256').update('signed apk').digest('hex'), size: 10 })}' > "$1/version.json"`
 
 function liveApk(content: string, versionJson?: string) {
   const live = join(dir, 'live', 'app')
@@ -229,6 +228,28 @@ describe('deploy-fe.sh', { timeout: 15_000 }, () => {
       const result = deploy(['--dry-run'])
       expect(result.status).not.toBe(0)
       expect(result.stderr).toContain('does not match the sha256 in version.json')
+    })
+
+    it('refuses a live APK that does not match its size', () => {
+      const sha256 = createHash('sha256').update('live apk').digest('hex')
+      liveApk('live apk', JSON.stringify({ sha256, size: 9 }))
+      const result = deploy(['--dry-run'])
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain('does not match the size in version.json')
+    })
+
+    it('refuses a live APK over the Pages limit of 25 MiB', () => {
+      liveApk('x'.repeat(25 * 1024 * 1024 + 1))
+      const result = deploy(['--dry-run'])
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain('over the Pages limit of 25 MiB')
+    })
+
+    it('refuses to deploy when version.json answers with an error status', () => {
+      stub('curl', fakeCurl(join(dir, 'live')).replaceAll('code=200', 'code=503'))
+      const result = deploy(['--dry-run'])
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain('answered HTTP 503; not deploying')
     })
 
     it('refuses a version.json without sha256 and size', () => {
