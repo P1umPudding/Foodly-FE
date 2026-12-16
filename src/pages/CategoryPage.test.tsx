@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CategoryPage } from './CategoryPage'
+import { setViewport } from '../test/viewport'
 import type { UserCategory } from '../api/protocol'
 
 const CATEGORY: UserCategory = {
@@ -66,9 +67,10 @@ describe('CategoryPage', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     network.offline = false
+    setViewport(1024)
   })
 
-  it('offline, Bearbeiten is blocked with a hint (#452)', async () => {
+  it('offline, Bearbeiten is blocked with a hint (#452)', () => {
     network.offline = true
     catalog.categories = { status: 'ready', list: [CATEGORY] }
     render(page())
@@ -79,8 +81,21 @@ describe('CategoryPage', () => {
     )
     fireEvent.click(edit)
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
-    expect((await screen.findByRole('menuitem', { name: 'Bearbeiten' })).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Kategorie bearbeiten' })).toBeNull()
+  })
+
+  it('offline, the phone pencil is blocked with the same hint (#518)', () => {
+    setViewport(400)
+    network.offline = true
+    catalog.categories = { status: 'ready', list: [CATEGORY] }
+    render(page())
+    const pencil = screen.getByRole('button', { name: 'Kategorie bearbeiten' })
+    expect(pencil.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(pencil.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Bearbeiten ist offline nicht möglich.',
+    )
+    fireEvent.click(pencil)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('turns into "Kategorie nicht gefunden" when the open category leaves the catalog', () => {
