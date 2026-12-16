@@ -113,6 +113,24 @@ describe('RecipeDetail Teilen (#480)', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Teilen' })))
   })
 
+  it('takes the recipe the handover returns: Teilen goes, the focus lands on the title (#553)', async () => {
+    const getRecipe = vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ editors: [2] }))
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+    const transfer = vi.spyOn(foodly, 'transferOwnership').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Teilen' }))
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Rolle von Mara' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Zum Besitzer machen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Zum Besitzer machen' }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull())
+    expect(transfer).toHaveBeenCalledWith(5, 2)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Suppe' })))
+    expect(getRecipe).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps Teilen visible but inert offline, with the reason', async () => {
     offline.value = true
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())

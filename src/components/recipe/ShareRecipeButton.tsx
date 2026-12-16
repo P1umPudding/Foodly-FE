@@ -13,7 +13,15 @@ const OFFLINE_HINT = 'Teilen geht nur online.'
 
 const ShareRecipeDialog = lazy(() => import('./ShareRecipeDialog').then((m) => ({ default: m.ShareRecipeDialog })))
 
-export function ShareRecipeButton({ recipe, onSaved }: { recipe: Recipe; onSaved: (members: RecipeMembers) => void }) {
+export function ShareRecipeButton({
+  recipe,
+  onSaved,
+  onTransferred,
+}: {
+  recipe: Recipe
+  onSaved: (members: RecipeMembers) => void
+  onTransferred: (recipe: Recipe) => void
+}) {
   const offline = useOffline()
   const hintId = useId()
   const button = useRef<HTMLButtonElement>(null)
@@ -60,6 +68,7 @@ export function ShareRecipeButton({ recipe, onSaved }: { recipe: Recipe; onSaved
             onClose={() => setOpen(false)}
             recipe={recipe}
             onSaved={onSaved}
+            onTransferred={onTransferred}
             // No Radix trigger to fall back on: focus goes back to „Teilen“ by hand.
             onCloseAutoFocus={(e) => {
               e.preventDefault()
