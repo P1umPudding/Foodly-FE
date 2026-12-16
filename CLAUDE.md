@@ -93,8 +93,8 @@ There's no server code and no secrets in the repo.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
     (`localStorage["foodly.offline.settings"]` on the web; natively in Preferences, loaded by `bootstrap()`). With
     offline mode on, `getRecipe`, `searchRecipes` and the catalog reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
-    from `rest.ts`, never on HTTP errors); `cache.ts` keeps the 50 most recently opened recipes plus pins within
-    the limit, `sync.ts` refreshes them; offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
+    from `rest.ts`, never on HTTP errors); `cache.ts` keeps the `maxRecipes` (setting, default 50, or all) most recently opened recipes plus pins within
+    the limit, `sync.ts` refreshes them and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
     order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
     on). Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response

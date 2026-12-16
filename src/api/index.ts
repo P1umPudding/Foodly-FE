@@ -204,6 +204,15 @@ const live = {
       : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.get', { id }) : rest.get<Recipe>(`/recipes/${id}`),
+  searchRecipes: (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> =>
+    USE_MOCKS
+      ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
+      : rest
+          .post<PaginatedResponse<RecipePreview>>(`/recipes/search?page=${page}&limit=${PAGE_SIZE}`, query)
+          .then((res) => ({
+            items: res.data.map(previewToRecipe),
+            cursor: res.cursor ? Number(res.cursor) : null,
+          })),
   listMyUnits: (): Promise<string[]> =>
     USE_MOCKS
       ? socket.request<string[]>('units.mine')
@@ -489,6 +498,7 @@ const offline = {
     return syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
+      searchRecipes: live.searchRecipes,
       isRemoved: USE_MOCKS ? (e) => isRemovedError(e) || isMockNotFound(e) : isRemovedError,
       catalogs: {
         me: live.me,
@@ -580,15 +590,7 @@ export const foodly = {
   searchRecipes: (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> =>
     afterSave(allPendingSaves(), () =>
       offlineRead(
-        () =>
-          USE_MOCKS
-            ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
-            : rest
-                .post<PaginatedResponse<RecipePreview>>(`/recipes/search?page=${page}&limit=${PAGE_SIZE}`, query)
-                .then((res) => ({
-                  items: res.data.map(previewToRecipe),
-                  cursor: res.cursor ? Number(res.cursor) : null,
-                })),
+        () => live.searchRecipes(query, page),
         (userId) => cachedSearch(userId, query, page),
         // Search results are previews, not full recipes: nothing to cache.
         () => Promise.resolve(),

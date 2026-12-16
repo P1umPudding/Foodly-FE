@@ -1,10 +1,18 @@
 // „Daten laden“: upload waiting changes first (O3), then refresh every cached recipe and the catalogs. Only in the
 // foreground, online, with offline mode on and the network the „Hochladen“ / „Laden“ settings allow. The fetchers
 // are the live ones from index.ts (passed in, so this file never imports it): a sync must neither count as opening
-// a recipe nor fall back to the cache.
+// a recipe nor fall back to the cache. Free places below „Rezepte offline“ are then filled with recipes the device
+// doesn't hold yet (#556).
 import { connectionType } from '../../native/network'
-import type { Recipe, RecipeId } from '../protocol'
-import { cacheRecipe, enforceOfflineLimits, listCachedRecipes, removeCachedRecipe, writeCatalog } from './cache'
+import type { PaginatedRecipes, Recipe, RecipeAccessRight, RecipeId, RecipeSearchQuery } from '../protocol'
+import {
+  cacheRecipe,
+  enforceOfflineLimits,
+  listCachedRecipes,
+  offlineRecipeStats,
+  removeCachedRecipe,
+  writeCatalog,
+} from './cache'
 import { isRemovedError } from './conflicts'
 import { offlineGet, offlinePut } from './db'
 import { cacheRecipeImages } from './images'
@@ -14,6 +22,8 @@ import { loadOfflineSettings, type Transfer } from './settings'
 export type SyncDeps = {
   getRecipe: (id: RecipeId) => Promise<Recipe>
   catalogs: Record<string, () => Promise<unknown>>
+  // The live search, for filling free places. Without it nothing is filled.
+  searchRecipes?: (query: RecipeSearchQuery, page: number) => Promise<PaginatedRecipes>
   upload?: () => Promise<unknown>
   // The server no longer hands the recipe out (deleted, or access withdrawn). Default: an ApiError 404 or 403.
   isRemoved?: (e: unknown) => boolean
@@ -78,11 +88,61 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
           await removeCachedRecipe(userId, cached.id).catch(() => {})
       }
     }
-    await enforceOfflineLimits(loadOfflineSettings().limitMb * 1_000_000)
+    const { limitMb, maxRecipes } = loadOfflineSettings()
+    if (deps.searchRecipes)
+      await fillFreePlaces(userId, deps, deps.searchRecipes, pending, maxRecipes, limitMb * 1_000_000)
+    await enforceOfflineLimits(limitMb * 1_000_000, maxRecipes)
     await offlinePut('meta', syncedAtKey(userId), Date.now())
     return 'done' as const
   })().finally(() => {
     running = null
   })
   return running
+}
+
+// Own recipes first, then the shared ones (directly or through a group), newest first in each.
+const FILL_ORDER: RecipeAccessRight[][] = [['owner'], ['editor', 'viewer']]
+
+// Fills stop at the storage limit as well: a fill the limit would evict right away would only be fetched again by the
+// next sync. A failed search ends the fill; a failed recipe is skipped.
+async function fillFreePlaces(
+  userId: number,
+  deps: SyncDeps,
+  search: NonNullable<SyncDeps['searchRecipes']>,
+  // Recipes with changes still waiting (e.g. deleted offline, upload not allowed on this network) stay as they are.
+  pending: ReadonlySet<RecipeId>,
+  maxRecipes: number | null,
+  limitBytes: number,
+): Promise<void> {
+  const { ids, unpinned, totalBytes } = await offlineRecipeStats(userId)
+  let free = maxRecipes === null ? Infinity : maxRecipes - unpinned
+  let bytes = totalBytes
+  const room = () => free > 0 && bytes < limitBytes
+  try {
+    for (const accessRights of FILL_ORDER) {
+      let page: number | null = 1
+      while (page !== null && room()) {
+        const result: PaginatedRecipes = await search(
+          { filters: { accessRights }, sort: { field: 'createdAt', order: 'desc' } },
+          page,
+        )
+        for (const preview of result.items) {
+          if (!room()) break
+          if (ids.has(preview.id) || pending.has(preview.id)) continue
+          ids.add(preview.id)
+          try {
+            const recipe = await deps.getRecipe(preview.id)
+            await cacheRecipeImages(recipe)
+            bytes += await cacheRecipe(userId, recipe, { filled: true })
+            free--
+          } catch {
+            // Skipped; the next sync tries again.
+          }
+        }
+        page = result.cursor
+      }
+    }
+  } catch {
+    // The search failed (offline, 5xx): what was filled so far stays.
+  }
 }

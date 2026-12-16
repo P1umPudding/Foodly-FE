@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from '../http'
-import type { Recipe } from '../protocol'
-import { cacheRecipe, readCachedRecipe, readCatalog } from './cache'
+import { applyQuery } from '../../list/query'
+import type { PaginatedRecipes, Recipe, RecipeSearchQuery } from '../protocol'
+import { cacheRecipe, isRecipePinned, listCachedRecipes, readCachedRecipe, readCatalog } from './cache'
+import { offlineEntries, offlinePut } from './db'
 import { clearOfflineStore } from './db'
 import { saveOfflineSettings, DEFAULT_OFFLINE_SETTINGS } from './settings'
 import { canSync, readSyncedAt, syncOffline } from './sync'
@@ -91,5 +93,135 @@ describe('syncOffline', () => {
     ])
     expect(results).toEqual(['done', 'done'])
     expect(getRecipe).toHaveBeenCalledOnce()
+  })
+})
+
+describe('filling free places (#556)', () => {
+  const OTHER = 9
+  const serverRecipe = (id: number, owner: number, createdAt: string, role: 'editors' | 'viewers' | null = null) =>
+    ({
+      id,
+      name: `S${id}`,
+      owner,
+      editors: role === 'editors' ? [ME] : [],
+      viewers: role === 'viewers' ? [ME] : [],
+      createdAt,
+      updatedAt: createdAt,
+      mainImage: null,
+      images: [],
+      sections: [],
+      tags: [],
+    }) as unknown as Recipe
+  // 3 own and 2 shared (one as editor, one as viewer), plus one the user can't see.
+  const server = [
+    serverRecipe(1, ME, '2026-01-01T00:00:00Z'),
+    serverRecipe(2, ME, '2026-03-01T00:00:00Z'),
+    serverRecipe(3, ME, '2026-02-01T00:00:00Z'),
+    serverRecipe(4, OTHER, '2026-05-01T00:00:00Z', 'editors'),
+    serverRecipe(5, OTHER, '2026-04-01T00:00:00Z', 'viewers'),
+    serverRecipe(6, OTHER, '2026-06-01T00:00:00Z'),
+  ]
+  const byId = new Map(server.map((r) => [r.id, r]))
+  const getRecipe = vi.fn(async (id: number) => byId.get(id)!)
+  // Two per page, so the fill has to follow the cursor.
+  const searchRecipes = vi.fn(async (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> => {
+    const all = applyQuery(server, query, ME)
+    return { items: all.slice((page - 1) * 2, page * 2), cursor: page * 2 < all.length ? page + 1 : null }
+  })
+  const sync = () => syncOffline(ME, { getRecipe, searchRecipes, catalogs: {} })
+  const cachedIds = async () => (await listCachedRecipes(ME)).map((r) => r.id).sort((a, b) => a - b)
+  const setMax = (maxRecipes: number | null, limitMb = 1000) =>
+    saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true, images: 'off', maxRecipes, limitMb })
+
+  beforeEach(() => {
+    getRecipe.mockClear()
+    searchRecipes.mockClear()
+  })
+
+  it('loads every recipe the user may see when none was opened', async () => {
+    expect(await sync()).toBe('done')
+    expect(await cachedIds()).toEqual([1, 2, 3, 4, 5])
+    const entries = await offlineEntries<{ lastOpened: number }>('recipes')
+    expect(entries.every((e) => e.value.lastOpened === 0)).toBe(true)
+  })
+
+  it('fills only the free places, own first, then shared, newest first', async () => {
+    setMax(10)
+    for (let id = 101; id <= 107; id++) await cacheRecipe(ME, recipe(id, `R${id}`), { opened: true })
+    await sync()
+    // 7 opened + 3 filled: own 2 (newest), 3, 1.
+    expect(await cachedIds()).toEqual([1, 2, 3, 101, 102, 103, 104, 105, 106, 107])
+    expect(getRecipe.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining([2, 3, 1]))
+
+    setMax(25)
+    await sync()
+    expect(await cachedIds()).toEqual([1, 2, 3, 4, 5, 101, 102, 103, 104, 105, 106, 107])
+  })
+
+  it('does not count pins against the number', async () => {
+    setMax(10)
+    await cacheRecipe(ME, recipe(201, 'Pin'), { opened: true, pinned: true })
+    for (let id = 101; id <= 109; id++) await cacheRecipe(ME, recipe(id, `R${id}`), { opened: true })
+    await sync()
+    // 9 opened unpinned + 1 fill (the newest own one); the pin is extra.
+    expect(await cachedIds()).toEqual([2, 101, 102, 103, 104, 105, 106, 107, 108, 109, 201])
+    expect(await isRecipePinned(ME, 201)).toBe(true)
+  })
+
+  it('evicts filled recipes before opened ones when the count drops', async () => {
+    setMax(10)
+    for (let id = 101; id <= 105; id++) await cacheRecipe(ME, recipe(id, `R${id}`), { opened: true })
+    await sync()
+    expect(await cachedIds()).toEqual([1, 2, 3, 4, 5, 101, 102, 103, 104, 105])
+
+    await cacheRecipe(ME, recipe(106, 'neu'), { opened: true })
+    await sync()
+    const ids = await cachedIds()
+    expect(ids).toHaveLength(10)
+    expect(ids.filter((id) => id > 100)).toEqual([101, 102, 103, 104, 105, 106])
+    expect(ids.filter((id) => id < 100)).toHaveLength(4)
+  })
+
+  it('stops at the storage limit, which wins over the count', async () => {
+    // A pin takes all but 0.5 MB of the 200 MB limit; each server recipe weighs about 0.2 MB.
+    setMax(null, 200)
+    await offlinePut('recipes', `${ME}:999`, {
+      userId: ME,
+      recipe: recipe(999, 'Pin'),
+      lastOpened: 1,
+      pinned: true,
+      bytes: 199_500_000,
+    })
+    const heavy = (r: Recipe) => ({ ...r, notes: ['x'.repeat(200_000)] }) as Recipe
+    getRecipe.mockImplementation(async (id: number) => {
+      if (!byId.has(id)) throw new Error('Serverfehler')
+      return heavy(byId.get(id)!)
+    })
+    try {
+      await sync()
+      // Filled 2, 3, 1 (newest own first), then stopped at the limit; the limit check drops one fill again.
+      expect(getRecipe.mock.calls.map(([id]) => id).filter((id) => id !== 999)).toEqual([2, 3, 1])
+      const ids = await cachedIds()
+      expect(ids).toHaveLength(3)
+      expect(ids).toContain(999)
+    } finally {
+      getRecipe.mockImplementation(async (id: number) => byId.get(id)!)
+    }
+  })
+
+  it('keeps what was filled when the search fails, and skips a recipe that fails', async () => {
+    getRecipe.mockImplementationOnce(async () => {
+      throw new Error('weg')
+    })
+    searchRecipes.mockImplementationOnce(async (query, page) => {
+      const all = applyQuery(server, query, ME)
+      return { items: all.slice(0, 2), cursor: page + 1 }
+    })
+    searchRecipes.mockImplementationOnce(async () => {
+      throw new Error('500')
+    })
+    expect(await sync()).toBe('done')
+    // Own page 1 is [2, 3]; 2 failed, 3 was filled; then the search failed and the fill ended.
+    expect(await cachedIds()).toEqual([3])
   })
 })
