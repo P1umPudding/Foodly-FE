@@ -33,8 +33,8 @@ Ebenfalls übernommen:
 - **Vorrats-Zutaten:** Beim Übernehmen in die Liste sind Salz, Pfeffer, Öl usw. abwählbar.
 - **Abgehakte Positionen** stehen unten, es gibt „Erledigte entfernen“, und es ist sichtbar, wer abgehakt hat.
 
-**Offen (Karte `dec_659f9771…`):** die Belegung der Handy-Tab-Leiste. Der Designer empfiehlt Start · Rezepte · Planer ·
-Einkauf · Profil, Gruppen kommen dann ins Profil.
+**Handy-Tab-Leiste (Daniel, `dec_659f9771…`):** Start · Rezepte · Planer · Einkauf · Profil. Gruppen werden die erste Zeile im
+Profil („Gruppen ›“, `/groups` als Profil-Unterseite wie `/categories`), der Abschnitt „Gruppen“ auf Start bleibt.
 
 Später, jeweils als eigenes Thema: Erinnerungen („Fleisch auftauen“), iCal-Export, Live-Sync per WebSocket.
 
@@ -141,7 +141,7 @@ Allgemeines:
   Mock-Daten.
 - Neue Seiten: `src/pages/Planner.tsx` (`/planner`) und `src/pages/Shopping.tsx` (`/shopping`, Liste per
   `/shopping/:id`).
-- Navigation: Desktop-Sidebar in der Reihenfolge des Mockups. Die Handy-Tab-Leiste folgt der Entscheidung zur Karte.
+- Navigation: Desktop-Sidebar in der Reihenfolge des Mockups (Start, Rezepte, Planer, Einkauf, Gruppen). Handy-Tab-Leiste: Start · Rezepte · Planer · Einkauf · Profil, Gruppen im Profil.
 
 Planer (Designer, 16.12.):
 - Kopf: „Heute“, ‹ ›, der Titel des Zeitraums, rechts das Segment Tag/Woche/Monat (am Handy in voller Breite darunter).

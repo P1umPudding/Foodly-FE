@@ -385,8 +385,8 @@ Portionen. Dazu kommen „Einplanen“ im Rezept, „Woche kopieren“ und auf d
 Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 
 - **Backend:** #658 (nach #598).
-- **Frontend:** P1–P8 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #658 und für die Navigation durch
-  die Entscheidung zur Handy-Tab-Leiste (Designer empfiehlt Start · Rezepte · Planer · Einkauf · Profil).
+- **Frontend:** P1–P8 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #658. Die Handy-Tab-Leiste wird
+  Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
 ## Phase 11 — Einkauf  (geplant, Stand 2026-12-16)
 
