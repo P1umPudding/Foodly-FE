@@ -181,16 +181,16 @@ export async function listCachedRecipes(userId: number): Promise<Recipe[]> {
   return entries.filter((e) => e.value.userId === userId).map((e) => e.value.recipe)
 }
 
-// What the sync's fill needs: the user's cached ids, how many of them count against `maxRecipes`, and the bytes the
-// store holds on this device (the limit is per device).
+// What the sync's fill needs: the user's cached ids, the unpinned ones among them (they count against `maxRecipes`),
+// and the bytes the store holds on this device (the limit is per device).
 export async function offlineRecipeStats(
   userId: number,
-): Promise<{ ids: Set<RecipeId>; unpinned: number; totalBytes: number }> {
+): Promise<{ ids: Set<RecipeId>; unpinned: RecipeId[]; totalBytes: number }> {
   const entries = (await offlineEntries<CachedRecipe>('recipes')).map((e) => e.value)
   const mine = entries.filter((e) => e.userId === userId)
   return {
     ids: new Set(mine.map((e) => e.recipe.id)),
-    unpinned: mine.filter((e) => !e.pinned).length,
+    unpinned: mine.filter((e) => !e.pinned).map((e) => e.recipe.id),
     totalBytes: entries.reduce((n, e) => n + e.bytes, 0),
   }
 }

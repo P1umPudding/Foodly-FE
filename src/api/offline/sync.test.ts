@@ -182,7 +182,7 @@ describe('filling free places (#556)', () => {
     expect(ids.filter((id) => id < 100)).toHaveLength(4)
   })
 
-  it('stops at the storage limit, which wins over the count', async () => {
+  it('stops at the storage limit, which wins over the count, and does not fetch the misfit again', async () => {
     // A pin takes all but 0.5 MB of the 200 MB limit; each server recipe weighs about 0.2 MB.
     setMax(null, 200)
     await offlinePut('recipes', `${ME}:999`, {
@@ -197,16 +197,29 @@ describe('filling free places (#556)', () => {
       if (!byId.has(id)) throw new Error('Serverfehler')
       return heavy(byId.get(id)!)
     })
+    const fetched = () => getRecipe.mock.calls.map(([id]) => id).filter((id) => id !== 999)
     try {
       await sync()
-      // Filled 2, 3, 1 (newest own first), then stopped at the limit; the limit check drops one fill again.
-      expect(getRecipe.mock.calls.map(([id]) => id).filter((id) => id !== 999)).toEqual([2, 3, 1])
-      const ids = await cachedIds()
-      expect(ids).toHaveLength(3)
-      expect(ids).toContain(999)
+      // 2 and 3 (newest own first) fit; 1 crosses the limit and is dropped at once.
+      expect(fetched()).toEqual([2, 3, 1])
+      expect(await cachedIds()).toEqual([2, 3, 999])
+
+      getRecipe.mockClear()
+      await sync()
+      // Only the refresh of the cached ones; 1 is not fetched again.
+      expect(fetched()).toEqual([2, 3])
+      expect(await cachedIds()).toEqual([2, 3, 999])
     } finally {
       getRecipe.mockImplementation(async (id: number) => byId.get(id)!)
     }
+  })
+
+  it('does not bring back a recipe deleted offline while the fill runs', async () => {
+    const queue = await import('./queue')
+    const spy = vi.spyOn(queue, 'hasPendingOps').mockImplementation((ids) => ids.includes(2))
+    await sync()
+    expect(await cachedIds()).toEqual([1, 3, 4, 5])
+    spy.mockRestore()
   })
 
   it('keeps what was filled when the search fails, and skips a recipe that fails', async () => {

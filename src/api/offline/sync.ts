@@ -100,11 +100,15 @@ export function syncOffline(userId: number, deps: SyncDeps): Promise<SyncResult>
   return running
 }
 
+const fillMissKey = (userId: number) => `${userId}:fillMiss`
+
 // Own recipes first, then the shared ones (directly or through a group), newest first in each.
 const FILL_ORDER: RecipeAccessRight[][] = [['owner'], ['editor', 'viewer']]
 
-// Fills stop at the storage limit as well: a fill the limit would evict right away would only be fetched again by the
-// next sync. A failed search ends the fill; a failed recipe is skipped.
+// Fills stop at the storage limit as well, and the one that crosses it is dropped again at once: a fill the limit
+// check would evict would only be fetched again by every next sync. Its size is kept (the order is the same next
+// time, so it is the next candidate again), and the fill only tries again once that much space is free. A failed
+// search ends the fill; a failed recipe is skipped.
 async function fillFreePlaces(
   userId: number,
   deps: SyncDeps,
@@ -115,8 +119,13 @@ async function fillFreePlaces(
   limitBytes: number,
 ): Promise<void> {
   const { ids, unpinned, totalBytes } = await offlineRecipeStats(userId)
-  let free = maxRecipes === null ? Infinity : maxRecipes - unpinned
+  // Recipes with changes waiting count as pinned in the limit check, so here too.
+  const counted = unpinned.filter((id) => !pending.has(id)).length
+  let free = maxRecipes === null ? Infinity : maxRecipes - counted
   let bytes = totalBytes
+  const missKey = fillMissKey(userId)
+  const miss = (await offlineGet<number>('meta', missKey)) ?? 0
+  if (bytes + miss > limitBytes) return
   const room = () => free > 0 && bytes < limitBytes
   try {
     for (const accessRights of FILL_ORDER) {
@@ -132,8 +141,17 @@ async function fillFreePlaces(
           ids.add(preview.id)
           try {
             const recipe = await deps.getRecipe(preview.id)
+            // Deleted offline while this ran (and not uploaded yet): it must not come back.
+            if (hasPendingOps([preview.id])) continue
             await cacheRecipeImages(recipe)
-            bytes += await cacheRecipe(userId, recipe, { filled: true })
+            const added = await cacheRecipe(userId, recipe, { filled: true })
+            if (bytes + added > limitBytes) {
+              await removeCachedRecipe(userId, preview.id)
+              await offlinePut('meta', missKey, added)
+              return
+            }
+            if (miss) await offlinePut('meta', missKey, 0)
+            bytes += added
             free--
           } catch {
             // Skipped; the next sync tries again.
