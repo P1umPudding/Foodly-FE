@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { NutritionSection } from './NutritionSection'
+import { NUTRIENT_PARENT } from '../../nutrition/compute'
 import type { Recipe } from '../../api/protocol'
 
 const catalog = vi.hoisted(() => ({ status: 'ready' as 'loading' | 'ready' | 'error', retry: () => {} }))
@@ -47,11 +48,53 @@ describe('NutritionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
 
     expect(await screen.findByText('pro Portion')).toBeTruthy()
-    // 200 g Mehl = 696 kcal for 2 portions (348 kcal per 100 g in the catalog); computed values carry "≈".
-    expect(screen.getByText('≈ 348 kcal')).toBeTruthy()
-    expect(screen.getByText('≈ 696 kcal')).toBeTruthy()
+    // 200 g Mehl = 696 kcal for 2 portions (348 kcal per 100 g in the catalog); no „≈“ on the numbers (#617).
+    expect(screen.getByText('348 kcal')).toBeTruthy()
+    expect(screen.getByText('696 kcal')).toBeTruthy()
+    expect(screen.getByText('Geschätzt aus den Zutaten.')).toBeTruthy()
+    expect(screen.queryByText(/≈/)).toBeNull()
     expect(screen.getByText('Ohne 1 Zutat berechnet')).toBeTruthy()
     expect(screen.getByText('Ohne Nährwerte im Katalog: Vanillezucker')).toBeTruthy()
+  })
+
+  it('orders the rows like the EU label and indents „davon Zucker“ under the carbohydrates (#617)', async () => {
+    render(<NutritionSection recipe={recipe} factor={1} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
+    await screen.findByText('pro Portion')
+
+    const rows = screen.getAllByRole('rowheader')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Energie',
+      'Fett',
+      'Kohlenhydrate',
+      'davon Zucker',
+      'Ballaststoffe',
+      'Eiweiß',
+    ])
+    expect(rows.map((r) => r.className.includes('pl-4'))).toEqual([false, false, false, true, false, false])
+  })
+
+  it('indents any row the parent map names, without a change to the table (#617)', async () => {
+    NUTRIENT_PARENT.fiber = 'carbs'
+    try {
+      render(<NutritionSection recipe={recipe} factor={1} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
+      await screen.findByText('pro Portion')
+      expect(screen.getByRole('rowheader', { name: 'Ballaststoffe' }).className).toContain('pl-4')
+    } finally {
+      delete NUTRIENT_PARENT.fiber
+    }
+  })
+
+  it('does not indent „davon Zucker“ when the source gives no carbs (#617)', async () => {
+    render(
+      <NutritionSection
+        recipe={{ ...recipe, nutrition: { kcal: 300, fat: 10, protein: 8, sugar: 5 } as Recipe['nutrition'] }}
+        factor={1}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
+    expect((await screen.findByRole('rowheader', { name: 'davon Zucker' })).className).not.toContain('pl-4')
   })
 
   it('shows the source values with their hint', async () => {

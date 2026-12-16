@@ -1,4 +1,4 @@
-import { NUTRIENT_LABELS, formatNutrient, missingCount, nutritionView } from '../../nutrition/compute'
+import { NUTRIENT_LABELS, NUTRIENT_PARENT, formatNutrient, missingCount, nutritionView } from '../../nutrition/compute'
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { ErrorState } from '../StateCard'
 import type { Recipe } from '../../api/protocol'
@@ -12,10 +12,10 @@ export function NutritionPanel({
 }) {
   const catalog = useIngredients()
   const view = nutritionView(recipe, factor, catalog.byId)
-  const approx = view.source === 'computed'
+  const computed = view.source === 'computed'
   // Computed values need the catalog; without it every line would read as "nicht berechenbar".
-  if (approx && catalog.status === 'loading') return <p className="mt-3 text-sm text-muted-foreground">Lädt …</p>
-  if (approx && catalog.status === 'error')
+  if (computed && catalog.status === 'loading') return <p className="mt-3 text-sm text-muted-foreground">Lädt …</p>
+  if (computed && catalog.status === 'error')
     return (
       <ErrorState
         compact
@@ -25,6 +25,10 @@ export function NutritionPanel({
         onRetry={catalog.retry}
       />
     )
+  const isIndented = (key: (typeof view.keys)[number]) => {
+    const parent = NUTRIENT_PARENT[key]
+    return parent !== undefined && view.keys.includes(parent)
+  }
   const nothing = view.source === 'computed' && view.counted === 0
   const { unconvertible, freeText, noAmount, noValues } = view.missing
   const total = missingCount(view.missing)
@@ -47,22 +51,24 @@ export function NutritionPanel({
           <tbody>
             {view.keys.map((key) => (
               <tr key={key} className="border-t">
-                <th scope="row" className="py-1 text-left font-normal text-foreground">
+                {/* The parent is in the label's text („davon Zucker“), the indent is only the look; no indent without the parent row. */}
+                <th
+                  scope="row"
+                  className={`py-1 text-left font-normal text-foreground ${isIndented(key) ? 'pl-4' : ''}`}
+                >
                   {NUTRIENT_LABELS[key]}
                 </th>
                 {view.perPortion && (
-                  <td className="py-1 text-right tabular-nums">
-                    {formatNutrient(key, view.perPortion[key] ?? 0, approx)}
-                  </td>
+                  <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.perPortion[key] ?? 0)}</td>
                 )}
-                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0, approx)}</td>
+                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
-        {view.source === 'recipe' ? 'Angaben der Quelle.' : 'Richtwerte, aus den Zutaten berechnet.'}
+        {view.source === 'recipe' ? 'Angaben der Quelle.' : 'Geschätzt aus den Zutaten.'}
       </p>
       {total > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
