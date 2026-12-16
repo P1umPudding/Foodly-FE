@@ -16,7 +16,7 @@ Grundlage für die Broad Runs von Foodly QA (am 1. und 15. jedes Monats). Jede J
 
 ## Kategorien
 - `/categories`: Liste mit Anzahl, „Neue Kategorie“ (Name, Farbe) anlegen, bearbeiten, löschen; Zurück
-- `/categories/:id`: Kopf mit Name, Anzahl, Sichtbarkeit, Rezeptliste, Weitere Aktionen
+- `/categories/:id`: Kopf mit Name, Anzahl, Sichtbarkeit, Rezeptliste, Bearbeiten (Handy: Stift im Header)
 - Im Rezept „Kategorien ändern“: Popover (Desktop) bzw. Sheet (Handy), zuordnen, neue anlegen
 
 ## Rezeptliste

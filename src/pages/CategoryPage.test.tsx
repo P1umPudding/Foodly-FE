@@ -67,10 +67,10 @@ describe('CategoryPage', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     network.offline = false
+    setViewport(1024)
   })
 
   it('offline, Bearbeiten is blocked with a hint (#452)', () => {
-    setViewport(1200)
     network.offline = true
     catalog.categories = { status: 'ready', list: [CATEGORY] }
     render(page())
