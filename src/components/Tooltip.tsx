@@ -12,6 +12,13 @@ export function Tooltip({ open, defaultOpen, onOpenChange, ...props }: Component
   // Always controlled from here, so a live switch of the media query never flips Radix between controlled and
   // uncontrolled.
   const [ownOpen, setOwnOpen] = useState(defaultOpen ?? false)
+  // Turning into touch while open: Radix sees `open` false already and sends no close, so forget the open here, or it
+  // would come back with the mouse.
+  const [wasTouch, setWasTouch] = useState(touch)
+  if (touch !== wasTouch) {
+    setWasTouch(touch)
+    if (touch) setOwnOpen(false)
+  }
   if (open !== undefined) return <PostxlTooltip open={open} onOpenChange={onOpenChange} {...props} />
   return (
     <PostxlTooltip

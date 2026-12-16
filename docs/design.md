@@ -242,7 +242,7 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (außer `focus-visible` bei Tastatur) (Kolja,
   2026-12-15, #519). Tooltips laufen über `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag
   bleibt nicht hinterlegt (postxl-Einträge über die Regel in `styles.css`, eigene `focus:`-Klassen mit
-  `touch:focus:`-Gegenstück).
+  `touch:[&:focus:not(:focus-visible)]:`-Gegenstück; Tastaturfokus bleibt sichtbar).
 
 ## 8. Text und Ton
 

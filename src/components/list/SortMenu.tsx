@@ -61,7 +61,7 @@ export function SortMenu({ state, set }: { state: ListState; set: (patch: Partia
                 onSelect={keepOpen}
                 className={cn(
                   NO_DOT,
-                  'h-[34px] touch:h-10 gap-2.5 rounded-md pr-2.5 text-base text-muted-foreground focus:bg-hover focus:text-muted-foreground touch:focus:bg-transparent',
+                  'h-[34px] touch:h-10 gap-2.5 rounded-md pr-2.5 text-base text-muted-foreground focus:bg-hover focus:text-muted-foreground touch:[&:focus:not(:focus-visible)]:bg-transparent',
                   selected && 'font-medium text-foreground focus:text-foreground',
                 )}
               >
@@ -95,10 +95,10 @@ export function SortMenu({ state, set }: { state: ListState; set: (patch: Partia
                   NO_DOT,
                   SEG_ITEM,
                   'h-8 touch:h-10 flex-1 justify-center px-1.5 py-0 focus:text-foreground focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  // On touch a tapped item keeps its resting look (no focus highlight, #519).
+                  // On touch a tapped item keeps its resting look; keyboard focus still shows (#519).
                   selected
                     ? cn(SEG_ITEM_ON, 'focus:bg-card')
-                    : 'focus:bg-transparent touch:focus:text-muted-foreground',
+                    : 'focus:bg-transparent touch:[&:focus:not(:focus-visible)]:text-muted-foreground',
                 )}
               >
                 {dirLabel(state.sortKey, dir)}

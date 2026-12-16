@@ -6,7 +6,8 @@ import stylesCss from './styles.css?raw'
 import { TOUCH_QUERY } from '../hooks/useCoarsePointer'
 
 const css = stylesCss.replace(/\/\*[\s\S]*?\*\//g, '')
-const RULE = /@media (\([^)]*\)) \{\s*:is\(([^)]*)\)\.focus\\:bg-accent:focus \{\s*background-color: transparent;/
+const RULE =
+  /@media (\([^)]*\)) \{\s*:is\(([^)]*)\)\.focus\\:bg-accent:focus:not\(:focus-visible\) \{\s*background-color: transparent;/
 
 it('drops the focus fill of postxl entries on touch, outside every @layer', () => {
   const match = RULE.exec(css)

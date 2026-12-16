@@ -296,7 +296,7 @@ restating its name and signature. Don't do that.
 - **Touch: no hover or focus highlight** (except `focus-visible` rings for the
   keyboard, `docs/design.md` §7). Tailwind's `hover:` only fires on `(hover: hover)`;
   an own `focus:bg-*`/`focus:text-*` on a menu or select entry gets a
-  `touch:focus:*` counterpart that keeps the resting look. postxl's own entry
+  `touch:[&:focus:not(:focus-visible)]:*` counterpart that keeps the resting look. postxl's own entry
   fill is dropped centrally by one rule in `styles.css`.
 - Style components through their `variant`/`size` props, not by re-implementing
   their look in Tailwind. You MAY add Tailwind classes to tweak spacing/layout —

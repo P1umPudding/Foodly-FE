@@ -64,3 +64,14 @@ it('leaves a controlled tooltip open on touch', () => {
   render(<IconButton open />)
   expect(tooltip()?.textContent).toBe('Zurück')
 })
+
+it('does not come back after a switch to touch and back while it was open', () => {
+  render(<IconButton />)
+  act(() => button().focus())
+  expect(tooltip()?.textContent).toBe('Zurück')
+  setCoarsePointer(true)
+  expect(tooltip()).toBeNull()
+  act(() => button().blur())
+  setCoarsePointer(false)
+  expect(tooltip()).toBeNull()
+})

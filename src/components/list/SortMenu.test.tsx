@@ -147,7 +147,9 @@ it('drops the focus highlight of its entries on touch only', async () => {
   const rule = touchNoFocusFillSelector()
   for (const c of criteria) {
     const classes = c.className.split(/\s+/)
-    expect(classes).toEqual(expect.arrayContaining(['focus:bg-hover', 'touch:focus:bg-transparent']))
+    expect(classes).toEqual(
+      expect.arrayContaining(['focus:bg-hover', 'touch:[&:focus:not(:focus-visible)]:bg-transparent']),
+    )
     c.focus()
     // Its own focus fill replaced postxl's, so the central rule in styles.css does not apply; the class above does.
     expect(c.matches(rule)).toBe(false)
@@ -155,6 +157,10 @@ it('drops the focus highlight of its entries on touch only', async () => {
   const dirs = within(within(menu).getByRole('group', { name: 'Richtung' })).getAllByRole('menuitemradio')
   const off = dirs.find((d) => d.getAttribute('aria-checked') === 'false')!
   expect(off.className.split(/\s+/)).toEqual(
-    expect.arrayContaining(['focus:text-foreground', 'touch:focus:text-muted-foreground', 'focus:bg-transparent']),
+    expect.arrayContaining([
+      'focus:text-foreground',
+      'touch:[&:focus:not(:focus-visible)]:text-muted-foreground',
+      'focus:bg-transparent',
+    ]),
   )
 })
