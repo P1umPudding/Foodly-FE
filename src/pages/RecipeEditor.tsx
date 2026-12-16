@@ -47,19 +47,27 @@ export function RecipeEditor() {
   // detail page, and the route remounts per id), and that null is exactly what keeps autosave switched off.
   const recipeId: RecipeId | null = id ? Number(id) : null
   const isNew = id === undefined
+  // „Kopie erstellen“ (#542): a new recipe that starts as a draft of this one. Nothing reaches the server before
+  // Anlegen, which creates it via POST /recipes/{id}/copy so the source's images are kept without an upload.
+  const [copyOf] = useState(() => (isNew ? copySourceId(location.search) : null))
 
+  // In copy mode `loaded` is the source, not the recipe being edited.
   const {
     status,
     data: loaded,
     error,
     reload,
-  } = useRequest(() => (isNew ? Promise.resolve(null) : foodly.getRecipe(Number(id))), [id])
+  } = useRequest(
+    () => (isNew ? (copyOf === null ? Promise.resolve(null) : foodly.getRecipe(copyOf)) : foodly.getRecipe(Number(id))),
+    [id],
+  )
+  const copySource = copyOf === null ? null : loaded
 
   // A new recipe may start from an import handed over in router state (photo #359, URL #358). Read once: the options
   // to start from elsewhere only show on an editor that started empty.
   const [incoming] = useState(() => (isNew ? readImported(location.state) : null))
   const [draft, setDraft] = useState<Draft | null>(
-    isNew ? (incoming ? draftFromImported(incoming) : emptyDraft()) : null,
+    isNew && copyOf === null ? (incoming ? draftFromImported(incoming) : emptyDraft()) : null,
   )
   // A tag created from a text field (#569) joins the recipe's tags, so the save creates it (editor/tagField.ts).
   const tagField = useMemo(
@@ -90,8 +98,9 @@ export function RecipeEditor() {
       if (incoming?.photoId) releasePhoto(incoming.photoId)
     }
   }, [incoming])
-  // What a new recipe started with: any edit replaces the draft object, so "changed" is a reference check.
-  const [startDraft] = useState(draft)
+  // What a new recipe started with: any edit replaces the draft object, so "changed" is a reference check. A copy
+  // starts once its source has loaded.
+  const [startDraft, setStartDraft] = useState(draft)
   // Sent once with Anlegen (the create body); the editor never edits it, so later saves leave it alone.
   const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(incoming?.nutrition ?? null)
   const [importOpen, setImportOpen] = useState(0)
@@ -152,7 +161,8 @@ export function RecipeEditor() {
     uploads.protect(lastSaved.current)
     discarding.current = false
     setDraft(next)
-  }, [loaded, uploads])
+    if (copyOf !== null) setStartDraft(next)
+  }, [loaded, uploads, copyOf])
 
   useEffect(() => {
     draftRef.current = draft
@@ -198,7 +208,8 @@ export function RecipeEditor() {
     }
   }, [])
 
-  const editable = loaded === null ? true : canEdit(loaded, currentUserId)
+  // Anyone who can read a recipe may copy it.
+  const editable = loaded === null || copyOf !== null ? true : canEdit(loaded, currentUserId)
 
   // `draft !== null` matters: autosave must stay off until the recipe has loaded,
   // otherwise the null -> loaded transition would be saved back as if it were an edit.
@@ -378,20 +389,43 @@ export function RecipeEditor() {
         sendableNutrition(importedNutrition) && draft.sizeMode === 'portions' && draft.sizeNumber !== null
           ? importedNutrition
           : undefined
-      const recipe = await foodly.createRecipe({ ...toCreateRecipe(withPhoto), ...(nutrition && { nutrition }) })
+      const body = toCreateRecipe(withPhoto)
+      // A copy keeps the source's values while they keep their meaning: per portion with a count, else the whole recipe.
+      const copiedNutrition =
+        copySource?.nutrition && (body.sizeNumber !== null) === (copySource.sizeNumber !== null)
+          ? copySource.nutrition
+          : undefined
+      const recipe = copySource
+        ? await foodly.copyRecipe(copySource.id, { ...body, ...(copiedNutrition && { nutrition: copiedNutrition }) })
+        : await foodly.createRecipe({ ...body, ...(nutrition && { nutrition }) })
       lastSaved.current = imageIdsOf(withPhoto)
       // Removed before Anlegen: no recipe holds them.
       uploads.release(lastSaved.current)
       // Also after a failed upload: the recipe exists now, the photo has had its chance.
       if (incoming?.photoId) releasePhoto(incoming.photoId)
       if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
-      // A new recipe can't be given a category yet, so this changes nothing today; keeps the sidebar right once it can.
+      if (copySource) {
+        // Categories are per user and set by the client (#541). Read fresh: the PUT replaces a category's whole list.
+        try {
+          const categories = await foodly.listCategories()
+          await Promise.all(
+            categories
+              .filter((c) => c.recipes.includes(copySource.id))
+              .map((c) => foodly.setCategoryRecipes(c.id, [...c.recipes, recipe.id])),
+          )
+        } catch {
+          toast.error('Kopie angelegt, Kategorien konnten nicht übernommen werden.')
+        }
+      }
+      // A plain new recipe can't be given a category yet, so this changes nothing for it today; keeps the sidebar right
+      // once it can.
       refreshCategories()
       if (hasLocalTags(draft.tags)) refreshTags()
       // replace: Back leads to where the user came from, not to the empty new-recipe editor.
       if (alive.current) void navigate(`/recipes/${recipe.id}`, { replace: true })
     } catch (e) {
-      toast.error(`Rezept konnte nicht angelegt werden: ${errorMessage(e, 'unbekannter Fehler')}`)
+      const what = copySource ? 'Kopie' : 'Rezept'
+      toast.error(`${what} konnte nicht angelegt werden: ${errorMessage(e, 'unbekannter Fehler')}`)
     } finally {
       settle()
       creatingRef.current = false
@@ -503,7 +537,7 @@ export function RecipeEditor() {
               `phone:items-stretch`: the desktop `items-start` would shrink that flow's blocks to their content (#407). */}
           <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
             <div className="flex flex-col gap-[18px] phone:contents">
-              {isNew && incoming === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
+              {isNew && incoming === null && copyOf === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
               <BasicsCard draft={draft} onChange={patch} />
 
               {draft.sections.map((section, i) => (
@@ -623,6 +657,12 @@ export function RecipeEditor() {
       )}
     </Page>
   )
+}
+
+function copySourceId(search: string): RecipeId | null {
+  const id = Number(new URLSearchParams(search).get('copyOf'))
+  // Negative: a recipe created offline, still under its temp id (copyRecipe resolves it).
+  return Number.isInteger(id) && id !== 0 ? id : null
 }
 
 // Ways to start a new recipe from something that already exists. The URL import (#358) goes next to the photo.

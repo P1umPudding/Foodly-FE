@@ -35,7 +35,7 @@ Grundlage für die Broad Runs von Foodly QA (am 1. und 15. jedes Monats). Jede J
 - Zeit-Chips in Schritten starten einen Timer bzw. öffnen das Panel
 - Nährwerte pro Portion/gesamt; Abkürzungen (g, EL …) mit Erklärung; „Meine Notiz“ anlegen, bearbeiten, bleibt nach Neuladen; Kommentare senden und löschen
 - Kein Zugriff (403) und unbekannte ID (404) zeigen einen verständlichen Zustand
-- Quelle als Link; Kopie erstellen (auch mehrfach hintereinander); Löschen mit Dialog (inkl. Fehlerfall); Bearbeiten nur mit Rechten; ungültige ID
+- Quelle als Link; Kopie erstellen (öffnet den Editor als Entwurf, angelegt erst mit „Anlegen“, Verlassen legt nichts an; offline deaktiviert; Handy im ⋯-Menü für alle Rollen); Löschen mit Dialog (inkl. Fehlerfall); Bearbeiten nur mit Rechten; ungültige ID
 
 ## Koch-Modus
 - „Kochen“ öffnet `/recipes/:id/cook` mit gewählter Größe; Schritte vor/zurück, Zutaten je Schritt, Zeit-Chips starten Timer, ✕ beendet zurück zum Rezept

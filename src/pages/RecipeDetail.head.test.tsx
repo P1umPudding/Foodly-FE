@@ -8,6 +8,7 @@ import { NetworkError } from '../api/http'
 import { TimerProvider } from '../timers/TimerProvider'
 import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
+import { setViewport } from '../test/viewport'
 import { redTokens } from '../test/redTokens'
 
 // The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
@@ -373,13 +374,12 @@ describe('RecipeDetail ticks', () => {
 
 describe('RecipeDetail actions', () => {
   // jsdom applies no media queries, so the phone layout is asserted through the `phone:` classes.
-  it('a viewer gets „Kopie erstellen“ on every screen and no pencil', async () => {
+  // On phones „Kopie erstellen“ is in the ⋯ menu for every role (#542, RecipeDetail.clone).
+  it('a viewer gets „Kopie erstellen“ on desktop only and no pencil', async () => {
     renderDetail('/recipes/5', { 5: recipe({ owner: 2, viewers: [1] }) })
     await heading()
 
-    const copy = screen.getByRole('button', { name: 'Kopie erstellen' })
-    expect(classesOf(copy)).toContain('phone:size-10')
-    expect(classesOf(copy)).not.toContain('phone:hidden')
+    expect(classesOf(screen.getByRole('button', { name: 'Kopie erstellen' }))).toContain('phone:hidden')
     expect(screen.queryByRole('link', { name: 'Bearbeiten' })).toBeNull()
   })
 
@@ -390,7 +390,19 @@ describe('RecipeDetail actions', () => {
     expect(classesOf(screen.getByRole('button', { name: 'Kopie erstellen' }))).toContain('phone:hidden')
     const pencil = screen.getByRole('link', { name: 'Bearbeiten' })
     expect(classesOf(pencil)).toContain('phone:size-10')
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+  })
+
+  it('an editor on desktop has no ⋯: leaving is the only extra action', async () => {
+    const width = window.innerWidth
+    setViewport(1280)
+    try {
+      renderDetail('/recipes/5', { 5: recipe({ owner: 2, editors: [1] }) })
+      await heading()
+
+      expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    } finally {
+      setViewport(width)
+    }
   })
 
   // #228: one primary action per screen. Owner + steps = every action present.

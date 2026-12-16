@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockData, mockRequest, CURRENT_USER_ID } from './index'
+import { toCreateRecipe, toDraft } from '../editor/draft'
 import type { CreateRecipe, ImageRef, Recipe } from '../api/protocol'
 
 const input: CreateRecipe = {
@@ -208,7 +209,10 @@ describe('mock write timestamps', () => {
     const original = mockData.recipes.find((r) => r.owner !== CURRENT_USER_ID)
     if (!original) throw new Error('fixture has no foreign recipe')
 
-    const copy = (await mockRequest('recipes.copy', { id: original.id })) as Recipe
+    const copy = (await mockRequest('recipes.copy', {
+      id: original.id,
+      input: toCreateRecipe(toDraft(original)),
+    })) as Recipe
 
     expect(copy.createdAt).toBe('2026-11-13T11:00:00.000+00:00')
     expect(copy.updatedAt).toBe('2026-11-13T11:00:00.000+00:00')

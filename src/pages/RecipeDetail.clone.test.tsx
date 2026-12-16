@@ -1,37 +1,37 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { Recipe } from '../api/protocol'
+import { setViewport } from '../test/viewport'
+
+// #542: „Kopie erstellen“ only opens the editor with a draft of the recipe; nothing is created here.
 
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
-
-const navigate = vi.fn()
-const params = vi.hoisted(() => ({ id: '5' }))
-vi.mock('react-router', () => ({
-  useSearchParams: () => [new URLSearchParams(), vi.fn()],
-  useLocation: () => ({ key: 'default' }),
-  useParams: () => ({ id: params.id }),
-  useNavigate: () => navigate,
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
-}))
-
-// RecipeDetail renders TagText/TagChips (catalog) and an un-provisioned Tooltip
-// (the "Abhaken" toggle) outside of the app root, so both contexts need a stand-in.
-const refreshCategories = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: {}, status: 'ready' }),
-  useRefreshCategories: () => refreshCategories,
+  useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => 1,
   useUsers: () => [],
 }))
 
-function recipe(id: number): Recipe {
+const network = vi.hoisted(() => ({ offline: false }))
+vi.mock('../hooks/useOffline', async (original) => ({
+  ...(await original<typeof import('../hooks/useOffline')>()),
+  useOffline: () => network.offline,
+}))
+
+const OWNER = { owner: 1 }
+const EDITOR = { owner: 2, editors: [1] }
+const VIEWER = { owner: 2, viewers: [1] }
+
+function recipe(over: Partial<Recipe> = {}): Recipe {
   return {
-    id,
+    id: 5,
     owner: 1,
     editors: [],
     viewers: [],
@@ -51,104 +51,93 @@ function recipe(id: number): Recipe {
     mainImage: null,
     images: [],
     sections: [],
+    ...over,
   }
+}
+
+function NewRecipe() {
+  const { search } = useLocation()
+  return <p>editor{search}</p>
+}
+
+async function renderDetail(over: Partial<Recipe>, width = 1280) {
+  setViewport(width)
+  vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(over))
+  const copy = vi.spyOn(foodly, 'copyRecipe')
+  render(
+    <TooltipProvider>
+      <MemoryRouter useTransitions={false} initialEntries={['/recipes/5']}>
+        <Routes>
+          <Route path="/recipes/:id" element={<RecipeDetail />} />
+          <Route path="/recipes/new" element={<NewRecipe />} />
+        </Routes>
+      </MemoryRouter>
+    </TooltipProvider>,
+  )
+  await screen.findByRole('heading', { name: 'Base' })
+  return copy
+}
+
+// Radix opens the menu on keyDown, not on click.
+async function menuItem() {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+  return within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Kopie erstellen' })
 }
 
 afterEach(() => {
   vi.restoreAllMocks()
-  navigate.mockReset()
-  refreshCategories.mockClear()
-  params.id = '5'
+  network.offline = false
 })
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
+describe('RecipeDetail · Kopie erstellen', () => {
+  it.each([
+    ['owner', OWNER],
+    ['editor', EDITOR],
+    ['viewer', VIEWER],
+  ])('opens the editor with a draft of the recipe for the %s, without creating anything', async (_, role) => {
+    const copy = await renderDetail(role)
 
-describe('RecipeDetail clone', () => {
-  it('copies the recipe and navigates to the new one', async () => {
-    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5))
-    vi.spyOn(foodly, 'copyRecipe').mockResolvedValue(recipe(99))
+    fireEvent.click(screen.getByRole('button', { name: 'Kopie erstellen' }))
 
-    render(
-      <TooltipProvider>
-        <RecipeDetail />
-      </TooltipProvider>,
-    )
-    await waitFor(() => screen.getByText('Base'))
-
-    fireEvent.click(screen.getByRole('button', { name: /kopie erstellen/i }))
-
-    await waitFor(() => expect(foodly.copyRecipe).toHaveBeenCalledWith(5))
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/99'))
-    expect(refreshCategories).toHaveBeenCalledTimes(1)
+    await screen.findByText('editor?copyOf=5')
+    expect(copy).not.toHaveBeenCalled()
   })
 
-  it('leaves the categories alone when the copy fails', async () => {
-    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5))
-    vi.spyOn(foodly, 'copyRecipe').mockRejectedValue(new Error('Kaputt'))
+  it.each([
+    ['owner', OWNER],
+    ['editor', EDITOR],
+    ['viewer', VIEWER],
+  ])('sits in the ⋯ menu on phones for the %s', async (_, role) => {
+    await renderDetail(role, 390)
 
-    render(
-      <TooltipProvider>
-        <RecipeDetail />
-      </TooltipProvider>,
-    )
-    await waitFor(() => screen.getByText('Base'))
+    // jsdom applies no media queries: the header icon is hidden on phones by its class.
+    expect(screen.getByRole('button', { name: 'Kopie erstellen' }).className.split(/\s+/)).toContain('phone:hidden')
+    fireEvent.click(await menuItem())
 
-    fireEvent.click(screen.getByRole('button', { name: /kopie erstellen/i }))
-
-    await screen.findByText('Kaputt')
-    expect(refreshCategories).not.toHaveBeenCalled()
+    await screen.findByText('editor?copyOf=5')
   })
 
-  // #453: a slow copy must not pull back someone who has moved on meanwhile.
-  it('stays put when the copy arrives after leaving the page', async () => {
-    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(5))
-    const copy = deferred<Recipe>()
-    vi.spyOn(foodly, 'copyRecipe').mockReturnValue(copy.promise)
+  it('is disabled offline, with the hint', async () => {
+    network.offline = true
+    await renderDetail(VIEWER)
 
-    const { unmount } = render(
-      <TooltipProvider>
-        <RecipeDetail />
-      </TooltipProvider>,
+    const button = screen.getByRole('button', { name: 'Kopie erstellen' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Kopie erstellen ist offline nicht möglich.',
     )
-    await waitFor(() => screen.getByText('Base'))
-    fireEvent.click(screen.getByRole('button', { name: /kopie erstellen/i }))
-    await waitFor(() => expect(foodly.copyRecipe).toHaveBeenCalledWith(5))
-
-    unmount()
-    copy.resolve(recipe(99))
-
-    await waitFor(() => expect(refreshCategories).toHaveBeenCalledTimes(1))
-    expect(navigate).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(screen.queryByText(/^editor/)).toBeNull()
   })
 
-  it('stays on the other recipe when the copy arrives after a switch', async () => {
-    vi.spyOn(foodly, 'getRecipe').mockImplementation((id) => Promise.resolve(recipe(id)))
-    const copy = deferred<Recipe>()
-    vi.spyOn(foodly, 'copyRecipe').mockReturnValue(copy.promise)
+  it('disables the phone menu entry offline', async () => {
+    network.offline = true
+    await renderDetail(OWNER, 390)
 
-    // A fresh element per render: an identical one would let React skip the re-render.
-    const ui = () => (
-      <TooltipProvider>
-        <RecipeDetail />
-      </TooltipProvider>
-    )
-    const { rerender } = render(ui())
-    await waitFor(() => screen.getByText('Base'))
-    fireEvent.click(screen.getByRole('button', { name: /kopie erstellen/i }))
-    await waitFor(() => expect(foodly.copyRecipe).toHaveBeenCalledWith(5))
-
-    params.id = '6'
-    rerender(ui())
-    await waitFor(() => expect(foodly.getRecipe).toHaveBeenCalledWith(6))
-    copy.resolve(recipe(99))
-
-    await waitFor(() => expect(refreshCategories).toHaveBeenCalledTimes(1))
-    expect(navigate).not.toHaveBeenCalled()
+    const item = await menuItem()
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')).toBeTruthy()
+    fireEvent.click(item)
+    expect(screen.queryByText(/^editor/)).toBeNull()
   })
 })

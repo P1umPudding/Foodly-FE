@@ -262,7 +262,7 @@ describe('offline editing (REST)', () => {
     const foodly = await load()
     online = false
     await expect(foodly.uploadImage(new Blob())).rejects.toThrow('Offline nicht möglich')
-    await expect(foodly.copyRecipe(5)).rejects.toThrow('Offline nicht möglich')
+    await expect(foodly.copyRecipe(5, body('x'))).rejects.toThrow('Offline nicht möglich')
   })
 })
 

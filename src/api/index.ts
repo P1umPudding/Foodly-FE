@@ -730,12 +730,14 @@ export const foodly = {
         isTempId(rid) ? m.deleteTempComment(rid, commentId) : live.deleteComment(rid, commentId),
       ),
     ),
-  copyRecipe: async (id: RecipeId): Promise<Recipe> => {
+  // The editor's „Kopie erstellen“ draft (#542): created from `input` with the caller as owner; images of the source
+  // may be reused without uploading them again (#541). Categories are the caller's to set.
+  copyRecipe: async (id: RecipeId, input: CreateRecipe): Promise<Recipe> => {
     requireOnline()
     const source = resolveRecipeId(id)
     return USE_MOCKS
-      ? socket.request<Recipe>('recipes.copy', { id: source })
-      : rest.post<Recipe>(`/recipes/${source}/copy`)
+      ? socket.request<Recipe>('recipes.copy', { id: source, input })
+      : rest.post<Recipe>(`/recipes/${source}/copy`, input)
   },
 
   deleteRecipe: (id: RecipeId): Promise<void> => {
