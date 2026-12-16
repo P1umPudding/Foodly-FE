@@ -364,6 +364,14 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       Object.assign(group, { name, members })
       return structuredClone(group)
     }
+    // Like the backend (#544): only a member leaves; the owner gets 409, anyone else 404.
+    case 'groups.leave': {
+      const group = mockData.groups.find((g) => g.id === id && isMyGroup(g))
+      if (!group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
+      if (group.owner === CURRENT_USER_ID) throw new ApiError('Owner cannot leave', 409, 'CONFLICT', true)
+      group.members = group.members.filter((m) => m !== CURRENT_USER_ID)
+      return undefined
+    }
     case 'groups.delete': {
       mockData.groups.splice(mockData.groups.indexOf(ownGroup(id)), 1)
       return undefined
@@ -431,6 +439,21 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     case 'recipes.delete': {
       const index = mockData.recipes.findIndex((r) => r.id === id)
       if (index === -1) throw new Error(`recipe ${id} not found`)
+      mockData.recipes.splice(index, 1)
+      for (const category of mockData.categories) {
+        category.recipes = category.recipes.filter((r) => r !== id)
+      }
+      return undefined
+    }
+    // Like the backend (#544): editors and viewers leave, the owner gets 409, anyone else 404. The mock store is the
+    // current user's view (every mock recipe is visible to them), so a left recipe leaves the store too.
+    case 'recipes.leave': {
+      const index = mockData.recipes.findIndex((r) => r.id === id)
+      const recipe = mockData.recipes[index]
+      if (!recipe) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
+      if (recipe.owner === CURRENT_USER_ID) throw new ApiError('Owner cannot leave', 409, 'CONFLICT', true)
+      if (!recipe.editors.includes(CURRENT_USER_ID) && !recipe.viewers.includes(CURRENT_USER_ID))
+        throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
       mockData.recipes.splice(index, 1)
       for (const category of mockData.categories) {
         category.recipes = category.recipes.filter((r) => r !== id)

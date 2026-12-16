@@ -81,19 +81,19 @@ describe('RecipeDetail „Offline behalten“', () => {
     expect(screen.queryByRole('button', { name: 'Offline behalten' })).toBeNull()
   })
 
-  it('gives a viewer a „Offline behalten“ toggle instead of an ⋯ with one entry', async () => {
+  it('gives a viewer „Offline behalten“ behind ⋯, next to „Aus meiner Liste entfernen“ (#544)', async () => {
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
     vi.spyOn(foodly.offline, 'isPinned').mockResolvedValue(false)
     const setPinned = vi.spyOn(foodly.offline, 'setPinned').mockResolvedValue()
     const r = recipe({ owner: 2 })
     await renderDetail(r)
 
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    const toggle = screen.getByRole('button', { name: 'Offline behalten' })
-    await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'))
-    fireEvent.click(toggle)
+    expect(screen.queryByRole('button', { name: 'Offline behalten' })).toBeNull()
+    openMenu()
+    const item = await screen.findByRole('menuitemcheckbox', { name: 'Offline behalten' })
+    expect(screen.getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })).toBeTruthy()
+    fireEvent.click(item)
     expect(setPinned).toHaveBeenCalledWith(r, true)
-    await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'))
   })
 
   it("pins the recipe from the owner's ⋯ menu, next to „Löschen“", async () => {

@@ -15,7 +15,7 @@ const expected = (c: (typeof combos)[number]) =>
     !c.isDesktop && 'check',
     !c.isDesktop && c.wakeSupported && 'wake',
     c.offlineEnabled && 'offline',
-    c.owner && 'delete',
+    c.owner ? 'delete' : 'leave',
   ].filter(Boolean)
 
 describe('recipeMenuActions', () => {
@@ -25,10 +25,8 @@ describe('recipeMenuActions', () => {
 
   it.each([
     [{ isDesktop: true, owner: true, offlineEnabled: false, wakeSupported: true }, ['delete']],
-    [{ isDesktop: true, owner: false, offlineEnabled: true, wakeSupported: true }, ['offline']],
-    [{ isDesktop: false, owner: false, offlineEnabled: false, wakeSupported: false }, ['check']],
-    [{ isDesktop: true, owner: false, offlineEnabled: false, wakeSupported: true }, []],
-  ])('leaves a single action (or none) for %o', (c, actions) => {
+    [{ isDesktop: true, owner: false, offlineEnabled: false, wakeSupported: true }, ['leave']],
+  ])('leaves a single action for %o', (c, actions) => {
     expect(recipeMenuActions(c)).toEqual(actions)
   })
 })

@@ -1,11 +1,11 @@
 // One group (#481): head like the category page, the members as an avatar row, and the group's recipes — those shared
 // with every person of the group (F1 a, `filters.group`), listed like on the category page. Only the owner edits or
-// deletes the group. Unknown or not mine → NotFound.
+// deletes the group; a member can leave it (#544). Unknown or not mine → NotFound.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Avatar, AvatarFallback, AvatarImage, Button } from '@postxl/ui-components'
+import { Avatar, AvatarFallback, AvatarImage, Button, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
+import { LogOut, Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
 import { foodly } from '../api'
 import { userImageSrc } from '../api/assets'
 import type { Group, UserId } from '../api/protocol'
@@ -13,6 +13,7 @@ import { canViewRecipe, groupMemberIds } from '../api/views'
 import { useCategories, useCurrentUserId, useUsers } from '../catalog/CatalogProvider'
 import { DeleteGroupDialog } from '../components/group/DeleteGroupDialog'
 import { GroupEditDialog } from '../components/group/GroupEditDialog'
+import { LeaveGroupDialog } from '../components/group/LeaveGroupDialog'
 import { memberCount } from '../components/group/GroupRows'
 import { DesktopListOptions } from '../components/list/DesktopListOptions'
 import { ListSkeleton, LoadMoreSkeleton } from '../components/list/ListSkeleton'
@@ -40,6 +41,7 @@ import { userErrorText } from '../lib/errorMessage'
 import { NotFound } from './NotFound'
 
 const MAX_AVATARS = 8
+type DialogKind = 'edit' | 'delete' | 'leave'
 const recipeCount = (n: number) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`
 
 function GroupPageSkeleton() {
@@ -113,17 +115,18 @@ function GroupHead({
 }) {
   const isDesktop = useIsDesktop()
   const navigate = useNavigate()
-  // Editing and deleting need the server.
+  // Editing, deleting and leaving need the server.
   const offline = useOffline()
   const offlineHintId = useId()
   const isOwner = me !== null && group.owner === me
+  const isMember = me !== null && !isOwner
   const members = groupMemberIds(group)
 
   // `key` is new per opening: the dialog starts from the group as it is now.
-  const [dialog, setDialog] = useState<{ kind: 'edit' | 'delete'; open: boolean; key: number } | null>(null)
+  const [dialog, setDialog] = useState<{ kind: DialogKind; open: boolean; key: number } | null>(null)
   const openings = useRef(0)
   const returnFocus = useRef<HTMLButtonElement | null>(null)
-  const openDialog = (kind: 'edit' | 'delete', opener: HTMLButtonElement | null) => {
+  const openDialog = (kind: DialogKind, opener: HTMLButtonElement | null) => {
     returnFocus.current = opener
     setDialog({ kind, open: true, key: ++openings.current })
   }
@@ -152,6 +155,11 @@ function GroupHead({
           {isOwner && offline && (
             <p id={offlineHintId} className="text-sm text-muted-foreground">
               Bearbeiten und Löschen sind offline nicht möglich.
+            </p>
+          )}
+          {isMember && offline && (
+            <p id={offlineHintId} className="text-sm text-muted-foreground">
+              Verlassen ist offline nicht möglich.
             </p>
           )}
         </div>
@@ -218,6 +226,29 @@ function GroupHead({
           </Tooltip>
         </HeaderActions>
       )}
+      {isMember && (
+        <HeaderActions>
+          {/* A single action, so its own button, not an ⋯ (design.md §3, #520). */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <TriggerButton
+                variant="ghost"
+                size="icon"
+                aria-label="Gruppe verlassen"
+                aria-disabled={offline || undefined}
+                aria-describedby={offline ? offlineHintId : undefined}
+                onClick={(e) => {
+                  if (!offline) openDialog('leave', e.currentTarget)
+                }}
+                className="phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
+              >
+                <LogOut aria-hidden className="size-4" />
+              </TriggerButton>
+            </TooltipTrigger>
+            <TooltipContent>Gruppe verlassen</TooltipContent>
+          </Tooltip>
+        </HeaderActions>
+      )}
 
       {dialog?.kind === 'edit' && me !== null && (
         <GroupEditDialog
@@ -238,6 +269,20 @@ function GroupHead({
           group={group}
           // replace: Back must not lead to the deleted group's NotFound.
           onDeleted={() => void navigate('/', { replace: true })}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'leave' && (
+        <LeaveGroupDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          group={group}
+          onLeft={() => {
+            toast.success('Gruppe verlassen')
+            // replace: Back must not lead to the left group's NotFound.
+            void navigate('/groups', { replace: true })
+          }}
           onCloseAutoFocus={restoreFocus}
         />
       )}

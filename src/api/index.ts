@@ -380,6 +380,10 @@ async function upload(): Promise<boolean> {
   return flushQueue(userId, uploadDeps)
 }
 
+function alreadyLeft(e: unknown): void {
+  if (!(e instanceof ApiError && e.status === 404)) throw e
+}
+
 // Image upload, copy and category changes aren't queued (#356): offline they fail with a clear message.
 function requireOnline(): void {
   if (isOffline()) throw new Error('Offline nicht möglich')
@@ -740,6 +744,18 @@ export const foodly = {
     )
   },
 
+  // An editor or viewer leaves the share (#544). Not queued: leaving needs the server. A 404 means the user is already out
+  // (another tab, a double click), which is the goal, so it counts as success.
+  leaveRecipe: async (id: RecipeId): Promise<void> => {
+    requireOnline()
+    await (USE_MOCKS ? socket.request<void>('recipes.leave', { id }) : rest.del(`/recipes/${id}/members/me`)).catch(
+      alreadyLeft,
+    )
+    // Awaited: the list the user lands on must not still find the recipe in the offline store. The pin goes with it.
+    const userId = currentUserId()
+    if (userId !== null) await removeCachedRecipe(userId, id).catch(ignore)
+  },
+
   // Most used first (own use, then all, #568): the order the tag picker suggests in.
   listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags).then(withQueuedTags),
 
@@ -836,6 +852,13 @@ export const foodly = {
   updateGroup: async (id: GroupId, input: Partial<GroupInput>): Promise<Group> => {
     requireOnline()
     return USE_MOCKS ? socket.request<Group>('groups.update', { id, input }) : rest.put<Group>(`/groups/${id}`, input)
+  },
+  // A member leaves (#544); like deleting, recipe access stays. 404 (already out) counts as success.
+  leaveGroup: async (id: GroupId): Promise<void> => {
+    requireOnline()
+    await (USE_MOCKS ? socket.request<void>('groups.leave', { id }) : rest.del(`/groups/${id}/members/me`)).catch(
+      alreadyLeft,
+    )
   },
   // Recipe access stays: whoever got a recipe through the group keeps it.
   deleteGroup: async (id: GroupId): Promise<void> => {

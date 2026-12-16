@@ -170,17 +170,18 @@ describe('RecipeDetail on phones (#301)', () => {
   it.each([
     ['editor', EDITOR],
     ['viewer', VIEWER],
-  ])('gives the %s without Wake Lock a „Zutaten abhaken“ toggle instead of ⋯ (#520)', async (_role, over) => {
-    await renderDetail(over)
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    // The first is the header's; the action row's (hidden on phones by CSS) follows.
-    const [header, row] = screen.getAllByRole('button', { name: 'Zutaten abhaken' })
-    expect(header.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(header)
-    expect(header.getAttribute('aria-pressed')).toBe('true')
-    expect(row.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
-  })
+  ])(
+    'gives the %s without Wake Lock „Zutaten abhaken“ and „Aus meiner Liste entfernen“ behind ⋯ (#520, #544)',
+    async (_role, over) => {
+      await renderDetail(over)
+      const menu = await openMenu()
+      const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
+      expect(menu.getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })).toBeTruthy()
+      fireEvent.click(item)
+      expect(rowToggle('Zutaten abhaken').getAttribute('aria-pressed')).toBe('true')
+      expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+    },
+  )
 
   it.each(['Enter', ' '])('switches a toggle item by keyboard (%j) and keeps the menu open', async (key) => {
     stubWakeLock()

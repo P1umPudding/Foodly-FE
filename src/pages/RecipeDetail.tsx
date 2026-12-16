@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   ChefHat,
@@ -10,6 +10,7 @@ import {
   Pencil,
   Pin,
   Trash2,
+  UserMinus,
   Users,
 } from 'lucide-react'
 import {
@@ -21,6 +22,7 @@ import {
   DropdownMenuTrigger,
   buttonVariants,
   cn,
+  toast,
 } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { Skeleton } from '../components/Skeleton'
@@ -31,7 +33,7 @@ import { errorMessage } from '../lib/errorMessage'
 import { useRequest } from '../hooks/useRequest'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useWakeLock } from '../hooks/useWakeLock'
-import { useOfflineConflicts, useOfflineEnabled } from '../hooks/useOffline'
+import { useOffline, useOfflineConflicts, useOfflineEnabled } from '../hooks/useOffline'
 import { useRecipePin } from '../components/recipe/useRecipePin'
 import { canEdit, isOwner } from '../editor/access'
 import { useCurrentUserId, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
@@ -46,6 +48,7 @@ import { WakeLockToggle } from '../components/WakeLockToggle'
 import { CompactToggle } from '../components/CompactToggle'
 import { RecipeHero, RecipeImages } from '../components/recipe/RecipeImages'
 import { DeleteRecipeDialog } from '../components/recipe/DeleteRecipeDialog'
+import { LeaveRecipeDialog } from '../components/recipe/LeaveRecipeDialog'
 import { recipeMenuActions } from '../components/recipe/recipeActions'
 import { ToggleMenuItem } from '../components/ToggleMenuItem'
 import { HeaderActions, HeaderCrumbName } from '../components/shell/PageHeader'
@@ -102,8 +105,12 @@ export function RecipeDetail() {
   const [cloning, setCloning] = useState(false)
   const [cloneError, setCloneError] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [leaveOpen, setLeaveOpen] = useState(false)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
-  const openingDelete = useRef(false)
+  const openingDialog = useRef(false)
+  // Leaving the share needs the server (#544).
+  const offline = useOffline()
+  const leaveOfflineHintId = useId()
   // Bumped per clone attempt, on every recipe switch and on leaving the page, so a late result of an outdated clone is
   // ignored: a failure shows nothing, a success doesn't pull the user to the copy (#453).
   const cloneAttempt = useRef(0)
@@ -237,7 +244,8 @@ export function RecipeDetail() {
               </Tooltip>
             )}
             {/* An ⋯ only from two entries on (design.md §3, #520): a single action stands as its own icon button. Löschen
-                isn't in the mockup's header; it sits behind ⋯ unless it is the only entry. On phones ⋯ also takes the
+                (owner) or „Aus meiner Liste entfernen“ (everyone else, #544) is always there, so the single entry is
+                one of those two. Löschen isn't in the mockup's header; it sits behind ⋯ unless it is the only entry. On phones ⋯ also takes the
                 action row's two toggles (#301). One element for both layouts, so an open menu survives a resize
                 across the breakpoint; one that falls to a single entry closes. */}
             {menuActions.length === 1 && menuActions[0] === 'delete' && (
@@ -257,15 +265,26 @@ export function RecipeDetail() {
                 <TooltipContent>Rezept löschen</TooltipContent>
               </Tooltip>
             )}
-            {menuActions.length === 1 && menuActions[0] === 'offline' && (
-              <HeaderToggle pressed={pinned} onClick={() => setPinned(!pinned)} label="Offline behalten">
-                <Pin className="size-4" />
-              </HeaderToggle>
-            )}
-            {menuActions.length === 1 && menuActions[0] === 'check' && (
-              <HeaderToggle pressed={checkable} onClick={() => setCheckable(!checkable)} label="Zutaten abhaken">
-                <ListChecks className="size-4" />
-              </HeaderToggle>
+            {menuActions.length === 1 && menuActions[0] === 'leave' && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <TriggerButton
+                    ref={actionsTrigger}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Aus meiner Liste entfernen"
+                    aria-disabled={offline || undefined}
+                    aria-describedby={offline ? leaveOfflineHintId : undefined}
+                    onClick={() => {
+                      if (!offline) setLeaveOpen(true)
+                    }}
+                    className="phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
+                  >
+                    <UserMinus className="size-4" />
+                  </TriggerButton>
+                </TooltipTrigger>
+                <TooltipContent>Aus meiner Liste entfernen</TooltipContent>
+              </Tooltip>
             )}
             {menuActions.length >= 2 && (
               <DropdownMenu modal={false}>
@@ -291,8 +310,8 @@ export function RecipeDetail() {
                 <DropdownMenuContent
                   align="end"
                   onCloseAutoFocus={(e) => {
-                    if (openingDelete.current) e.preventDefault()
-                    openingDelete.current = false
+                    if (openingDialog.current) e.preventDefault()
+                    openingDialog.current = false
                   }}
                 >
                   {menuActions.includes('check') && (
@@ -318,6 +337,24 @@ export function RecipeDetail() {
                       Offline behalten
                     </ToggleMenuItem>
                   )}
+                  {menuActions.includes('leave') && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        className="gap-2"
+                        disabled={offline}
+                        aria-describedby={offline ? leaveOfflineHintId : undefined}
+                        onSelect={() => {
+                          openingDialog.current = true
+                          setLeaveOpen(true)
+                        }}
+                      >
+                        <UserMinus className="size-4" />
+                        Aus meiner Liste entfernen
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   {menuActions.includes('delete') && (
                     <>
                       <DropdownMenuSeparator />
@@ -325,7 +362,7 @@ export function RecipeDetail() {
                         variant="destructive"
                         className="gap-2"
                         onSelect={() => {
-                          openingDelete.current = true
+                          openingDialog.current = true
                           setDeleteOpen(true)
                         }}
                       >
@@ -338,6 +375,30 @@ export function RecipeDetail() {
               </DropdownMenu>
             )}
           </HeaderActions>
+          {offline && menuActions.includes('leave') && (
+            <p id={leaveOfflineHintId} className="sr-only">
+              Aus deiner Liste entfernen ist offline nicht möglich.
+            </p>
+          )}
+          {!owner && (
+            <LeaveRecipeDialog
+              open={leaveOpen}
+              onOpenChange={setLeaveOpen}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault()
+                actionsTrigger.current?.focus()
+              }}
+              recipeId={recipe.id}
+              name={plainName}
+              owner={recipe.owner}
+              // replace: Back must not lead to a recipe the user no longer has access to.
+              onLeft={() => {
+                toast.success('Aus deiner Liste entfernt')
+                refreshCategories()
+                void navigate('/recipes', { replace: true })
+              }}
+            />
+          )}
           {owner && (
             <DeleteRecipeDialog
               open={deleteOpen}
@@ -560,38 +621,6 @@ export function RecipeDetail() {
         </article>
       )}
     </Page>
-  )
-}
-
-// A single on/off action in the header, where it stands in for an ⋯ with one entry (#520). Ghost like the other
-// header icons; "on" is the accent surface, keyed on aria-pressed (see CompactToggle).
-function HeaderToggle({
-  pressed,
-  onClick,
-  label,
-  children,
-}: {
-  pressed: boolean
-  onClick: () => void
-  label: string
-  children: ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <TriggerButton
-          variant="ghost"
-          size="icon"
-          aria-pressed={pressed}
-          aria-label={label}
-          onClick={onClick}
-          className="phone:size-10 aria-pressed:bg-accent aria-pressed:text-foreground"
-        >
-          {children}
-        </TriggerButton>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   )
 }
 
