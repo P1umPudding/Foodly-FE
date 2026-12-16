@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider, toast } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ImageManager } from './ImageManager'
@@ -276,6 +276,202 @@ describe('ImageManager', () => {
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ mainImage: ref(3), images: [ref(1), ref(2)] }))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  describe('drag & drop by touch (narrow viewport)', () => {
+    // jsdom has no layout: a 320 px wide phone column, the Titelbild 320 × 240 on top, the thumbnails (and the "+"
+    // tile) 77 px squares in the row below, 3 px apart.
+    const HERO = { left: 0, top: 0, width: 320, height: 240 }
+    // The sensor swallows clicks for 50 ms after a drag ends; the next test's clicks must not land in that window.
+    afterEach(() => new Promise((r) => setTimeout(r, 60)))
+    const thumb = (i: number) => ({ left: (i - 1) * 80, top: 246, width: 77, height: 77 })
+    const center = (r: { left: number; top: number; width: number; height: number }) => ({
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2,
+    })
+
+    function layout() {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const grid = this.parentElement
+        const i = grid?.hasAttribute('data-no-rubber-band') ? [...grid.children].indexOf(this) : -1
+        // The overlay's content sits where dnd-kit placed the overlay (its transform aside, as in a browser measure).
+        const overlay = this.parentElement?.style.position === 'fixed' ? this.parentElement.style : null
+        const px = (v: string | undefined) => parseFloat(v ?? '0')
+        const r =
+          i === 0
+            ? HERO
+            : i > 0
+              ? thumb(i)
+              : overlay
+                ? { left: px(overlay.left), top: px(overlay.top), width: px(overlay.width), height: px(overlay.height) }
+                : { left: 0, top: 0, width: 0, height: 0 }
+        const { left, top, width, height } = r
+        return {
+          left,
+          top,
+          width,
+          height,
+          x: left,
+          y: top,
+          right: left + width,
+          bottom: top + height,
+          toJSON: () => ({}),
+        }
+      })
+    }
+
+    const tile = (name: string) => screen.getByRole('button', { name }).parentElement as HTMLElement
+    const point = (at: { clientX: number; clientY: number }) => ({ touches: [at], changedTouches: [at] })
+
+    // Long press (TouchSensor: 250 ms), then move to `to`.
+    async function pickUp(name: string, from: { clientX: number; clientY: number }, to: typeof from) {
+      const button = screen.getByRole('button', { name })
+      fireEvent.touchStart(button, point(from))
+      await act(() => new Promise((r) => setTimeout(r, 300)))
+      fireEvent.touchMove(button, point({ clientX: from.clientX + 1, clientY: from.clientY + 1 }))
+      fireEvent.touchMove(button, point(to))
+      await waitFor(() => expect(document.querySelectorAll('[data-drag-card]')).toHaveLength(1))
+      return (at: typeof from) => fireEvent.touchEnd(button, point(at))
+    }
+
+    const card = () => document.querySelector<HTMLElement>('[data-drag-card]')!
+    const transformed = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-no-rubber-band] > div')].filter((t) => t.style.transform)
+    const marked = () => [...document.querySelectorAll('[data-drop-target]')].map((m) => m.parentElement)
+
+    it('thumbnail on the Titelbild: one card at the Titelbild size, nothing else moves, the slot is framed', async () => {
+      layout()
+      const onChange = setup(vi.fn(), ref(1), [ref(2)])
+      const original = tile('Bild 2')
+      const hero = tile('Titelbild')
+
+      const drop = await pickUp('Bild 2', center(thumb(1)), center(HERO))
+
+      await waitFor(() => expect(card().style.width).toBe('320px'))
+      expect(card().style.height).toBe('240px')
+      // Grabbed in the middle, the card grows around the finger.
+      expect([card().style.left, card().style.top]).toEqual(['-121.5px', '-81.5px'])
+      expect(document.querySelectorAll('[data-drag-card] img')).toHaveLength(1)
+      expect(transformed()).toEqual([])
+      expect(marked()).toEqual([hero])
+      expect(screen.getByRole('button', { name: 'Bild 2' }).className).toContain('opacity-30')
+      expect(original.className).toContain('aspect-square')
+
+      drop(center(HERO))
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ mainImage: ref(2), images: [ref(1)] }))
+    })
+
+    it('Titelbild on a thumbnail: the card takes the thumbnail size and the drop swaps them in order', async () => {
+      layout()
+      const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3)])
+
+      const drop = await pickUp('Titelbild', center(HERO), center(thumb(2)))
+
+      await waitFor(() => expect(card().style.width).toBe('77px'))
+      expect(card().style.height).toBe('77px')
+      expect([card().style.left, card().style.top]).toEqual(['121.5px', '81.5px'])
+      expect(transformed()).toEqual([])
+      expect(marked()).toEqual([tile('Bild 3')])
+
+      drop(center(thumb(2)))
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ mainImage: ref(2), images: [ref(3), ref(1)] }))
+    })
+
+    it('thumbnail on a thumbnail: only the row slides, unscaled; the placeholder is the framed target', async () => {
+      layout()
+      const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3), ref(4)])
+      const original = tile('Bild 4')
+
+      const drop = await pickUp('Bild 4', center(thumb(3)), center(thumb(1)))
+
+      await waitFor(() => expect(transformed()).toHaveLength(3))
+      expect(card().style.width).toBe('77px')
+      expect(transformed()).not.toContain(tile('Titelbild'))
+      for (const t of transformed()) expect(t.style.transform).toContain('scaleX(1) scaleY(1)')
+      expect(marked()).toEqual([original])
+
+      drop(center(thumb(1)))
+      await waitFor(() =>
+        expect(onChange).toHaveBeenCalledWith({ mainImage: ref(1), images: [ref(4), ref(2), ref(3)] }),
+      )
+    })
+
+    it('let go outside the images: nothing changes', async () => {
+      layout()
+      const onChange = setup(vi.fn(), ref(1), [ref(2)])
+      const outside = { clientX: 160, clientY: 600 }
+
+      const drop = await pickUp('Bild 2', center(thumb(1)), outside)
+
+      await waitFor(() => expect(marked()).toEqual([]))
+      // Over no slot the card keeps the dragged tile's size (it fills the overlay).
+      expect(card().style.width).toBe('')
+      drop(outside)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Bild 2' }).className).not.toContain('opacity-30'))
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('Escape cancels: nothing changes', async () => {
+      layout()
+      const onChange = setup(vi.fn(), ref(1), [ref(2)])
+
+      await pickUp('Bild 2', center(thumb(1)), center(HERO))
+      fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Bild 2' }).className).not.toContain('opacity-30'))
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('by keyboard the card, the frame and the drop all go to the slot the arrow chose', async () => {
+      layout()
+      const onChange = setup(vi.fn(), ref(1), [ref(2), ref(3), ref(4)])
+      const hero = screen.getByRole('button', { name: 'Titelbild' })
+      hero.focus()
+      const key = (code: string, k: string) => fireEvent.keyDown(document.activeElement ?? hero, { code, key: k })
+
+      key('Space', ' ')
+      await new Promise((r) => setTimeout(r, 0))
+      key('ArrowDown', 'ArrowDown')
+
+      // dnd-kit's arrow picks the thumbnail by its corners (here Bild 4) and puts the overlay's top-left on it; the card
+      // shrinks from that corner.
+      await waitFor(() => expect(marked()).toEqual([tile('Bild 4')]))
+      const overlay = card().parentElement?.parentElement
+      expect(overlay?.style.transform).toContain(`translate3d(${thumb(3).left}px, ${thumb(3).top}px`)
+      expect([card().style.left, card().style.top, card().style.width]).toEqual(['0px', '0px', '77px'])
+
+      key('Space', ' ')
+      await waitFor(() =>
+        expect(onChange).toHaveBeenCalledWith({ mainImage: ref(2), images: [ref(3), ref(4), ref(1)] }),
+      )
+    })
+
+    it('reduced motion: the card changes size without a transition', async () => {
+      layout()
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query }))
+      try {
+        setup(vi.fn(), ref(1), [ref(2)])
+
+        const drop = await pickUp('Bild 2', center(thumb(1)), center(HERO))
+
+        await waitFor(() => expect(card().style.width).toBe('320px'))
+        expect(card().className).not.toContain('transition')
+        expect(card().parentElement?.parentElement?.style.transition).toBe('none')
+        drop(center(HERO))
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('with motion the size change is animated', async () => {
+      layout()
+      setup(vi.fn(), ref(1), [ref(2)])
+
+      const drop = await pickUp('Bild 2', center(thumb(1)), center(HERO))
+
+      expect(card().className).toContain('duration-150')
+      drop(center(HERO))
+    })
   })
 
   it('a disabled manager takes no uploads', () => {
