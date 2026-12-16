@@ -229,6 +229,15 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 - **Statusleiste:** Die Symbole folgen dem aufgelösten Theme (dunkel → helle Symbole), auch bei „System“ und einem
   Wechsel im OS. Keine Hintergrundfarbe, das Layout bleibt Edge-to-Edge.
 
+## Release-APK (Android, #560)
+
+Jeder Deploy aus `production` baut eine signierte Release-APK gegen das produktive Backend und legt sie unter
+`https://foodly.kolja-kempe.com/app/foodly.apk` ab, dazu `/app/version.json` (Version, Commit, sha256). Gebaut wird mit
+`scripts/build-apk.sh` (JDK 21, Android-SDK), `versionCode` ist die Commit-Anzahl, `versionName` `JJJJ.MM.TT-<kurz-sha>`.
+Alle Releases sind mit demselben Schlüssel (Alias `foodly`, bei Kolja) signiert, sonst lässt Android kein Update zu.
+Debug-Builds (`npm run cap:sync`, Android Studio) bleiben bei `versionCode` 1 und „1.0“. Ablauf, Secrets, lokaler Bau
+und Workflow: [`deployment.md`](deployment.md), Abschnitt 7.
+
 ## Prüfliste
 
 Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iOS:
