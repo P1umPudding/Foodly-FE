@@ -58,7 +58,7 @@ bestehenden `DropdownMenu`-Muster ergänzt, nichts umgebaut.
 - `recipeMenuActions` bekommt die Aktion `'leave'` für Nicht-Owner (`!owner`), Reihenfolge nach `'offline'`
   (Owner hat `'delete'`, beide schließen sich aus).
 - Im ⋯ (ab zwei Einträgen): Trenner, dann `DropdownMenuItem` „Aus meiner Liste entfernen“ mit `UserMinus`
-  (`variant="destructive"`, wie „Löschen“). Offline `disabled` mit `aria-describedby` auf einen `sr-only`-Hinweis
+  (`variant="destructive"`, wie „Löschen“). Offline `aria-disabled` (nicht `disabled`, sonst überspringt die Tastatur den Eintrag) mit `aria-describedby` auf einen sichtbaren Hinweis unter dem Kopf
   „Aus deiner Liste entfernen ist offline nicht möglich.“ (derselbe Hinweis beschreibt den Einzel-Button).
 - Als einzige Aktion (Desktop, Offline-Modus aus): Icon-Button `UserMinus`, Tooltip/`aria-label`
   „Aus meiner Liste entfernen“, Hover rot wie „Rezept löschen“; offline `aria-disabled`.

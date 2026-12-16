@@ -94,6 +94,11 @@ describe('RecipeDetail „Offline behalten“', () => {
     expect(screen.getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })).toBeTruthy()
     fireEvent.click(item)
     expect(setPinned).toHaveBeenCalledWith(r, true)
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemcheckbox', { name: 'Offline behalten' }).getAttribute('aria-checked')).toBe(
+        'true',
+      ),
+    )
   })
 
   it("pins the recipe from the owner's ⋯ menu, next to „Löschen“", async () => {

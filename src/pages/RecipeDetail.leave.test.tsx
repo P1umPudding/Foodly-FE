@@ -1,5 +1,5 @@
 // „Aus meiner Liste entfernen“ (#544): editors and viewers take a shared recipe off their list, the owner never sees it.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetail } from './RecipeDetail'
@@ -27,11 +27,31 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useUsers: (ids: number[]) => (ids.includes(2) ? [{ id: 2, name: 'Mara', profilePicture: null }] : []),
 }))
 
-const network = vi.hoisted(() => ({ offline: false }))
-vi.mock('../hooks/useOffline', async (original) => ({
-  ...(await original<typeof import('../hooks/useOffline')>()),
-  useOffline: () => network.offline,
-}))
+// A small store, so a connection dropping while a dialog is open re-renders like the real hook.
+const network = vi.hoisted(() => {
+  const listeners = new Set<() => void>()
+  let offline = false
+  return {
+    get offline() {
+      return offline
+    },
+    set offline(next: boolean) {
+      offline = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  }
+})
+vi.mock('../hooks/useOffline', async (original) => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    ...(await original<typeof import('../hooks/useOffline')>()),
+    useOffline: () => useSyncExternalStore(network.subscribe, () => network.offline),
+  }
+})
 
 const toast = vi.hoisted(() => ({ success: vi.fn() }))
 vi.mock('@postxl/ui-components', async (original) => ({
@@ -172,5 +192,21 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })
     expect(item.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')).toBeTruthy()
+    fireEvent.click(item)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('holds the confirm of a dialog opened online once the connection drops', async () => {
+    const leave = vi.spyOn(foodly, 'leaveRecipe').mockResolvedValue()
+    await renderDetail(recipe())
+    await openDialog()
+    act(() => {
+      network.offline = true
+    })
+    const confirm = screen.getByRole('button', { name: 'Entfernen' })
+    expect(confirm.getAttribute('aria-disabled')).toBe('true')
+    screen.getByText('Entfernen ist offline nicht möglich.')
+    fireEvent.click(confirm)
+    expect(leave).not.toHaveBeenCalled()
   })
 })

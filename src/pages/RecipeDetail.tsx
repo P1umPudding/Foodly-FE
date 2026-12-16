@@ -278,7 +278,7 @@ export function RecipeDetail() {
                     onClick={() => {
                       if (!offline) setLeaveOpen(true)
                     }}
-                    className="phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
+                    className="phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
                   >
                     <UserMinus className="size-4" />
                   </TriggerButton>
@@ -342,10 +342,13 @@ export function RecipeDetail() {
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"
-                        className="gap-2"
-                        disabled={offline}
+                        // aria-disabled, not disabled: a disabled entry is skipped by the keyboard, so its hint
+                        // would never be read.
+                        className="gap-2 aria-disabled:opacity-50"
+                        aria-disabled={offline || undefined}
                         aria-describedby={offline ? leaveOfflineHintId : undefined}
                         onSelect={() => {
+                          if (offline) return
                           openingDialog.current = true
                           setLeaveOpen(true)
                         }}
@@ -376,7 +379,7 @@ export function RecipeDetail() {
             )}
           </HeaderActions>
           {offline && menuActions.includes('leave') && (
-            <p id={leaveOfflineHintId} className="sr-only">
+            <p id={leaveOfflineHintId} className="mb-4 text-sm text-muted-foreground">
               Aus deiner Liste entfernen ist offline nicht möglich.
             </p>
           )}
