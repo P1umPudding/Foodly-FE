@@ -423,3 +423,7 @@ Angelegt 2026-11-18:
 
 - B17 → [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28)
 - B18 → [#29](https://github.com/klassenserver7b/Foodly-backend/issues/29)
+
+Angelegt 2026-12-16 (Fork, als FE-Issue mit Label `backend`):
+
+- Planer → #658 (entsperrt #673), Einkaufslisten → #659 (Phase 11). Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.

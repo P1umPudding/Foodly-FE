@@ -17,3 +17,16 @@ Befunde sammelt das Issue „Gerätetest Phase 7: Befunde“.
    Tippen öffnet das Timer-Panel; im Vordergrund klingelt nur der In-App-Alarm.
 5. Berechtigung ablehnen → Hinweis im Panel; Android 14+: Hinweis „verspäten“, Knopf öffnet die Einstellung.
 6. Sobald ein Backend erreichbar ist (REST-Build): anmelden, App beenden, neu starten → weiter angemeldet.
+
+## Phase 10 — Planer (nach #663–#673)
+
+Spec: `docs/superpowers/specs/2026-12-16-planer-einkauf-design.md`. Gruppenregel und Offline erst nach #673 (echtes Backend statt Stub).
+
+1. **Handy:** Tab „Planer“ → aktuelle Woche, Scroll zu heute → bei „+ Abend“ ein Rezept einplanen → es erscheint → antippen → verschieben auf morgen → löschen.
+2. **Desktop:** Woche → Monat → einen Tag anklicken → Woche mit diesem Tag → zurück zum Monat.
+3. **Gruppenplan:** Filter auf eine Gruppe → ein Rezept einplanen, das nicht mit der Gruppe geteilt ist → Meldung erscheint. Ein geteiltes Rezept → Erfolg. Ein zweiter Nutzer der Gruppe sieht den Eintrag nach Resume bzw. Fokus.
+4. **Rezept-Detail:** „Einplanen“ → Toast → „Ansehen“ öffnet die Woche mit diesem Tag.
+5. **Start:** Mit Einträgen für heute erscheint „Heute geplant“ über „Zuletzt bearbeitet“. Ohne Einträge fehlt der Abschnitt.
+6. **Woche kopieren:** in die nächste Woche kopieren, der Toast nennt die Anzahl.
+7. **Navigation Handy:** Profil → Gruppen → eine Gruppe → Zurück → Gruppen → Zurück → Profil.
+8. **Offline (erst nach P10, solange der Stub aktiv ist, lädt der Planer offline aus localStorage):** Einplanen ist deaktiviert, die Planer-Seite zeigt den Fehler mit „Erneut versuchen“.
