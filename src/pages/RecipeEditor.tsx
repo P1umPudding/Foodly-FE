@@ -23,6 +23,7 @@ import { useAutosave } from '../editor/useAutosave'
 import { UploadCleanup, imageIdsOf } from '../editor/uploadCleanup'
 import { BasicsCard } from '../components/editor/BasicsCard'
 import { CategoryField } from '../components/editor/CategoryField'
+import { KeyboardBar } from '../components/editor/KeyboardBar'
 import { EditorSidebar, type ImageImport } from '../components/editor/EditorSidebar'
 import { SectionEditor } from '../components/editor/SectionEditor'
 import { SaveStatusIndicator } from '../components/editor/SaveStatus'
@@ -689,6 +690,8 @@ export function RecipeEditor() {
       {importOpen > 0 && (
         <ImportRecipeDialog key={importOpen} open onClose={() => setImportOpen(0)} onImported={onImported} />
       )}
+      {/* Touch: „Tag einfügen“ over the keyboard while a text field is focused (#642). */}
+      <KeyboardBar />
     </Page>
   )
 }

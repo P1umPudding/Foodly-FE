@@ -5,7 +5,7 @@
 // instead: it would also push the tab bar and "+" button up over every focused field in the app.
 // Setting a custom property from code is the sanctioned inline exception (CLAUDE.md): the value is continuous and
 // changes while the keyboard animates, so no Tailwind class can carry it.
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 export const VV_INSET_VAR = '--vv-inset'
 // The visible height above the keyboard. Not layout height minus the inset: iOS also scrolls the visual viewport
@@ -50,4 +50,42 @@ export function useVisualViewportInset<T extends HTMLElement>() {
       vv.removeEventListener('scroll', update)
     }
   }, [])
+}
+
+// Below this the inset is browser chrome (a collapsing address bar), not a keyboard.
+const KEYBOARD_MIN = 100
+
+function subscribeViewport(onChange: () => void) {
+  const vv = window.visualViewport
+  vv?.addEventListener('resize', onChange)
+  vv?.addEventListener('scroll', onChange)
+  return () => {
+    vv?.removeEventListener('resize', onChange)
+    vv?.removeEventListener('scroll', onChange)
+  }
+}
+
+// The largest page height seen at the current width: a page that shrank well below it shrank for the keyboard. A new
+// width (turned phone) starts over.
+let tallest = { width: 0, height: 0 }
+function pageShrunk(): boolean {
+  const { innerWidth: width, innerHeight: height } = window
+  if (width !== tallest.width) tallest = { width, height }
+  else if (height > tallest.height) tallest.height = height
+  return tallest.height - height >= KEYBOARD_MIN
+}
+
+function subscribeKeyboard(onChange: () => void) {
+  const off = subscribeViewport(onChange)
+  window.addEventListener('resize', onChange)
+  return () => {
+    off()
+    window.removeEventListener('resize', onChange)
+  }
+}
+
+// An on-screen keyboard is open (#642): it overlays the page (browsers; the visual viewport shrinks), or the page
+// shrank for it (an Android WebView with adjustResize, Chrome with resizes-content).
+export function useKeyboardOpen(): boolean {
+  return useSyncExternalStore(subscribeKeyboard, () => visualViewportInset() >= KEYBOARD_MIN || pageShrunk())
 }
