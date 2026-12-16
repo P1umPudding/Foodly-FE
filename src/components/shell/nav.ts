@@ -92,6 +92,7 @@ export function routeTitle(pathname: string): string {
   if (/^\/recipes\/[^/]+\/edit$/.test(pathname)) return 'Rezept bearbeiten'
   if (pathname === '/categories') return 'Kategorien'
   if (pathname === '/groups') return 'Gruppen'
+  if (pathname === '/planner') return 'Planer'
   if (pathname === '/profile') return 'Profil & Einstellungen'
   if (pathname === '/glossary') return 'Abkürzungen & Mengen'
   return ''
