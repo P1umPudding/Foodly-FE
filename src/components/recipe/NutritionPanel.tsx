@@ -25,6 +25,10 @@ export function NutritionPanel({
         onRetry={catalog.retry}
       />
     )
+  const isIndented = (key: (typeof view.keys)[number]) => {
+    const parent = NUTRIENT_PARENT[key]
+    return parent !== undefined && view.keys.includes(parent)
+  }
   const nothing = view.source === 'computed' && view.counted === 0
   const { unconvertible, freeText, noAmount, noValues } = view.missing
   const total = missingCount(view.missing)
@@ -47,10 +51,10 @@ export function NutritionPanel({
           <tbody>
             {view.keys.map((key) => (
               <tr key={key} className="border-t">
-                {/* The parent is in the label's text („davon Zucker“), the indent is only the look. */}
+                {/* The parent is in the label's text („davon Zucker“), the indent is only the look; no indent without the parent row. */}
                 <th
                   scope="row"
-                  className={`py-1 text-left font-normal text-foreground ${NUTRIENT_PARENT[key] ? 'pl-4' : ''}`}
+                  className={`py-1 text-left font-normal text-foreground ${isIndented(key) ? 'pl-4' : ''}`}
                 >
                   {NUTRIENT_LABELS[key]}
                 </th>

@@ -86,6 +86,17 @@ describe('NutritionSection', () => {
     }
   })
 
+  it('does not indent „davon Zucker“ when the source gives no carbs (#617)', async () => {
+    render(
+      <NutritionSection
+        recipe={{ ...recipe, nutrition: { kcal: 300, fat: 10, protein: 8, sugar: 5 } as Recipe['nutrition'] }}
+        factor={1}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
+    expect((await screen.findByRole('rowheader', { name: 'davon Zucker' })).className).not.toContain('pl-4')
+  })
+
   it('shows the source values with their hint', async () => {
     render(
       <NutritionSection recipe={{ ...recipe, nutrition: { kcal: 300, fat: 10, carbs: 40, protein: 8 } }} factor={2} />,
