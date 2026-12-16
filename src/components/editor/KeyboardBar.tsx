@@ -1,0 +1,78 @@
+// The bar over the on-screen keyboard (#642): on touch, „Tag einfügen“ lives here instead of in every text field. It
+// shows while a field that takes tags is focused and the keyboard is open, and stays while its own panel is open (that
+// takes the focus from the field). Built for more actions later (`actions`); today it has this one.
+// Position: `--vv-inset` lifts it over a keyboard that overlays the page (browsers); where the page shrinks for the
+// keyboard instead (e.g. an Android WebView with adjustResize) the inset stays 0 and `bottom-0` already sits on it.
+import { useRef, useState, type ReactNode } from 'react'
+import { Tag as TagGlyph } from 'lucide-react'
+import { useTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'
+import { useKeyboardOpen, useVisualViewportInset } from '../../hooks/useVisualViewportInset'
+import { ResponsivePanel } from '../ResponsivePanel'
+import { TriggerButton } from '../TriggerButton'
+import { TAG_INSERT_SHEET, TagInsertPanel } from './TagTextField'
+
+export function KeyboardBar() {
+  const target = useTagInsertTarget()
+  const keyboard = useKeyboardOpen()
+  const insetRef = useVisualViewportInset<HTMLDivElement>()
+  // The field the open panel works on: opening it blurs the field, which leaves the store.
+  const held = useRef<TagInsertTarget | null>(null)
+  const [open, setOpen] = useState(false)
+
+  if (!open && (target === null || !keyboard)) return null
+
+  const actions: { key: string; node: ReactNode }[] = [
+    {
+      key: 'tag',
+      node: (
+        <ResponsivePanel
+          open={open}
+          onOpenChange={(next) => {
+            if (next) held.current = target
+            setOpen(next)
+          }}
+          trigger={
+            <TriggerButton variant="secondary" size="sm" aria-label="Tag einfügen" className="h-8 gap-1.5 rounded-md">
+              <TagGlyph aria-hidden className="size-4" />
+              Tag
+            </TriggerButton>
+          }
+          popover={{ align: 'start', className: 'w-72 p-0', 'aria-label': 'Tag einfügen' }}
+          sheet={TAG_INSERT_SHEET}
+          // Back to the field (after an insert with the caret behind the token): the trigger may be gone with the bar.
+          onCloseAutoFocus={(e) => {
+            if (held.current?.refocus()) e.preventDefault()
+            held.current = null
+          }}
+        >
+          <TagInsertPanel
+            onTake={(name) => {
+              if (held.current?.insert(name)) setOpen(false)
+            }}
+          />
+        </ResponsivePanel>
+      ),
+    },
+  ]
+
+  return (
+    <div
+      ref={insetRef}
+      role="toolbar"
+      aria-label="Eingabehilfen"
+      // A tap on the bar must not take the focus (and the keyboard) from the field. Only the bar itself: its panel's
+      // events bubble here too (React portals), and the search there must take the focus.
+      onPointerDown={(e) => {
+        if (e.currentTarget.contains(e.target as Node)) e.preventDefault()
+      }}
+      onMouseDown={(e) => {
+        if (e.currentTarget.contains(e.target as Node)) e.preventDefault()
+      }}
+      className="fixed inset-x-0 bottom-[var(--vv-inset,0px)] z-40 flex h-11 items-center gap-2 border-t bg-background px-2"
+    >
+      {actions.map((a) => (
+        <div key={a.key}>{a.node}</div>
+      ))}
+    </div>
+  )
+}
