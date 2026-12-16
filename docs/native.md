@@ -212,9 +212,11 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 ## Icon, Splash, Statusleiste
 
 - **Quellen:** `assets/` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`,
-  `splash-dark.png`), abgeleitet aus `public/favicon.svg`. `npm run cap:assets` erzeugt daraus die Dateien unter
-  `android/app/src/main/res/` und `ios/App/App/Assets.xcassets/`; sie sind committet. Das Skript läuft nur für
-  Android und iOS, `public/` (PWA, Favicon) bleibt unverändert. `assets/adaptive-icon.mjs` läuft danach mit: Es
+  `splash-dark.png`), abgeleitet aus `public/favicon.svg` (Kochmütze wie `BrandMark`, #525):
+  `node assets/brand-icons.mjs` rendert sie zusammen mit den PWA-Icons in `public/icons/` aus dem SVG neu (nach jeder
+  Änderung am Favicon). `npm run cap:assets` erzeugt aus `assets/` die Dateien unter `android/app/src/main/res/` und
+  `ios/App/App/Assets.xcassets/`; sie sind committet. `cap:assets` läuft nur für Android und iOS und lässt `public/`
+  unverändert. `assets/adaptive-icon.mjs` läuft danach mit: Es
   rendert die Adaptive-Icon-Ebenen neu (das Werkzeug schreibt sie in 48 dp, unscharf; der Hintergrund bekommt die
   vollen 108 dp ohne Inset) und ersetzt das querformatige `drawable-night/splash.png` durch das hochformatige. Die
   Legacy-Icons `mipmap-*/ic_launcher*.png` (nur Android 7) lässt es, wie das Werkzeug sie erzeugt. Danach `git status` prüfen: Das Werkzeug formatiert
@@ -224,8 +226,8 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
   es der 3-s-Fallback noch einmal.
 - **Android:** Der System-Splash zeigt das App-Icon auf `#fafafa` bzw. `#0f0f0f` (`windowSplashScreenBackground`,
   `values(-night)/colors.xml`); `splash.png` ist der Fensterhintergrund dahinter. Am Gerät auf Android < 12 und ≥ 12
-  prüfen. Ist das Icon auf dem hellen Splash nicht zu sehen, ist `windowSplashScreenIconBackgroundColor` `#7300ff`
-  der Ausweg. **iOS:** `splash.png` bzw. `splash-dark.png` im Launch-Screen.
+  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die helle Kochmütze.
+  **iOS:** `splash.png` bzw. `splash-dark.png` im Launch-Screen.
 - **Statusleiste:** Die Symbole folgen dem aufgelösten Theme (dunkel → helle Symbole), auch bei „System“ und einem
   Wechsel im OS. Keine Hintergrundfarbe, das Layout bleibt Edge-to-Edge.
 
@@ -276,7 +278,7 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
   - Zweimal schnell drücken, während ein Menü noch zuklappt: Der zweite Druck kann verloren gehen.
 - [ ] Timer 1 Min. starten (beim ersten Start: Frage nach Benachrichtigungen erlauben), App in den Hintergrund: nach
       Ablauf kommt die Benachrichtigung „<Name> ist fertig“ mit Ton (iOS: Ton prüfen); Android: das Symbol in der
-      Statusleiste ist das Foodly-Besteck, kein weißes Quadrat.
+      Statusleiste ist die Foodly-Kochmütze, kein weißes Quadrat.
 - [ ] Wie oben, aber den Bildschirm sofort nach dem Start sperren: Benachrichtigung mit Ton auf dem Sperrbildschirm.
 - [ ] Timer im Vordergrund ablaufen lassen: nur der In-App-Alarm, keine zusätzliche Benachrichtigung, auch nicht nach
       kurzem Wechsel in den Hintergrund und zurück.
@@ -299,7 +301,7 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
       Bildschirm frei.
 - [ ] Quelle-Link eines Rezepts öffnet im In-App-Browser; Schließen („Fertig“ bzw. Android-Zurück) führt zurück zum
       Rezept.
-- [ ] Icon auf dem Home-Bildschirm: Android rund und adaptiv (Besteck weiß auf Lila, scharf, nichts abgeschnitten),
+- [ ] Icon auf dem Home-Bildschirm: Android rund und adaptiv (Kochmütze hell auf Dunkel, scharf, nichts abgeschnitten),
       iOS.
 - [ ] Splash hell und dunkel: Systemmodus umstellen, App neu starten. Der Splash verschwindet beim ersten Render;
       ein kurzes Skelett einer noch ladenden Seite danach ist in Ordnung.
