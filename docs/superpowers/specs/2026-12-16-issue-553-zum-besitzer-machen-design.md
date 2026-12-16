@@ -16,11 +16,11 @@ Das Teilen-Modell wird bald umgebaut (#598–#600). Deshalb bleibt die Änderung
 
 ## Dialog (`ShareRecipeDialog` + `PeoplePicker`)
 
-- `PeoplePicker` bekommt eine optionale Prop `onMakeOwner?: (id) => void` und `makeOwnerDisabled?: boolean`.
-  Ist `onMakeOwner` gesetzt, hat das Rollen-Menü (Select) eines Eintrags einen dritten Punkt „Zum Besitzer machen“
-  (Icon `Crown`, durch einen Trenner abgesetzt). Er ändert die Rolle nicht, sondern ruft `onMakeOwner`.
+- `PeoplePicker` bekommt eine optionale Prop `makeOwner?: { eligible(person), disabled, onPick(id) }`.
+  Für Einträge, die `eligible` annimmt, hat das Rollen-Menü (Select) einen dritten Punkt „Zum Besitzer machen“
+  (Icon `Crown`, durch einen Trenner abgesetzt). Er ändert die Rolle nicht, sondern ruft `onPick`.
   Gruppen (`roles={false}`) nutzen das nicht und ändern sich nicht.
-- Der Dialog gibt `onMakeOwner` nur dem Eintrag, der **auf dem Server Bearbeiter ist und im Dialog Bearbeiter
+- Der Dialog nimmt nur den Eintrag an,, der **auf dem Server Bearbeiter ist und im Dialog Bearbeiter
   bleibt** (`saved.editors` enthält ihn und `role === 'editor'`). Betrachter, neu hinzugefügte Personen und noch nicht
   gespeicherte Bearbeiter bekommen den Punkt nicht (der Server würde mit 422 antworten). Den Dialog sieht ohnehin nur
   der Owner (`ShareRecipeButton` nur für Owner), also sehen Nicht-Owner die Aktion nie.
@@ -43,8 +43,11 @@ Das Teilen-Modell wird bald umgebaut (#598–#600). Deshalb bleibt die Änderung
 - `RecipeDetail`: Das bestehende Overlay `shared` (an das geladene Objekt gebunden, beim nächsten Laden verworfen)
   nimmt statt nur der Listen einen Teil des Rezepts auf; nach dem Wechsel ist das das ganze zurückgegebene Rezept.
 - Fokus: „Teilen“ verschwindet mit dem Dialog, also geht der Fokus auf den Rezepttitel (`h1`, `tabIndex={-1}`).
-- Fehler erscheinen im Bestätigungsdialog als `Alert`: 403/404 „Du kannst dieses Rezept nicht mehr teilen.“, sonst
-  (422, Netz) „Das hat nicht geklappt. Bitte versuch es noch einmal.“ Der Dialog bleibt offen.
+- Fehler: 422 und Netzfehler erscheinen im Bestätigungsdialog als `Alert` („Das hat nicht geklappt. Bitte versuch es
+  noch einmal.“), der Dialog bleibt offen. 403/404 schließen die Bestätigung, und der Teilen-Dialog wechselt in seinen
+  bestehenden Zustand „Du kannst dieses Rezept nicht mehr teilen.“ mit nur „Schließen“ (wie beim Speichern).
+- Offline während die Bestätigung offen ist: Hinweis „Teilen geht nur online.“, der Button ist gesperrt.
+- Fokus nach „Abbrechen“: zurück auf das Rollen-Menü des Eintrags.
 
 ## Tests
 

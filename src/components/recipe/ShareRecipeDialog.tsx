@@ -219,6 +219,15 @@ export function ShareRecipeDialog({
       userId={newOwner}
       unsaved={unsaved}
       onCancel={() => setNewOwner(null)}
+      onGone={() => {
+        setNewOwner(null)
+        setError('gone')
+      }}
+      // Back to the row's role menu; after a handover or a 403/404 there is none to go to (gone or locked).
+      onCloseAutoFocus={(e) => {
+        e.preventDefault()
+        formRef.current?.querySelector<HTMLElement>(`[data-role-of="${newOwner}"]:not(:disabled)`)?.focus()
+      }}
       onDone={(updated) => {
         onTransferred(updated)
         onClose()
@@ -276,15 +285,21 @@ function MakeOwnerDialog({
   userId,
   unsaved,
   onCancel,
+  onGone,
   onDone,
+  onCloseAutoFocus,
 }: {
   recipe: Recipe
   userId: UserId
   unsaved: boolean
   onCancel: () => void
+  // 403/404: no longer mine or no longer there; the share dialog takes over with its „Schließen“.
+  onGone: () => void
   onDone: (recipe: Recipe) => void
+  onCloseAutoFocus: (e: Event) => void
 }) {
   const { byId: tags } = useTags()
+  const offline = useOffline()
   const name = useUserLookup(userId).user?.name ?? 'Unbekannte Person'
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -292,7 +307,7 @@ function MakeOwnerDialog({
   const inFlight = useRef(false)
 
   const confirm = async () => {
-    if (inFlight.current) return
+    if (inFlight.current || offline) return
     inFlight.current = true
     setPending(true)
     setError(null)
@@ -303,13 +318,14 @@ function MakeOwnerDialog({
     } catch (err) {
       inFlight.current = false
       setPending(false)
-      setError(err instanceof ApiError && (err.status === 403 || err.status === 404) ? NO_LONGER : TRANSFER_FAILED)
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) onGone()
+      else setError(TRANSFER_FAILED)
     }
   }
 
   return (
     <AlertDialog open onOpenChange={(next) => !next && !pending && onCancel()}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>Zum Besitzer machen?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -317,6 +333,7 @@ function MakeOwnerDialog({
             Rückgängig machen kann das danach nur {name}.{unsaved && ' Nicht gespeicherte Änderungen gehen verloren.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {offline && <p className="text-sm text-muted-foreground">{SHARE_OFFLINE_HINT}</p>}
         {error && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{error}</AlertDescription>
@@ -328,7 +345,7 @@ function MakeOwnerDialog({
               aria-disabled keeps the focus inside while it runs, as in DeleteRecipeDialog. */}
           <Button
             onClick={() => void confirm()}
-            aria-disabled={pending || undefined}
+            aria-disabled={pending || offline || undefined}
             className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}

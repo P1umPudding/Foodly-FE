@@ -412,7 +412,7 @@ function PersonRow({
           onValueChange={(v) => (v === MAKE_OWNER ? makeOwner?.onPick() : onRole(v as PersonRole))}
           disabled={disabled}
         >
-          <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={`Rolle von ${name}`}>
+          <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={`Rolle von ${name}`} data-role-of={person.id}>
             {/* Explicit value text: the items also carry their explanation line, which the trigger must not show. */}
             <SelectValue>{ROLE_LABEL[person.role]}</SelectValue>
           </SelectTrigger>

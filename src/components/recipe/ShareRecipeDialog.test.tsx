@@ -482,9 +482,7 @@ describe('ShareRecipeDialog: Zum Besitzer machen (#553)', () => {
   })
 
   it('shows an error in the confirmation and stays open', async () => {
-    vi.spyOn(foodly, 'transferOwnership')
-      .mockRejectedValueOnce(new ApiError('nope', 422, 'UNPROCESSABLE', true))
-      .mockRejectedValueOnce(new ApiError('Access denied', 403, 'FORBIDDEN', true))
+    vi.spyOn(foodly, 'transferOwnership').mockRejectedValueOnce(new ApiError('nope', 422, 'UNPROCESSABLE', true))
     const { onClose, onTransferred } = renderDialog(recipe({ editors: [2] }))
     await openRoleMenu('Mara')
     fireEvent.click(makeOwnerOption()!)
@@ -495,12 +493,73 @@ describe('ShareRecipeDialog: Zum Besitzer machen (#553)', () => {
       'Das hat nicht geklappt. Bitte versuch es noch einmal.',
     )
     await waitFor(() => expect(go.getAttribute('aria-disabled')).toBeNull())
-    fireEvent.click(go)
-    await waitFor(() =>
-      expect(within(confirm).getByRole('alert').textContent).toBe('Du kannst dieses Rezept nicht mehr teilen.'),
-    )
     expect(onTransferred).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it.each([403, 404])('after %i closes the confirmation and leaves only Schließen', async (status) => {
+    vi.spyOn(foodly, 'transferOwnership').mockRejectedValueOnce(new ApiError('gone', status, 'FORBIDDEN', true))
+    const { onTransferred } = renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Besitzer machen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('alert').textContent).toBe('Du kannst dieses Rezept nicht mehr teilen.')
+    expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
+    screen.getByRole('button', { name: 'Schließen' })
+    expect(onTransferred).not.toHaveBeenCalled()
+  })
+
+  it('locks the confirmation when the network drops while it is open', async () => {
+    const transfer = vi.spyOn(foodly, 'transferOwnership')
+    const r = recipe({ editors: [2] })
+    const props = { open: true, onClose: vi.fn(), recipe: r, onSaved: vi.fn(), onTransferred: vi.fn() }
+    const { rerender } = render(
+      <TooltipProvider>
+        <ShareRecipeDialog {...props} />
+      </TooltipProvider>,
+    )
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    const confirm = await screen.findByRole('alertdialog')
+    offline.value = true
+    rerender(
+      <TooltipProvider>
+        <ShareRecipeDialog {...props} />
+      </TooltipProvider>,
+    )
+    within(confirm).getByText('Teilen geht nur online.')
+    const go = within(confirm).getByRole('button', { name: 'Zum Besitzer machen' })
+    expect(go.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(go)
+    expect(transfer).not.toHaveBeenCalled()
+  })
+
+  it('puts the focus back on the role menu after Abbrechen', async () => {
+    renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Rolle von Mara' })))
+  })
+
+  it('is locked while the lists are being saved', async () => {
+    setEditors.mockImplementationOnce(() => new Promise(() => {}))
+    renderDialog(recipe({ editors: [2], viewers: [3] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Jonas entfernen' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(saveButton().getAttribute('aria-disabled')).toBe('true'))
+    expect(screen.getByRole('combobox', { name: 'Rolle von Mara' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('works the same in the bottom sheet on the phone', async () => {
+    setViewport(390)
+    vi.spyOn(foodly, 'transferOwnership').mockResolvedValue(handedOver())
+    const { onTransferred } = renderDialog(recipe({ editors: [2] }))
+    await openRoleMenu('Mara')
+    fireEvent.click(makeOwnerOption()!)
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Besitzer machen' }))
+    await waitFor(() => expect(onTransferred).toHaveBeenCalledWith(handedOver()))
   })
 })
