@@ -378,14 +378,17 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
 
 ## Phase 10 — Planer  (geplant, Stand 2026-12-16)
 
-Wunsch von Daniel (16.12.): ein Kalender mit Tages-, Wochen- und Monatsansicht. Pro Tag kann man für Frühstück, Mittag und Abend
+Wunsch von Daniel (16.12.): ein Kalender mit Wochen- und Monatsansicht (keine eigene Tagesansicht). Pro Tag kann man für Frühstück, Mittag und Abend
 beliebig viele Einträge planen, als Rezept oder als Freitext. Es gibt einen persönlichen Plan und einen pro Gruppe, alle
 Personen der Gruppe planen mit. Im Gruppenplan stehen nur Rezepte, die die ganze Gruppe sehen darf. Pro Eintrag gibt es
 Portionen. Dazu kommen „Einplanen“ im Rezept, „Woche kopieren“ und auf der Startseite „Heute geplant“.
 Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 
 - **Backend:** #658 (nach #598).
-- **Frontend:** P1–P8 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #658. Die Handy-Tab-Leiste wird
+- **Frontend:** Milestone „Phase 10 — Planer“, freigegeben von Daniel am 16.12. (ohne Tagesansicht): P1 #663 → P3a #664 → P3b #665 →
+  P4 Monat #666 → P5 Einplanen #667 → P6 Bearbeiten #668 → P7 Einplanen im Rezept #669 → P9 Woche kopieren #670; P8 „Heute
+  geplant“ #671 parallel ab #663; P2 Navigation #672 nach #664 und #629; P10 Stub entfernen #673 nach #658 (`backend-blocked`). Bis #658 läuft REST über einen Stub nach ADR 0003, das FE ist also
+  nicht blockiert. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
 ## Phase 11 — Einkauf  (geplant, Stand 2026-12-16)
