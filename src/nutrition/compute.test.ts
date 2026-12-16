@@ -76,6 +76,15 @@ describe('computeNutrition', () => {
     expect(computeNutrition(recipe, catalog)).toMatchObject({ counted: 0, missing: ['Alt', 'Mehl (Type 405)'] })
   })
 
+  it('counts a single unknown value as 0 without leaving the line out', () => {
+    const partial = {
+      ...catalog,
+      5: ingredient(5, 'Quark', { pieceWeightG: 100, nutritionPer100g: nutrition(70, 0.2, 4, 12) }),
+    }
+    const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(5, '1', null)] }] }
+    expect(computeNutrition(recipe, partial)).toMatchObject({ counted: 1, missing: [], base: { kcal: 70, salt: 0 } })
+  })
+
   it('converts volume through the density', () => {
     const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(1, '2', 'EL')] }] }
     // 2 × 15 ml × 0.53 g/ml = 15.9 g

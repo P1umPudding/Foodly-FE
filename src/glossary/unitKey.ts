@@ -5,13 +5,13 @@ import { findAbbreviation, normalizeUnit } from './units'
 
 const FORMS: Record<string, string[]> = {
   st: ['stück', 'stücke', 'stk', 'stck', 'st'],
-  pck: ['packung', 'packungen', 'päckchen', 'pck', 'pkg', 'pack'],
+  pck: ['packung', 'packungen', 'päckchen', 'pck', 'pckg', 'pkg', 'pkt', 'pack'],
   bd: ['bund', 'bunde', 'bd'],
   ds: ['dose', 'dosen', 'ds'],
   pr: ['prise', 'prisen', 'pr'],
   zehe: ['zehe', 'zehen', 'knoblauchzehe', 'knoblauchzehen'],
   scheibe: ['scheibe', 'scheiben'],
-  stange: ['stange', 'stangen'],
+  stange: ['stange', 'stangen', 'stg'],
   blatt: ['blatt', 'blätter'],
   spalte: ['spalte', 'spalten'],
   ring: ['ring', 'ringe'],
@@ -22,13 +22,18 @@ const FORMS: Record<string, string[]> = {
   würfel: ['würfel'],
   glas: ['glas', 'gläser'],
   becher: ['becher'],
-  flasche: ['flasche', 'flaschen'],
+  flasche: ['flasche', 'flaschen', 'fl'],
   fläschchen: ['fläschchen'],
   schale: ['schale', 'schalen'],
   netz: ['netz', 'netze'],
   beutel: ['beutel'],
   tafel: ['tafel', 'tafeln'],
   tasse: ['tasse', 'tassen'],
+  kugel: ['kugel', 'kugeln'],
+  rolle: ['rolle', 'rollen'],
+  topf: ['topf', 'töpfe'],
+  spritzer: ['spritzer'],
+  handvoll: ['handvoll'],
 }
 const BY_FORM = new Map(Object.entries(FORMS).flatMap(([key, forms]) => forms.map((form) => [form, key] as const)))
 

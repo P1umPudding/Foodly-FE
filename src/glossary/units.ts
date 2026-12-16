@@ -1,5 +1,5 @@
-// Abbreviations and quantity conversions for the glossary page (#350). Static JSON for now: a placeholder until the
-// backend has a catalog (follow-up #379). The quantity table is in its own module so only the lazy page loads it.
+// Abbreviations for the glossary page (#350), a static list. The quantity table comes from the ingredient catalog
+// (quantities.ts, #550).
 import ABBREVIATIONS from './abbreviations.json'
 import type { Recipe } from '../api/protocol'
 

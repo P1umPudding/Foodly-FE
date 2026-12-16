@@ -11,8 +11,10 @@ const VOLUME_ML: Record<string, number> = { ml: 1, cl: 10, l: 1000 }
 export const SPOON_ML: Record<string, number> = { el: 15, tl: 5, tasse: 250 }
 
 export function gramsPerUnit(unit: string | null, entry: Convertible): number | null {
+  // No unit means pieces, so an own "st" weight counts before pieceWeightG, as it does for "Stück".
   const key = unitKey(unit) || 'st'
-  const own = entry.unitWeights.find((w) => unitKey(w.unit) === key)
+  // `?? []`: a catalog cached offline before the backend had unit weights lacks the field.
+  const own = (entry.unitWeights ?? []).find((w) => unitKey(w.unit) === key)
   if (own) return own.grams
   if (key in MASS) return MASS[key]
   const ml = VOLUME_ML[key] ?? SPOON_ML[key]

@@ -21,6 +21,15 @@ describe('toGrams', () => {
     expect(grams('2', 'EL', zucker)).toBe(24)
     expect(grams('1', 'Päckchen', backpulver)).toBe(15)
     expect(grams('2', 'Pck.', backpulver)).toBe(30)
+    expect(grams('2', 'Kugeln', ingredient(9, 'Mozzarella', { unitWeights: [{ unit: 'kugel', grams: 125 }] }))).toBe(
+      250,
+    )
+    expect(grams('3', 'Scheiben', ingredient(10, 'Toast', { unitWeights: [{ unit: 'scheibe', grams: 25 }] }))).toBe(75)
+  })
+
+  it('copes with an entry cached before the catalog had unit weights', () => {
+    const old = { ...zwiebel, unitWeights: undefined } as unknown as typeof zwiebel
+    expect(grams('1', null, old)).toBe(80)
   })
 
   it('2: converts metric units, volume only through the density', () => {

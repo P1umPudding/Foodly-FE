@@ -70,10 +70,10 @@ const shown = (hits: ReturnType<typeof quantitiesOf>) => hits.map((q) => `${q.un
 
 describe('quantitiesOf', () => {
   it('takes the unit weights and adds EL and TL through the density, by name', () => {
-    expect(shown(rows)).toEqual([
+    expect(rows.map((q) => `${q.unit} ${q.ingredient} ${Math.round(q.grams * 100) / 100}`)).toEqual([
       'Pck. Backpulver 15',
       'EL Puderzucker 8.4',
-      'TL Puderzucker 2.8000000000000003',
+      'TL Puderzucker 2.8',
       'Scheibe Toast 25',
       'EL Zucker 12',
       'TL Zucker 4.25',

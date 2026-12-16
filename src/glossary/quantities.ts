@@ -6,7 +6,7 @@ import { findAbbreviation } from './units'
 import { unitKey } from './unitKey'
 import type { Ingredient } from '../api/protocol'
 
-export type Quantity = { unit: string; ingredient: string; grams: number }
+export type Quantity = { id: number; unit: string; ingredient: string; grams: number }
 
 const DENSITY_UNITS = ['EL', 'TL']
 
@@ -18,11 +18,13 @@ function displayUnit(unit: string): string {
 export function quantitiesOf(catalog: readonly Ingredient[]): Quantity[] {
   const rows: Quantity[] = []
   for (const entry of [...catalog].sort((a, b) => a.name.localeCompare(b.name, 'de'))) {
-    const own = new Set(entry.unitWeights.map((w) => unitKey(w.unit)))
-    for (const w of entry.unitWeights) rows.push({ unit: displayUnit(w.unit), ingredient: entry.name, grams: w.grams })
+    const weights = entry.unitWeights ?? []
+    const own = new Set(weights.map((w) => unitKey(w.unit)))
+    for (const w of weights)
+      rows.push({ id: entry.id, unit: displayUnit(w.unit), ingredient: entry.name, grams: w.grams })
     for (const unit of DENSITY_UNITS) {
       const grams = own.has(unitKey(unit)) ? null : gramsPerUnit(unit, entry)
-      if (grams !== null) rows.push({ unit, ingredient: entry.name, grams })
+      if (grams !== null) rows.push({ id: entry.id, unit, ingredient: entry.name, grams })
     }
   }
   return rows

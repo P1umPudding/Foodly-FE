@@ -1,6 +1,6 @@
 // „Abkürzungen & Mengen“ (#350): what EL, Msp. or Pck. stand for and roughly how many grams a spoonful is. The
 // abbreviations are a static list (src/glossary/); the quantities come from the ingredient catalog (#550).
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { Card, Input, cn } from '@postxl/ui-components'
 import { foodly } from '../api'
 import { ROW_DIVIDER } from '../components/rowDivider'
@@ -91,12 +91,14 @@ function Quantities() {
   const [query, setQuery] = useState('')
   const catalog = useIngredients()
   const rows = useMemo(() => quantitiesOf(Object.values(catalog.byId)), [catalog.byId])
-  const hits = searchQuantities(rows, query)
+  const deferredQuery = useDeferredValue(query)
+  const hits = useMemo(() => searchQuantities(rows, deferredQuery), [rows, deferredQuery])
 
   let body
   if (catalog.status === 'loading') body = <p className={NOTE}>Lädt …</p>
   else if (catalog.status === 'error')
     body = <ErrorState compact title="Zutaten konnten nicht geladen werden" onRetry={catalog.retry} />
+  else if (rows.length === 0) body = <p className={NOTE}>Noch keine Mengenangaben im Zutatenkatalog.</p>
   else if (hits.length === 0) body = <p className={NOTE}>Keine Treffer.</p>
   else body = <QuantityTable hits={hits} />
 
@@ -135,7 +137,7 @@ function QuantityTable({ hits }: { hits: Quantity[] }) {
       </thead>
       <tbody>
         {hits.map((q) => (
-          <tr key={`${q.unit} ${q.ingredient}`} className="border-t border-divider">
+          <tr key={`${q.id} ${q.unit}`} className="border-t border-divider">
             <td className="w-16 p-3 font-semibold">1 {q.unit}</td>
             <td className="p-3">{q.ingredient}</td>
             <td className="p-3 text-right text-muted-foreground">{formatGrams(q.grams)}</td>
