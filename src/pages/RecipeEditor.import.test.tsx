@@ -28,7 +28,13 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useRefreshCategories: () => () => {},
   useTags: () => ({
     byId: { Hauptgericht: { id: 'Hauptgericht', svg: null }, Suppe: { id: 'Suppe', svg: null } },
+    list: [
+      { id: 'Hauptgericht', svg: null },
+      { id: 'Suppe', svg: null },
+    ],
     status: 'ready',
+    hasLocal: () => false,
+    refresh: () => {},
   }),
   useTag: () => undefined,
   useIngredients: () => ({ byId: { 1: { id: 1, name: 'Eier' } }, status: 'ready' }),

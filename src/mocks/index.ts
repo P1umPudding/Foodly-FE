@@ -14,6 +14,7 @@ import type {
   RecipeId,
   RecognizedRecipe,
   Tag,
+  TagId,
   User,
   UserCategory,
   UserCategoryId,
@@ -21,7 +22,8 @@ import type {
 } from '../api/protocol'
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
-import { assertRating, sharedWithGroup } from '../api/views'
+import { assertRating, roleOf, sharedWithGroup } from '../api/views'
+import { TAG_MAX_LENGTH, findTag, normalizeTagName, tagLength } from '../api/tags'
 import { MY_NOTE_MAX } from '../api/myNotes'
 import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
@@ -188,6 +190,45 @@ function isMyGroup(group: Group): boolean {
   return group.owner === CURRENT_USER_ID || group.members.includes(CURRENT_USER_ID)
 }
 
+// Free tags, as the backend since v0.3.0 (#567): each entry is normalised and matched case-insensitively (the existing
+// spelling wins, spellings of one tag collapse), an unknown one is created. Empty, or new and over 40 characters: 422.
+// Checked before anything is created, so a rejected save leaves the catalog alone.
+function storeTags(entries: TagId[]): TagId[] {
+  const out: TagId[] = []
+  const created: Tag[] = []
+  for (const entry of entries) {
+    const name = normalizeTagName(entry)
+    if (name === '') throw new ApiError('tag must not be empty', 422, 'UNPROCESSABLE', true)
+    const tag = findTag(mockData.tags, entry) ?? findTag(created, name)
+    if (!tag && tagLength(name) > TAG_MAX_LENGTH)
+      throw new ApiError(`tag must be at most ${TAG_MAX_LENGTH} characters`, 422, 'UNPROCESSABLE', true)
+    const id = tag?.id ?? name
+    if (!tag) created.push({ id, svg: null })
+    if (!out.includes(id)) out.push(id)
+  }
+  mockData.tags.push(...created)
+  return out
+}
+
+// GET /tags with each tag's use among the recipes the user can see; `usage` sorts own use first, then all use, then the
+// name. Unlike the backend, unused tags without an icon stay listed: the seed recipes name some only as text tokens
+// ({Portionen}, {Backzeit}), which would otherwise render with their braces.
+function listTags(sort: 'name' | 'usage'): Tag[] {
+  const visible = mockData.recipes.filter((r) => roleOf(r, CURRENT_USER_ID) !== 'other')
+  const listed = mockData.tags.map((tag) => {
+    const using = visible.filter((r) => r.tags.includes(tag.id))
+    return {
+      ...tag,
+      recipeCount: using.length,
+      ownCount: using.filter((r) => r.owner === CURRENT_USER_ID).length,
+    }
+  })
+  const byName = (a: Tag, b: Tag) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  return listed.sort(
+    sort === 'usage' ? (a, b) => b.ownCount - a.ownCount || b.recipeCount - a.recipeCount || byName(a, b) : byName,
+  )
+}
+
 export async function mockRequest(type: string, payload?: unknown): Promise<unknown> {
   await delay()
   const id = (payload as { id?: number } | undefined)?.id
@@ -261,7 +302,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       return undefined
     }
     case 'tags.list':
-      return mockData.tags
+      return listTags((payload as { sort?: 'name' | 'usage' } | undefined)?.sort ?? 'name')
     case 'ingredients.list':
       return mockData.ingredients
     case 'users.get': {
@@ -388,16 +429,18 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       return undefined
     }
     case 'recipes.create': {
-      const { input } = payload as { input: CreateRecipe }
+      const { input: raw } = payload as { input: CreateRecipe }
+      const input = { ...raw, tags: storeTags(raw.tags) }
       const created = expand(input, nextId++, CURRENT_USER_ID, freshStamps())
       mockData.recipes.push(created)
       return created
     }
     case 'recipes.update': {
-      const { input } = payload as { input: CreateRecipe }
+      const { input: raw } = payload as { input: CreateRecipe }
       const index = mockData.recipes.findIndex((r) => r.id === id)
       if (index === -1) throw new Error(`recipe ${id} not found`)
       const existing = mockData.recipes[index]
+      const input = { ...raw, tags: storeTags(raw.tags) }
       const updated = expand(input, existing.id, existing.owner, {
         createdAt: existing.createdAt,
         updatedAt: nowIso(),

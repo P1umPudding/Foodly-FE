@@ -23,7 +23,7 @@ const USERS = [
 vi.mock('../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => vi.fn(),
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => me.id,
   useUsers: () => [],
   useUserLookup: (id: number) => ({ user: USERS.find((u) => u.id === id), unknown: false }),

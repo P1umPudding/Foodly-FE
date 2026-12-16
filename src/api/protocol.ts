@@ -148,6 +148,10 @@ export type TagId = string
 export type Tag = {
   id: TagId // gleichzeitig der name
   svg: Hash | null
+  // Since backend v0.3.0 (#567): the recipes the user can see with this tag, and their own among them. Missing on tags
+  // created locally (#568) and in offline caches from before.
+  recipeCount?: number
+  ownCount?: number
 }
 
 // Backend/DB-only — NOT a wire type. This is how a rating is stored (one row

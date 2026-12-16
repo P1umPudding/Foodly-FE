@@ -11,7 +11,7 @@ vi.mock('../hooks/useIsDesktop', () => ({ useIsDesktop: () => desktop.value }))
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useUser: () => undefined,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCategories: () => ({ list: [], status: 'ready' }),
 }))

@@ -20,7 +20,7 @@ let currentUserId: number | null = 1
 vi.mock('../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => currentUserId,
   useUsers: () => [],
 }))

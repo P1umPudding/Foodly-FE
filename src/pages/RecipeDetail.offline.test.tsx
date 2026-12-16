@@ -26,7 +26,7 @@ const refreshCategories = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => refreshCategories,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => 1,
   useUsers: () => [],
 }))

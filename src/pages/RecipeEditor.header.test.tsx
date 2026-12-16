@@ -19,7 +19,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
   useCategories: () => ({ status: 'ready', list: [] }),
   useRefreshCategories: () => () => {},
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
 }))
 

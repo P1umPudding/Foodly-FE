@@ -12,7 +12,7 @@ import type { Recipe, Section } from '../api/protocol'
 
 let currentUserId = 1
 vi.mock('../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => currentUserId,
 }))

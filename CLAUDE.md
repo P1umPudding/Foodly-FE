@@ -85,7 +85,9 @@ There's no server code and no secrets in the repo.
     mock mode it is always signed in as user 1.
   - `protocol.ts` — wire types, 1:1 with the backend. `adapters.ts` — shape
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived
-    values as pure functions. `assets.ts` — image/icon URLs; tag icons load as cached blobs
+    values as pure functions. `tags.ts` — free tags (#568): the backend's name normalisation (trim, collapse spaces,
+    no leading `#`, ≤ 40 characters) and case-insensitive lookup; a save creates unknown tags, there is no tag write
+    of its own. `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /

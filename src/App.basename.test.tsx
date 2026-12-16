@@ -22,7 +22,7 @@ vi.mock('./catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useUsers: () => [],
   useUser: () => undefined,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   // Goes through the real foodly.listCategories, so each test's spy decides the categories.
   useCategories: () => {

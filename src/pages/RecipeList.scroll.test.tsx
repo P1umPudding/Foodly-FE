@@ -36,7 +36,7 @@ function rec(id: number): Recipe {
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useUser: () => undefined,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCategories: () => {
     const req = useRequest(() => foodly.listCategories(), [])

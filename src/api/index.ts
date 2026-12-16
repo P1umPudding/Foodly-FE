@@ -8,6 +8,7 @@ import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { assertRating } from './views'
+import { findTag } from './tags'
 import { ApiError, NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
@@ -56,6 +57,7 @@ import {
   onQueueEvent,
   onTempIdResolved,
   pendingRecipeIds,
+  queuedTagNames,
   queueConflicts,
   queueState,
   resetQueueState,
@@ -205,7 +207,9 @@ const auth = {
 const live = {
   me: (): Promise<User> => (USE_MOCKS ? socket.request<User>('me') : rest.get<User>('/users/me')),
   listTags: (): Promise<Tag[]> =>
-    USE_MOCKS ? socket.request<Tag[]>('tags.list') : rest.get<PaginatedResponse<Tag>>('/tags').then((r) => r.data),
+    USE_MOCKS
+      ? socket.request<Tag[]>('tags.list', { sort: 'usage' })
+      : rest.get<PaginatedResponse<Tag>>('/tags?sort=usage').then((r) => r.data),
   listIngredients: (): Promise<Ingredient[]> =>
     USE_MOCKS
       ? socket.request<Ingredient[]>('ingredients.list')
@@ -301,6 +305,18 @@ function offlineRead<T>(
       }),
     () => fromCache(userId),
   )
+}
+
+// A tag created offline (#568) exists on the server only once the recipe carrying it is uploaded. Until then it is
+// added from the waiting changes on every read, so neither a restart nor a sync that rewrites the cached catalog
+// loses it.
+async function withQueuedTags(tags: Tag[]): Promise<Tag[]> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return tags
+  await ensureQueueLoaded(userId)?.catch(ignore)
+  const added: Tag[] = []
+  for (const id of queuedTagNames()) if (!findTag([...tags, ...added], id)) added.push({ id, svg: null })
+  return added.length > 0 ? [...tags, ...added] : tags
 }
 
 const catalogRead = <T>(name: string, read: () => Promise<T>) =>
@@ -719,7 +735,8 @@ export const foodly = {
     )
   },
 
-  listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags),
+  // Most used first (own use, then all, #568): the order the tag picker suggests in.
+  listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags).then(withQueuedTags),
 
   listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
 

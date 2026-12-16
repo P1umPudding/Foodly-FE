@@ -15,7 +15,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCategories: () => categories.current,
   useUser: () => undefined,
   useUserLookup: () => ({ user: undefined, unknown: false }),
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
 }))
 
 function sharedRecipe(id: number): Recipe {

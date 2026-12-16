@@ -505,3 +505,75 @@ describe('users on demand', () => {
     expect(getUsers).toHaveBeenCalledWith([3, 9, 2])
   })
 })
+
+describe('free tags (#568)', () => {
+  function FreeTagProbe() {
+    const t = useTags()
+    return (
+      <>
+        <span>list:{t.list.map((tag) => tag.id).join(',')}</span>
+        <span>local:{String(t.hasLocal(['Meal Prep']))}</span>
+        <span>known:{t.byId['Meal Prep'] ? 'yes' : 'no'}</span>
+        <button onClick={() => t.add('Meal Prep')}>add</button>
+        <button onClick={() => t.add('VEGAN')}>add existing</button>
+        <button onClick={t.refresh}>refresh</button>
+      </>
+    )
+  }
+
+  it('knows a created tag at once, after the server order, until the server lists it in any spelling', async () => {
+    let server = [
+      { id: 'Vegan', svg: 'vegan' },
+      { id: 'Suppe', svg: null },
+    ]
+    tags = () => Promise.resolve(server)
+    render(
+      <CatalogProvider>
+        <FreeTagProbe />
+      </CatalogProvider>,
+    )
+    await screen.findByText('list:Vegan,Suppe')
+
+    fireEvent.click(screen.getByRole('button', { name: 'add existing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'add' }))
+    expect(screen.getByText('list:Vegan,Suppe,Meal Prep')).toBeTruthy()
+    expect(screen.getByText('known:yes')).toBeTruthy()
+    expect(screen.getByText('local:true')).toBeTruthy()
+
+    server = [{ id: 'meal prep', svg: null }, ...server]
+    fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
+    await screen.findByText('list:meal prep,Vegan,Suppe')
+    expect(screen.getByText('local:false')).toBeTruthy()
+    // The refresh happens in the background: no loader, nothing unmounted.
+    expect(screen.queryByText('Tags werden geladen …')).toBeNull()
+  })
+
+  it('keeps the loaded tags when a refresh fails, and the newest refresh wins', async () => {
+    const answers: Array<(list: unknown[]) => void> = []
+    let first = true
+    tags = () => {
+      if (first) {
+        first = false
+        return Promise.resolve([{ id: 'Alt', svg: null }])
+      }
+      return new Promise((resolve) => answers.push(resolve))
+    }
+    render(
+      <CatalogProvider>
+        <FreeTagProbe />
+      </CatalogProvider>,
+    )
+    await screen.findByText('list:Alt')
+
+    fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
+    fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
+    await act(async () => answers[1]([{ id: 'Neu', svg: null }]))
+    await act(async () => answers[0]([{ id: 'Veraltet', svg: null }]))
+    expect(screen.getByText('list:Neu')).toBeTruthy()
+
+    tags = () => Promise.reject(new Error('offline'))
+    fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
+    await act(async () => {})
+    expect(screen.getByText('list:Neu')).toBeTruthy()
+  })
+})
