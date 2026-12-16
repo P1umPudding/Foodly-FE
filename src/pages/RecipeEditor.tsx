@@ -7,7 +7,7 @@ import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { AlertTriangle, Camera, Link2, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
-import { isRemovedConflict } from '../api/offline/conflicts'
+import { isRemovedConflict, isStaleError, STALE_RECIPE_TEXT } from '../api/offline/conflicts'
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
@@ -126,13 +126,18 @@ export function RecipeEditor() {
   const discarding = useRef(false)
   // Aborted with the draft, so a save already under way is dropped too; the next save starts a fresh one.
   const saveAbort = useRef<AbortController | null>(null)
-  const [rejectedNotice, setRejectedNotice] = useState(false)
+  // 'stale': changed elsewhere meanwhile (#558), also online; 'offline': any other refused offline change (#392).
+  const [rejectedNotice, setRejectedNotice] = useState<'offline' | 'stale' | null>(null)
+  // The updatedAt this draft builds on (#558): from the loaded recipe, then from each saved answer. Offline the answer
+  // carries the cached copy's stamp, or none.
+  const baseUpdatedAt = useRef<string | undefined>(undefined)
   // Focus target after a section's "Entfernen": its menu trigger is gone.
   const addSection = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!loaded) return
     const next = toDraft(loaded)
     loadedDraft.current = next
+    baseUpdatedAt.current = loaded.updatedAt ?? undefined
     lastSaved.current = imageIdsOf(next)
     uploads.protect(lastSaved.current)
     discarding.current = false
@@ -146,7 +151,7 @@ export function RecipeEditor() {
 
   // The notice stays through the reload and goes with the user's first edit after it.
   useEffect(() => {
-    if (draft !== null && draft !== loadedDraft.current) setRejectedNotice(false)
+    if (draft !== null && draft !== loadedDraft.current) setRejectedNotice(null)
   }, [draft])
 
   // An invalid portion count must never be saved, yet the field has to keep what was typed. So autosave gets
@@ -199,9 +204,13 @@ export function RecipeEditor() {
       saveAbort.current ??= new AbortController()
       const { signal } = saveAbort.current
       try {
-        await foodly.updateRecipe(recipeId, toCreateRecipe(value), { signal })
+        const saved = await foodly.updateRecipe(recipeId, toCreateRecipe(value), {
+          signal,
+          baseUpdatedAt: baseUpdatedAt.current,
+        })
         if (signal.aborted) return
         if (hasLocalTags(value.tags)) refreshTags()
+        if (saved.updatedAt) baseUpdatedAt.current = saved.updatedAt
         lastSaved.current = imageIdsOf(value)
         uploads.release(lastSaved.current, draftRef.current ? imageIdsOf(draftRef.current) : [])
       } catch (e) {
@@ -213,7 +222,10 @@ export function RecipeEditor() {
       enabled: draft !== null && recipeId !== null && editable,
       // The unmount-flush save outlives the component that would have shown
       // its status, so a failure needs a channel that doesn't need one.
-      onFlushError: () => toast.error('Änderungen konnten nicht gespeichert werden.'),
+      // A recipe changed elsewhere already has its conflict toast and entry.
+      onFlushError: (e) => {
+        if (!isStaleError(e)) toast.error('Änderungen konnten nicht gespeichert werden.')
+      },
       // Leaving any other way than "Fertig" doesn't wait for the save; the next page's
       // read of this recipe waits instead.
       onUnmountFlush: (done) => {
@@ -245,7 +257,8 @@ export function RecipeEditor() {
   // A save still running is called back (#427): it neither reaches the queue nor reports „Gespeichert“. Limits: a PUT
   // already on the wire (also one sent in the moment the refused op left the queue, just before this event) or a save
   // whose queue step came before the rejection can't be. Such a queued edit, like any edit queued after the refused
-  // one, keeps the local copy, so the reload shows that instead of the server's.
+  // one, keeps the local copy, so the reload shows that instead of the server's. Not so for a recipe changed elsewhere
+  // (#558): the queue takes the later edits of it into the one entry and the reload shows the server's state.
   useEffect(() => {
     if (recipeId === null) return
     return foodly.offline.onQueueEvent((event) => {
@@ -268,7 +281,7 @@ export function RecipeEditor() {
         void navigate('/recipes', { replace: true })
         return
       }
-      setRejectedNotice(true)
+      setRejectedNotice(conflict.message === STALE_RECIPE_TEXT ? 'stale' : 'offline')
       setDraft(null)
       reload()
     })
@@ -400,8 +413,20 @@ export function RecipeEditor() {
       {rejectedNotice && (
         <Alert className="mb-5">
           <AlertTriangle />
-          <AlertTitle>Deine Offline-Änderung wurde abgelehnt</AlertTitle>
-          <AlertDescription>Hier siehst du wieder den gespeicherten Stand.</AlertDescription>
+          {rejectedNotice === 'stale' ? (
+            <>
+              <AlertTitle>Das Rezept wurde inzwischen an anderer Stelle geändert</AlertTitle>
+              <AlertDescription>
+                Deine Änderung findest du im Profil unter „Nicht übernommene Änderungen“. Hier siehst du den aktuellen
+                Stand.
+              </AlertDescription>
+            </>
+          ) : (
+            <>
+              <AlertTitle>Deine Offline-Änderung wurde abgelehnt</AlertTitle>
+              <AlertDescription>Hier siehst du wieder den gespeicherten Stand.</AlertDescription>
+            </>
+          )}
         </Alert>
       )}
     </div>
@@ -541,7 +566,7 @@ export function RecipeEditor() {
             {/* A save of the last valid draft still running, or failed with its retry, stays visible next to the hint. */}
             {/* After a discarded draft, idle would read „Gespeichert“ for a change that was never saved. */}
             {(sizeError === null || saveStatus.state === 'saving' || saveStatus.state === 'error') &&
-              !(rejectedNotice && saveStatus.state === 'idle') && (
+              !(rejectedNotice !== null && saveStatus.state === 'idle') && (
                 <SaveStatusIndicator status={saveStatus} onRetry={retry} />
               )}
             {/* Polite, not an alert: it flips while typing; the field's own error text waits for blur. Always mounted

@@ -53,6 +53,7 @@ import {
   flushQueue,
   hasPendingOps,
   isTempId,
+  latestBase,
   nextTempId,
   onQueueEvent,
   onTempIdResolved,
@@ -60,6 +61,8 @@ import {
   queuedTagNames,
   queueConflicts,
   queueState,
+  recordConflict,
+  rememberStamp,
   resetQueueState,
   resolveRecipeId,
   subscribeConflicts,
@@ -69,12 +72,13 @@ import {
   type UploadDeps,
 } from './offline/queue'
 import { toLocalRecipe } from './offline/localRecipe'
-import { errorStatus, isConflictError, isGoneError, isRemovedError } from './offline/conflicts'
+import { errorStatus, isConflictError, isGoneError, isRemovedError, isStaleError } from './offline/conflicts'
 import type {
   CategoryInput,
   CategoryOrderInput,
   CategoryRecipesInput,
   CreateRecipe,
+  UpdateRecipe,
   Group,
   GroupId,
   GroupInput,
@@ -266,8 +270,10 @@ const live = {
 const liveWrite = {
   createRecipe: (input: CreateRecipe): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.create', { input }) : rest.post<Recipe>('/recipes', input),
-  updateRecipe: (id: RecipeId, input: CreateRecipe): Promise<Recipe> =>
-    USE_MOCKS ? socket.request<Recipe>('recipes.update', { id, input }) : rest.put<Recipe>(`/recipes/${id}`, input),
+  updateRecipe: (id: RecipeId, input: CreateRecipe, baseUpdatedAt?: string): Promise<Recipe> =>
+    USE_MOCKS
+      ? socket.request<Recipe>('recipes.update', { id, input, ...(baseUpdatedAt !== undefined && { baseUpdatedAt }) })
+      : rest.put<Recipe>(`/recipes/${id}`, withBase(input, baseUpdatedAt)),
   deleteRecipe: (id: RecipeId): Promise<void> =>
     USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`),
   // The mock answers the updated recipe, REST only `{ user, rating }` (204 on delete): callers refetch.
@@ -277,6 +283,9 @@ const liveWrite = {
       ? socket.request<UserCategory>('categories.setRecipes', { id, recipeIds })
       : rest.put<UserCategory>(`/categories/${id}/recipes`, { recipeIds } satisfies CategoryRecipesInput),
 }
+
+const withBase = (input: CreateRecipe, baseUpdatedAt?: string): UpdateRecipe =>
+  baseUpdatedAt === undefined ? input : { ...input, baseUpdatedAt }
 
 const uploadDeps: UploadDeps = {
   ...liveWrite,
@@ -511,6 +520,8 @@ const offline = {
     return userId === null ? Promise.resolve(undefined) : readSyncedAt(userId).catch(() => undefined)
   },
   queueState,
+  recordConflict,
+  rememberStamp,
   subscribeQueue,
   onQueueEvent,
   // Changes the server rejected during the upload (O4), until the user dismisses them.
@@ -774,12 +785,31 @@ export const foodly = {
 
   // `signal` drops a save its caller no longer wants (the editor after a conflict, #427) as long as it hasn't left
   // yet: before the PUT, or before it changes the queue. A PUT already sent runs on.
-  updateRecipe: (id: RecipeId, input: CreateRecipe, { signal }: { signal?: AbortSignal } = {}): Promise<Recipe> => {
+  // `baseUpdatedAt`: the recipe's updatedAt the edit builds on (#558); a recipe changed elsewhere meanwhile is refused
+  // as a conflict entry instead of overwritten. Without it, last write wins.
+  updateRecipe: (
+    id: RecipeId,
+    input: CreateRecipe,
+    { signal, baseUpdatedAt }: { signal?: AbortSignal; baseUpdatedAt?: string } = {},
+  ): Promise<Recipe> => {
     const resolved = resolveRecipeId(id)
     return writeOrQueue(
       { recipeIds: [resolved], signal },
-      () => liveWrite.updateRecipe(resolved, input).then(updateCached),
-      (userId) => queueRecipeWrite(userId, resolved, input, { kind: 'update', id: resolved, input }, signal),
+      async () => {
+        const base = latestBase(resolved, baseUpdatedAt)
+        const userId = currentUserId()
+        try {
+          const saved = await liveWrite.updateRecipe(resolved, input, base)
+          if (base !== undefined) rememberStamp(resolved, base, saved.updatedAt)
+          return updateCached(saved)
+        } catch (e) {
+          if (isStaleError(e) && userId !== null)
+            await recordConflict(userId, { kind: 'update', id: resolved, input }, e, 409)
+          throw e
+        }
+      },
+      (userId) =>
+        queueRecipeWrite(userId, resolved, input, { kind: 'update', id: resolved, input, base: baseUpdatedAt }, signal),
     )
   },
 

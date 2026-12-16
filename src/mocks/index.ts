@@ -468,10 +468,17 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       return created
     }
     case 'recipes.update': {
-      const { input: raw } = payload as { input: CreateRecipe }
+      const { input: raw, baseUpdatedAt } = payload as { input: CreateRecipe; baseUpdatedAt?: string }
       const index = mockData.recipes.findIndex((r) => r.id === id)
       if (index === -1) throw new Error(`recipe ${id} not found`)
       const existing = mockData.recipes[index]
+      // Like the backend (#557): compared as times, not as text; without a base there is no check.
+      if (baseUpdatedAt !== undefined) {
+        const base = Date.parse(baseUpdatedAt)
+        if (Number.isNaN(base)) throw new ApiError('baseUpdatedAt is not a valid timestamp', 400, 'BAD_REQUEST', true)
+        if (existing.updatedAt !== null && base !== Date.parse(existing.updatedAt))
+          throw new ApiError('recipe was changed in the meantime', 409, 'STALE_RECIPE', true)
+      }
       const input = { ...raw, tags: storeTags(raw.tags) }
       const updated = expand(input, existing.id, existing.owner, {
         createdAt: existing.createdAt,

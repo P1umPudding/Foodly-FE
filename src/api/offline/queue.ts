@@ -11,15 +11,17 @@ import {
   readCatalog,
   removeCachedRecipeInStep,
   serial,
+  setCachedStamp,
 } from './cache'
-import { describeOp, errorStatus, isConflictError, isGoneError } from './conflicts'
+import { describeOp, errorStatus, isConflictError, isGoneError, isStaleError, STALE_RECIPE_TEXT } from './conflicts'
 import type { Conflict } from './conflicts'
 import { offlineGet, offlinePut } from './db'
 import { markReachable } from './status'
 
 export type QueuedOp =
   | { seq: number; kind: 'create'; tempId: RecipeId; input: CreateRecipe }
-  | { seq: number; kind: 'update'; id: RecipeId; input: CreateRecipe }
+  // `base`: the recipe's updatedAt the edit builds on, sent as baseUpdatedAt (#558). A merge keeps the oldest.
+  | { seq: number; kind: 'update'; id: RecipeId; input: CreateRecipe; base?: string }
   // The name is kept for a conflict entry: the cached copy is gone by the time the delete is rejected.
   | { seq: number; kind: 'delete'; id: RecipeId; name?: string }
   | { seq: number; kind: 'categoryRecipes'; categoryId: UserCategoryId; recipeIds: RecipeId[] }
@@ -113,6 +115,10 @@ let ops: QueuedOp[] = []
 let aliases = new Map<RecipeId, RecipeId>()
 let state: QueueState = { pending: 0, failed: null }
 let inFlight: number | null = null
+// Our own saves, per recipe: the base a save was sent with (none = '') -> the updatedAt it got back. An editor still
+// holding the old stamp would otherwise run into its own earlier save. Memory only: a reopened editor reads the cache,
+// which always has the newest stamp.
+const ownStamps = new Map<string, string>()
 // Replaced, never mutated: the array itself is the useSyncExternalStore snapshot.
 let conflicts: Conflict[] = []
 const conflictListeners = new Set<() => void>()
@@ -187,8 +193,27 @@ export function resetQueueState(): void {
   ops = []
   aliases = new Map()
   inFlight = null
+  ownStamps.clear()
   setState({ pending: 0, failed: null })
   setConflicts([])
+}
+
+const stampKey = (id: RecipeId, base: string | undefined) => `${id}|${base ?? ''}`
+
+export function rememberStamp(id: RecipeId, base: string | undefined, updatedAt: string | null): void {
+  if (updatedAt !== null && updatedAt !== base) ownStamps.set(stampKey(id, base), updatedAt)
+}
+
+// The base to send for an edit built on `base`: the stamp of our own last save that followed it, if any.
+export function latestBase(id: RecipeId, base: string | undefined): string | undefined {
+  let current = base
+  // Bounded: a server clock stepping back could hand out an earlier stamp again and close a cycle.
+  for (let hops = 0; hops < 100; hops++) {
+    const next = ownStamps.get(stampKey(id, current))
+    if (next === undefined) break
+    current = next
+  }
+  return current
 }
 
 export const resolveRecipeId = (id: RecipeId): RecipeId => aliases.get(id) ?? id
@@ -222,10 +247,14 @@ async function store(userId: number, next: QueuedOp[]) {
 // Ids go through the alias map inside the write step: a create that finished uploading between the caller's
 // resolve and this step would otherwise leave a temp id behind, which the server rejects and which stops the queue.
 // Resolves the recipe id the op was queued under.
+// An update's base goes through our own stamps here too, for an upload that finished in the same window.
 function withAliases(op: NewOp): NewOp {
   if (op.kind === 'create') return op
   if (op.kind === 'categoryRecipes') return { ...op, recipeIds: op.recipeIds.map(resolveRecipeId) }
-  return { ...op, id: resolveRecipeId(op.id) }
+  const id = resolveRecipeId(op.id)
+  if (op.kind !== 'update') return { ...op, id }
+  const base = latestBase(id, op.base)
+  return base === undefined ? { ...op, id } : { ...op, id, base }
 }
 
 // `signal`: a write whose caller dropped it meanwhile (the editor after a conflict, #427). Checked inside the serial
@@ -259,7 +288,7 @@ export function nextTempId(userId: number): Promise<RecipeId> {
 
 export type UploadDeps = {
   createRecipe: (input: CreateRecipe) => Promise<Recipe>
-  updateRecipe: (id: RecipeId, input: CreateRecipe) => Promise<Recipe>
+  updateRecipe: (id: RecipeId, input: CreateRecipe, baseUpdatedAt?: string) => Promise<Recipe>
   deleteRecipe: (id: RecipeId) => Promise<void>
   setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]) => Promise<unknown>
   setRating?: (id: RecipeId, rating: number | null) => Promise<unknown>
@@ -276,7 +305,7 @@ function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
     case 'create':
       return deps.createRecipe(op.input)
     case 'update':
-      return deps.updateRecipe(op.id, op.input)
+      return deps.updateRecipe(op.id, op.input, op.base)
     case 'delete':
       return deps.deleteRecipe(op.id)
     case 'categoryRecipes':
@@ -353,6 +382,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
 async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn: number) {
   const tempId = op.kind === 'create' ? op.tempId : null
   const created = tempId !== null ? (result as Recipe) : null
+  const saved = op.kind === 'create' || op.kind === 'update' ? (result as Recipe | undefined) : undefined
   const current = await serial(async () => {
     // Cleared (sign-out, „Cache leeren“) while the request was out: nothing to write back.
     if (startedIn !== generation) return false
@@ -370,6 +400,14 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
       })
       await offlinePut('meta', aliasKey(userId), Object.fromEntries(aliases))
     }
+    if (saved?.updatedAt) {
+      // Every later edit of this recipe builds on the local state, which already holds this one.
+      const stamp = saved.updatedAt
+      next = next.map((o) => (o.kind === 'update' && o.id === saved.id ? { ...o, base: stamp } : o))
+      // A create's "no base" maps too (an editor still on the temp id has none); a base-less update stays base-less.
+      if (op.kind === 'create' || (op.kind === 'update' && op.base !== undefined))
+        rememberStamp(saved.id, op.kind === 'update' ? op.base : undefined, stamp)
+    }
     inFlight = null
     await store(userId, next)
     return true
@@ -378,9 +416,47 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
   if (created && tempId !== null) {
     await renameCachedRecipe(userId, tempId, created, hasPendingOps([created.id])).catch(() => {})
     emit({ type: 'idChanged', tempId, realId: created.id })
-  } else if (op.kind === 'update' && !hasPendingOps([op.id])) {
-    // The server's answer is the truth unless newer local edits are already waiting.
-    await cacheRecipe(userId, result as Recipe, { onlyIfCached: true }).catch(() => {})
+  } else if (op.kind === 'update') {
+    // The server's answer is the truth unless newer local edits are already waiting; its stamp is in any case.
+    if (!hasPendingOps([op.id])) await cacheRecipe(userId, result as Recipe, { onlyIfCached: true }).catch(() => {})
+    else if (saved) await setCachedStamp(userId, op.id, saved.updatedAt).catch(() => {})
+  }
+}
+
+// A rejection is final, so the server text's "try again later" would mislead.
+function conflictMessage(error: unknown): string {
+  if (isStaleError(error)) return STALE_RECIPE_TEXT
+  return isBareHttpStatus(error) ? 'Vom Server abgelehnt.' : (userErrorText(error) ?? String(error))
+}
+
+async function conflictEntry(
+  userId: number,
+  op: QueuedOp,
+  error: unknown,
+  key: string,
+  status: number | undefined,
+): Promise<Conflict> {
+  const tempId = op.kind === 'create' ? op.tempId : null
+  const recipeId = recipeOf(op)
+  const [recipe, categories, ingredients] = await Promise.all([
+    recipeId !== null ? readCachedRecipe(userId, recipeId) : undefined,
+    op.kind === 'categoryRecipes' ? readCatalog<UserCategory[]>(userId, 'categories') : undefined,
+    op.kind === 'create' || op.kind === 'update' ? readCatalog<Ingredient[]>(userId, 'ingredients') : undefined,
+  ])
+  const names = new Map((ingredients ?? []).map((i) => [i.id, i.name]))
+  const now = Date.now()
+  return {
+    ...describeOp(op, {
+      recipeName: recipe?.name,
+      categoryName: op.kind === 'categoryRecipes' ? categories?.find((c) => c.id === op.categoryId)?.name : undefined,
+      ingredientName: (id) => names.get(id),
+    }),
+    id: `${now}-${key}`,
+    recipeId: tempId !== null ? null : recipeId,
+    message: conflictMessage(error),
+    at: now,
+    ...(tempId !== null && { tempId }),
+    ...(status !== undefined && { status }),
   }
 }
 
@@ -388,31 +464,16 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
 // the rejected op and vanish with it.
 async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn: number, status?: number) {
   const tempId = op.kind === 'create' ? op.tempId : null
-  const recipeId = op.kind === 'create' ? op.tempId : op.kind === 'categoryRecipes' ? null : op.id
+  const recipeId = recipeOf(op)
   const conflict = await serial(async () => {
     if (startedIn !== generation) return null
-    const [recipe, categories, ingredients] = await Promise.all([
-      recipeId !== null ? readCachedRecipe(userId, recipeId) : undefined,
-      op.kind === 'categoryRecipes' ? readCatalog<UserCategory[]>(userId, 'categories') : undefined,
-      op.kind === 'create' || op.kind === 'update' ? readCatalog<Ingredient[]>(userId, 'ingredients') : undefined,
-    ])
-    const names = new Map((ingredients ?? []).map((i) => [i.id, i.name]))
-    const now = Date.now()
-    const entry: Conflict = {
-      ...describeOp(op, {
-        recipeName: recipe?.name,
-        categoryName: op.kind === 'categoryRecipes' ? categories?.find((c) => c.id === op.categoryId)?.name : undefined,
-        ingredientName: (id) => names.get(id),
-      }),
-      id: `${now}-${op.seq}`,
-      recipeId: tempId !== null ? null : recipeId,
-      // A rejection is final, so the server text's "try again later" would mislead.
-      message: isBareHttpStatus(error) ? 'Vom Server abgelehnt.' : (userErrorText(error) ?? String(error)),
-      at: now,
-      ...(tempId !== null && { tempId }),
-      ...(status !== undefined && { status }),
-    }
     let next = ops.filter((o) => o.seq !== op.seq)
+    // Later edits of a recipe changed elsewhere carry the same outdated base and would each fail on their own: one
+    // entry with the newest of them instead (a PUT replaces everything).
+    const followers =
+      op.kind === 'update' && isStaleError(error) ? next.filter((o) => o.kind === 'update' && o.id === op.id) : []
+    next = next.filter((o) => !followers.includes(o))
+    const entry = await conflictEntry(userId, followers[followers.length - 1] ?? op, error, String(op.seq), status)
     if (tempId !== null) {
       // The recipe never came to exist: nothing queued for it can succeed.
       next = next
@@ -425,8 +486,12 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
     await store(userId, next)
     setConflicts(nextConflicts)
     // The local copy shows a change the server refused; the next open fetches the server's version. Later edits of
-    // the same recipe still waiting keep it, they upload (or fail) on their own.
-    if (recipeId !== null && (tempId !== null || !hasPendingOps([recipeId])))
+    // the same recipe still waiting keep it, they upload (or fail) on their own. A stale edit took those edits with
+    // it, and what else may wait (a rating) doesn't show in the copy: it goes either way.
+    if (
+      recipeId !== null &&
+      (tempId !== null || followers.length > 0 || isStaleError(error) || !hasPendingOps([recipeId]))
+    )
       await removeCachedRecipeInStep(userId, recipeId).catch(() => {})
     return entry
   })
@@ -434,6 +499,40 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
   // Emitted before the next serial step starts (serial() chains through a .catch, one tick later), so a listener
   // aborting a write still waiting for the queue stops it in enqueue. No await may go in between.
   emit({ type: 'conflict', conflict, kind: op.kind })
+}
+
+// A live PUT refused as stale (#558): the same entry and event as a refused upload, the queue stays as it is. Also
+// without offline mode; if the store can't keep the entry, the editor still hears of it.
+// `userId` is the one the PUT was sent for; a sign-out or „Cache leeren“ since then drops the entry (like `rejected`).
+export async function recordConflict(userId: number, op: NewOp, error: unknown, status?: number): Promise<void> {
+  const queued = { ...op, seq: 0 } as QueuedOp
+  const recipeId = recipeOf(op)
+  const startedIn = generation
+  let conflict: Conflict | null
+  try {
+    await ensureQueueLoaded(userId)
+    conflict = await serial(async () => {
+      if (startedIn !== generation || loadedFor !== userId) return null
+      const entry = await conflictEntry(userId, queued, error, 'live', status)
+      const nextConflicts = [...conflicts, entry]
+      await offlinePut('meta', conflictsKey(userId), nextConflicts)
+      setConflicts(nextConflicts)
+      if (recipeId !== null) await removeCachedRecipeInStep(userId, recipeId).catch(() => {})
+      return entry
+    })
+  } catch {
+    if (startedIn !== generation) return
+    const now = Date.now()
+    conflict = {
+      ...describeOp(queued, { ingredientName: () => undefined }),
+      id: `${now}-live`,
+      recipeId,
+      message: conflictMessage(error),
+      at: now,
+      ...(status !== undefined && { status }),
+    }
+  }
+  if (conflict) emit({ type: 'conflict', conflict, kind: op.kind })
 }
 
 export function dismissConflict(userId: number, id: string): Promise<void> {
