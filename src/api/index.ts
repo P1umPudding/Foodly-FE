@@ -15,6 +15,7 @@ import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
   cacheRecipe,
   claimOfflineCache,
+  clearCachedImages,
   clearOfflineCache,
   enforceOfflineLimits,
   isOffline,
@@ -27,12 +28,14 @@ import {
   readCachedRecipe,
   readCatalog,
   removeCachedRecipe,
+  saveOfflineSettings,
   serial,
+  storageBreakdown,
   subscribeOffline,
   withOfflineFallback,
   writeCatalog,
 } from './offline'
-import { cacheRecipeImages, offlineImageUrl } from './offline/images'
+import { cacheRecipeImages, forgetOfflineImageUrls, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
 import { shrinkImage } from './shrinkImage'
 import {
@@ -544,6 +547,16 @@ const offline = {
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
   clear: () => clearOfflineCache(resetOfflineState),
+  // „Belegter Speicher“ split into „Rezepte“ and „Bilder“ (#640).
+  storage: storageBreakdown,
+  // „Nur Bilder löschen“ (#640): „Bilder speichern“ goes to „Aus“ first, so no sync stores new ones, then the images
+  // go and every recipe's bytes are measured again for the limit. Recipes and waiting changes stay.
+  clearImages: async (): Promise<void> => {
+    saveOfflineSettings({ ...loadOfflineSettings(), images: 'off' })
+    await clearCachedImages()
+    forgetOfflineImageUrls()
+    await enforceOfflineLimits(limitBytes())
+  },
   onSynced: (handler: () => void): (() => void) => {
     syncedListeners.add(handler)
     return () => {

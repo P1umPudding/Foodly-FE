@@ -27,6 +27,8 @@ export async function cacheRecipeImages(recipe: Recipe): Promise<void> {
       const data = await blob.arrayBuffer()
       const type = imageType(blob.type, new Uint8Array(data))
       if (!type) continue
+      // „Nur Bilder löschen“ may have switched images off while this fetched; nothing may land after its clear.
+      if (loadOfflineSettings().images === 'off') return
       await cacheImage(image.hash, { type, data })
       cached.add(image.hash)
     } catch {
@@ -35,8 +37,14 @@ export async function cacheRecipeImages(recipe: Recipe): Promise<void> {
   }
 }
 
-// One object URL per hash for the whole session (never revoked: a handful at most).
+// One object URL per hash for the whole session, until „Nur Bilder löschen“ drops them.
 const urls = new Map<string, Promise<string | null>>()
+
+// After „Nur Bilder löschen“: offline, the recipes show the placeholder instead of a copy still held in memory.
+export function forgetOfflineImageUrls(): void {
+  for (const url of urls.values()) void url.then((u) => u && URL.revokeObjectURL(u))
+  urls.clear()
+}
 
 export function offlineImageUrl(hash: string): Promise<string | null> {
   let url = urls.get(hash)
