@@ -160,7 +160,7 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   „Öffnen ›“ am Gruppenkopf.
 - **⋯-Menü („Weitere Aktionen“) nur ab zwei Einträgen**, auf Handy und Desktop (Kolja, 15.12.2026, #520). Eine
   einzelne Aktion steht direkt als Icon-Button mit Tooltip und `aria-label` da; ein An/Aus als Toggle mit
-  `aria-pressed`. Löschen als Icon-Button: Ghost, `Trash2`, im Ruhezustand grau, rot (`text-destructive`, Fläche
+  `aria-pressed`. Löschen als Icon-Button: Ghost, `Trash2`, im Ruhezustand wie die anderen Kopfzeilen-Icons, rot (`text-destructive`, Fläche
   `bg-destructive/10`) erst bei Hover. Einträge im ⋯ haben alle links ein Icon (`size-4`, `gap-2`), keine leere
   Einrückung; An/Aus-Einträge zeigen ihren Zustand rechts als kleinen Schalter, an wie aus sichtbar
   (`menuitemcheckbox` mit `aria-checked`, Menü bleibt nach dem Umschalten offen).

@@ -158,6 +158,17 @@ describe('RecipeDetail on phones (#301)', () => {
     expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
   })
 
+  it.each(['Enter', ' '])('switches a toggle item by keyboard (%j) and keeps the menu open', async (key) => {
+    stubWakeLock()
+    await renderDetail(OWNER)
+    const menu = await openMenu()
+    const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
+    item.focus()
+    fireEvent.keyDown(item, { key })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' }).getAttribute('aria-checked')).toBe('true')
+  })
+
   it('switches „Bildschirm anlassen“ behind ⋯ and requests the lock', async () => {
     const { request } = stubWakeLock()
     await renderDetail(VIEWER)

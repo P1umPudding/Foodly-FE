@@ -556,8 +556,6 @@ export function RecipeDetail() {
   )
 }
 
-// Minutes win over the legacy free-text `time`: the editor only maintains the minutes, so `time` is shown only for old
-// data without them. The free text may wrap, the minutes stay on one line like in the list.
 // A single on/off action in the header, where it stands in for an ⋯ with one entry (#520). Ghost like the other
 // header icons; "on" is the accent surface, keyed on aria-pressed (see CompactToggle).
 function HeaderToggle({
@@ -590,6 +588,8 @@ function HeaderToggle({
   )
 }
 
+// Minutes win over the legacy free-text `time`: the editor only maintains the minutes, so `time` is shown only for old
+// data without them. The free text may wrap, the minutes stay on one line like in the list.
 function RecipeTime({ recipe }: { recipe: Recipe }) {
   const minutes = formatRecipeTimes(recipe.workMinutes, recipe.overallMinutes)
   const text = minutes ? (

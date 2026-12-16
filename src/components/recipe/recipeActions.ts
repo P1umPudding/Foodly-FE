@@ -1,4 +1,4 @@
-// Which actions the recipe detail's header ⋯ menu would hold. An ⋯ needs at least two (design.md §6, #520): with
+// Which actions the recipe detail's header ⋯ menu would hold. An ⋯ needs at least two (design.md §3, #520): with
 // exactly one, the page shows that action as an icon button instead.
 export type RecipeAction = 'check' | 'wake' | 'offline' | 'delete'
 
