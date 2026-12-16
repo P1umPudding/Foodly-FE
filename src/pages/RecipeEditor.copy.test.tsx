@@ -8,6 +8,7 @@ import { foodly } from '../api'
 import { ApiError } from '../api/http'
 import { setViewport } from '../test/viewport'
 import type { Recipe, UserCategory } from '../api/protocol'
+import { typeText, fieldText } from '../test/tagField'
 
 const navigate = vi.fn()
 
@@ -111,16 +112,16 @@ describe('RecipeEditor · Kopie erstellen', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     view()
 
-    await waitFor(() => expect(title().value).toBe('Linsensuppe'))
+    await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
     expect(foodly.getRecipe).toHaveBeenCalledWith(5)
     expect(screen.getByDisplayValue('rote Linsen')).toBeTruthy()
-    expect(screen.getByDisplayValue('Linsen kochen.')).toBeTruthy()
-    expect(screen.getByDisplayValue('Schmeckt am nächsten Tag besser.')).toBeTruthy()
+    expect(fieldText(screen.getByRole('textbox', { name: 'Schritt 1' }))).toBe('Linsen kochen.')
+    expect(fieldText(screen.getByRole('textbox', { name: 'Notiz 1' }))).toBe('Schmeckt am nächsten Tag besser.')
     expect(screen.getByDisplayValue('https://example.org/linsen')).toBeTruthy()
     expect(screen.queryByTestId('new-recipe-options')).toBeNull()
 
     // Well past the autosave debounce: still nothing on the server.
-    fireEvent.change(title(), { target: { value: 'Linsensuppe scharf' } })
+    typeText(title(), 'Linsensuppe scharf')
     await act(() => vi.advanceTimersByTimeAsync(10_000))
     expect(writes.copy).not.toHaveBeenCalled()
     expect(writes.create).not.toHaveBeenCalled()
@@ -131,7 +132,7 @@ describe('RecipeEditor · Kopie erstellen', () => {
     vi.spyOn(foodly, 'listCategories').mockResolvedValue([category(7, [3, 5]), category(8, [3])])
     const setRecipes = vi.spyOn(foodly, 'setCategoryRecipes').mockResolvedValue(category(7, [3, 5, 99]))
     view()
-    await waitFor(() => expect(title().value).toBe('Linsensuppe'))
+    await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
 
     const upload = vi.spyOn(foodly, 'uploadImage')
     const deleteImage = vi.spyOn(foodly, 'deleteImage').mockResolvedValue()
@@ -160,7 +161,7 @@ describe('RecipeEditor · Kopie erstellen', () => {
   it('drops the nutrition when the size turns into free text, since it would change meaning', async () => {
     vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
     view()
-    await waitFor(() => expect(title().value).toBe('Linsensuppe'))
+    await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
 
     fireEvent.click(screen.getByRole('radio', { name: 'Freitext' }))
     anlegen()
@@ -173,7 +174,7 @@ describe('RecipeEditor · Kopie erstellen', () => {
     vi.spyOn(foodly, 'listCategories').mockRejectedValue(new Error('down'))
     const error = vi.spyOn(toast, 'error')
     view()
-    await waitFor(() => expect(title().value).toBe('Linsensuppe'))
+    await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
 
     anlegen()
 
@@ -185,22 +186,22 @@ describe('RecipeEditor · Kopie erstellen', () => {
     writes.copy.mockRejectedValue(new Error('Offline nicht möglich'))
     const error = vi.spyOn(toast, 'error')
     view()
-    await waitFor(() => expect(title().value).toBe('Linsensuppe'))
+    await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
 
     anlegen()
 
     await waitFor(() => expect(error).toHaveBeenCalledWith('Kopie konnte nicht angelegt werden: Offline nicht möglich'))
     expect(navigate).not.toHaveBeenCalled()
-    expect(title().value).toBe('Linsensuppe')
+    expect(fieldText(title())).toBe('Linsensuppe')
   })
 
   it('asks before leaving only once the copy was changed, and leaving creates nothing', async () => {
     const deleteImage = vi.spyOn(foodly, 'deleteImage').mockResolvedValue()
     const { unmount } = view()
-    await waitFor(() => expect(title().value).toBe('Linsensuppe'))
+    await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
     expect(unloadBlocked()).toBe(false)
 
-    fireEvent.change(title(), { target: { value: 'Linsensuppe scharf' } })
+    typeText(title(), 'Linsensuppe scharf')
     expect(unloadBlocked()).toBe(true)
 
     unmount()
