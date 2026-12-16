@@ -71,7 +71,8 @@ Eingabe-Rahmen (`--input`, auch Rahmen und Füllung `dark:bg-input/30` der postx
 und dunkel (WCAG 1.4.11, #528). Hell L 0,65 (3,10–3,23:1), dunkel L 0,54 (3,17–3,67:1). Dunkle Flächen-Leiter
 (L): `sidebar` 0,175 · `background` 0,19 · `card` 0,23 · `popover` 0,25 · `muted`/`secondary` 0,27 · `accent`/`hover`/
 `sidebar-accent` 0,30. Geprüft in `src/styles/themeContrast.test.ts` (Text ≥ 4,5:1 auf `background`, `card`, `popover`,
-`accent`, `hover`; Eingabe-Rahmen ≥ 3:1).
+`muted`, `accent`, `hover`, `sidebar`, `sidebar-accent`; Eingabe-Rahmen ≥ 3:1). Auf `muted` und den Hover-Flächen
+(L 0,30) liegt `--input` dunkel darunter (3,01 bzw. 2,70:1): Eingabefelder stehen auf `card` oder `popover`.
 
 ### Radien – genau drei
 

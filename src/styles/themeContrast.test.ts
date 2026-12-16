@@ -5,7 +5,7 @@ import { contrastRatio } from '../lib/categoryColor'
 import { block, token } from '../test/themeTokens'
 
 const TEXT = ['foreground', 'muted-foreground']
-const TEXT_SURFACES = ['background', 'card', 'popover', 'accent', 'hover']
+const TEXT_SURFACES = ['background', 'card', 'popover', 'muted', 'accent', 'hover', 'sidebar', 'sidebar-accent']
 const CONTROL_LINES = ['input', 'border-strong']
 const CONTROL_SURFACES = ['background', 'card', 'popover']
 
