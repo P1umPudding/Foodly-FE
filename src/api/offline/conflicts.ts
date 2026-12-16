@@ -3,6 +3,7 @@
 import { ApiError } from '../http'
 import type { CreateRecipe, IngredientId, RecipeId } from '../protocol'
 import type { QueuedOp } from './queue'
+import { formatRating } from '../views'
 
 export type Conflict = {
   id: string
@@ -60,7 +61,7 @@ export function describeOp(op: QueuedOp, ctx: DescribeContext): { name: string; 
     }
     case 'rating': {
       const name = ctx.recipeName ?? fallbackName(op)
-      const rating = op.rating === null ? 'Bewertung entfernen' : `Bewertung: ${op.rating} von 5`
+      const rating = op.rating === null ? 'Bewertung entfernen' : `Bewertung: ${formatRating(op.rating)} von 5`
       return { name, action, text: `${name}\n${rating}` }
     }
     case 'delete': {

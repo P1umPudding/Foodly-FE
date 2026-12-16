@@ -66,8 +66,11 @@ describe('describeOp', () => {
     expect(describeOp({ seq: 1, kind: 'rating', id: 1, rating: 4 }, ctx)).toEqual({
       name: 'Linsensuppe',
       action: 'Bewertung ändern',
-      text: 'Linsensuppe\nBewertung: 4 von 5',
+      text: 'Linsensuppe\nBewertung: 4,0 von 5',
     })
+    expect(describeOp({ seq: 1, kind: 'rating', id: 1, rating: 4.25 }, ctx).text).toBe(
+      'Linsensuppe\nBewertung: 4,25 von 5',
+    )
     expect(describeOp({ seq: 1, kind: 'categoryRecipes', categoryId: 5, recipeIds: [] }, ctx)).toMatchObject({
       name: 'Suppen',
     })

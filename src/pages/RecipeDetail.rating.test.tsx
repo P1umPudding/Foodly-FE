@@ -54,7 +54,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('RecipeDetail rating', () => {
   it('offers a first rating and shows the saved one without a reload', async () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe([]))
-    vi.spyOn(foodly, 'setMyRating').mockResolvedValue(recipe([{ user: 1, rating: 4 }]))
+    vi.spyOn(foodly, 'setMyRating').mockResolvedValue(recipe([{ user: 1, rating: 5 }]))
 
     render(
       <TooltipProvider>
@@ -62,10 +62,11 @@ describe('RecipeDetail rating', () => {
       </TooltipProvider>,
     )
     fireEvent.click(await screen.findByText('Bewerten'))
-    fireEvent.click(await screen.findByRole('button', { name: '4 von 5' }))
+    fireEvent.keyDown(await screen.findByRole('slider', { name: 'Deine Bewertung' }), { key: 'End' })
 
     await waitFor(() => expect(screen.queryByText('Bewerten')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Bewertung 4,0 von 5' })).toBeTruthy()
+    expect(foodly.setMyRating).toHaveBeenCalledWith(expect.anything(), 5)
+    expect(screen.getByRole('button', { name: 'Bewertung 5,0 von 5' })).toBeTruthy()
     expect(foodly.getRecipe).toHaveBeenCalledTimes(1)
   })
 })

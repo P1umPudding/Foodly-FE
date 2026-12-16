@@ -25,8 +25,8 @@ describe('StarMeter', () => {
     expect(overlayClass(render(<StarMeter value={-1} />).container)).toContain('w-0')
   })
 
-  it('labels with one decimal (no raw float)', () => {
-    expect(render(<StarMeter value={3.6666} />).getByLabelText('3,7 von 5')).toBeTruthy()
+  it('labels with at most two decimals (no raw float)', () => {
+    expect(render(<StarMeter value={3.6666} />).getByLabelText('3,67 von 5')).toBeTruthy()
   })
 })
 

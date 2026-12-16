@@ -59,9 +59,9 @@ describe('stubStore', () => {
 })
 
 describe('assertRating', () => {
-  it('accepts whole stars 1–5 only', () => {
-    for (const ok of [1, 3, 5]) expect(() => assertRating(ok)).not.toThrow()
-    for (const bad of [0, 6, 2.5, NaN]) expect(() => assertRating(bad)).toThrow()
+  it('accepts quarter stars 1–5 only', () => {
+    for (const ok of [1, 1.25, 2.5, 3, 4.25, 4.75, 5]) expect(() => assertRating(ok)).not.toThrow()
+    for (const bad of [0, 0.75, 4.3, 5.25, 6, 2.1, NaN]) expect(() => assertRating(bad)).toThrow()
   })
 })
 

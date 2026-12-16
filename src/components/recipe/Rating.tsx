@@ -1,12 +1,20 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Star } from 'lucide-react'
-import { Avatar, AvatarFallback, AvatarImage, Button, Separator, cn } from '@postxl/ui-components'
+import { Avatar, AvatarFallback, AvatarImage, Button, Separator, Slider, cn } from '@postxl/ui-components'
 import { RatingMeta, StarMeter, Stars } from './Stars'
 import { ResponsivePanel, type PanelVariant } from '../ResponsivePanel'
 import { TriggerButton } from '../TriggerButton'
 import { foodly } from '../../api'
 import { errorMessage } from '../../lib/errorMessage'
-import { visibleRating, formatRating, ratingsByRole, collaborationState, type RatedRole } from '../../api/views'
+import { tick } from '../../lib/haptics'
+import {
+  visibleRating,
+  formatAverageRating,
+  formatRating,
+  ratingsByRole,
+  collaborationState,
+  type RatedRole,
+} from '../../api/views'
 import { useCurrentUserId, useUser } from '../../catalog/CatalogProvider'
 import { userImageSrc } from '../../api/assets'
 import type { Recipe, UserId } from '../../api/protocol'
@@ -26,7 +34,7 @@ function StarsValue({ value }: { value: number }) {
   return (
     <span className="inline-flex items-center gap-2 tabular-nums">
       <Stars value={value} size="xs" />
-      {formatRating(value)}
+      {formatAverageRating(value)}
     </span>
   )
 }
@@ -63,8 +71,14 @@ function RaterRow({ id, rating, isCurrent }: { id: UserId; rating: number; isCur
   )
 }
 
-// Editable own rating, shown in every collaboration mode. Re-clicking the
-// current star is a no-op; removing is the explicit button.
+const STEP = 0.25
+// Radix has no empty value. Below `min` it draws nothing sensible (thumb and range are hidden), and every tap, drag
+// or key lands on ≥ 1, which Radix sees as a change and commits: the first input sets the rating.
+const UNRATED = 1 - STEP
+
+// Editable own rating, shown in every collaboration mode: a slider in quarter stars (#535). It shows its value while
+// dragging and saves on release (each key commits too). Saves run one after another so fast key steps arrive in
+// order, and the slider stays enabled meanwhile: a disabled Radix thumb would drop the keyboard focus.
 function MyRatingInput({
   recipe,
   layout,
@@ -76,57 +90,80 @@ function MyRatingInput({
 }) {
   const currentUserId = useCurrentUserId()
   const own = currentUserId === null ? null : (recipe.rating.find((r) => r.user === currentUserId)?.rating ?? null)
-  const [saving, setSaving] = useState(false)
+  // The value being dragged or saved; undefined shows the recipe's own rating again.
+  const [draft, setDraft] = useState<number | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
-  const disabled = saving || currentUserId === null
+  const queue = useRef(Promise.resolve())
+  const sliderBoxRef = useRef<HTMLDivElement>(null)
   const labelId = useId()
+  const shown = draft === undefined ? own : draft
+  const disabled = currentUserId === null
 
-  const save = async (write: () => Promise<Recipe>) => {
-    setSaving(true)
-    setError(null)
-    try {
-      onChange?.(await write())
-    } catch (e) {
-      setError(errorMessage(e, 'Bewertung konnte nicht gespeichert werden'))
-    } finally {
-      setSaving(false)
-    }
+  // The postxl Slider forwards no aria props to its thumb (see DurationFilter), so name and value text go onto the
+  // DOM node directly, before paint.
+  useLayoutEffect(() => {
+    const thumb = sliderBoxRef.current?.querySelector('[role=slider]')
+    thumb?.setAttribute('aria-labelledby', labelId)
+    thumb?.setAttribute('aria-valuetext', shown === null ? 'Nicht bewertet' : `${formatRating(shown)} von 5 Sternen`)
+  }, [labelId, shown])
+
+  const save = (value: number | null, write: () => Promise<Recipe>) => {
+    setDraft(value)
+    queue.current = queue.current.then(async () => {
+      setError(null)
+      try {
+        onChange?.(await write())
+      } catch (e) {
+        setError(errorMessage(e, 'Bewertung konnte nicht gespeichert werden'))
+      } finally {
+        // Back to the recipe's value, unless a newer drag or save has moved on (after a failure: the old value).
+        setDraft((d) => (d === value ? undefined : d))
+      }
+    })
   }
 
   const sheet = layout === 'sheet'
+  const unrated = shown === null
 
   return (
     <div className="space-y-1.5">
-      <div className={cn('font-medium', sheet ? 'space-y-1.5' : 'flex items-center justify-between')}>
+      <div className="flex items-center justify-between gap-2 font-medium">
         <span id={labelId}>Deine Bewertung</span>
-        <span
-          role="group"
-          aria-labelledby={labelId}
-          className={cn('items-center', sheet ? 'flex w-full justify-between' : 'inline-flex')}
-        >
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Button
-              key={n}
-              variant="ghost"
-              size={sheet ? 'icon' : 'iconSm'}
-              // §7 wants 40 px tap targets on phones; the lib's icon size is only 36 px.
-              className={sheet ? 'size-10' : undefined}
-              aria-label={`${n} von 5`}
-              aria-pressed={own === n}
-              disabled={disabled}
-              onClick={() => {
-                if (n !== own) void save(() => foodly.setMyRating(recipe.id, n))
-              }}
-            >
-              <Star
-                className={cn(
-                  sheet ? 'size-5' : 'h-4 w-4',
-                  own !== null && n <= own ? 'fill-current text-star' : 'text-muted-foreground/40',
-                )}
-              />
-            </Button>
-          ))}
+        {/* The thumb carries the value for screen readers. */}
+        <span aria-hidden className="inline-flex items-center gap-2 tabular-nums">
+          <Stars value={shown ?? 0} size={sheet ? 'md' : 'sm'} />
+          <span className={cn('min-w-[4ch] text-right', unrated && 'font-normal text-muted-foreground')}>
+            {unrated ? 'Bewerten' : formatRating(shown)}
+          </span>
         </span>
+      </div>
+      {/* px: room for the knob at both ends. Unrated: no thumb and no range; the keyboard focus rings the box. */}
+      <div
+        ref={sliderBoxRef}
+        className={cn(
+          'rounded-md px-2 [&_[data-slot=slider-range]]:bg-star',
+          // ≥ 40 × 40 on touch (design.md §7): the postxl thumb takes no classes, so ::after grows its hit area.
+          '[&_[role=slider]]:touch:after:absolute [&_[role=slider]]:touch:after:-inset-3',
+          unrated &&
+            '[&_[data-slot=slider-range]]:hidden [&_[role=slider]]:opacity-0 has-[[role=slider]:focus-visible]:ring-[3px] has-[[role=slider]:focus-visible]:ring-ring/50',
+        )}
+      >
+        <Slider
+          aria-labelledby={labelId}
+          className="h-10"
+          sliderVariant="gray"
+          knobVariant="gray"
+          min={1}
+          max={5}
+          step={STEP}
+          disabled={disabled}
+          value={[shown ?? UNRATED]}
+          onValueChange={([v]) => {
+            if (v !== shown) tick()
+            setDraft(v)
+          }}
+          onValueCommit={([v]) => save(v, () => foodly.setMyRating(recipe.id, v))}
+        />
       </div>
       {/* Stays mounted (disabled when unrated) so focus isn't dropped after removing. */}
       <div className="flex justify-end">
@@ -134,8 +171,8 @@ function MyRatingInput({
           variant="ghost"
           size="sm"
           className={sheet ? 'h-10' : undefined}
-          disabled={disabled || own === null}
-          onClick={() => void save(() => foodly.clearMyRating(recipe.id))}
+          disabled={disabled || unrated}
+          onClick={() => save(null, () => foodly.clearMyRating(recipe.id))}
         >
           Entfernen
         </Button>
