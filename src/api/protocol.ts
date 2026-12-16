@@ -62,6 +62,7 @@ export type Recipe = {
 export type Nutrition = {
   kcal: number
   fat: number
+  saturatedFat?: number
   carbs: number
   protein: number
   sugar?: number
@@ -130,6 +131,7 @@ export type UnitWeight = { unit: string; grams: number }
 export type NutritionPer100g = {
   kcal: number | null
   fat: number | null
+  saturatedFat: number | null
   carbs: number | null
   sugar: number | null
   protein: number | null

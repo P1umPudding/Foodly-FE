@@ -30,7 +30,8 @@ export const importedState = (imported: ImportedDraft) => ({ imported })
 export function sendableNutrition(nutrition: Nutrition | null | undefined): nutrition is Nutrition {
   if (!nutrition) return false
   const values = [nutrition.kcal, nutrition.fat, nutrition.carbs, nutrition.protein]
-  for (const key of ['sugar', 'fiber', 'salt'] as const) if (nutrition[key] !== undefined) values.push(nutrition[key])
+  for (const key of ['saturatedFat', 'sugar', 'fiber', 'salt'] as const)
+    if (nutrition[key] !== undefined) values.push(nutrition[key])
   return values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
 }
 

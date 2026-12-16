@@ -12,9 +12,17 @@ import {
 import { ingredient } from '../test/ingredients'
 import type { Recipe, RecipeIngredient } from '../api/protocol'
 
-const nutrition = (kcal: number, fat: number, carbs: number, protein: number, salt: number | null = null) => ({
+const nutrition = (
+  kcal: number,
+  fat: number,
+  carbs: number,
+  protein: number,
+  salt: number | null = null,
+  saturatedFat: number | null = null,
+) => ({
   kcal,
   fat,
+  saturatedFat,
   carbs,
   protein,
   salt,
@@ -205,14 +213,17 @@ describe('formatNutrient', () => {
 
 describe('table order (#617)', () => {
   it('follows the EU label, a „davon“ row right behind its parent', () => {
-    expect(NUTRIENT_ORDER).toEqual(['kcal', 'fat', 'carbs', 'sugar', 'fiber', 'protein', 'salt'])
-    expect(NUTRIENT_PARENT).toEqual({ sugar: 'carbs' })
+    expect(NUTRIENT_ORDER).toEqual(['kcal', 'fat', 'saturatedFat', 'carbs', 'sugar', 'fiber', 'protein', 'salt'])
+    expect(NUTRIENT_PARENT).toEqual({ saturatedFat: 'fat', sugar: 'carbs' })
     expect(NUTRIENT_ORDER.indexOf('sugar')).toBe(NUTRIENT_ORDER.indexOf('carbs') + 1)
   })
 
   it('shows the optional rows in that order', () => {
     const view = nutritionView(
-      { ...fixture, nutrition: { kcal: 1, fat: 1, carbs: 1, protein: 1, salt: 1, sugar: 1, fiber: 1 } },
+      {
+        ...fixture,
+        nutrition: { kcal: 1, fat: 1, saturatedFat: 1, carbs: 1, protein: 1, salt: 1, sugar: 1, fiber: 1 },
+      },
       1,
       catalog,
     )
@@ -220,8 +231,47 @@ describe('table order (#617)', () => {
   })
 })
 
+describe('saturated fat (#619)', () => {
+  const cat: CatalogById = {
+    1: ingredient(1, 'Butter', { nutritionPer100g: nutrition(740, 82, 0.6, 0.7, 0.02, 52) }),
+    2: ingredient(2, 'Mehl', { nutritionPer100g: nutrition(348, 1, 72, 10) }),
+  }
+  const lines = (...parts: [number, string][]) => ({
+    sections: [
+      {
+        id: 1,
+        name: null,
+        steps: [],
+        ingredients: parts.map(([id, amount]) => ({
+          id,
+          ingredient: { id, name: 'x' },
+          text: null,
+          amount,
+          amountPrefix: null,
+          unit: 'g',
+        })),
+      },
+    ],
+  })
+
+  it('sums like fat; an entry without a value counts 0', () => {
+    const { base } = computeNutrition(lines([1, '100'], [2, '200']), cat)
+    expect(base.fat).toBeCloseTo(84)
+    expect(base.saturatedFat).toBeCloseTo(52)
+  })
+
+  it('sits right behind its fat, indented, and shows only with a value', () => {
+    expect(NUTRIENT_PARENT.saturatedFat).toBe('fat')
+    expect(NUTRIENT_ORDER.indexOf('saturatedFat')).toBe(NUTRIENT_ORDER.indexOf('fat') + 1)
+    const withIt = nutritionView({ ...lines([1, '100']), sizeNumber: 1, nutrition: null }, 1, cat)
+    expect(withIt.keys).toContain('saturatedFat')
+    const without = nutritionView({ ...lines([2, '100']), sizeNumber: 1, nutrition: null }, 1, cat)
+    expect(without.keys).not.toContain('saturatedFat')
+  })
+})
+
 describe('nutrientLine (#514)', () => {
-  const per100g = { kcal: 300, fat: 30, carbs: 3, sugar: 0, protein: null, fiber: null, salt: 0.1 }
+  const per100g = { kcal: 300, fat: 30, saturatedFat: null, carbs: 3, sugar: 0, protein: null, fiber: null, salt: 0.1 }
 
   it('scales to the grams and leaves unknown values out instead of showing 0', () => {
     expect(nutrientLine(per100g, 200)).toBe('600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
@@ -235,8 +285,25 @@ describe('nutrientLine (#514)', () => {
     expect(nutrientLine(per100g)).toBe('300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
   })
 
+  it('tells the saturated part with its fat, only once it rounds above 0 (#619)', () => {
+    expect(nutrientLine({ ...per100g, saturatedFat: 12 }, 200)).toBe(
+      '600 kcal · 60 g Fett (davon 24 g ges.) · 6 g Kohlenhydrate · 0,2 g Salz',
+    )
+    expect(nutrientLine({ ...per100g, saturatedFat: 0.001 }, 10)).toBe('30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
+    expect(nutrientLine({ ...per100g, fat: null, saturatedFat: 12 })).toBe('300 kcal · 3 g Kohlenhydrate · 0,1 g Salz')
+  })
+
   it('is null when nothing is known', () => {
-    const none = { kcal: null, fat: null, carbs: null, sugar: null, protein: null, fiber: null, salt: null }
+    const none = {
+      kcal: null,
+      fat: null,
+      saturatedFat: null,
+      carbs: null,
+      sugar: null,
+      protein: null,
+      fiber: null,
+      salt: null,
+    }
     expect(nutrientLine(none)).toBeNull()
   })
 })

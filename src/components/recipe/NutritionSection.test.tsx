@@ -8,7 +8,7 @@ import type { Recipe } from '../../api/protocol'
 const catalog = vi.hoisted(() => ({ status: 'ready' as 'loading' | 'ready' | 'error', retry: () => {} }))
 vi.mock('../../catalog/CatalogProvider', async () => {
   const { ingredient } = await import('../../test/ingredients')
-  const nutrition = { kcal: 348, fat: 1, carbs: 72, sugar: 0.7, protein: 10, fiber: 4, salt: 0 }
+  const nutrition = { kcal: 348, fat: 1, saturatedFat: 0.2, carbs: 72, sugar: 0.7, protein: 10, fiber: 4, salt: 0 }
   const byId = { 1: ingredient(1, 'Mehl', { nutritionPer100g: nutrition }) }
   return { useIngredients: () => ({ byId, status: catalog.status, retry: catalog.retry }) }
 })
@@ -66,12 +66,13 @@ describe('NutritionSection', () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       'Energie',
       'Fett',
+      'davon gesättigte Fettsäuren',
       'Kohlenhydrate',
       'davon Zucker',
       'Ballaststoffe',
       'Eiweiß',
     ])
-    expect(rows.map((r) => r.className.includes('pl-4'))).toEqual([false, false, false, true, false, false])
+    expect(rows.map((r) => r.className.includes('pl-4'))).toEqual([false, false, true, false, true, false, false])
   })
 
   it('indents any row the parent map names, without a change to the table (#617)', async () => {
