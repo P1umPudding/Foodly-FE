@@ -32,3 +32,10 @@ Git verbinden; die Git-Anbindung von Pages würde außerdem die Prüfungen von `
 ## Nachtrag 15.12.2026
 
 Umgesetzt: `.github/workflows/deploy-fe.yml` reagiert auf Push nach `production` und zusätzlich auf `workflow_dispatch`, für einen Redeploy von Hand. Dafür wurden GitHub Actions im FE-Repo wieder eingeschaltet. Erlaubt sind nur Actions von GitHub selbst. Weitere Workflows bleiben nach 0004 verboten.
+
+## Nachtrag 16.12.2026 (#560)
+
+Derselbe Workflow baut jetzt auch die signierte Android-APK und lädt sie mit dem Web-FE hoch (`/app/foodly.apk`,
+`/app/version.json`). Kein neuer Workflow: Die Logik steckt in `scripts/build-apk.sh` und `scripts/deploy-fe.sh`
+(`FOODLY_BUILD_APK=1`), `deploy-fe.yml` braucht nur `fetch-depth: 0`, `actions/setup-java` (Temurin 21) und die
+Android-Secrets/Variablen als `env`. Den Ausschnitt trägt Kolja ein (`docs/deployment.md`, Abschnitt 7).

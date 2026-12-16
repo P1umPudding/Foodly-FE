@@ -7,8 +7,9 @@ android {
         applicationId "io.github.p1umpudding.foodly"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Release builds get both from scripts/build-apk.sh (-PfoodlyVersionCode=…); debug builds keep 1 / "1.0".
+        versionCode((findProperty('foodlyVersionCode') ?: '1') as Integer)
+        versionName((findProperty('foodlyVersionName') ?: '1.0') as String)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

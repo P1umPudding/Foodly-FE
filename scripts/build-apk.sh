@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Builds the signed release APK of the native app against the production API (#560).
+#
+#   scripts/build-apk.sh <out-dir>   writes <out-dir>/foodly.apk and <out-dir>/version.json
+#
+# Runs the same on a laptop and in the deploy workflow; scripts/deploy-fe.sh calls it with FOODLY_BUILD_APK=1.
+# Needs JDK 21 (Gradle 8.14.3 does not run on newer JDKs), the Android SDK in ANDROID_HOME (platform 36, build-tools)
+# and the full git history (versionCode = commit count). Overwrites dist/ (build:native). Config:
+#   FOODLY_API_URL, FOODLY_APP_URL   environment or .env.deploy.local
+#   ANDROID_KEYSTORE_BASE64          the release keystore, base64 (environment only)
+#   ANDROID_KEYSTORE_PASSWORD        environment only
+#   ANDROID_KEY_PASSWORD             environment only
+#   ANDROID_KEY_ALIAS                default foodly
+# Every release must be signed with the same key, or Android refuses the update. Guide: docs/deployment.md, section 7.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+prog=build-apk
+# shellcheck source=scripts/deploy-env.sh
+. scripts/deploy-env.sh
+
+[ $# -eq 1 ] && [ -n "$1" ] || die "usage: scripts/build-apk.sh <out-dir>"
+mkdir -p "$1"
+out=$(cd "$1" && pwd)
+
+require_https_url FOODLY_API_URL
+require_https_url FOODLY_APP_URL
+ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-foodly}
+for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD; do
+  [ -n "${!name:-}" ] || die "$name is not set (environment only, never in a file)"
+done
+# apksigner reads the passwords from the environment (env:NAME), so they never appear in an argument list. Everything
+# else (npm, Capacitor, Gradle and their plugins) runs without the signing secrets.
+export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
+without_secrets() {
+  env -u ANDROID_KEYSTORE_BASE64 -u ANDROID_KEYSTORE_PASSWORD -u ANDROID_KEY_PASSWORD "$@"
+}
+
+java_bin=${JAVA_HOME:+$JAVA_HOME/bin/}java
+java_version=$("$java_bin" -version 2>&1 | sed -n -E 's/.*version "([0-9]+)[^"]*".*/\1/p' | head -n1) ||
+  die "no java found (JDK 21 needed; set JAVA_HOME)"
+[ "$java_version" = 21 ] ||
+  die "JDK 21 needed for Gradle 8.14.3, found ${java_version:-none} ($java_bin); set JAVA_HOME to a JDK 21"
+
+android_home=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+[ -n "$android_home" ] && [ -d "$android_home" ] || die "ANDROID_HOME is not set or missing (Android SDK)"
+export ANDROID_HOME=$android_home
+# Newest by version number (36.0.0 after 9.0.0); no sort -V, which older macOS lacks.
+build_tools=$(cd "$android_home/build-tools" 2>/dev/null && for d in */; do echo "${d%/}"; done |
+  awk -F. '{ printf "%05d%05d%05d %s\n", $1, $2, $3, $0 }' | sort | tail -n1 | cut -d' ' -f2-) || true
+build_tools=$android_home/build-tools/$build_tools
+[ -x "$build_tools/apksigner" ] && [ -x "$build_tools/zipalign" ] ||
+  die "no build-tools with apksigner and zipalign in $android_home/build-tools"
+
+require_clean_tree
+# Grows with every merge into production. A shallow clone (actions/checkout without fetch-depth: 0) counts 1, and a
+# versionCode that does not grow makes Android refuse the update.
+version_code=$(git rev-list --count HEAD) || die "git rev-list failed"
+[ "$version_code" -gt 1 ] || die "versionCode $version_code from git rev-list is too small (shallow clone? fetch-depth: 0)"
+commit=$(git rev-parse HEAD) || die "git rev-parse failed"
+commit_date=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd) || die "git log failed"
+version_name=$(TZ=UTC0 git log -1 --date=format-local:%Y.%m.%d --format=%cd)-${commit:0:7}
+
+work=$(mktemp -d)
+cleanup() { rm -rf "$work"; }
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "==> native build against $FOODLY_API_URL ($version_name, versionCode $version_code)"
+# Shell variables beat .env.native(.local), so this is always a REST build.
+without_secrets env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" VITE_APP_URL="$FOODLY_APP_URL" \
+  npm run build:native
+check_rest_bundle
+without_secrets npx cap sync android
+
+echo "==> gradle assembleRelease"
+(cd android && without_secrets ./gradlew --no-daemon --console=plain assembleRelease \
+  -PfoodlyVersionCode="$version_code" -PfoodlyVersionName="$version_name")
+unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+[ -f "$unsigned" ] || die "gradle produced no $unsigned"
+
+echo "==> sign with key $ANDROID_KEY_ALIAS"
+"$build_tools/zipalign" -p -f 4 "$unsigned" "$work/aligned.apk"
+# Decoded only for the signing step, readable only by us, deleted right after and by the trap on any exit.
+keystore=$work/release.jks
+(
+  umask 077
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode >"$keystore" 2>/dev/null
+) || die "ANDROID_KEYSTORE_BASE64 is not valid base64"
+"$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+  --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+  --out "$work/foodly.apk" "$work/aligned.apk" || die "apksigner sign failed (keystore, alias or password wrong?)"
+rm -f "$keystore"
+"$build_tools/apksigner" verify --print-certs "$work/foodly.apk" || die "apksigner verify failed"
+
+size=$(size_of "$work/foodly.apk")
+[ "$size" -le "$pages_max_bytes" ] || die "foodly.apk is $size bytes, Cloudflare Pages allows at most $pages_max_bytes"
+sha256=$(sha256_of "$work/foodly.apk")
+
+cp "$work/foodly.apk" "$out/foodly.apk"
+# shellVersion is the native shell's version; live updates (#563) will change the web part without a new shell.
+node -e '
+  const [versionName, versionCode, commit, date, sha256, size, file] = process.argv.slice(1)
+  const json = { versionName, versionCode: +versionCode, shellVersion: +versionCode, commit, date, sha256, size: +size }
+  require("node:fs").writeFileSync(file, JSON.stringify(json, null, 2) + "\n")
+' "$version_name" "$version_code" "$commit" "$commit_date" "$sha256" "$size" "$out/version.json"
+echo "==> $out/foodly.apk ($size bytes, sha256 $sha256)"

@@ -74,13 +74,13 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
 - Von Hand (Notfall, oder bevor der Workflow steht) mit `scripts/deploy-fe.sh` (BH5, #471):
   ```bash
   npx wrangler login                          # einmal pro Rechner (entfällt mit CLOUDFLARE_API_TOKEN + _ACCOUNT_ID)
-  cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://foodly-api.kolja-kempe.com/api/v1, CF_PAGES_PROJECT
+  cp .env.deploy.example .env.deploy.local    # FOODLY_API_URL=https://foodly-api.kolja-kempe.com/api/v1, FOODLY_APP_URL, CF_PAGES_PROJECT
   scripts/deploy-fe.sh --dry-run              # baut und prüft nur (kein Mock-Code, API-URL im Bundle)
   scripts/deploy-fe.sh                        # baut, prüft, lädt per wrangler pages deploy hoch
   ```
   Das Skript verlangt einen sauberen Arbeitsbaum und eine `https://`-URL und lädt nur von `main` oder `production`
   hoch (immer in die Pages-Production-Umgebung, mit dem Commit-Hash). Vorher `git pull`: Das Skript prüft nicht, ob
-  der lokale Branch dem Remote entspricht. Ein Lauf von `main` ist nur für den Notfall: Er ersetzt die Live-Seite
+  der lokale Branch dem Remote entspricht. Ohne `FOODLY_BUILD_APK=1` übernimmt es die live liegende APK (Abschnitt 7). Ein Lauf von `main` ist nur für den Notfall: Er ersetzt die Live-Seite
   durch den Entwicklungsstand, `production` bleibt dahinter. Danach `production` per PR nachziehen. `wrangler` läuft nur über `npx` und steht
   nicht in `package.json`. Die native App gegen denselben Server: `docs/native.md`, „REST-Build gegen den Server“.
 
@@ -122,6 +122,102 @@ das Backup als nicht vorhanden.
    (GitHub → Actions; Pages zeigt den Commit).
 
 Hat sich nur das FE geändert, entfallen 1 und 2.
+
+## 7. Android-APK bei jedem Release (#560)
+
+Jeder Deploy legt die signierte Android-App neben das Web-FE: `https://foodly.kolja-kempe.com/app/foodly.apk` und
+`/app/version.json`. Die APK ist öffentlich, die Registrierung braucht weiter einen Einladungscode.
+
+- **`scripts/build-apk.sh <ordner>`** baut sie: `build:native` als REST-Build (`FOODLY_API_URL`, `FOODLY_APP_URL`;
+  dieselben Prüfungen wie der Web-Build: kein Mock-Code, API-URL im Bundle), `npx cap sync android`,
+  `./gradlew assembleRelease`, dann `zipalign` und `apksigner` aus den neuesten `$ANDROID_HOME/build-tools` und
+  `apksigner verify`. Ergebnis: `foodly.apk` und `version.json` im Ordner. Das Skript überschreibt `dist/`.
+- **Version:** `versionCode` = `git rev-list --count HEAD` (wächst mit jedem Merge nach `production`; das Skript bricht
+  bei ≤ 1 ab, also bei einem flachen Klon), `versionName` = `JJJJ.MM.TT-<kurz-sha>` (Commit-Datum, UTC). Gradle bekommt
+  beides als `-PfoodlyVersionCode`/`-PfoodlyVersionName`; ohne bleibt es bei 1/„1.0“ (Debug-Builds).
+- **`version.json`:** `{ versionName, versionCode, shellVersion, commit, date, sha256, size }`. `shellVersion` ist
+  heute gleich `versionCode`; `date` ist das Commit-Datum (ISO, UTC).
+- **Signierschlüssel:** RSA 4096, Alias `foodly`, nur bei Kolja. **Alle Releases brauchen denselben Schlüssel**, sonst
+  installiert Android kein Update. Das Skript liest ihn nur aus der Umgebung: `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS` (Standard `foodly`). Der Keystore wird erst
+  zum Signieren in ein `mktemp`-Verzeichnis dekodiert (nur für den Benutzer lesbar), gleich danach gelöscht und per
+  `trap` auch bei Fehler oder Abbruch. Die Passwörter gehen als `--ks-pass env:…`/`--key-pass env:…` an `apksigner`,
+  nie als Argument. Kein `set -x`. Nie in `.env.deploy.local` eintragen.
+- **Pages-Limit:** 25 MiB pro Datei, das Skript bricht bei einer größeren APK ab (heute ~8 MB).
+- **Header** (`dist/_headers`, `src/securityHeaders.ts`): `/app/foodly.apk` mit
+  `Content-Type: application/vnd.android.package-archive`, `/app/version.json` mit `Cache-Control: no-cache` und
+  `Access-Control-Allow-Origin: *` (die App liest die Datei von ihrem eigenen Origin). `deploy-fe.sh` prüft beide Regeln.
+
+**Einbindung in `deploy-fe.sh`.** Cloudflare Pages ersetzt mit jedem Upload den ganzen Stand, die APK muss also in
+jeden Upload.
+
+- `FOODLY_BUILD_APK=1` (der Workflow): erst `build-apk.sh` in einen temporären Ordner außerhalb von `dist/`, dann der
+  Web-Build wie bisher, dann beide Dateien nach `dist/app/`, prüfen, hochladen.
+- Ohne (Handbetrieb, Notfall): Das Skript lädt `/app/version.json` und `/app/foodly.apk` von `$FOODLY_APP_URL`, prüft
+  sha256 und Größe und legt beide unverändert nach `dist/app/`. Liefert Pages statt JSON die SPA-Seite, gibt es noch
+  keine APK: Hinweis, Deploy ohne `/app/`. Jeder andere Fehler (Netz, HTTP-Status, Prüfsumme) bricht ab, damit ein
+  Web-Deploy die APK nie löscht.
+- **Cloudflare-Challenge:** Am 16.12.2026 beantwortete `foodly.kolja-kempe.com` Anfragen ohne Browser (`curl` aus
+  einem Rechenzentrum) mit einer Challenge (`403`, `cf-mitigated: challenge`). Dann bricht der Handbetrieb mit einer
+  Meldung ab. Abhilfe: in Cloudflare (Security → WAF bzw. Bot-Einstellungen) `/app/*` von der Challenge ausnehmen,
+  oder von Hand mit `FOODLY_BUILD_APK=1` deployen. Die Ausnahme braucht spätere APK-Funktionen ohnehin („Nach Updates
+  suchen“ liest `version.json` aus der App).
+
+**Lokal bauen** (Kolja, Laptop): JDK 21 (Gradle 8.14.3 läuft nicht mit neueren JDKs, das Skript bricht sonst ab;
+`JAVA_HOME` darauf setzen) und das Android-SDK (Android Studio, `ANDROID_HOME`, Platform 36, Build-Tools).
+
+```bash
+export JAVA_HOME=…/jdk-21 ANDROID_HOME=~/Library/Android/sdk   # bzw. ~/Android/Sdk unter Linux
+export ANDROID_KEYSTORE_BASE64=$(base64 < foodly-release.jks | tr -d '\n')
+read -rs ANDROID_KEYSTORE_PASSWORD && read -rs ANDROID_KEY_PASSWORD && export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
+FOODLY_BUILD_APK=1 scripts/deploy-fe.sh --dry-run   # dist/app/foodly.apk und version.json; ohne --dry-run hochladen
+scripts/build-apk.sh /tmp/apk                       # nur die APK
+```
+
+**Ausschnitt für `.github/workflows/deploy-fe.yml`** (trägt Kolja ein, Agenten ändern die Datei nicht, 0007). Volle
+Historie für `versionCode`, Temurin 21, `FOODLY_BUILD_APK` und die Secrets/Variablen. Das Android-SDK ist auf
+`ubuntu-latest` vorinstalliert (`ANDROID_HOME` gesetzt); fehlende Pakete lädt Gradle selbst.
+
+> **Reihenfolge:** Den Ausschnitt eintragen, **bevor** dieser Stand nach `production` geht. `deploy-fe.sh` verlangt
+> jetzt `FOODLY_APP_URL` und lädt ohne `FOODLY_BUILD_APK=1` die live liegende APK; mit dem alten Workflow bricht der
+> nächste Deploy ab (auch das Web-FE).
+
+Ein Deploy mit `FOODLY_BUILD_APK=1` von `main` (Notfall) bekommt die Commit-Anzahl von `main`. Ein späterer Stand aus
+`production` mit kleinerer Zahl wäre für Android ein Downgrade und ließe sich nicht als Update installieren; im
+normalen Ablauf (`main` per Merge-Commit nach `production`) passiert das nicht.
+
+```yaml
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # versionCode = commit count (scripts/build-apk.sh)
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci
+      - run: scripts/deploy-fe.sh
+        env:
+          FOODLY_API_URL: ${{ vars.FOODLY_API_URL }}
+          FOODLY_APP_URL: ${{ vars.FOODLY_APP_URL }}
+          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FOODLY_BUILD_APK: '1'
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+```
+
+Prüfen nach dem ersten Lauf: `curl -sI https://foodly.kolja-kempe.com/app/foodly.apk` (Typ), `version.json` im
+Browser, die APK auf dem Handy über die installierte erste Release-APK installieren (Update ohne Deinstallation =
+derselbe Schlüssel).
 
 ## Umzug
 
