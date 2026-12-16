@@ -5,6 +5,9 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { TagTextField, hashTrigger } from './TagTextField'
 import { TagFieldContext } from '../../editor/tagField'
 import { resetTagIconCache } from '../../api/assets'
+import { IngredientSheet } from './IngredientSheet'
+import { newIngredient, type DraftIngredient } from '../../editor/draft'
+import type { IngredientId } from '../../api/protocol'
 import type { Tag } from '../../api/protocol'
 
 // Mock mode: the icon src is known at once, without a fetch.
@@ -19,6 +22,7 @@ const catalog = vi.hoisted(() => {
   return { list: seed(), seed }
 })
 vi.mock('../../catalog/CatalogProvider', () => ({
+  useIngredients: () => ({ byId: { 1: { id: 1, name: 'Salz' } }, status: 'ready' }),
   useTags: () => ({
     byId: Object.fromEntries(catalog.list.map((t) => [t.id, t])),
     list: catalog.list,
@@ -204,24 +208,74 @@ describe('TagTextField · #', () => {
     expect(field.value).toBe('#veg ')
   })
 
-  it('leaves Enter during an IME composition and Tab on a bare # alone', () => {
+  it('leaves Enter during an IME composition alone and keeps the list open while composing (Android)', () => {
     const { field } = setup()
+    fireEvent.compositionStart(field)
     type(field, '#veg')
+    expect(suggestions()).toBeTruthy()
     fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 })
     expect(field.value).toBe('#veg')
-
-    type(field, '#')
-    const tab = fireEvent.keyDown(field, { key: 'Tab' })
-    expect(tab).toBe(true) // not prevented: focus moves on as usual
-    expect(field.value).toBe('#')
+    fireEvent.compositionEnd(field)
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(field.value).toBe('{Vegan}')
   })
 
-  it('closes while an IME composition runs', () => {
-    const { field } = setup()
+  it('takes an option on Tab only once it was picked with the arrow keys', () => {
+    const { field, addRecipeTag } = setup()
+    type(field, 'Siehe #3')
+    expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(true) // not prevented: focus moves on as usual
+    expect(field.value).toBe('Siehe #3')
+    expect(addRecipeTag).not.toHaveBeenCalled()
+
     type(field, '#veg')
-    fireEvent.compositionStart(field)
-    expect(suggestions()).toBeNull()
-    fireEvent.compositionEnd(field)
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(false)
+    expect(field.value).toBe('{Vegetarisch}')
+  })
+
+  it('replaces the whole # word, also behind the caret', () => {
+    const { field } = setup()
+    type(field, '#vegetari')
+    caretAt(field, 4)
+    fireEvent.click(screen.getByRole('option', { name: 'Vegan' }))
+    expect(field.value).toBe('{Vegan}')
+  })
+})
+
+describe('TagTextField in the phone IngredientSheet', () => {
+  it('closes only the # list on Escape, then the sheet', async () => {
+    const onClose = vi.fn()
+    function Harness() {
+      const [line, setLine] = useState<DraftIngredient>({ ...newIngredient(), ingredient: 1 as IngredientId })
+      return (
+        <IngredientSheet
+          line={line}
+          open
+          focusAmount={false}
+          canMoveUp={false}
+          canMoveDown={false}
+          onChange={(patch) => setLine((l) => ({ ...l, ...patch }))}
+          onUp={vi.fn()}
+          onDown={vi.fn()}
+          onRemove={vi.fn()}
+          onClose={onClose}
+          onCloseAutoFocus={vi.fn()}
+        />
+      )
+    }
+    render(<Harness />, { wrapper: TooltipProvider })
+    const zusatz = (await screen.findByRole('textbox', { name: 'Zusatz' })) as HTMLInputElement
+    zusatz.focus()
+    type(zusatz, '#veg')
     expect(suggestions()).toBeTruthy()
+
+    fireEvent.keyDown(zusatz, { key: 'Escape' })
+    expect(suggestions()).toBeNull()
+    expect(zusatz.value).toBe('#veg')
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(zusatz, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
   })
 })

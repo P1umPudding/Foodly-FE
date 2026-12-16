@@ -69,11 +69,11 @@ export function TagTextField({
 
   // The field's last selection, for the button: the click blurs the field first.
   const selection = useRef<Selection | null>(null)
-  // Where the caret goes once the value with the inserted token has rendered.
-  const pendingCaret = useRef<number | null>(null)
+  // Where the caret goes once the value with the inserted token has rendered; tied to that value, so a parent that
+  // ignored the change doesn't get its caret moved on some later edit.
+  const pendingCaret = useRef<{ value: string; caret: number } | null>(null)
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
-  const [composing, setComposing] = useState(false)
   // The `#` that Escape closed: it stays closed until no `#` is active any more or another one is.
   const [dismissed, setDismissed] = useState<number | null>(null)
   // The highlighted option, valid for the query it was picked in; otherwise the first one once text follows the `#`.
@@ -82,7 +82,7 @@ export function TagTextField({
   const trigger = caret === null ? null : hashTrigger(value, caret)
   if (dismissed !== null && trigger?.start !== dismissed) setDismissed(null)
   const options = trigger ? tagOptions(list, trigger.query, { tokenOnly: true }) : []
-  const expanded = trigger !== null && focused && !composing && trigger.start !== dismissed && options.length > 0
+  const expanded = trigger !== null && focused && trigger.start !== dismissed && options.length > 0
   const query = trigger?.query ?? ''
   const activeIndex = Math.min(nav && nav.query === query ? nav.index : query === '' ? -1 : 0, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
@@ -96,10 +96,11 @@ export function TagTextField({
 
   useLayoutEffect(() => {
     const el = field()
-    if (pendingCaret.current === null || !el) return
-    el.setSelectionRange(pendingCaret.current, pendingCaret.current)
-    track(el)
+    const pending = pendingCaret.current
     pendingCaret.current = null
+    if (!pending || !el || pending.value !== value) return
+    el.setSelectionRange(pending.caret, pending.caret)
+    track(el)
   }, [value])
 
   useLayoutEffect(() => {
@@ -118,20 +119,32 @@ export function TagTextField({
     if (!taken) return false
     if (taken.created) addRecipeTag(taken.id)
     const token = `{${taken.id}}`
-    pendingCaret.current = start + token.length
-    onValueChange(value.slice(0, start) + token + value.slice(end))
+    const next = value.slice(0, start) + token + value.slice(end)
+    pendingCaret.current = { value: next, caret: start + token.length }
+    onValueChange(next)
     return true
   }
 
   const pickHash = (option: TagOption) => {
     if (!trigger || caret === null) return
-    insert(option.kind === 'tag' ? option.id : option.name, trigger.start, caret)
+    // The whole `#word`, also the part behind the caret: a pick inside „#veg|etarisch“ leaves no tail.
+    const tail = /^[^\s{}#]*/.exec(value.slice(caret))?.[0].length ?? 0
+    insert(option.kind === 'tag' ? option.id : option.name, trigger.start, caret + tail)
     setNav(null)
   }
 
   const onFieldKeyDown = (e: KeyboardEvent<Field>) => {
     onKeyDown?.(e as KeyboardEvent<HTMLInputElement> & KeyboardEvent<HTMLTextAreaElement>)
-    if (!expanded || !trigger || e.defaultPrevented) return
+    if (!expanded || !trigger) return
+    if (e.key === 'Escape') {
+      // Only the list closes. Radix sees Escape first (capture phase); a surrounding sheet that found the expanded
+      // combobox has already prevented its own close (IngredientSheet), so defaultPrevented is no reason to skip this.
+      e.preventDefault()
+      e.stopPropagation()
+      setDismissed(trigger.start)
+      return
+    }
+    if (e.defaultPrevented) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const from = activeIndex < 0 ? (e.key === 'ArrowDown' ? -1 : 0) : activeIndex
@@ -139,16 +152,13 @@ export function TagTextField({
       setNav({ query, index: next })
       document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
     } else if (e.key === 'Enter' || e.key === 'Tab') {
-      // The Enter that ends an IME composition belongs to the composition. With nothing highlighted (a bare `#`)
-      // Enter and Tab do what they always do.
-      if (e.nativeEvent.isComposing || activeIndex < 0) return
+      // The Enter that ends an IME composition belongs to the composition (229: Android keyboards report keys while
+      // composing that way). With nothing highlighted (a bare `#`) Enter and Tab do what they always do; Tab only
+      // takes an option picked with the arrow keys, so tabbing out of „… #3“ never creates a tag.
+      if (e.nativeEvent.isComposing || e.keyCode === 229 || activeIndex < 0) return
+      if (e.key === 'Tab' && nav?.query !== query) return
       e.preventDefault()
       pickHash(options[activeIndex])
-    } else if (e.key === 'Escape') {
-      // Only the list closes; a surrounding sheet sees the expanded combobox and stays (IngredientSheet).
-      e.preventDefault()
-      e.stopPropagation()
-      setDismissed(trigger.start)
     }
   }
 
@@ -179,11 +189,8 @@ export function TagTextField({
       onBlur?.(e as never)
     },
     onKeyDown: onFieldKeyDown,
-    onCompositionStart: () => setComposing(true),
-    onCompositionEnd: (e: SyntheticEvent<Field>) => {
-      setComposing(false)
-      track(e.currentTarget)
-    },
+    // No pause while composing: Android keyboards compose every word, the list would hide while the query is typed.
+    onCompositionEnd: sync,
   }
 
   return (
