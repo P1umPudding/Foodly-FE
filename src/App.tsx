@@ -11,6 +11,7 @@ import { CategoryPageSkeleton } from './components/category/CategoryPageSkeleton
 import { CategoriesSkeleton } from './components/category/CategoryRowsSkeleton'
 import { CookSkeleton } from './components/CookSkeleton'
 import { GroupsPageSkeleton } from './components/group/GroupRows'
+import { PlannerSkeleton } from './components/planner/PlannerSkeleton'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
 import { NotFound } from './pages/NotFound'
@@ -32,6 +33,7 @@ const Glossary = lazy(() => import('./pages/Glossary').then((m) => ({ default: m
 const Groups = lazy(() => import('./pages/Groups').then((m) => ({ default: m.Groups })))
 const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
 const RecipeFromPhoto = lazy(() => import('./pages/RecipeFromPhoto').then((m) => ({ default: m.RecipeFromPhoto })))
+const Planner = lazy(() => import('./pages/Planner').then((m) => ({ default: m.Planner })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
 const HOME = { to: '/', label: 'Zur Startseite' }
@@ -191,6 +193,23 @@ export default function App() {
               }
             />
             <Route path="/groups/:id" element={<GroupPageRoute />} />
+            {/* Only reachable by URL until the navigation gets it (P2, #672). */}
+            <Route
+              path="/planner"
+              element={
+                <LazyRoute
+                  title="Planer"
+                  exit={HOME}
+                  fallback={
+                    <Page className="pb-10 phone:pb-24">
+                      <PlannerSkeleton />
+                    </Page>
+                  }
+                >
+                  <Planner />
+                </LazyRoute>
+              }
+            />
             <Route
               path="/profile"
               element={
