@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { foodly } from '../api'
 import { toError } from '../lib/toError'
+import { useNoteListedRecipes } from '../catalog/listedRecipes'
 import type { Recipe, RecipeSearchQuery } from '../api/protocol'
 
 type Status = 'loading' | 'ready' | 'error'
@@ -36,6 +37,10 @@ export function useRecipeSearch(query: RecipeSearchQuery): RecipeSearchResult {
   // A page request is running. Two callers (the list's sentinel and its scroll restore) can call loadMore in the
   // same commit, before loadingMore reaches their closures; this keeps that to one request per page.
   const inFlight = useRef(false)
+  // Read through a ref: a new callback from the catalog must not restart the search.
+  const noteListed = useNoteListedRecipes()
+  const noteListedRef = useRef(noteListed)
+  noteListedRef.current = noteListed
 
   useEffect(() => {
     const mine = ++epoch.current
@@ -53,6 +58,7 @@ export function useRecipeSearch(query: RecipeSearchQuery): RecipeSearchResult {
         setRecipes(res.items)
         setCursor(res.cursor)
         setStatus('ready')
+        noteListedRef.current(res.items.map((r) => r.id))
       })
       .catch((e: unknown) => {
         if (mine !== epoch.current) return
@@ -78,6 +84,7 @@ export function useRecipeSearch(query: RecipeSearchQuery): RecipeSearchResult {
           if (mine !== epoch.current) return
           setRecipes((prev) => [...prev, ...res.items])
           setCursor(res.cursor)
+          noteListedRef.current(res.items.map((r) => r.id))
         })
         .catch((e: unknown) => {
           if (mine === epoch.current) setLoadMoreError(toError(e))

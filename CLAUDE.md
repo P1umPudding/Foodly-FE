@@ -118,6 +118,7 @@ There's no server code and no secrets in the repo.
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
+  `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint
   forbids `@capacitor/*` (and `@capgo/*`) imports elsewhere. See
@@ -133,7 +134,8 @@ There's no server code and no secrets in the repo.
 - `src/catalog/` — `CatalogProvider` (tags, users, ingredients as `byId`
   maps, plus `me` and the user's categories; users are fetched on demand:
   `useUser(id)` reports unknown ids, batched into one `foodly.getUsers` call;
-  `useUserLookup(id)` also says when a lookup settled without a user, `unknown`).
+  `useUserLookup(id)` also says when a lookup settled without a user, `unknown`; the categories reload in the
+  background on foreground, `online`, a finished offline sync and a list with recipes they don't know, #636).
   `src/list/` — recipe-list state (filters, sort, search, URL, persistence).
   `src/editor/` — recipe-editor draft + autosave (`tagField.ts`: a tag created in a recipe text joins the recipe's
   tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —

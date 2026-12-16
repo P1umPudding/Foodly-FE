@@ -21,6 +21,7 @@ vi.mock('../api', () => ({
     me: () => me(),
     listIngredients: () => ingredients(),
     listCategories: () => categories(),
+    offline: { onSynced: () => () => {} },
   },
 }))
 
