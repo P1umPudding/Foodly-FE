@@ -131,19 +131,22 @@ Jeder Deploy legt die signierte Android-App neben das Web-FE: `https://foodly.ko
 - **`scripts/build-apk.sh <ordner>`** baut sie: `build:native` als REST-Build (`FOODLY_API_URL`, `FOODLY_APP_URL`;
   dieselben Prüfungen wie der Web-Build: kein Mock-Code, API-URL im Bundle), `npx cap sync android`,
   `./gradlew assembleRelease`, dann `zipalign` und `apksigner` aus den neuesten `$ANDROID_HOME/build-tools` und
-  `apksigner verify`. Ergebnis: `foodly.apk` und `version.json` im Ordner. Das Skript überschreibt `dist/`.
+  `apksigner verify`. Ergebnis: `foodly.apk`, `bundle-<versionCode>.zip` (der Web-Teil für Live-Updates, #563) und
+  `version.json` im Ordner. Das Skript überschreibt `dist/`. Vorher prüft es `android/shell-version` und bricht ab,
+  wenn sich die native Hülle seit der letzten Erhöhung geändert hat (`docs/native.md`, Live-Updates).
 - **Version:** `versionCode` = `git rev-list --count HEAD` (wächst mit jedem Merge nach `production`; das Skript bricht
   bei ≤ 1 ab, also bei einem flachen Klon), `versionName` = `JJJJ.MM.TT-<kurz-sha>` (Commit-Datum, UTC). Gradle bekommt
   beides als `-PfoodlyVersionCode`/`-PfoodlyVersionName`; ohne bleibt es bei 1/„1.0“ (Debug-Builds).
-- **`version.json`:** `{ versionName, versionCode, shellVersion, commit, date, sha256, size }`. `shellVersion` ist
-  heute gleich `versionCode`; `date` ist das Commit-Datum (ISO, UTC).
+- **`version.json`:** `{ versionName, versionCode, shellVersion, commit, date, sha256, size, bundleVersion, bundleUrl,
+  bundleSha256, minShellVersion }`. `shellVersion` und `bundleVersion` sind gleich `versionCode`; `date` ist das
+  Commit-Datum (ISO, UTC); `minShellVersion` ist die älteste APK, in der das Bundle läuft (#563).
 - **Signierschlüssel:** RSA 4096, Alias `foodly`, nur bei Kolja. **Alle Releases brauchen denselben Schlüssel**, sonst
   installiert Android kein Update. Das Skript liest ihn nur aus der Umgebung: `ANDROID_KEYSTORE_BASE64`,
   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS` (Standard `foodly`). Der Keystore wird erst
   zum Signieren in ein `mktemp`-Verzeichnis dekodiert (nur für den Benutzer lesbar), gleich danach gelöscht und per
   `trap` auch bei Fehler oder Abbruch. Die Passwörter gehen als `--ks-pass env:…`/`--key-pass env:…` an `apksigner`,
   nie als Argument. Kein `set -x`. Nie in `.env.deploy.local` eintragen.
-- **Pages-Limit:** 25 MiB pro Datei, das Skript bricht bei einer größeren APK ab (heute ~8 MB).
+- **Pages-Limit:** 25 MiB pro Datei, das Skript bricht bei einer größeren APK oder ZIP ab (heute ~9 MB bzw. ~1 MB).
 - **Header** (`dist/_headers`, `src/securityHeaders.ts`): `/app/foodly.apk` mit
   `Content-Type: application/vnd.android.package-archive`, `/app/version.json` mit `Cache-Control: no-cache` und
   `Access-Control-Allow-Origin: *` (die App liest die Datei von ihrem eigenen Origin). `deploy-fe.sh` prüft beide Regeln.
@@ -159,9 +162,10 @@ Unten im Profil steht die Build-Version `JJJJ.MM.TT-<kurz-sha>` (`src/buildVersi
 jeden Upload.
 
 - `FOODLY_BUILD_APK=1` (der Workflow): erst `build-apk.sh` in einen temporären Ordner außerhalb von `dist/`, dann der
-  Web-Build wie bisher, dann beide Dateien nach `dist/app/`, prüfen, hochladen.
+  Web-Build wie bisher, dann APK, ZIP und `version.json` nach `dist/app/`, prüfen, hochladen.
 - Ohne (Handbetrieb, Notfall): Das Skript lädt `/app/version.json` und `/app/foodly.apk` von `$FOODLY_APP_URL`, prüft
-  sha256 und Größe und legt beide unverändert nach `dist/app/`. Liefert Pages statt JSON die SPA-Seite, gibt es noch
+  sha256 und Größe und legt beide unverändert nach `dist/app/`; nennt `version.json` ein Bundle, ebenso die ZIP
+  (geprüft gegen `bundleSha256`). Liefert Pages statt JSON die SPA-Seite, gibt es noch
   keine APK: Hinweis, Deploy ohne `/app/`. Jeder andere Fehler (Netz, HTTP-Status, Prüfsumme) bricht ab, damit ein
   Web-Deploy die APK nie löscht.
 - **Cloudflare-Challenge:** Am 16.12.2026 beantwortete `foodly.kolja-kempe.com` Anfragen ohne Browser (`curl` aus
@@ -169,6 +173,7 @@ jeden Upload.
   Meldung ab. Abhilfe: in Cloudflare (Security → WAF bzw. Bot-Einstellungen) `/app/*` von der Challenge ausnehmen,
   oder von Hand mit `FOODLY_BUILD_APK=1` deployen. Die Ausnahme braucht „Nach Updates suchen“ (#562) ohnehin: die App
   liest `version.json` per `fetch`, eine Challenge lässt die Prüfung scheitern (Hinweis im Profil, `docs/native.md`).
+  Die Live-Updates (#563) brauchen sie auch: `version.json` und die ZIP (nativ geladen, ohne Browser) ohne Challenge.
 
 **Lokal bauen** (Kolja, Laptop): JDK 21 (Gradle 8.14.3 läuft nicht mit neueren JDKs, das Skript bricht sonst ab;
 `JAVA_HOME` darauf setzen) und das Android-SDK (Android Studio, `ANDROID_HOME`, Platform 36, Build-Tools).

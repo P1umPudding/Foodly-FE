@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the signed release APK of the native app against the production API (#560).
 #
-#   scripts/build-apk.sh <out-dir>   writes <out-dir>/foodly.apk and <out-dir>/version.json
+#   scripts/build-apk.sh <out-dir>   writes <out-dir>/foodly.apk, <out-dir>/bundle-<versionCode>.zip (the web part, for
+#                                    live updates, #563) and <out-dir>/version.json
 #
 # Runs the same on a laptop and in the deploy workflow; scripts/deploy-fe.sh calls it with FOODLY_BUILD_APK=1.
 # Needs JDK 21 (Gradle 8.14.3 does not run on newer JDKs), the Android SDK in ANDROID_HOME (platform 36, build-tools)
@@ -12,6 +13,8 @@
 #   ANDROID_KEY_PASSWORD             environment only
 #   ANDROID_KEY_ALIAS                default foodly
 # Every release must be signed with the same key, or Android refuses the update. Guide: docs/deployment.md, section 7.
+# minShellVersion (#563): android/shell-version is raised by hand with every change to the native shell (android/,
+# capacitor.config.ts, a Capacitor plugin in package.json); the build refuses to run when it was forgotten.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 prog=build-apk
@@ -57,6 +60,29 @@ require_clean_tree
 version_code=$(git rev-list --count HEAD) || die "git rev-list failed"
 [ "$version_code" -gt 1 ] || die "versionCode $version_code from git rev-list is too small (shallow clone? fetch-depth: 0)"
 commit=$(git rev-parse HEAD) || die "git rev-parse failed"
+
+# The native shell must not have changed since android/shell-version was last raised: a bundle that needs a newer shell
+# would otherwise be sent to apps whose shell lacks it.
+shell_bump=$(git log -1 --format=%H -- android/shell-version) || die "git log failed"
+[ -n "$shell_bump" ] || die "android/shell-version is not committed"
+shell_changes=$(git diff --name-only "$shell_bump" HEAD -- android capacitor.config.ts ':!android/shell-version') ||
+  die "git diff failed"
+plugin_changes=$(git diff "$shell_bump" HEAD -- package.json |
+  grep -E '^[-+][[:space:]]*"@(capacitor|capacitor-community|capgo)/') || true
+if [ -n "$shell_changes$plugin_changes" ]; then
+  echo "$prog: changed since android/shell-version was last raised:" >&2
+  printf '%s\n%s\n' "$shell_changes" "$plugin_changes" | sed '/^$/d; s/^/    /' >&2
+  die "the native shell changed; raise android/shell-version in the same commit (docs/native.md, Live-Updates)"
+fi
+# minShellVersion = the versionCode of the first build on this branch that has the last shell change: the oldest
+# first-parent commit that contains it. Releases are built on production's first-parent line (merge commits), and the
+# commit count grows along it, so every shell from before the change has a smaller versionCode.
+min_shell_commit=
+for c in $(git rev-list --first-parent HEAD); do
+  git merge-base --is-ancestor "$shell_bump" "$c" || break
+  min_shell_commit=$c
+done
+min_shell_version=$(git rev-list --count "$min_shell_commit") || die "git rev-list failed"
 commit_date=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd) || die "git log failed"
 version_name=$(TZ=UTC0 git log -1 --date=format-local:%Y.%m.%d --format=%cd)-${commit:0:7}
 
@@ -67,11 +93,15 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "==> native build against $FOODLY_API_URL ($version_name, versionCode $version_code)"
-# Shell variables beat .env.native(.local), so this is always a REST build.
+echo "==> native build against $FOODLY_API_URL ($version_name, versionCode $version_code, minShellVersion $min_shell_version)"
+# Shell variables beat .env.native(.local), so this is always a REST build. VITE_BUNDLE_VERSION turns live updates on.
 without_secrets env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" VITE_APP_URL="$FOODLY_APP_URL" \
-  npm run build:native
+  VITE_BUNDLE_VERSION="$version_code" npm run build:native
 check_rest_bundle
+# The same web part as inside the APK, as the live update for older shells (index.html at the top of the zip).
+bundle=bundle-$version_code.zip
+command -v zip >/dev/null || die "zip is not installed"
+(cd dist && zip -q -r -X "$work/$bundle" .) || die "zip failed"
 without_secrets npx cap sync android
 
 echo "==> gradle assembleRelease"
@@ -97,12 +127,21 @@ rm -f "$keystore"
 size=$(size_of "$work/foodly.apk")
 [ "$size" -le "$pages_max_bytes" ] || die "foodly.apk is $size bytes, Cloudflare Pages allows at most $pages_max_bytes"
 sha256=$(sha256_of "$work/foodly.apk")
+[ "$(size_of "$work/$bundle")" -le "$pages_max_bytes" ] || die "$bundle is over the Pages limit of 25 MiB"
+bundle_sha256=$(sha256_of "$work/$bundle")
 
 cp "$work/foodly.apk" "$out/foodly.apk"
-# shellVersion is the native shell's version; live updates (#563) will change the web part without a new shell.
+cp "$work/$bundle" "$out/$bundle"
+# shellVersion is the native shell's version; the bundle fields describe the live update (#563, src/api/appRelease.ts).
 node -e '
-  const [versionName, versionCode, commit, date, sha256, size, file] = process.argv.slice(1)
-  const json = { versionName, versionCode: +versionCode, shellVersion: +versionCode, commit, date, sha256, size: +size }
+  const [versionName, versionCode, commit, date, sha256, size, bundleUrl, bundleSha256, minShellVersion, file] =
+    process.argv.slice(1)
+  const json = {
+    versionName, versionCode: +versionCode, shellVersion: +versionCode, commit, date, sha256, size: +size,
+    bundleVersion: +versionCode, bundleUrl, bundleSha256, minShellVersion: +minShellVersion,
+  }
   require("node:fs").writeFileSync(file, JSON.stringify(json, null, 2) + "\n")
-' "$version_name" "$version_code" "$commit" "$commit_date" "$sha256" "$size" "$out/version.json"
+' "$version_name" "$version_code" "$commit" "$commit_date" "$sha256" "$size" "$FOODLY_APP_URL/app/$bundle" \
+  "$bundle_sha256" "$min_shell_version" "$out/version.json"
 echo "==> $out/foodly.apk ($size bytes, sha256 $sha256)"
+echo "==> $out/$bundle (sha256 $bundle_sha256, minShellVersion $min_shell_version)"

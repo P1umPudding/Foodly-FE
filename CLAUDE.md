@@ -111,10 +111,12 @@ There's no server code and no secrets in the repo.
   the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
   the QR scan of the URL import and the profile picture;
   `appInfo.ts`: the app's versionName for the profile (#561) and its versionCode for „Nach Updates suchen“ (#562);
+  `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
+  `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint
-  forbids `@capacitor/*` imports elsewhere. See
+  forbids `@capacitor/*` (and `@capgo/*`) imports elsewhere. See
   [`docs/decisions/0005-native-shell.md`](docs/decisions/0005-native-shell.md)
   and [`docs/native.md`](docs/native.md) (build, sync, device checklist);
   `android/` and `ios/` are the generated Capacitor projects.
@@ -206,6 +208,7 @@ client; all of them are build-time, non-secret values.
 | `VITE_API_URL` | `/api/v1` | REST base URL. The relative default goes through the Vite dev proxy to `http://localhost:8080`. |
 | `VITE_MOCK` | unset (= REST) | `1` = serve everything from `src/mocks`. Any other value: REST. |
 | `VITE_APP_URL` | unset (web: page origin) | Absolute web address of the app for shared links („Link teilen“, `src/lib/shareLink.ts`): `<VITE_APP_URL>/recipes/<id>`. Required for a native REST build (`src/nativeBuild.ts`); a native mock build without it hides „Link teilen“. |
+| `VITE_BUNDLE_VERSION` | unset | Set only by `scripts/build-apk.sh` (the release's versionCode): the running bundle's version; turns live updates on (`src/native/liveUpdate.ts`, `docs/native.md`). |
 | `VITE_WS_URL` | `''` | Reserved for future live editing. Passed to `SocketClient` but never connected. |
 | `SKAILE_PREVIEW_BASE` | unset | Set by the Skaile preview (not a `VITE_` var, read in `vite.config.ts`): serves the app under that sub-path (`base`), opens the dev/preview server to the proxy host, and makes mock data the default (injects `VITE_MOCK=1` via `define`) unless `VITE_API_URL` or `VITE_MOCK` is set, in the process environment or a `.env*` file. Ignored by `--mode native` (`base` is always `/` there). |
 | `.env.native` | `VITE_MOCK=1` | Committed env file for `npm run build:native` / `cap:sync`: the native build is a mock build by default. A REST build needs `.env.native.local` with `VITE_MOCK=`, an absolute `VITE_API_URL` and an absolute `VITE_APP_URL`; otherwise the build aborts (`src/nativeBuild.ts`). |
