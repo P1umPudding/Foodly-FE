@@ -5,6 +5,7 @@ import { isStubbed, type StubFeature } from '../api/stubs'
 // once the backend serves the feature, or with VITE_MOCK=1.
 const TEXT: Partial<Record<StubFeature, string>> = {
   recognizeRecipe: 'Texterkennung kommt mit dem Backend – bitte selbst ausfüllen',
+  mealPlan: 'Demo: Der Plan wird nur in diesem Browser gespeichert',
 }
 
 export function DemoHint({ feature }: { feature: StubFeature }) {
