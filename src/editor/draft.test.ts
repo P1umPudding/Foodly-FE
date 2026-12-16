@@ -216,8 +216,12 @@ describe('sizeNumberError', () => {
 })
 
 describe('addImage', () => {
-  it('makes the image the main one while there is none', () => {
-    expect(addImage({ mainImage: null, images: [ref(2)] }, ref(5))).toEqual({ mainImage: ref(5), images: [ref(2)] })
+  it('makes the first image the main one', () => {
+    expect(addImage({ mainImage: null, images: [] }, ref(5))).toEqual({ mainImage: ref(5), images: [] })
+  })
+
+  it('keeps the order without a main image: the first one becomes main, the new one goes last', () => {
+    expect(addImage({ mainImage: null, images: [ref(2)] }, ref(5))).toEqual({ mainImage: ref(2), images: [ref(5)] })
   })
 
   it('appends to the gallery once there is a main image', () => {

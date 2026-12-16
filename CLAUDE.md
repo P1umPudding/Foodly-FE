@@ -296,7 +296,8 @@ restating its name and signature. Don't do that.
   category-colour helper sets `--cat-*` custom properties, see
   `docs/decisions/0002-category-colors.md`; and `useVisualViewportInset` sets the
   keyboard inset `--vv-inset` and `--vv-height` on `BottomSheet`, values that change while the
-  keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged.) Tailwind covers almost every
+  keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged; `ImageManager`'s tiles take dnd-kit's
+  per-frame `transform`/`transition` while they are sorted.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

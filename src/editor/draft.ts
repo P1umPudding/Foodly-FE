@@ -196,7 +196,9 @@ export function appendIngredients(rows: DraftIngredient[], added: Omit<DraftIngr
 }
 
 // Applied to the current draft per finished upload, so a batch of uploads (or an edit made meanwhile) never works
-// from a stale copy: the first image becomes the main one while there is none.
+// from a stale copy. The image goes to the end; position 1 is the main image (the Titelbild, #523), so an older
+// recipe with images but no main one gets its first image as main.
 export function addImage<T extends Pick<Draft, 'mainImage' | 'images'>>(draft: T, image: ImageRef): T {
-  return draft.mainImage === null ? { ...draft, mainImage: image } : { ...draft, images: [...draft.images, image] }
+  const [mainImage, ...images] = [...(draft.mainImage === null ? [] : [draft.mainImage]), ...draft.images, image]
+  return { ...draft, mainImage, images }
 }

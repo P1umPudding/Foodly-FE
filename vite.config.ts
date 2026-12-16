@@ -59,6 +59,29 @@ function swPrecachePlugin(): Plugin {
   }
 }
 
+// dnd-kit only in the editor chunk (#523). The pre-bundled @postxl/ui-components imports it too (unused, tree-shaken
+// away), and that static import from the entry would make Rollup put every dnd-kit module Foodly uses into the entry.
+// So the app's own dnd-kit imports, and the imports inside them, resolve to a separate copy (same files, own module
+// ids) that only the editor reaches. postxl's import stays as it is. Build only: in dev the chunks don't matter.
+const EDITOR_COPY = '?foodly-editor'
+function editorOnlyDndKitPlugin(): Plugin {
+  return {
+    name: 'foodly-editor-only-dnd-kit',
+    enforce: 'pre',
+    apply: 'build',
+    async resolveId(source, importer, options) {
+      if (!source.startsWith('@dnd-kit/') || !importer) return null
+      const fromCopy = importer.endsWith(EDITOR_COPY)
+      if (!fromCopy && importer.split(sep).join('/').includes('/node_modules/')) return null
+      const resolved = await this.resolve(source, fromCopy ? importer.slice(0, -EDITOR_COPY.length) : importer, {
+        ...options,
+        skipSelf: true,
+      })
+      return resolved && { ...resolved, id: resolved.id + EDITOR_COPY }
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   // Skaile preview: served under the proxy sub-path SKAILE_PREVIEW_BASE, with no
@@ -84,6 +107,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      editorOnlyDndKitPlugin(),
       ...(mode === 'native' ? [] : [securityHeadersPlugin(env.VITE_API_URL), swPrecachePlugin()]),
     ],
     // Dev-only: proxy REST calls to the backend so the browser talks same-origin.
