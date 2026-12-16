@@ -1,17 +1,8 @@
 // One category: its tinted head and the recipes in it, with the list's search, sort and view but no filters or layout.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@postxl/ui-components'
-import { EyeOff, FolderOpen, MoreHorizontal, Pencil, Search } from 'lucide-react'
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { EyeOff, FolderOpen, Pencil, Search } from 'lucide-react'
 import { useCategories, useCurrentUserId } from '../catalog/CatalogProvider'
 import { CategoryEditDialog } from '../components/category/CategoryEditDialog'
 import { CategoryMark } from '../components/category/CategoryMark'
@@ -103,10 +94,8 @@ function CategoryHead({ category }: { category: UserCategory }) {
   // `key` is new per opening: the dialog starts from scratch every time, even when reopened mid-animation.
   const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
   const openings = useRef(0)
-  // Where focus goes once the dialog closes: the button or the header ⋯ that opened it.
+  // Where focus goes once the dialog closes: the button or the header pencil that opened it.
   const returnFocus = useRef<HTMLButtonElement | null>(null)
-  const moreTrigger = useRef<HTMLButtonElement>(null)
-  const openingDialog = useRef(false)
   const openDialog = (opener: HTMLButtonElement | null) => {
     returnFocus.current = opener
     setDialog({ open: true, key: ++openings.current })
@@ -149,50 +138,29 @@ function CategoryHead({ category }: { category: UserCategory }) {
           Bearbeiten
         </TriggerButton>
       )}
-      <HeaderActions>
-        {/* Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body. */}
-        <DropdownMenu modal={false}>
+      {!isDesktop && (
+        <HeaderActions>
+          {/* aria-disabled offline, not disabled: the closing dialog returns focus here. */}
           <Tooltip>
-            {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs, so it can't sit under
-                TooltipTrigger asChild. */}
-            <DropdownMenuTrigger asChild>
-              <TooltipTrigger asChild>
-                <TriggerButton
-                  ref={moreTrigger}
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Weitere Aktionen"
-                  className="phone:size-10 touch:size-10"
-                >
-                  <MoreHorizontal aria-hidden className="size-4" />
-                </TriggerButton>
-              </TooltipTrigger>
-            </DropdownMenuTrigger>
-            <TooltipContent>Weitere Aktionen</TooltipContent>
+            <TooltipTrigger asChild>
+              <TriggerButton
+                variant="ghost"
+                size="icon"
+                aria-label="Kategorie bearbeiten"
+                aria-disabled={offline || undefined}
+                aria-describedby={offline ? offlineHintId : undefined}
+                onClick={(e) => {
+                  if (!offline) openDialog(e.currentTarget)
+                }}
+                className="phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              >
+                <Pencil aria-hidden className="size-4" />
+              </TriggerButton>
+            </TooltipTrigger>
+            <TooltipContent>Kategorie bearbeiten</TooltipContent>
           </Tooltip>
-          {/* Opened via "Bearbeiten", the dialog decides where focus goes once it closes; a plain close (Escape,
-              click outside) returns it to ⋯. */}
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(e) => {
-              if (openingDialog.current) e.preventDefault()
-              openingDialog.current = false
-            }}
-          >
-            <DropdownMenuItem
-              className="gap-2 touch:min-h-10"
-              disabled={offline}
-              onSelect={() => {
-                openingDialog.current = true
-                openDialog(moreTrigger.current)
-              }}
-            >
-              <Pencil aria-hidden className="size-4" />
-              Bearbeiten
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </HeaderActions>
+        </HeaderActions>
+      )}
       {dialog && (
         <CategoryEditDialog
           key={dialog.key}

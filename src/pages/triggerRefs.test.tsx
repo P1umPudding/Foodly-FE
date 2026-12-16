@@ -54,7 +54,6 @@ describe('no ref warning on render', () => {
   it.each([
     ['/recipes/2', () => findTrigger('Weitere Aktionen')],
     ['/categories', () => findTrigger('Aktionen für „Favoriten“')],
-    ['/categories/1', () => findTrigger('Weitere Aktionen')],
     ['/recipes/new', titleField],
     ['/recipes/2/edit', titleField],
   ])(
@@ -73,7 +72,6 @@ describe('the ⋯ behind a tooltip', () => {
   it.each([
     ['/recipes/2', 'Weitere Aktionen', 'Weitere Aktionen'],
     ['/categories', 'Aktionen für „Favoriten“', 'Aktionen'],
-    ['/categories/1', 'Weitere Aktionen', 'Weitere Aktionen'],
   ])(
     '%s: tooltip on focus, the menu replaces it on click',
     async (path, name, tooltip) => {
@@ -92,7 +90,7 @@ describe('the ⋯ behind a tooltip', () => {
   )
 
   // Categories has this already (Categories.mock.test).
-  it.each(['/recipes/2', '/categories/1'])(
+  it.each(['/recipes/2'])(
     '%s: Escape closes the menu and returns focus to ⋯',
     async (path) => {
       renderAt(path)

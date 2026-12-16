@@ -172,6 +172,8 @@ describe('Category page (mock mode)', () => {
     async () => {
       await renderAt('/categories/2')
       await heading()
+      expect(screen.queryByRole('button', { name: 'Kategorie bearbeiten' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
       fireEvent.click(within(main()).getByRole('button', { name: 'Bearbeiten' }))
       const dialog = await screen.findByRole('dialog')
       fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Flott' } })
@@ -257,21 +259,22 @@ describe('Category page (mock mode)', () => {
   )
 
   it(
-    'offers "Bearbeiten" in the header ⋯ menu on phones (#228)',
+    'offers a pencil in the header on phones that opens the edit dialog (#228, #518)',
     async () => {
       setViewport(400)
       await renderAt('/categories/2')
       await heading()
       expect(within(main()).queryByRole('button', { name: 'Bearbeiten' })).toBeNull()
-      expect(within(main()).queryByRole('button', { name: /Aktionen/ })).toBeNull()
-      const more = within(document.querySelector<HTMLElement>('.site-header')!).getByRole('button', {
-        name: 'Weitere Aktionen',
+      expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+      const pencil = within(document.querySelector<HTMLElement>('.site-header')!).getByRole('button', {
+        name: 'Kategorie bearbeiten',
       })
-      fireEvent.keyDown(more, { key: 'Enter' })
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Bearbeiten' }))
+      fireEvent.focus(pencil)
+      expect((await screen.findByRole('tooltip')).textContent).toContain('Kategorie bearbeiten')
+      fireEvent.click(pencil)
       const dialog = await screen.findByRole('dialog')
       fireEvent.keyDown(dialog, { key: 'Escape' })
-      await waitFor(() => expect(document.activeElement).toBe(more))
+      await waitFor(() => expect(document.activeElement).toBe(pencil))
     },
     SLOW,
   )
