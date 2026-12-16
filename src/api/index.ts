@@ -496,6 +496,10 @@ async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } 
   )
 }
 
+// A finished sync pass (not a skipped one), whoever started it: the catalog reloads its categories then (#636).
+const syncedListeners = new Set<() => void>()
+const notifiedPasses = new WeakSet<Promise<unknown>>()
+
 const offline = {
   isOffline,
   subscribe: subscribeOffline,
@@ -540,10 +544,16 @@ const offline = {
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
   clear: () => clearOfflineCache(resetOfflineState),
+  onSynced: (handler: () => void): (() => void) => {
+    syncedListeners.add(handler)
+    return () => {
+      syncedListeners.delete(handler)
+    }
+  },
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)
-    return syncOffline(userId, {
+    const pass = syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
       searchRecipes: live.searchRecipes,
@@ -555,6 +565,14 @@ const offline = {
         categories: live.listCategories,
       },
     })
+    // Two callers joining one running pass get the same promise; the guard keeps that to one notice per pass.
+    if (!notifiedPasses.has(pass)) {
+      notifiedPasses.add(pass)
+      void pass.then((result) => {
+        if (result === 'done') syncedListeners.forEach((fn) => fn())
+      }, ignore)
+    }
+    return pass
   },
 }
 
