@@ -177,7 +177,13 @@ async function backfillImageSizes(db: IDBDatabase, hashes: string[]): Promise<nu
   }
 }
 
-export function offlineUsageBytes(): Promise<number> {
+// The store's bytes in two parts: the images (each hash once, however many recipes name it, plus its size entry in
+// `meta`) and everything else, which the profile calls „Rezepte“: the recipe entries by their JSON (their `bytes`
+// already include the images, so they are never summed), the catalogs and the waiting changes. The two add up to the
+// former single total exactly: it already counted every image once, from its own size.
+export type OfflineUsage = { recipes: number; images: number }
+
+export function offlineUsage(): Promise<OfflineUsage> {
   return withDb(async (db) => {
     const tx = db.transaction([...OFFLINE_STORES])
     const sum = (values: unknown[]) => values.reduce<number>((n, v) => n + sizeOf(v), 0)
@@ -189,9 +195,14 @@ export function offlineUsageBytes(): Promise<number> {
       request(tx.objectStore('images').getAllKeys()),
     ])
     const imageSizes = new Map<string, number>()
+    let meta = 0
+    let sizeEntries = 0
     metaKeys.forEach((key, i) => {
       const k = String(key)
-      if (k.startsWith(IMAGE_SIZE_PREFIX)) imageSizes.set(k.slice(IMAGE_SIZE_PREFIX.length), metaValues[i] as number)
+      if (k.startsWith(IMAGE_SIZE_PREFIX)) {
+        imageSizes.set(k.slice(IMAGE_SIZE_PREFIX.length), metaValues[i] as number)
+        sizeEntries += sizeOf(metaValues[i])
+      } else meta += sizeOf(metaValues[i])
     })
     let images = 0
     const missing: string[] = []
@@ -200,9 +211,23 @@ export function offlineUsageBytes(): Promise<number> {
       if (size === undefined) missing.push(key)
       else images += size
     }
-    // Recipe entries by their JSON: their `bytes` already include the images, which recipes share. `meta` includes the
-    // image size entries themselves, a few bytes each.
-    return sum(recipes) + sum(metaValues) + sum(queue) + images + (await backfillImageSizes(db, missing))
+    images += sizeEntries + (await backfillImageSizes(db, missing))
+    return { recipes: sum(recipes) + meta + sum(queue), images }
+  })
+}
+
+export async function offlineUsageBytes(): Promise<number> {
+  const { recipes, images } = await offlineUsage()
+  return recipes + images
+}
+
+// „Nur Bilder löschen“: the images and their size entries, in one transaction; recipes, catalogs and the queue stay.
+export function clearOfflineImages(): Promise<void> {
+  return withDb((db) => {
+    const tx = db.transaction(['images', 'meta'], 'readwrite')
+    tx.objectStore('images').clear()
+    tx.objectStore('meta').delete(IDBKeyRange.bound(IMAGE_SIZE_PREFIX, IMAGE_SIZE_PREFIX + '\uffff'))
+    return done(tx)
   })
 }
 

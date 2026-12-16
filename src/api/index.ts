@@ -15,6 +15,7 @@ import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
   cacheRecipe,
   claimOfflineCache,
+  clearCachedImages,
   clearOfflineCache,
   enforceOfflineLimits,
   isOffline,
@@ -27,12 +28,14 @@ import {
   readCachedRecipe,
   readCatalog,
   removeCachedRecipe,
+  saveOfflineSettings,
   serial,
+  storageBreakdown,
   subscribeOffline,
   withOfflineFallback,
   writeCatalog,
 } from './offline'
-import { cacheRecipeImages, offlineImageUrl } from './offline/images'
+import { cacheRecipeImages, forgetOfflineImageUrls, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
 import { shrinkImage } from './shrinkImage'
 import {
@@ -544,6 +547,23 @@ const offline = {
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
   clear: () => clearOfflineCache(resetOfflineState),
+  // „Belegter Speicher“ split into „Rezepte“ and „Bilder“ (#640).
+  storage: storageBreakdown,
+  // „Nur Bilder löschen“ (#640): „Bilder speichern“ goes to „Aus“ first, so no sync stores new ones, then the images
+  // go and every recipe's bytes are measured again for the limit. Recipes and waiting changes stay.
+  // A failed clear puts the previous mode back: the images are still there, and the error says nothing happened.
+  clearImages: async (): Promise<void> => {
+    const before = loadOfflineSettings()
+    saveOfflineSettings({ ...before, images: 'off' })
+    try {
+      await clearCachedImages()
+    } catch (error) {
+      saveOfflineSettings({ ...loadOfflineSettings(), images: before.images })
+      throw error
+    }
+    forgetOfflineImageUrls()
+    await enforceOfflineLimits(limitBytes())
+  },
   onSynced: (handler: () => void): (() => void) => {
     syncedListeners.add(handler)
     return () => {

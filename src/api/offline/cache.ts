@@ -5,6 +5,7 @@ import { loadPref, savePref, withBridgeTimeout } from '../../native/storage'
 import type { Recipe, RecipeId } from '../protocol'
 import type { QueuedOp } from './queue'
 import {
+  clearOfflineImages,
   clearOfflineStore,
   offlineDelete,
   offlineDeleteImage,
@@ -14,8 +15,10 @@ import {
   offlineKeys,
   offlinePut,
   offlinePutImage,
+  offlineUsage,
   sizeOf,
 } from './db'
+import type { OfflineUsage } from './db'
 import { loadOfflineSettings } from './settings'
 
 export type CachedRecipe = {
@@ -257,6 +260,23 @@ export function cacheImage(hash: string, image: CachedImage): Promise<void> {
 
 export function readCachedImage(hash: string): Promise<CachedImage | undefined> {
   return offlineGet<CachedImage>('images', hash)
+}
+
+// „Belegter Speicher“ as „Rezepte“ and „Bilder“ (#640). Per device, like the limit: the store holds one user at a time.
+export function storageBreakdown(): Promise<OfflineUsage> {
+  return offlineUsage()
+}
+
+// „Nur Bilder löschen“ (#640): on the write chain, so no recipe write measures against images that are about to go.
+// Every entry's `bytes` is measured again (now without images), so the limit counts what is really left.
+export function clearCachedImages(): Promise<void> {
+  return serial(async () => {
+    await clearOfflineImages()
+    const entries = await offlineEntries<CachedRecipe>('recipes')
+    await Promise.all(
+      entries.map(({ key, value }) => offlinePut('recipes', key, { ...value, bytes: sizeOf(value.recipe) })),
+    )
+  })
 }
 
 type EvictionCandidate = { key: string; pinned: boolean; lastOpened: number; bytes: number }

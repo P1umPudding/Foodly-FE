@@ -1,6 +1,7 @@
-// The profile's „Offline“ section (Phase 8): the per-device settings, the space Foodly's offline store takes,
-// „Jetzt synchronisieren“ and „Cache leeren“. The storage limit applies on the next cache write or sync. With offline
-// mode off only the switch shows, plus the usage row while the store still holds data, so it can still be emptied.
+// The profile's „Offline“ section (Phase 8): the per-device settings, the space Foodly's offline store takes (recipes
+// and images apart, #640), „Jetzt synchronisieren“, „Cache leeren“ and „Nur Bilder löschen“. The storage limit
+// applies on the next cache write or sync. With offline mode off only the switch shows, plus the usage row while the
+// store still holds data, so it can still be emptied.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -33,9 +34,8 @@ import {
   LIMIT_STEP_MB,
   MAX_RECIPES_STEPS,
   OfflineDbBlockedError,
-  offlineUsageBytes,
 } from '../../api/offline'
-import type { ImageMode, Transfer } from '../../api/offline'
+import type { ImageMode, OfflineUsage, Transfer } from '../../api/offline'
 import { foodly } from '../../api'
 import { pendingLabel, useOfflineQueue } from '../../hooks/useOffline'
 import { useOfflineSettings } from '../../hooks/useOfflineSettings'
@@ -88,19 +88,22 @@ export function formatMb(mb: number): string {
 
 const LIMIT_RANGE = `${formatMb(LIMIT_MIN_MB)} bis ${formatMb(LIMIT_MAX_MB)}`
 
-// Below 0.05 MB the store isn't empty, it just rounds to 0.
-function formatUsage(usage: Usage): string {
-  if (usage === null) return '…'
+// Below 0.05 MB a part isn't empty, it just rounds to 0.
+function formatBytes(bytes: number): string {
+  if (bytes > 0 && bytes < 50_000) return '< 0,1 MB'
+  return formatMb(bytes / 1_000_000)
+}
+
+function usageState(usage: Usage): string {
   if (usage === 'unavailable') return 'nicht verfügbar'
   if (usage === 'blocked') return 'In einem anderen Tab ist Foodly noch offen'
-  if (usage > 0 && usage < 50_000) return '< 0,1 MB'
-  return formatMb(usage / 1_000_000)
+  return '…'
 }
 
 // null while loading, 'unavailable' without IndexedDB (e.g. some private modes) or when it fails, 'blocked' while
 // another tab holds the old version. No automatic retry: closing that tab is up to the user, reopening the page reads
 // again.
-type Usage = number | null | 'unavailable' | 'blocked'
+type Usage = OfflineUsage | null | 'unavailable' | 'blocked'
 
 function useOfflineUsage() {
   const [usage, setUsage] = useState<Usage>(isOfflineStoreAvailable() ? null : 'unavailable')
@@ -108,8 +111,8 @@ function useOfflineUsage() {
   useEffect(() => {
     if (!isOfflineStoreAvailable()) return
     let live = true
-    offlineUsageBytes().then(
-      (bytes) => live && setUsage(bytes),
+    foodly.offline.storage().then(
+      (parts) => live && setUsage(parts),
       (error: unknown) => live && setUsage(error instanceof OfflineDbBlockedError ? 'blocked' : 'unavailable'),
     )
     return () => {
@@ -117,6 +120,30 @@ function useOfflineUsage() {
     }
   }, [version])
   return [usage, () => setVersion((v) => v + 1)] as const
+}
+
+// Side by side where there is room, as two lines on a phone.
+function UsageValue({ usage }: { usage: Usage }) {
+  const parts = typeof usage === 'object' && usage !== null ? usage : null
+  return (
+    <span
+      className="flex flex-col items-end text-muted-foreground tabular-nums sm:flex-row sm:gap-1.5"
+      data-testid="offline-usage"
+      aria-live="polite"
+    >
+      {parts ? (
+        <>
+          <span data-testid="offline-usage-recipes">{`Rezepte ${formatBytes(parts.recipes)}`}</span>
+          <span aria-hidden className="hidden sm:inline">
+            ·
+          </span>
+          <span data-testid="offline-usage-images">{`Bilder ${formatBytes(parts.images)}`}</span>
+        </>
+      ) : (
+        usageState(usage)
+      )}
+    </span>
+  )
 }
 
 export function OfflineSettings() {
@@ -132,10 +159,12 @@ export function OfflineSettings() {
     thumb?.setAttribute('aria-labelledby', 'offline-limit')
     thumb?.setAttribute('aria-valuetext', formatMb(limitDraft))
   }, [limitDraft, settings.enabled])
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirm, setConfirm] = useState<'all' | 'images' | null>(null)
   const off = !settings.enabled
+  const parts = typeof usage === 'object' && usage !== null ? usage : null
   // Off: only while there is something to empty. 'blocked' can't tell, and says why the store can't be read.
-  const showStorage = !off || usage === 'blocked' || (typeof usage === 'number' && usage > 0)
+  const showStorage = !off || usage === 'blocked' || (parts !== null && parts.recipes + parts.images > 0)
+  const hasImages = parts !== null && parts.images > 0
   // Switching off with changes still waiting would strand them: writes would go live, and the old queue would
   // replace those edits once offline mode came back on.
   const { pending } = useOfflineQueue()
@@ -271,29 +300,56 @@ export function OfflineSettings() {
         )}
         {showStorage && (
           <div className={cn(ROW, 'flex-wrap gap-y-2', REVEAL)}>
-            <span className={LABEL}>Belegter Speicher</span>
-            <span className="text-muted-foreground tabular-nums" data-testid="offline-usage" aria-live="polite">
-              {formatUsage(usage)}
+            {/* flex-auto, not flex-1: with its text as basis the buttons wrap below instead of squeezing the label. */}
+            <span className={cn(LABEL, 'flex-auto')}>Belegter Speicher</span>
+            <UsageValue usage={usage} />
+            <span className="ml-auto flex flex-wrap justify-end gap-2">
+              {hasImages && (
+                <Button variant="outline" size="sm" className="touch:h-10" onClick={() => setConfirm('images')}>
+                  Nur Bilder löschen
+                </Button>
+              )}
+              <Button
+                id="offline-clear-cache"
+                variant="outline"
+                size="sm"
+                className="touch:h-10"
+                disabled={!isOfflineStoreAvailable()}
+                onClick={() => setConfirm('all')}
+              >
+                Cache leeren
+              </Button>
             </span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="touch:h-10"
-              disabled={!isOfflineStoreAvailable()}
-              onClick={() => setConfirmOpen(true)}
-            >
-              Cache leeren
-            </Button>
           </div>
         )}
       </Card>
       <OfflineConflicts />
-      <ClearCacheDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
+      <ClearDialog
+        open={confirm === 'all'}
+        onOpenChange={(open) => setConfirm(open ? 'all' : null)}
+        title="Cache leeren?"
+        description="Alle offline gespeicherten Rezepte und Bilder werden von diesem Gerät gelöscht. Die Einstellungen bleiben."
+        warnPending
+        confirmLabel="Leeren"
+        failure="Leeren fehlgeschlagen"
+        clear={foodly.offline.clear}
         onCleared={refreshUsage}
         // Off, the emptied store takes the row and its button with it, so focus goes to the switch instead.
         focusAfterClear={off ? () => document.getElementById('offline-mode-switch')?.focus() : undefined}
+      />
+      <ClearDialog
+        open={confirm === 'images'}
+        onOpenChange={(open) => setConfirm(open ? 'images' : null)}
+        title="Bilder löschen und künftig keine Bilder mehr speichern?"
+        description="Die offline gespeicherten Bilder werden von diesem Gerät gelöscht, „Bilder speichern“ steht danach auf „Aus“. Rezepte und nicht hochgeladene Änderungen bleiben. Offline zeigen Rezepte dann einen Platzhalter, online laden die Bilder wie gewohnt."
+        confirmLabel="Bilder löschen"
+        failure="Löschen fehlgeschlagen"
+        clear={foodly.offline.clearImages}
+        onCleared={refreshUsage}
+        // The button goes with the images; „Cache leeren“ beside it stays, unless offline mode is off and nothing is left.
+        focusAfterClear={() =>
+          (document.getElementById('offline-clear-cache') ?? document.getElementById('offline-mode-switch'))?.focus()
+        }
       />
     </section>
   )
@@ -490,14 +546,27 @@ function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => vo
   )
 }
 
-function ClearCacheDialog({
+// „Cache leeren“ and „Nur Bilder löschen“. `warnPending`: the clear also drops the changes still waiting for upload.
+function ClearDialog({
   open,
   onOpenChange,
+  title,
+  description,
+  warnPending = false,
+  confirmLabel,
+  failure,
+  clear,
   onCleared,
   focusAfterClear,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  title: string
+  description: string
+  warnPending?: boolean
+  confirmLabel: string
+  failure: string
+  clear: () => Promise<void>
   onCleared: () => void
   focusAfterClear?: () => void
 }) {
@@ -511,12 +580,12 @@ function ClearCacheDialog({
     setPending(true)
     setError(null)
     try {
-      await foodly.offline.clear()
+      await clear()
       cleared.current = true
       onCleared()
       onOpenChange(false)
     } catch (e) {
-      setError(errorMessage(e, 'Leeren fehlgeschlagen'))
+      setError(errorMessage(e, failure))
     } finally {
       setPending(false)
     }
@@ -541,10 +610,11 @@ function ClearCacheDialog({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Cache leeren?</AlertDialogTitle>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>
-            Alle offline gespeicherten Rezepte und Bilder werden von diesem Gerät gelöscht. Die Einstellungen bleiben.
-            {waiting > 0 &&
+            {description}
+            {warnPending &&
+              waiting > 0 &&
               ` ${waiting === 1 ? '1 Änderung wurde' : `${waiting} Änderungen wurden`} noch nicht hochgeladen und ${waiting === 1 ? 'geht' : 'gehen'} verloren.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -566,7 +636,7 @@ function ClearCacheDialog({
             className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10"
           >
             {pending && <Spinner className="size-4" />}
-            Leeren
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
