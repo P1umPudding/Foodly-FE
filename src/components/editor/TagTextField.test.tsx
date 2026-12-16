@@ -92,6 +92,20 @@ describe('hashTrigger', () => {
 })
 
 describe('TagTextField · Tag einfügen', () => {
+  it('the panel shows how many recipes use each tag, none without uses (#641)', async () => {
+    catalog.list = [
+      { id: 'Vegan', svg: 'vegan', recipeCount: 12 },
+      { id: 'Vegetarisch', svg: 'vegetarisch' },
+    ]
+    setup('')
+    fireEvent.click(screen.getByRole('button', { name: 'Tag einfügen' }))
+
+    const panel = await screen.findByRole('dialog', { name: 'Tag einfügen' })
+    const list = within(panel).getByRole('listbox', { name: 'Meistgenutzte Tags' })
+    expect(within(list).getByRole('option', { name: 'Vegan, in 12 Rezepten' })).toBeTruthy()
+    expect(within(list).getByRole('option', { name: 'Vegetarisch' }).textContent).toBe('Vegetarisch')
+  })
+
   it('inserts the picked tag at the caret, also in the middle of the text, and puts the caret behind it', async () => {
     const { field, addRecipeTag } = setup('Mit Salat')
     caretAt(field, 4)

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { TooltipProvider } from '@postxl/ui-components'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { TagPicker } from './TagPicker'
 import { resetTagIconCache } from '../../api/assets'
@@ -74,6 +75,35 @@ describe('TagPicker', () => {
 
     expect(input().getAttribute('aria-expanded')).toBe('true')
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Vegetarisch', '„veg“ hinzufügen'])
+  })
+
+  it('shows how many recipes use each tag, none for a new tag or a count of 0 (#641)', () => {
+    catalog.list = [
+      { id: 'Vegan', svg: 'vegan', recipeCount: 3 },
+      { id: 'Vegetarisch', svg: 'vegetarisch', recipeCount: 1 },
+      { id: 'Scharf', svg: null, recipeCount: 0 },
+      { id: 'Grillen', svg: null },
+    ]
+    render(
+      <TooltipProvider>
+        <Stateful />
+      </TooltipProvider>,
+    )
+
+    fireEvent.focus(input())
+
+    // Order as before (usage), the number at the end of the row.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Vegan3, in 3 Rezepten',
+      'Vegetarisch1, in 1 Rezept',
+      'Scharf',
+      'Grillen',
+    ])
+    expect(screen.getByRole('option', { name: 'Vegan, in 3 Rezepten' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Vegetarisch, in 1 Rezept' })).toBeTruthy()
+
+    fireEvent.change(input(), { target: { value: 'neu' } })
+    expect(screen.getByRole('option', { name: '„neu“ hinzufügen' }).textContent).toBe('„neu“ hinzufügen')
   })
 
   it('adds a tag with the arrow keys and Enter', () => {

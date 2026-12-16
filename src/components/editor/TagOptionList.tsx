@@ -3,6 +3,8 @@ import { cn } from '@postxl/ui-components'
 import { useTags } from '../../catalog/CatalogProvider'
 import { findTag } from '../../api/tags'
 import { TagIcon } from '../TagText'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
+import type { Tag } from '../../api/protocol'
 import type { TagOption } from './tagOptions'
 
 export const tagOptionKey = (option: TagOption) => (option.kind === 'tag' ? option.id : `+${option.name}`)
@@ -47,15 +49,7 @@ export const TagOptionList = forwardRef<
           )}
         >
           {option.kind === 'tag' ? (
-            <>
-              <TagIcon
-                tag={byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }}
-                alt=""
-                size="sm"
-                hashFallback
-              />
-              <span className="min-w-0 truncate">{option.id}</span>
-            </>
+            <TagRow tag={byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
           ) : (
             <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
           )}
@@ -64,3 +58,30 @@ export const TagOptionList = forwardRef<
     </div>
   )
 })
+
+const usage = (n: number) => `in ${n} ${n === 1 ? 'Rezept' : 'Rezepten'}`
+
+// The number of recipes with the tag that the user can see (`recipeCount`, #641): what a filter by it would find.
+// None for a tag not saved yet or without uses, not even a 0. On touch the tooltip never opens (Tooltip, #519).
+function TagRow({ tag }: { tag: Tag }) {
+  const count = tag.recipeCount ?? 0
+  return (
+    <>
+      <TagIcon tag={tag} alt="" size="sm" hashFallback />
+      <span className="min-w-0 truncate">{tag.id}</span>
+      {count > 0 && (
+        <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span aria-hidden className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">
+                {count}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{usage(count)}</TooltipContent>
+          </Tooltip>
+          <span className="sr-only">, {usage(count)}</span>
+        </>
+      )}
+    </>
+  )
+}
