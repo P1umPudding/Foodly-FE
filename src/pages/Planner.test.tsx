@@ -11,6 +11,7 @@ import { Planner } from './Planner'
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
+  useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
 }))
 
 const wg: Group = { id: 4, name: 'WG', owner: 1, members: [2] }
@@ -63,8 +64,8 @@ function renderPage(path = '/planner') {
 }
 
 const search = () => screen.getByTestId('search').textContent
-const days = async () =>
-  within(await screen.findByRole('region', { name: 'Woche' })).getAllByRole('heading', { level: 3 })
+const todayMark = () => document.querySelector('[aria-current="date"]')
+const cell = (name: string) => screen.getByRole('group', { name })
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -81,21 +82,16 @@ describe('Planner', () => {
     const list = vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage()
-    expect((await days()).map((h) => h.textContent)).toEqual([
-      'Mo 14.12.',
-      'Di 15.12.',
-      'Mi 16.12.Heute',
-      'Do 17.12.',
-      'Fr 18.12.',
-      'Sa 19.12.',
-      'So 20.12.',
-    ])
+    await screen.findByTestId('week-grid')
+    expect(todayMark()?.textContent).toBe('Mi 16.12.')
     expect(list).toHaveBeenCalledWith({ from: '2026-12-14', to: '2026-12-20' })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('14.–20. Dez.')
-    expect(screen.getByRole('link', { name: 'Pfannkuchen' }).getAttribute('href')).toBe('/recipes/3')
-    screen.getByText('Reste')
-    const noAccess = screen.getByText('Kein Zugriff').closest('li') as HTMLElement
-    await waitFor(() => expect(noAccess.textContent).toBe('Kein ZugriffWG'))
+    expect(within(cell('Mo 14.12., Abend')).getByRole('link', { name: 'Pfannkuchen' }).getAttribute('href')).toBe(
+      '/recipes/3',
+    )
+    within(cell('Mi 16.12., Mittag')).getByText('Reste')
+    within(cell('Mi 16.12., Abend')).getByText('Kein Zugriff')
+    await within(cell('Mi 16.12., Abend')).findByRole('img', { name: 'Gruppe WG' })
   })
 
   it('steps by week, jumps back to today, and Back restores the previous week', async () => {
@@ -239,7 +235,7 @@ describe('Planner', () => {
     screen.getByText('Reste')
     await screen.findByText('Suppe')
     expect(list).toHaveBeenCalledTimes(2)
-    expect((await days())[3].textContent).toBe('Do 17.12.Heute')
+    await waitFor(() => expect(todayMark()?.textContent).toBe('Do 17.12.'))
   })
 
   it('loads again when the network is back', async () => {
