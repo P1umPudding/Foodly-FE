@@ -10,7 +10,7 @@ import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
 import { redTokens } from '../test/redTokens'
 
-// The unit is its own element (UnitHint), so a quantity like "300 g" spans two nodes: match the whole cell.
+// The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
 const quantityCell = (text: string) => (_: string, el: Element | null) =>
   el?.tagName === 'TD' && el.textContent?.trim() === text
 
@@ -276,11 +276,11 @@ describe('RecipeDetail „Kochen“', () => {
     expect(screen.getByRole('link', { name: /Kochen/ }).getAttribute('href')).toBe('/recipes/5/cook?servings=5')
   })
 
-  it('shows the long form of an ingredient unit on tap', async () => {
+  it('shows the long form of an ingredient unit in the quantity popover on tap', async () => {
     renderDetail('/recipes/5', { 5: recipe() })
     await heading()
-    fireEvent.click(screen.getByRole('button', { name: 'g: Gramm' }))
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Gramm')
+    fireEvent.click(screen.getByRole('button', { name: / g \(Gramm\)$/ }))
+    expect((await screen.findByRole('dialog')).textContent).toContain('Gramm')
   })
 
   it('carries the factor of a fixed-size recipe', async () => {

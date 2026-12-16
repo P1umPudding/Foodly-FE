@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeNutrition, formatNutrient, nutritionView, type CatalogById } from './compute'
+import { computeNutrition, formatNutrient, nutrientLine, nutritionView, type CatalogById } from './compute'
 import { ingredient } from '../test/ingredients'
 import type { Recipe, RecipeIngredient } from '../api/protocol'
 
@@ -129,5 +129,26 @@ describe('formatNutrient', () => {
   it('marks computed values as approximate', () => {
     expect(formatNutrient('kcal', 426.6, true)).toBe('≈ 427 kcal')
     expect(formatNutrient('salt', 0.25, true)).toBe('≈ 0,3 g')
+  })
+})
+
+describe('nutrientLine (#514)', () => {
+  const per100g = { kcal: 300, fat: 30, carbs: 3, sugar: 0, protein: null, fiber: null, salt: 0.1 }
+
+  it('scales to the grams and leaves unknown values out instead of showing 0', () => {
+    expect(nutrientLine(per100g, 200)).toBe('≈ 600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
+  })
+
+  it('leaves out an optional value that rounds to 0 for a small amount', () => {
+    expect(nutrientLine(per100g, 10)).toBe('≈ 30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
+  })
+
+  it('is per 100 g by default', () => {
+    expect(nutrientLine(per100g)).toBe('≈ 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
+  })
+
+  it('is null when nothing is known', () => {
+    const none = { kcal: null, fat: null, carbs: null, sugar: null, protein: null, fiber: null, salt: null }
+    expect(nutrientLine(none)).toBeNull()
   })
 })

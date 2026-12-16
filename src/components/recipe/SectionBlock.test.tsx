@@ -27,7 +27,7 @@ function TimerLabels() {
 
 function renderBlock(props: Partial<Parameters<typeof SectionBlock>[0]> = {}) {
   const onToggle = vi.fn()
-  // The unit tooltip (UnitHint) needs the app root's provider.
+  // The tooltips need the app root's provider.
   render(
     <TooltipProvider>
       <TimerProvider userId={1}>

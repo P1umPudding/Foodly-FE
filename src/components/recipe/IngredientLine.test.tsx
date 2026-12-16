@@ -1,5 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { TooltipProvider } from '@postxl/ui-components'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { IngredientLine } from './IngredientLine'
 import type { RecipeIngredient } from '../../api/protocol'
@@ -10,6 +9,12 @@ vi.mock('../../catalog/CatalogProvider', async () => {
   const { ingredient } = await import('../../test/ingredients')
   const byId = {
     4: ingredient(4, 'Zwiebel', { plural: 'Zwiebeln', weightPlural: true, aliases: ['Gemüsezwiebel'] }),
+    10: ingredient(10, 'Zucker', { unitWeights: [{ unit: 'el', grams: 12 }] }),
+    11: ingredient(11, 'Sahne', {
+      densityGPerMl: 1,
+      aliases: ['Schlagsahne', 'Rahm', 'Schlagrahm', 'süße Sahne', 'Obers'],
+      nutritionPer100g: { kcal: 300, fat: 30, carbs: 3, sugar: 3, protein: 2.5, fiber: null, salt: 0.1 },
+    }),
   }
   return { useIngredients: () => ({ byId }) }
 })
@@ -116,53 +121,132 @@ describe('IngredientLine — catalog name', () => {
   })
 })
 
-describe('IngredientLine — unit tooltip', () => {
-  function renderUnit(unit: string | null) {
-    const line = { id: 1, ingredient: null, text: 'Zucker', amount: '2', amountPrefix: null, unit } as RecipeIngredient
+describe('IngredientLine — quantity popover (#514)', () => {
+  function renderQuantity(over: Partial<RecipeIngredient>, { factor = 1, checkable = false } = {}) {
+    const onToggle = vi.fn()
+    const line = { id: 1, ingredient: null, text: 'Zucker', amount: '2', amountPrefix: null, unit: null, ...over }
     render(
-      <TooltipProvider delayDuration={0}>
-        <table>
-          <tbody>
-            <IngredientLine line={line} />
-          </tbody>
-        </table>
-      </TooltipProvider>,
+      <table>
+        <tbody>
+          <IngredientLine line={line as RecipeIngredient} factor={factor} checkable={checkable} onToggle={onToggle} />
+        </tbody>
+      </table>,
     )
+    return { onToggle }
+  }
+  const zucker = { ingredient: { id: 10, name: 'Zucker' }, text: null }
+  const sahne = { ingredient: { id: 11, name: 'Sahne' }, text: null }
+
+  async function open(name: string | RegExp) {
+    const trigger = screen.getByRole('button', { name })
+    fireEvent.click(trigger)
+    return { trigger, popover: await screen.findByRole('dialog') }
   }
 
-  it('shows the long form of a known unit on tap', async () => {
-    renderUnit('EL')
-    const trigger = screen.getByRole('button', { name: 'EL: Esslöffel' })
-    // fireEvent, not userEvent: userEvent hovers first, which would open the tooltip without the tap.
-    fireEvent.click(trigger)
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Esslöffel')
+  it('shows the long form and conversions for "2 EL Zucker"', async () => {
+    renderQuantity({ ...zucker, unit: 'EL' })
+    const { trigger, popover } = await open('2 EL (Esslöffel)')
     expect(trigger.closest('td')?.textContent).toBe('2 EL')
+    expect(within(popover).getByText('Esslöffel')).toBeTruthy()
+    expect(within(popover).getByText('30 ml')).toBeTruthy()
+    expect(within(popover).getByText('≈ 24 g')).toBeTruthy()
   })
 
-  it('closes the tooltip on a second tap', async () => {
-    renderUnit('TL')
-    const trigger = screen.getByRole('button', { name: 'TL: Teelöffel' })
-    fireEvent.pointerDown(trigger)
-    fireEvent.click(trigger)
-    await screen.findByRole('tooltip')
-    fireEvent.pointerDown(trigger)
-    fireEvent.click(trigger)
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+  it('converts the scaled amount', async () => {
+    renderQuantity({ ...zucker, unit: 'EL' }, { factor: 2 })
+    const { popover } = await open('4 EL (Esslöffel)')
+    expect(within(popover).getByText('60 ml')).toBeTruthy()
+    expect(within(popover).getByText('≈ 48 g')).toBeTruthy()
+  })
+
+  it('shows "500 g" as "0,5 kg" and "1 l" as "1000 ml" and "4 Tassen"', async () => {
+    renderQuantity({ amount: '500', unit: 'g' })
+    expect(within((await open(/^500 g/)).popover).getByText('0,5 kg')).toBeTruthy()
+    cleanup()
+    renderQuantity({ amount: '1', unit: 'l' })
+    const { popover } = await open(/^1 l/)
+    expect(within(popover).getByText('1000 ml')).toBeTruthy()
+    expect(within(popover).getByText('4 Tassen')).toBeTruthy()
+  })
+
+  it('has no popover for "2 Scheiben" without a long form or catalog entry', () => {
+    renderQuantity({ unit: 'Scheiben' })
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('2 Scheiben')).toBeTruthy()
+  })
+
+  it('shows only the long form for "2 Zehen" without a catalog entry', async () => {
+    renderQuantity({ unit: 'Zehen', text: 'Knoblauch' })
+    const { popover } = await open('2 Zehen (Knoblauchzehe)')
+    expect(popover.textContent).toBe('Knoblauchzehe')
   })
 
   it('leaves a unit that is already written out as plain text', () => {
-    renderUnit('Prise')
+    renderQuantity({ unit: 'Prise' })
     expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('matches the unit however it is written', () => {
-    renderUnit('El.')
-    expect(screen.getByRole('button', { name: 'El.: Esslöffel' })).toBeTruthy()
+    renderQuantity({ unit: 'El.' })
+    expect(screen.getByRole('button', { name: '2 El. (Esslöffel)' })).toBeTruthy()
   })
 
-  it('leaves an unknown unit as plain text', () => {
-    renderUnit('Handvoll')
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByText('2 Handvoll')).toBeTruthy()
+  it('shows the nutrients of "200 g Sahne" and per 100 g', async () => {
+    renderQuantity({ ...sahne, amount: '200', unit: 'g' })
+    const { popover } = await open(/^200 g/)
+    expect(
+      within(popover).getByText('≈ 600 kcal · 60 g Fett · 6 g Kohlenhydrate · 5 g Eiweiß · 6 g Zucker · 0,2 g Salz'),
+    ).toBeTruthy()
+    expect(
+      within(popover).getByText(
+        'pro 100 g: ≈ 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 2,5 g Eiweiß · 3 g Zucker · 0,1 g Salz',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('doubles the nutrients with the portions', async () => {
+    renderQuantity({ ...sahne, amount: '100', unit: 'g' }, { factor: 2 })
+    const { popover } = await open(/^200 g/)
+    expect(within(popover).getByText(/^≈ 600 kcal · 60 g Fett/)).toBeTruthy()
+  })
+
+  it('shows only "pro 100 g" when the grams are unknown', async () => {
+    renderQuantity({ ...sahne, amount: '1', unit: 'Becher' })
+    const { popover } = await open(/^1 Becher/)
+    expect(within(popover).queryByText(/^≈ \d+ kcal/)).toBeNull()
+    expect(within(popover).getByText(/^pro 100 g: ≈ 300 kcal/)).toBeTruthy()
+  })
+
+  it('lists at most four synonyms', async () => {
+    renderQuantity({ ...sahne, amount: '200', unit: 'g' })
+    const { popover } = await open(/^200 g/)
+    expect(within(popover).getByText('auch: Schlagsahne, Rahm, Schlagrahm, süße Sahne')).toBeTruthy()
+  })
+
+  it('closes on Escape and on a tap outside', async () => {
+    renderQuantity({ ...zucker, unit: 'EL' })
+    const { trigger } = await open('2 EL (Esslöffel)')
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(trigger)
+    await open('2 EL (Esslöffel)')
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('opens from the keyboard: the trigger is a focusable button', () => {
+    renderQuantity({ ...zucker, unit: 'EL' })
+    const trigger = screen.getByRole('button', { name: '2 EL (Esslöffel)' })
+    trigger.focus()
+    expect(document.activeElement).toBe(trigger)
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+  })
+
+  it('in cook mode a tap on the quantity only opens the popover; the checkbox still ticks the row', async () => {
+    const { onToggle } = renderQuantity({ ...zucker, unit: 'EL' }, { checkable: true })
+    await open('2 EL (Esslöffel)')
+    expect(onToggle).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(onToggle).toHaveBeenCalledWith(1)
   })
 })

@@ -177,6 +177,12 @@ export function isScalableAmount(amount: string | null): boolean {
   return amount !== null && parseAmount(amount) !== null
 }
 
+// The amount's numbers: one, or both ends of a range ("2–3" → [2, 3]); null when it is not a number ("etwas").
+export function amountValues(amount: string | null): number[] | null {
+  const parsed = amount === null ? null : parseAmount(amount)
+  return parsed ? [...parsed.values] : null
+}
+
 // The amount as one number for calculations (nutrition, #351): a range counts as its midpoint.
 export function amountValue(amount: string | null): number | null {
   const parsed = amount === null ? null : parseAmount(amount)

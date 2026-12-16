@@ -8,7 +8,7 @@ import { TimerProvider } from '../timers/TimerProvider'
 import { setViewport } from '../test/viewport'
 import type { Recipe, RecipeIngredient, Section } from '../api/protocol'
 
-// The unit is its own element (UnitHint), so a quantity like "300 g" spans two nodes: match the whole cell.
+// The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
 const quantityCell = (text: string) => (_: string, el: Element | null) =>
   el?.tagName === 'TD' && el.textContent?.trim() === text
 
