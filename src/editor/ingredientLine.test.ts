@@ -9,12 +9,24 @@ const catalog = [
   { id: 5, name: 'Olivenöl' },
   { id: 6, name: 'Zucker' },
   { id: 7, name: 'Mehl' },
+  { id: 8, name: 'Zwiebel', plural: 'Zwiebeln', aliases: ['Gemüsezwiebel'] },
+  { id: 9, name: 'Hähnchenbrustfilet', aliases: ['Hähnchenbrust'] },
+  { id: 10, name: 'Hähnchenbrust' },
 ]
 
 const parse = (line: string) => parseIngredientLine(line, catalog)
 
 // For a catalog row `text` is the Zusatz; for a free-text row (`ingredient: null`) it is the name.
 describe('parseIngredientLine', () => {
+  it('finds an entry by its plural and its aliases, case-insensitive', () => {
+    expect(parse('3 Zwiebeln')).toEqual({ amount: '3', unit: '', ingredient: 8, text: '' })
+    expect(parse('2 zwiebeln, gewürfelt')).toEqual({ amount: '2', unit: '', ingredient: 8, text: 'gewürfelt' })
+    expect(parse('1 Gemüsezwiebel')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '' })
+    expect(parse('1 ZWIEBEL')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '' })
+    // The name wins over another entry's alias, whatever the catalog order.
+    expect(parse('300 g Hähnchenbrust')).toEqual({ amount: '300', unit: 'g', ingredient: 10, text: '' })
+  })
+
   it('splits the issue examples', () => {
     expect(parse('500 g Hackfleisch')).toEqual({ amount: '500', unit: 'g', ingredient: null, text: 'Hackfleisch' })
     expect(parse('ca. 800 g Tomaten (gehackt)')).toEqual({ amount: 'ca. 800', unit: 'g', ingredient: 3, text: '' })

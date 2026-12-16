@@ -26,6 +26,7 @@ vi.mock('../native/timerNotifications', () => ({
 }))
 vi.mock('../catalog/CatalogProvider', () => ({
   useTags: () => ({ byId: {}, status: 'ready' }),
+  useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,
 }))
 

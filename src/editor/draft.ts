@@ -8,6 +8,8 @@
 //  - text fields are '' rather than null, so inputs stay controlled.
 
 import { joinAmount, splitAmount } from './amount'
+import { catalogName, type Countable } from '../glossary/plural'
+import { amountUpper } from '../api/views'
 import type { CreateRecipe, ImageRef, IngredientId, Recipe, TagId } from '../api/protocol'
 
 export type DraftIngredient = {
@@ -174,14 +176,16 @@ export const isBlank = (line: DraftIngredient) =>
 // ("ca. 800"), so it is not joined with one again. On a catalog row `text` is the Zusatz, on a free-text row the name.
 export function draftLineParts(
   line: DraftIngredient,
-  byId: Record<IngredientId, { name: string } | undefined>,
+  byId: Record<IngredientId, Countable | undefined>,
 ): { quantity: string; name: string; extra: string } {
   const quantity = [line.amount, line.unit]
     .map((part) => part.trim())
     .filter((part) => part !== '')
     .join(' ')
   if (line.ingredient === null) return { quantity, name: line.text.trim(), extra: '' }
-  return { quantity, name: byId[line.ingredient]?.name ?? '', extra: line.text.trim() }
+  const entry = byId[line.ingredient]
+  const name = entry ? catalogName(entry, amountUpper(splitAmount(line.amount).amount), line.unit) : ''
+  return { quantity, name, extra: line.text.trim() }
 }
 
 // "Mehrere einfügen": the empty placeholder row a new section starts with is replaced, not left above the pasted rows.

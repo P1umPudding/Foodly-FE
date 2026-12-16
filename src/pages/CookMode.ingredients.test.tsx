@@ -14,6 +14,7 @@ const quantityCell = (text: string) => (_: string, el: Element | null) =>
 
 vi.mock('../catalog/CatalogProvider', () => ({
   useTags: () => ({ byId: {}, status: 'ready' }),
+  useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,
 }))
 

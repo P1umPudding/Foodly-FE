@@ -3,6 +3,7 @@
 import { cn } from '@postxl/ui-components'
 import { TagText } from '../TagText'
 import { UnitHint } from '../recipe/UnitHint'
+import { useIngredients } from '../../catalog/CatalogProvider'
 import { ingredientParts, scaleAmount } from '../../api/views'
 import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
 
@@ -15,12 +16,16 @@ export function CookNeed({
   factor: number
   checkedIds: ReadonlySet<RecipeIngredientId>
 }) {
+  const { byId } = useIngredients()
   if (ingredients.length === 0) return null
   return (
     // role: Safari drops list semantics from a list-style: none list.
     <ul role="list" aria-label="Dafür" className="flex flex-wrap gap-2">
       {ingredients.map((line) => {
-        const { amountText, unit, name } = ingredientParts({ ...line, amount: scaleAmount(line.amount, factor) })
+        const { amountText, unit, name } = ingredientParts(
+          { ...line, amount: scaleAmount(line.amount, factor) },
+          line.ingredient ? byId[line.ingredient.id] : undefined,
+        )
         const hasQuantity = Boolean(amountText || unit)
         const checked = checkedIds.has(line.id)
         const hasRest = Boolean(name) || checked

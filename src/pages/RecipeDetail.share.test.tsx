@@ -21,6 +21,7 @@ const USERS = [
   { id: 2, name: 'Mara', profilePicture: null },
 ]
 vi.mock('../catalog/CatalogProvider', () => ({
+  useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => vi.fn(),
   useTags: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => me.id,

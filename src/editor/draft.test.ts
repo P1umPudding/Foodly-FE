@@ -257,8 +257,16 @@ describe('appendIngredients', () => {
 })
 
 describe('draftLineParts', () => {
-  const byId = { 1: { name: 'Tomaten' } }
+  const byId = {
+    1: { name: 'Tomaten', plural: null, weightPlural: null },
+    2: { name: 'Zwiebel', plural: 'Zwiebeln', weightPlural: true },
+  }
   const line = (over: Partial<ReturnType<typeof newIngredient>>) => ({ ...newIngredient(), ...over })
+
+  it('names a catalog row in singular or plural for its amount, after the prefix', () => {
+    expect(draftLineParts(line({ ingredient: 2, amount: 'ca. 3' }), byId).name).toBe('Zwiebeln')
+    expect(draftLineParts(line({ ingredient: 2, amount: '1' }), byId).name).toBe('Zwiebel')
+  })
 
   it('splits a catalog row into quantity, name and Zusatz', () => {
     expect(draftLineParts(line({ ingredient: 1, amount: 'ca. 800', unit: 'g', text: 'gehackt' }), byId)).toEqual({

@@ -4,6 +4,7 @@ import { TooltipProvider } from '@postxl/ui-components'
 import { FilterBar } from './FilterBar'
 import { DEFAULT_STATE, type ListState } from '../../list/state'
 import type { Ingredient, Tag, UserCategory } from '../../api/protocol'
+import { ingredient } from '../../test/ingredients'
 
 // The Zugriff content carries tooltips; the app provides them once at the root.
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>)
@@ -19,7 +20,7 @@ const cats: UserCategory[] = [
   { id: 1, user: 1, name: 'Favoriten', recipes: [10], order: 0, color: '#e11d48', colorLight: null, colorDark: null },
 ]
 const tags = [{ id: 'vegan', svg: null } as Tag, { id: 'scharf', svg: null } as Tag]
-const mehl: Ingredient = { id: 1, name: 'Mehl' }
+const mehl: Ingredient = ingredient(1, 'Mehl')
 
 type Props = Partial<{
   categoriesStatus: 'loading' | 'ready' | 'error'
@@ -310,7 +311,7 @@ describe('FilterBar panel reset focus', () => {
   })
 
   it('a mouse reset that unmounts the focused row moves focus to the panel after the re-render', async () => {
-    const many: Ingredient[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `Zutat ${i + 1}` }))
+    const many: Ingredient[] = Array.from({ length: 12 }, (_, i) => ingredient(i + 1, `Zutat ${i + 1}`))
     render(
       <StatefulBar
         initial={{ ...DEFAULT_STATE, ingredients: many.map((i) => i.id) }}

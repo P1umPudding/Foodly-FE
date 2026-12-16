@@ -2,6 +2,7 @@ import { filterLabels, type FilterCatalogs } from './filterLabels'
 import { DEFAULT_STATE, type ListState } from './state'
 import { UNCATEGORIZED_ID } from './filter'
 import type { UserCategory } from '../api/protocol'
+import { ingredient } from '../test/ingredients'
 
 const cat = (id: number, name: string): UserCategory => ({
   id,
@@ -16,11 +17,7 @@ const cat = (id: number, name: string): UserCategory => ({
 
 const catalogs: FilterCatalogs = {
   categories: [cat(1, 'Favoriten'), cat(2, 'Kuchen'), cat(3, 'Suppen')],
-  ingredients: [
-    { id: 10, name: 'Tomaten' },
-    { id: 11, name: 'Basilikum' },
-    { id: 12, name: 'Mozzarella' },
-  ],
+  ingredients: [ingredient(10, 'Tomaten'), ingredient(11, 'Basilikum'), ingredient(12, 'Mozzarella')],
 }
 
 const labels = (patch: Partial<ListState>) => filterLabels({ ...DEFAULT_STATE, ...patch }, catalogs)

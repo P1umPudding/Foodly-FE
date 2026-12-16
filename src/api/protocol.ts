@@ -88,10 +88,53 @@ export type RecipeIngredient = {
 }
 
 export type IngredientId = number
+// The ingredient catalog (backend #12/#13). NULL always means "unknown", never 0. Carbohydrates exclude fibre (German
+// labelling); `pieceWeightG` is the weight a recipe means by one piece.
 export type Ingredient = {
   id: IngredientId
   name: string
-  // ... weitere Metadaten (Icon, Standard-Einheit, Nährwerte) kommen hier später dazu.
+  plural: string | null // null: not countable (Mehl, Kapern), always `name`
+  weightPlural: boolean | null // with a weight or volume unit: plural ("250 g Champignons") or not; null iff `plural` is
+  category: IngredientCategory
+  aliases: string[]
+  densityGPerMl: number | null
+  pieceWeightG: number | null
+  unitWeights: UnitWeight[]
+  nutritionPer100g: NutritionPer100g | null // null when every value is unknown
+  nutritionSource: string | null // starts with „Schätzung“ for estimates
+}
+
+export type IngredientCategory =
+  | 'gemuese'
+  | 'obst'
+  | 'kraeuter'
+  | 'gewuerze'
+  | 'getreide_mehl'
+  | 'nudeln_reis'
+  | 'huelsenfruechte'
+  | 'nuesse_samen'
+  | 'milchprodukte_eier'
+  | 'fleisch'
+  | 'fisch'
+  | 'oele_fette'
+  | 'backzutaten'
+  | 'brot_backwaren'
+  | 'zucker_suesses'
+  | 'saucen_wuerzmittel'
+  | 'getraenke'
+  | 'sonstiges'
+
+// `unit` is normalised like `normalizeUnit` (trim, lower case, no trailing dot).
+export type UnitWeight = { unit: string; grams: number }
+
+export type NutritionPer100g = {
+  kcal: number | null
+  fat: number | null
+  carbs: number | null
+  sugar: number | null
+  protein: number | null
+  fiber: number | null
+  salt: number | null
 }
 
 // Expanded reference inlined in each recipe line: keeps the id (for shopping

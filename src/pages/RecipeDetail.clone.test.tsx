@@ -22,6 +22,7 @@ vi.mock('react-router', () => ({
 // (the "Abhaken" toggle) outside of the app root, so both contexts need a stand-in.
 const refreshCategories = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
+  useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => refreshCategories,
   useTags: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,

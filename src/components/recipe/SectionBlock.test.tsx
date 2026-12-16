@@ -8,6 +8,7 @@ import type { Section } from '../../api/protocol'
 
 // Tag rendering depends on the tag catalog; render the text verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
+vi.mock('../../catalog/CatalogProvider', () => ({ useIngredients: () => ({ byId: {}, status: 'ready' }) }))
 
 function section(over: Partial<Section> = {}): Section {
   return {

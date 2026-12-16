@@ -2,6 +2,7 @@
 // protocol.ts. Pure functions turning DTOs into display-ready shapes; no React,
 // no I/O.
 
+import { catalogName, type Countable } from '../glossary/plural'
 import type { Group, Recipe, RecipeIngredient, UserId } from './protocol'
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
@@ -67,13 +68,8 @@ export function formatRating(value: number): string {
 }
 
 // Compose one ingredient line: "amountPrefix amount unit name/text".
-export function formatIngredient(line: RecipeIngredient): string {
-  const quantity = [line.amountPrefix, line.amount, line.unit].filter((part): part is string => Boolean(part)).join(' ')
-
-  // With an ingredient, `text` is a suffix rendered after the name; without
-  // one, `text` carries the whole free-text line.
-  const name = line.ingredient ? [line.ingredient.name, line.text].filter(Boolean).join(' ') : (line.text ?? '')
-
+export function formatIngredient(line: RecipeIngredient, entry?: Countable): string {
+  const { quantity, name } = ingredientParts(line, entry)
   return [quantity, name].filter(Boolean).join(' ').trim()
 }
 
@@ -81,17 +77,30 @@ export function formatIngredient(line: RecipeIngredient): string {
 // amount + unit) and name (ingredient name + suffix, or free text). Same pieces
 // as formatIngredient, kept separate for the two-column layout.
 // `amountText` and `unit` are the quantity's two halves, for a unit rendered on its own (the glossary tooltip).
-export function ingredientParts(line: RecipeIngredient): {
+// `entry` is the line's catalog entry: a linked line always shows the catalog's name (singular or plural for its
+// amount, #532), never the wording it was entered with; `text` stays as its Zusatz. Without the entry (catalog not
+// loaded) the name inlined in the line is the fallback.
+export function ingredientParts(
+  line: RecipeIngredient,
+  entry?: Countable,
+): {
   quantity: string
   amountText: string
   unit: string
+  // Catalog name only; empty for a free-text line.
+  ingredientName: string
   name: string
 } {
   const amountText = [line.amountPrefix, line.amount].filter((part): part is string => Boolean(part)).join(' ')
   const unit = line.unit ?? ''
   const quantity = [amountText, unit].filter(Boolean).join(' ')
-  const name = line.ingredient ? [line.ingredient.name, line.text].filter(Boolean).join(' ') : (line.text ?? '')
-  return { quantity, amountText, unit, name }
+  const ingredientName = line.ingredient
+    ? entry
+      ? catalogName(entry, amountUpper(line.amount), line.unit)
+      : line.ingredient.name
+    : ''
+  const name = line.ingredient ? [ingredientName, line.text].filter(Boolean).join(' ') : (line.text ?? '')
+  return { quantity, amountText, unit, ingredientName, name }
 }
 
 const UNICODE_FRACTIONS: Record<string, number> = {
@@ -173,6 +182,12 @@ export function amountValue(amount: string | null): number | null {
   const parsed = amount === null ? null : parseAmount(amount)
   if (!parsed) return null
   return parsed.values.reduce((a, b) => a + b, 0) / parsed.values.length
+}
+
+// The larger end of a range ("2–3" → 3): a range names the plural as soon as its upper end does.
+export function amountUpper(amount: string | null): number | null {
+  const parsed = amount === null ? null : parseAmount(amount)
+  return parsed ? Math.max(...parsed.values) : null
 }
 
 // Scale an ingredient `amount` (number, fraction, mixed number or range) by
