@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CategoryAssignPanel } from './CategoryAssignPanel'
 import { CategoryEditorCard } from './CategoryEditorCard'
 import { DeleteCategoryDialog } from './DeleteCategoryDialog'
-import type { CategoryAssign } from './RecipeCategoryChips'
+import type { CategoryAssign } from './useCategoryAssign'
 import type { UserCategory } from '../../api/protocol'
 
 const actions = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() }))
@@ -97,6 +97,7 @@ describe('category actions offline', () => {
 
   it('the assign panel blocks creating a category but still assigns existing ones', () => {
     const assign: CategoryAssign = {
+      checked: (c) => c.recipes.includes(5),
       pending: new Set(),
       creating: false,
       error: null,
@@ -109,7 +110,6 @@ describe('category actions offline', () => {
     }
     render(
       <CategoryAssignPanel
-        recipeId={5}
         categories={{ list: [pasta], status: 'ready', error: null, retry: () => {} }}
         assign={assign}
         variant="popover"

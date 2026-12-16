@@ -11,7 +11,8 @@ import { isRemovedConflict, isStaleError, STALE_RECIPE_TEXT } from '../api/offli
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
-import { useCurrentUserId, useRefreshCategories, useTags } from '../catalog/CatalogProvider'
+import { useCategories, useCurrentUserId, useTags } from '../catalog/CatalogProvider'
+import { useCategoryActions } from '../catalog/useCategoryActions'
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
@@ -21,6 +22,7 @@ import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
 import { useAutosave } from '../editor/useAutosave'
 import { UploadCleanup, imageIdsOf } from '../editor/uploadCleanup'
 import { BasicsCard } from '../components/editor/BasicsCard'
+import { CategoryField } from '../components/editor/CategoryField'
 import { EditorSidebar, type ImageImport } from '../components/editor/EditorSidebar'
 import { SectionEditor } from '../components/editor/SectionEditor'
 import { SaveStatusIndicator } from '../components/editor/SaveStatus'
@@ -32,14 +34,15 @@ import { DiscardDraftDialog } from '../components/editor/DiscardDraftDialog'
 import { TagFieldContext } from '../editor/tagField'
 import { sameTag } from '../api/tags'
 import { ADD_BUTTON_LOOK } from '../components/editor/addButton'
-import type { ImageId, ImageRef, Nutrition, RecipeId } from '../api/protocol'
+import type { ImageId, ImageRef, Nutrition, RecipeId, UserCategoryId } from '../api/protocol'
 
 export function RecipeEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const currentUserId = useCurrentUserId()
-  const refreshCategories = useRefreshCategories()
+  const categories = useCategories()
+  const { setRecipes: setCategoryRecipes } = useCategoryActions()
   // A save carrying a tag created here (#568) has made it a server tag: the catalog reloads to take its counts.
   const { hasLocal: hasLocalTags, refresh: refreshTags } = useTags()
 
@@ -62,6 +65,16 @@ export function RecipeEditor() {
     [id],
   )
   const copySource = copyOf === null ? null : loaded
+  // Categories of a recipe not created yet (#637), assigned after Anlegen. null: untouched, which for a copy means the
+  // source's categories.
+  const [pickedCategories, setPickedCategories] = useState<UserCategoryId[] | null>(null)
+  const startCategories = copySource
+    ? categories.list.filter((c) => c.recipes.includes(copySource.id)).map((c) => c.id)
+    : []
+  const shownCategories = pickedCategories ?? startCategories
+  const categoriesChanged =
+    pickedCategories !== null &&
+    (pickedCategories.length !== startCategories.length || pickedCategories.some((c) => !startCategories.includes(c)))
 
   // A new recipe may start from an import handed over in router state (photo #359, URL #358). Read once: the options
   // to start from elsewhere only show on an editor that started empty.
@@ -404,22 +417,29 @@ export function RecipeEditor() {
       // Also after a failed upload: the recipe exists now, the photo has had its chance.
       if (incoming?.photoId) releasePhoto(incoming.photoId)
       if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
-      if (copySource) {
-        // Categories are per user and set by the client (#541). Read fresh: the PUT replaces a category's whole list.
+      // Categories are per user and set by the client (#541, #637), through the catalog so the list, sidebar and Start
+      // sort the recipe in at once. Read fresh: the PUT replaces a category's whole list. Offline the PUTs queue under
+      // the temp id, which the queue swaps for the real one after the upload; one after another, since each offline
+      // write rewrites the whole cached category list.
+      if (copySource || pickedCategories?.length) {
         try {
-          const categories = await foodly.listCategories()
-          await Promise.all(
-            categories
-              .filter((c) => c.recipes.includes(copySource.id))
-              .map((c) => foodly.setCategoryRecipes(c.id, [...c.recipes, recipe.id])),
-          )
+          const fresh = await foodly.listCategories()
+          const wanted = pickedCategories ?? fresh.filter((c) => c.recipes.includes(copySource!.id)).map((c) => c.id)
+          for (const c of fresh) {
+            if (wanted.includes(c.id) && !c.recipes.includes(recipe.id)) {
+              await setCategoryRecipes(c.id, [...c.recipes, recipe.id])
+            }
+          }
+          // Gone meanwhile, or (offline) missing from the stored list.
+          if (wanted.some((id) => !fresh.some((c) => c.id === id))) throw new Error('unknown category')
         } catch {
-          toast.error('Kopie angelegt, Kategorien konnten nicht übernommen werden.')
+          toast.error(
+            copySource
+              ? 'Kopie angelegt, Kategorien konnten nicht übernommen werden.'
+              : 'Rezept angelegt, Kategorien konnten nicht zugeordnet werden.',
+          )
         }
       }
-      // A plain new recipe can't be given a category yet, so this changes nothing for it today; keeps the sidebar right
-      // once it can.
-      refreshCategories()
       if (hasLocalTags(draft.tags)) refreshTags()
       // replace: Back leads to where the user came from, not to the empty new-recipe editor.
       if (alive.current) void navigate(`/recipes/${recipe.id}`, { replace: true })
@@ -435,7 +455,8 @@ export function RecipeEditor() {
 
   // Nothing is saved before Anlegen, so leaving a new recipe that was imported or edited asks first (#400). Not while
   // Anlegen runs: leaving then is fine, the recipe is created anyway.
-  const draftAtRisk = isNew && !creating && draft !== null && (incoming !== null || draft !== startDraft)
+  const draftAtRisk =
+    isNew && !creating && draft !== null && (incoming !== null || draft !== startDraft || categoriesChanged)
   useEffect(() => {
     draftAtRiskRef.current = draftAtRisk
   })
@@ -538,7 +559,20 @@ export function RecipeEditor() {
           <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
             <div className="flex flex-col gap-[18px] phone:contents">
               {isNew && incoming === null && copyOf === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
-              <BasicsCard draft={draft} onChange={patch} />
+              <BasicsCard
+                draft={draft}
+                onChange={patch}
+                categories={
+                  <CategoryField
+                    target={
+                      recipeId === null
+                        ? { kind: 'local', selected: shownCategories, onChange: setPickedCategories }
+                        : { kind: 'recipe', recipeId }
+                    }
+                    disabled={creating}
+                  />
+                }
+              />
 
               {draft.sections.map((section, i) => (
                 <SectionEditor
