@@ -86,6 +86,7 @@ beforeEach(() => {
   script(
     'stubs/npm',
     `${secretsSeen('npm.log')}
+echo "bundle=[$VITE_BUNDLE_VERSION]" >> npm.log
 mkdir -p dist/assets && echo "const api = \\"$VITE_API_URL\\", app = \\"$VITE_APP_URL\\"" > dist/assets/index-abc.js`,
   )
   script('stubs/npx', `echo "$*" >> npx.log`)
@@ -102,6 +103,8 @@ mkdir -p app/build/outputs/apk/release && printf 'unsigned apk' > app/build/outp
   script('sdk/build-tools/35.0.0/apksigner', 'exit 1')
   script('sdk/build-tools/36.0.0/zipalign', 'cp "$4" "$5"')
   script('sdk/build-tools/36.0.0/apksigner', fakeApksigner)
+  writeFileSync(join(dir, 'android/shell-version'), '1\n')
+  writeFileSync(join(dir, 'package.json'), '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.3.1"\n  }\n}\n')
   writeFileSync(join(dir, '.gitignore'), 'dist/\nstubs/\nsdk/\ntmp/\nout/\n*.log\nandroid/app/build/\n')
   git('init', '-q', '-b', 'production')
   commit('init')
@@ -125,6 +128,10 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     )
     expect(readFileSync(join(dir, 'npx.log'), 'utf8').trim()).toBe('cap sync android')
     const apk = readFileSync(join(dir, 'out/foodly.apk'))
+    const bundle = readFileSync(join(dir, 'out/bundle-3.zip'))
+    expect(spawnSync('unzip', ['-Z1', join(dir, 'out/bundle-3.zip')], { encoding: 'utf8' }).stdout).toContain(
+      'assets/index-abc.js',
+    )
     expect(JSON.parse(readFileSync(join(dir, 'out/version.json'), 'utf8'))).toEqual({
       versionName: `${date}-${sha.slice(0, 7)}`,
       versionCode: 3,
@@ -133,9 +140,14 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
       date: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
       sha256: createHash('sha256').update(apk).digest('hex'),
       size: apk.length,
+      bundleVersion: 3,
+      bundleUrl: 'https://foodly.example.de/app/bundle-3.zip',
+      bundleSha256: createHash('sha256').update(bundle).digest('hex'),
+      // android/shell-version came with the second commit.
+      minShellVersion: 2,
     })
     expect(result.stdout).toContain('Signer #1 certificate DN: CN=Test')
-    expect(readFileSync(join(dir, 'npm.log'), 'utf8').trim()).toBe('VITE_MOCK=[] secrets=[]')
+    expect(readFileSync(join(dir, 'npm.log'), 'utf8').trim()).toBe('VITE_MOCK=[] secrets=[]\nbundle=[3]')
     expect(readFileSync(join(dir, 'gradle-env.log'), 'utf8').trim()).toMatch(/secrets=\[\]$/)
   })
 
@@ -200,6 +212,50 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     const result = buildApk({ ANDROID_KEYSTORE_PASSWORD: '' })
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('ANDROID_KEYSTORE_PASSWORD is not set')
+  })
+
+  it('refuses to build when the native shell changed without raising android/shell-version', () => {
+    for (const [file, content] of [
+      ['android/variables.gradle', 'changed'],
+      ['capacitor.config.ts', 'changed'],
+      ['package.json', '{\n  "dependencies": {\n    "@capacitor/app": "8.2.0",\n    "react": "^18.3.1"\n  }\n}\n'],
+    ]) {
+      writeFileSync(join(dir, file), content)
+      git('add', '-A')
+      commit(`change ${file}`)
+      const result = buildApk()
+      expect(result.status, file).not.toBe(0)
+      expect(result.stderr).toContain('raise android/shell-version')
+      expect(result.stderr).toContain(file === 'package.json' ? '"@capacitor/app": "8.2.0"' : file)
+      writeFileSync(join(dir, 'android/shell-version'), `${file.length}\n`)
+      git('add', '-A')
+      commit('raise shell-version')
+      expect(buildApk().status).toBe(0)
+    }
+  })
+
+  it('lets web-only changes in package.json through', () => {
+    writeFileSync(join(dir, 'package.json'), '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.4.0"\n  }\n}\n')
+    git('add', '-A')
+    commit('react')
+    expect(buildApk().status).toBe(0)
+  })
+
+  it('takes minShellVersion from the first release commit with the shell change, not from main', () => {
+    // main gets the shell change; production has had more release merges than main has commits since.
+    git('checkout', '-q', '-b', 'main')
+    writeFileSync(join(dir, 'android/shell-version'), '2\n')
+    git('add', '-A')
+    commit('shell change on main') // count 3
+    git('checkout', '-q', 'production')
+    for (let i = 0; i < 3; i++) commit(`hotfix ${i}`) // counts 3..5 on production, without the shell change
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-ff', '-m', 'release', 'main')
+    commit('later')
+    const result = buildApk()
+    expect(result.status, result.stderr).toBe(0)
+    const json = JSON.parse(readFileSync(join(dir, 'out/version.json'), 'utf8'))
+    expect(json.minShellVersion).toBe(Number(git('rev-list', '--count', 'HEAD~1')))
+    expect(json.minShellVersion).toBeGreaterThan(5)
   })
 
   it('refuses a mock bundle', () => {

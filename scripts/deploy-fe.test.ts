@@ -84,6 +84,7 @@ fi
 
 // What a real build-apk.sh leaves in its output folder.
 const fakeBuildApk = `printf 'signed apk' > "$1/foodly.apk"
+printf 'bundle zip' > "$1/bundle-42.zip"
 echo '${JSON.stringify({ versionCode: 42, sha256: createHash('sha256').update('signed apk').digest('hex'), size: 10 })}' > "$1/version.json"`
 
 function liveApk(content: string, versionJson?: string) {
@@ -205,6 +206,38 @@ describe('deploy-fe.sh', { timeout: 15_000 }, () => {
       expect(result.status, result.stderr).toBe(0)
       expect(readFileSync(join(dir, 'dist/app/foodly.apk'), 'utf8')).toBe('signed apk')
       expect(JSON.parse(readFileSync(join(dir, 'dist/app/version.json'), 'utf8'))).toMatchObject({ versionCode: 42 })
+      expect(readFileSync(join(dir, 'dist/app/bundle-42.zip'), 'utf8')).toBe('bundle zip')
+    })
+
+    it('takes over the live-update bundle that version.json names, checked by its sha256 (#563)', () => {
+      const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+      const live = (bundleSha256: string) => {
+        liveApk(
+          'live apk',
+          JSON.stringify({
+            sha256: sha('live apk'),
+            size: 8,
+            bundleUrl: `${APP}/app/bundle-7.zip`,
+            bundleSha256,
+          }),
+        )
+        writeFileSync(join(dir, 'live/app/bundle-7.zip'), 'live bundle')
+      }
+      live(sha('live bundle'))
+      let result = deploy(['--dry-run'])
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stdout).toContain('live bundle bundle-7.zip checked')
+      expect(readFileSync(join(dir, 'dist/app/bundle-7.zip'), 'utf8')).toBe('live bundle')
+
+      live(sha('other'))
+      result = deploy(['--dry-run'])
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain('bundle-7.zip does not match the bundleSha256 in version.json')
+
+      liveApk('live apk', JSON.stringify({ sha256: sha('live apk'), size: 8, bundleUrl: `${APP}/app/x.zip` }))
+      result = deploy(['--dry-run'])
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain('has no valid bundleUrl and bundleSha256')
     })
 
     it('without it takes over the live APK and its version.json unchanged', () => {

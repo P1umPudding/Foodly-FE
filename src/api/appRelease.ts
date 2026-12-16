@@ -39,6 +39,8 @@ export async function fetchAppRelease(): Promise<AppRelease> {
 export interface LatestApp {
   versionName: string
   versionCode: number
+  /** The oldest native shell the current web bundle runs in (#563). */
+  minShellVersion: number
 }
 
 export type AppUpdate =
@@ -70,12 +72,15 @@ export async function fetchLatestApp(versionUrl: string): Promise<unknown> {
   return res.json()
 }
 
+const isVersion = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0
+
 export function parseLatestApp(data: unknown): LatestApp {
-  const { versionName, versionCode } = (data ?? {}) as Partial<LatestApp>
-  if (typeof versionName !== 'string' || !versionName || !Number.isInteger(versionCode) || versionCode! < 1) {
+  const { versionName, versionCode, minShellVersion } = (data ?? {}) as Partial<LatestApp>
+  if (typeof versionName !== 'string' || !versionName || !isVersion(versionCode)) {
     throw new Error('version.json: unerwarteter Inhalt')
   }
-  return { versionName, versionCode: versionCode! }
+  // A version.json from before live updates has no minShellVersion: every new release needed a new APK then.
+  return { versionName, versionCode, minShellVersion: isVersion(minShellVersion) ? minShellVersion : versionCode }
 }
 
 // Offline is a state, not a failure: the profile shows a hint. A failed request while the device reports a connection
@@ -96,7 +101,48 @@ export async function checkAppUpdate(
     throw error
   }
   const latest = parseLatestApp(data)
-  return latest.versionCode > installedBuild
+  // Since live updates (#563) a newer web bundle reaches the app without a new APK; the APK is only offered when the
+  // current bundle needs a newer shell than the installed one.
+  return latest.minShellVersion > installedBuild
     ? { status: 'available', versionName: latest.versionName, apkUrl: urls.apkUrl }
     : { status: 'current' }
+}
+
+// Live updates of the web bundle (#563, docs/native.md): build-apk.sh puts the native build's web part beside the APK
+// as /app/bundle-<bundleVersion>.zip and describes it in version.json.
+export interface LiveBundle {
+  /** The release's versionCode. */
+  bundleVersion: number
+  url: string
+  sha256: string
+  minShellVersion: number
+}
+
+// null: a version.json from before live updates, or one this app can't trust (no https, no proper sha256).
+export function parseLiveBundle(data: unknown): LiveBundle | null {
+  const { bundleVersion, bundleUrl, bundleSha256, minShellVersion } = (data ?? {}) as Record<string, unknown>
+  if (!isVersion(bundleVersion) || !isVersion(minShellVersion)) return null
+  if (typeof bundleUrl !== 'string' || !bundleUrl.startsWith('https://')) return null
+  if (typeof bundleSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(bundleSha256)) return null
+  return { bundleVersion, url: bundleUrl, sha256: bundleSha256, minShellVersion }
+}
+
+export interface BundleState {
+  /** versionCode of the installed APK. */
+  shell: number
+  /** bundleVersion of the running web bundle. */
+  active: number
+  /** The last bundleVersion this app downloaded and queued, whether it then started or was rolled back. */
+  staged: number | null
+}
+
+// 'shell-too-old': the bundle needs a newer APK; „Nach Updates suchen“ offers it (checkAppUpdate, same rule).
+export type LiveUpdateDecision = { action: 'none' } | { action: 'shell-too-old' } | { action: 'download'; bundle: LiveBundle }
+
+export function decideLiveUpdate(bundle: LiveBundle | null, state: BundleState): LiveUpdateDecision {
+  if (!bundle || bundle.bundleVersion <= state.active) return { action: 'none' }
+  if (bundle.minShellVersion > state.shell) return { action: 'shell-too-old' }
+  // Queued already, or tried and rolled back (or discarded for a wrong sha256): never again, only a newer release.
+  if (state.staged !== null && bundle.bundleVersion <= state.staged) return { action: 'none' }
+  return { action: 'download', bundle }
 }

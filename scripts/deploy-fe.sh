@@ -13,6 +13,7 @@
 #   FOODLY_BUILD_APK  1 = build a new signed APK (scripts/build-apk.sh, needs its keystore variables); otherwise the
 #                     APK live under $FOODLY_APP_URL/app/ goes into the upload again
 # Pages replaces the whole site with every upload, so the APK must be part of each one: a web deploy never deletes it.
+# The same goes for the live-update bundle beside it (#563); only the current one is uploaded, older ones disappear.
 # wrangler login: once per machine with `npx wrangler login`, or not at all when CLOUDFLARE_API_TOKEN (and
 # CLOUDFLARE_ACCOUNT_ID) are set, as in the deploy workflow on push to production. Guide: docs/deployment.md, section 3.
 set -euo pipefail
@@ -51,10 +52,10 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# The live APK and its version.json, checked against each other. The SPA fallback (public/_redirects) answers a
+# The live APK, its live-update bundle (#563, if version.json names one) and version.json, checked against each other. The SPA fallback (public/_redirects) answers a
 # missing file with index.html, so HTML instead of JSON means there is no APK online yet.
 carry_over_apk() {
-  local url=$FOODLY_APP_URL/app code fields
+  local url=$FOODLY_APP_URL/app code fields apk_sha256 apk_size bundle bundle_sha256
   code=$(curl -sS --retry 2 -o "$apk_dir/version.json" -D "$apk_dir/headers" -w '%{http_code}' "$url/version.json") ||
     die "could not fetch $url/version.json; not deploying (a web deploy must not delete the APK)"
   if [ "$code" != 200 ]; then
@@ -66,7 +67,13 @@ carry_over_apk() {
     let json
     try { json = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")) } catch { process.exit(2) }
     if (!/^[0-9a-f]{64}$/.test(json?.sha256) || !Number.isInteger(json?.size)) process.exit(3)
-    console.log(json.sha256, json.size)
+    if (json.bundleUrl === undefined) {
+      console.log(json.sha256, json.size)
+    } else {
+      const bundle = /\/(bundle-[0-9]+\.zip)$/.exec(json.bundleUrl)?.[1]
+      if (!bundle || !/^[0-9a-f]{64}$/.test(json.bundleSha256)) process.exit(4)
+      console.log(json.sha256, json.size, bundle, json.bundleSha256)
+    }
   ' "$apk_dir/version.json") || case $? in
     2)
       grep -qi '<html' "$apk_dir/version.json" || die "$url/version.json is neither JSON nor the SPA fallback"
@@ -74,12 +81,19 @@ carry_over_apk() {
       rm -f "$apk_dir/version.json"
       return 0
       ;;
+    4) die "$url/version.json has no valid bundleUrl and bundleSha256" ;;
     *) die "$url/version.json has no valid sha256 and size" ;;
   esac
+  read -r apk_sha256 apk_size bundle bundle_sha256 <<<"$fields"
+  fields="$apk_sha256 $apk_size"
   curl -fsS --retry 2 -o "$apk_dir/foodly.apk" "$url/foodly.apk" || die "could not fetch $url/foodly.apk; not deploying"
   [ "$(sha256_of "$apk_dir/foodly.apk")" = "${fields% *}" ] || die "$url/foodly.apk does not match the sha256 in version.json"
   [ "$(size_of "$apk_dir/foodly.apk")" = "${fields#* }" ] || die "$url/foodly.apk does not match the size in version.json"
   echo "    live APK checked (sha256 ${fields% *})"
+  [ -n "$bundle" ] || return 0
+  curl -fsS --retry 2 -o "$apk_dir/$bundle" "$url/$bundle" || die "could not fetch $url/$bundle; not deploying"
+  [ "$(sha256_of "$apk_dir/$bundle")" = "$bundle_sha256" ] || die "$url/$bundle does not match the bundleSha256 in version.json"
+  echo "    live bundle $bundle checked"
 }
 
 # First, because build:native overwrites dist/.
@@ -99,6 +113,9 @@ env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" npm run bui
 if [ -f "$apk_dir/version.json" ]; then
   mkdir -p dist/app
   cp "$apk_dir/foodly.apk" "$apk_dir/version.json" dist/app/
+  for zip in "$apk_dir"/bundle-*.zip; do
+    [ ! -f "$zip" ] || cp "$zip" dist/app/
+  done
 fi
 
 echo "==> check dist/"
@@ -119,7 +136,9 @@ for rule in '/app/foodly.apk' '  Content-Type: application/vnd.android.package-a
   grep -qxF -- "$rule" dist/_headers || die "dist/_headers has no line '$rule'"
 done
 if [ -f dist/app/version.json ]; then
-  [ "$(size_of dist/app/foodly.apk)" -le "$pages_max_bytes" ] || die "dist/app/foodly.apk is over the Pages limit of 25 MiB"
+  for file in dist/app/foodly.apk dist/app/bundle-*.zip; do
+    [ ! -f "$file" ] || [ "$(size_of "$file")" -le "$pages_max_bytes" ] || die "$file is over the Pages limit of 25 MiB"
+  done
 else
   echo "    no APK in dist/app/"
 fi

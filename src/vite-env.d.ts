@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_WS_URL?: string
   /** The web app's absolute URL for shared links; required for a native REST build. Web default: the page origin. */
   readonly VITE_APP_URL?: string
+  /** The release's versionCode; set only by scripts/build-apk.sh. Turns live updates on (src/native/liveUpdate.ts). */
+  readonly VITE_BUNDLE_VERSION?: string
 }
 
 interface ImportMeta {

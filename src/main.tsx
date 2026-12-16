@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router'
 import { ThemeProvider } from './theme/ThemeProvider'
 import { bootstrap } from './api'
 import { startSplash } from './native/appShell'
+import { applyStagedBundle } from './native/liveUpdate'
+import { runLiveUpdate } from './api/liveUpdate'
 import { registerServiceWorker } from './serviceWorker'
 import { captureInstallPrompt } from './hooks/useInstallTarget'
 import App from './App'
@@ -36,7 +38,12 @@ function render() {
 startSplash()
 registerServiceWorker()
 captureInstallPrompt()
-void bootstrap()
+// Live updates (#563, release APK only): a bundle downloaded last time switches in before anything renders (the page
+// reloads with it); ThemeProvider confirms the first render to the plugin, else it rolls back to the previous bundle.
+// Then, in the background, the check for the next bundle.
+void applyStagedBundle()
+  .then(bootstrap)
   .catch((error: unknown) => console.error(error))
   .then(render)
+  .then(runLiveUpdate)
   .catch((error: unknown) => console.error(error))

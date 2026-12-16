@@ -2,8 +2,10 @@ import {
   APK_URL,
   AppNotReleasedError,
   checkAppUpdate,
+  decideLiveUpdate,
   fetchAppRelease,
   fetchLatestApp,
+  parseLiveBundle,
   releaseUrls,
 } from './appRelease'
 
@@ -104,6 +106,12 @@ describe('app update (#562)', () => {
     expect(await checkAppUpdate(900, URLS, async () => RELEASE)).toEqual({ status: 'current' })
   })
 
+  it('offers the APK only when the bundle needs a newer shell, once version.json names one (#563)', async () => {
+    const live = { ...RELEASE, versionCode: 830, minShellVersion: 812 }
+    expect(await checkAppUpdate(812, URLS, async () => live)).toEqual({ status: 'current' })
+    expect(await checkAppUpdate(811, URLS, async () => live)).toMatchObject({ status: 'available' })
+  })
+
   it('rejects broken version.json', async () => {
     for (const data of [
       null,
@@ -146,5 +154,51 @@ describe('app update (#562)', () => {
     await expect(checkAppUpdate(1, URLS, () => Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow(
       'Failed to fetch',
     )
+  })
+})
+
+describe('live update decision (#563)', () => {
+  const SHA = 'a'.repeat(64)
+  const LIVE = {
+    ...RELEASE,
+    versionCode: 830,
+    bundleVersion: 830,
+    bundleUrl: 'https://foodly.example/app/bundle-830.zip',
+    bundleSha256: SHA,
+    minShellVersion: 812,
+  }
+  const bundle = parseLiveBundle(LIVE)
+
+  it('reads the bundle fields from version.json', () => {
+    expect(bundle).toEqual({ bundleVersion: 830, url: LIVE.bundleUrl, sha256: SHA, minShellVersion: 812 })
+  })
+
+  it('has no bundle in an older version.json or one it cannot trust', () => {
+    expect(parseLiveBundle(RELEASE)).toBeNull()
+    expect(parseLiveBundle(null)).toBeNull()
+    expect(parseLiveBundle({ ...LIVE, bundleUrl: 'http://foodly.example/app/bundle-830.zip' })).toBeNull()
+    expect(parseLiveBundle({ ...LIVE, bundleSha256: 'A'.repeat(64) })).toBeNull()
+    expect(parseLiveBundle({ ...LIVE, bundleSha256: '00' })).toBeNull()
+    expect(parseLiveBundle({ ...LIVE, minShellVersion: undefined })).toBeNull()
+    expect(parseLiveBundle({ ...LIVE, bundleVersion: '830' })).toBeNull()
+  })
+
+  it('downloads a newer bundle when the shell is new enough', () => {
+    expect(decideLiveUpdate(bundle, { shell: 812, active: 820, staged: null })).toEqual({ action: 'download', bundle })
+    expect(decideLiveUpdate(bundle, { shell: 830, active: 812, staged: 820 })).toEqual({ action: 'download', bundle })
+  })
+
+  it('leaves a bundle that needs a newer shell to the APK update', () => {
+    expect(decideLiveUpdate(bundle, { shell: 811, active: 811, staged: null })).toEqual({ action: 'shell-too-old' })
+  })
+
+  it('does nothing for the same or an older version', () => {
+    expect(decideLiveUpdate(bundle, { shell: 812, active: 830, staged: null })).toEqual({ action: 'none' })
+    expect(decideLiveUpdate(bundle, { shell: 840, active: 840, staged: null })).toEqual({ action: 'none' })
+    expect(decideLiveUpdate(null, { shell: 812, active: 812, staged: null })).toEqual({ action: 'none' })
+  })
+
+  it('never downloads a version again that is queued, was rolled back or had the wrong sha256', () => {
+    expect(decideLiveUpdate(bundle, { shell: 812, active: 820, staged: 830 })).toEqual({ action: 'none' })
   })
 })

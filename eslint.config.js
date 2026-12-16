@@ -71,7 +71,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@capacitor/*', '@capacitor-community/*'],
+              group: ['@capacitor/*', '@capacitor-community/*', '@capgo/*'],
               message: 'Capacitor is only used in src/native/ (docs/decisions/0005-native-shell.md).',
             },
           ],
