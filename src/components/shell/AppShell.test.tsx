@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
 import { ThemeProvider } from '../../theme/ThemeProvider'
 import { TimerProvider } from '../../timers/TimerProvider'
-import { setViewport } from '../../test/viewport'
+import { setCoarsePointer, setViewport } from '../../test/viewport'
 
 const CATEGORIES = [
   {
@@ -88,7 +88,7 @@ describe('AppShell on the desktop', () => {
     renderAt('/recipes')
     const header = screen.getByRole('banner')
     expect(header.className).toContain('h-(--site-nav-h)')
-    expect(header.closest('.min-h-screen')!.className).not.toContain('--site-nav-h')
+    expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(false)
   })
 
   it('shows the sidebar with the destinations, "Neues Rezept" and the categories', () => {
@@ -414,7 +414,7 @@ describe('AppShell on the phone', () => {
     const header = screen.getByRole('banner')
     expect(header.className).toContain('h-(--site-nav-h)')
     expect(header.className.split(/\s+/)).toContain('pt-[env(safe-area-inset-top)]')
-    expect(header.closest('.min-h-screen')!.className).toContain('[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]')
+    expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
   })
 
   it('opens a page from the tab bar at the top, at once (#526)', () => {
@@ -558,9 +558,8 @@ describe('AppShell on the phone', () => {
       expect(screen.queryByRole('link', { name: 'Neues Rezept' })).toBeNull()
       // The page reaches the bottom edge: no tab-bar padding, no tab-bar inset for fixed bars.
       expect(screen.getByRole('main').parentElement!.className.split(/\s+/)).not.toContain('pb-(--shell-bottom)')
-      const shell = screen.getByRole('banner').closest('.min-h-screen')!.className.split(/\s+/)
-      expect(shell).toContain('[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]')
-      expect(shell).not.toContain('[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]')
+      expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
+      expect(document.documentElement.hasAttribute('data-shell-tabbar')).toBe(false)
     },
   )
 
@@ -579,9 +578,7 @@ describe('AppShell on the phone', () => {
     mainNav()
     screen.getByRole('link', { name: 'Neues Rezept' })
     expect(screen.getByRole('main').parentElement!.className.split(/\s+/)).toContain('pb-(--shell-bottom)')
-    expect(screen.getByRole('banner').closest('.min-h-screen')!.className.split(/\s+/)).toContain(
-      '[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]',
-    )
+    expect(document.documentElement.hasAttribute('data-shell-tabbar')).toBe(true)
   })
 
   it('has no "+" button and no avatar on sub-pages', () => {
@@ -745,5 +742,41 @@ describe('Timer button in the header', () => {
     fireEvent.click(within(panel).getByRole('button', { name: '10 min' }))
     fireEvent.click(within(panel).getByRole('button', { name: 'Starten' }))
     expect(screen.getByRole('button', { name: 'Timer' }).textContent).toBe('10:00')
+  })
+})
+
+// #628: at the page's ends only the content springs; header and tab bar never move.
+describe('Rubber band on touch', () => {
+  const pullDown = (target: Element) => {
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] })
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 110 }] })
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 210 }] })
+  }
+  beforeEach(() => {
+    setViewport(375)
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+  })
+  afterEach(() => setCoarsePointer(false))
+
+  it('moves only the content when pulled at the top, and back to rest on release', () => {
+    setCoarsePointer(true)
+    renderAt('/recipes')
+    const main = screen.getByRole('main')
+    pullDown(screen.getByRole('button', { name: 'count 0' }))
+    expect(main.style.transform).toBe('translateY(35px)')
+    expect(screen.getByRole('banner').style.transform).toBe('')
+    expect(mainNav().closest('nav')!.style.transform).toBe('')
+    expect(main.contains(screen.getByRole('banner'))).toBe(false)
+    expect(main.contains(mainNav())).toBe(false)
+    fireEvent.touchEnd(main, { touches: [] })
+    fireEvent.transitionEnd(main)
+    expect(main.style.transform).toBe('')
+  })
+
+  it('is off without a coarse pointer (desktop, mouse, trackpad)', () => {
+    setViewport(1280)
+    renderAt('/recipes')
+    pullDown(screen.getByRole('button', { name: 'count 0' }))
+    expect(screen.getByRole('main').style.transform).toBe('')
   })
 })

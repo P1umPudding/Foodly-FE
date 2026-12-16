@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -9,6 +10,7 @@ import {
   type ComponentPropsWithoutRef,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -23,11 +25,15 @@ import {
   cn,
   inputVariants,
 } from '@postxl/ui-components'
-import { Hash, Trash2 } from 'lucide-react'
+import { Tag as TagIconGlyph, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { findTag } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { registerTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'
+import { useVisualViewportInset } from '../../hooks/useVisualViewportInset'
+import { reducedMotion } from '../../lib/reducedMotion'
 import { TAG_TOKEN, tagTokenRanges } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
 import { ResponsivePanel } from '../ResponsivePanel'
@@ -76,6 +82,16 @@ const SINGLE_LINE = 'block content-center overflow-x-auto overflow-y-hidden whit
 const PLACEHOLDER =
   'empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]'
 const DISABLED = 'aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
+// `expandOnFocus` (#638): in use, at least 4 lines and at most half of what the keyboard leaves visible (it overlays
+// the page, so `dvh` alone would still count the part under it), scrolling inside; at rest at most 3 lines, the rest
+// faded out.
+// Scrolled into view it stays clear of the keyboard and the bar over it (#642): `scrollIntoView` only knows the page,
+// not the keyboard overlaying it, hence the inset in the margin.
+const EXPANDED =
+  'min-h-[calc(4lh+1rem+2px)] max-h-[calc((100dvh-var(--vv-inset,0px))/2)] overflow-y-auto touch:scroll-mb-[calc(var(--vv-inset,0px)+3rem)]'
+const AT_REST = 'max-h-[calc(3lh+1rem+2px)] overflow-hidden'
+const FADED = '[mask-image:linear-gradient(to_bottom,black_calc(100%-1lh),transparent)]'
+const RESIZE = 'transition-[color,box-shadow,min-height,max-height] duration-200 ease-out'
 
 type Snapshot = { value: string; caret: number }
 type History = { stack: Snapshot[]; index: number; kind: string; at: number }
@@ -105,18 +121,24 @@ export function TagTextField({
   placeholder,
   rows = 2,
   variant,
+  expandOnFocus = false,
+  onActiveChange,
   ...fieldProps
 }: FieldProps & {
   value: string
   onValueChange: (value: string) => void
   multiline?: boolean
   wrapperClassName?: string
+  // Multiline only: grows while in use (#638), see EXPANDED / AT_REST.
+  expandOnFocus?: boolean
+  // In use: the focus is in the field or in what belongs to it (its „Tag einfügen“ panel, a chip's menu).
+  onActiveChange?: (active: boolean) => void
 }) {
   const { list, add } = useTags()
   const addRecipeTag = useAddRecipeTag()
   const isDesktop = useIsDesktop()
   const listId = useId()
-  const rootRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const fieldRef = useRef<HTMLDivElement>(null)
 
@@ -134,6 +156,61 @@ export function TagTextField({
   const [chips, setChips] = useState<HTMLElement[]>([])
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
+  const expands = expandOnFocus && multiline
+  const [active, setActive] = useState(false)
+  // More text than the 3 lines at rest show.
+  const [clipped, setClipped] = useState(false)
+  const leaving = useRef<number | undefined>(undefined)
+  const activeChange = useRef(onActiveChange)
+  activeChange.current = onActiveChange
+  // React focus events bubble through portals, so the panel and chip menus count as inside. Leaving is decided a tick
+  // later: moving from the field to its panel is a blur followed by a focus, which must not shrink the field between.
+  const markActive = (next: boolean) => {
+    window.clearTimeout(leaving.current)
+    const apply = () => {
+      setActive(next)
+      activeChange.current?.(next)
+    }
+    if (next) apply()
+    else leaving.current = window.setTimeout(apply)
+  }
+  useEffect(() => {
+    return () => window.clearTimeout(leaving.current)
+  }, [])
+  // Measured whenever the field's size settles: right after the blur it is still shrinking (and on phones still full
+  // width), and a turned phone wraps the text anew.
+  useLayoutEffect(() => {
+    const el = fieldRef.current
+    if (!expands || active || !el) return
+    const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [expands, active, value])
+  // Growing, and the keyboard opening, must not push the field out of sight. After the resize transition.
+  useEffect(() => {
+    if (!expands || !active) return
+    const show = () => fieldRef.current?.scrollIntoView?.({ block: 'nearest' })
+    const timer = window.setTimeout(show, reducedMotion() ? 0 : 200)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', show)
+    return () => {
+      window.clearTimeout(timer)
+      vv?.removeEventListener('resize', show)
+    }
+  }, [expands, active, value])
+  // The keyboard's height, for the upper limit (the keyboard overlays the page, see useVisualViewportInset); followed
+  // only by the field in use.
+  const insetRef = useVisualViewportInset<HTMLDivElement>()
+  const setRoot = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootRef.current = el
+      insetRef(expands && active ? el : null)
+    },
+    [expands, active, insetRef],
+  )
   // The `#` that Escape closed: it stays closed until no `#` is active any more or another one is.
   const [dismissed, setDismissed] = useState<number | null>(null)
   // The highlighted option, valid for the query it was picked in; otherwise the first one once text follows the `#`.
@@ -485,8 +562,45 @@ export function TagTextField({
     if (cut && !locked()) edit(value.slice(0, sel.start) + value.slice(sel.end), sel.start)
   }
 
+  const refocus = () => {
+    const el = fieldRef.current
+    if (!el) return false
+    el.focus()
+    const { start, end } = selection.current ?? { start: value.length, end: value.length }
+    setOffsets(el, start, end)
+    return true
+  }
+  // Touch: no button in the field; the keyboard bar's „Tag einfügen“ works on the focused field (#642). Not inside a
+  // dialog (the ingredient sheet): its modal layer keeps the bar out of reach, so the field keeps its own button.
+  const coarse = useCoarsePointer()
+  const [inDialog, setInDialog] = useState(false)
+  useLayoutEffect(() => {
+    setInDialog(rootRef.current?.closest('[role="dialog"]') != null)
+  }, [])
+  const touch = coarse && !inDialog
+  const barTarget = useRef<TagInsertTarget | null>(null)
+  barTarget.current = {
+    insert: (name) => {
+      const { start, end } = selection.current ?? { start: value.length, end: value.length }
+      return insert(name, start, end)
+    },
+    refocus,
+  }
+  useEffect(() => {
+    if (!touch || !focused || disabled) return
+    return registerTagInsertTarget({
+      insert: (name) => barTarget.current?.insert(name) ?? false,
+      refocus: () => barTarget.current?.refocus() ?? false,
+    })
+  }, [touch, focused, disabled])
+
   return (
-    <div ref={rootRef} className={cn('group/tagfield relative', wrapperClassName)}>
+    <div
+      ref={setRoot}
+      className={cn('group/tagfield relative', wrapperClassName)}
+      onFocus={expands ? () => markActive(true) : undefined}
+      onBlur={expands ? () => markActive(false) : undefined}
+    >
       <div
         ref={fieldRef}
         {...fieldProps}
@@ -507,8 +621,10 @@ export function TagTextField({
           'cursor-text',
           PLACEHOLDER,
           DISABLED,
+          expands && (active ? EXPANDED : cn(AT_REST, clipped && FADED)),
+          expands && !reducedMotion() && RESIZE,
           className,
-          !disabled && 'pr-8',
+          !disabled && !touch && 'pr-8',
         )}
         onInput={onInput}
         onKeyDown={onFieldKeyDown}
@@ -543,19 +659,12 @@ export function TagTextField({
       {chips.map((chip) =>
         createPortal(<FieldChip chip={chip} actions={chipActions} disabled={!!disabled} />, chip, chipKey(chip)),
       )}
-      {!disabled && (
+      {!disabled && !touch && (
         <TagInsertButton
           multiline={multiline}
           selection={() => selection.current ?? { start: value.length, end: value.length }}
           onInsert={insert}
-          onClosed={() => {
-            const el = fieldRef.current
-            if (!el) return false
-            el.focus()
-            const { start, end } = selection.current ?? { start: value.length, end: value.length }
-            setOffsets(el, start, end)
-            return true
-          }}
+          onClosed={refocus}
         />
       )}
       {expanded && (
@@ -670,34 +779,68 @@ function TagInsertButton({
   // Gives focus back to the field; false: the field is gone.
   onClosed: () => boolean
 }) {
-  const { list } = useTags()
   const isDesktop = useIsDesktop()
-  const listId = useId()
   const searchRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [active, setActive] = useState(-1)
   const inserted = useRef(false)
 
-  const options = open ? tagOptions(list, query, { tokenOnly: true }) : []
+  return (
+    <ResponsivePanel
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) inserted.current = false
+      }}
+      trigger={<InsertTrigger multiline={multiline} />}
+      popover={{ align: 'end', className: 'w-72 p-0', 'aria-label': 'Tag einfügen' }}
+      sheet={TAG_INSERT_SHEET}
+      // Desktop: straight into the search. Phone: the most used tags stay visible until the search is tapped.
+      onOpenAutoFocus={(e) => {
+        if (!isDesktop) return
+        e.preventDefault()
+        searchRef.current?.focus()
+      }}
+      // After an insert the caret belongs in the field, behind the token, not on this button.
+      onCloseAutoFocus={(e) => {
+        if (inserted.current && onClosed()) e.preventDefault()
+      }}
+    >
+      <TagInsertPanel
+        searchRef={searchRef}
+        onTake={(name) => {
+          const { start, end } = selection()
+          if (!onInsert(name, start, end)) return
+          inserted.current = true
+          setOpen(false)
+        }}
+      />
+    </ResponsivePanel>
+  )
+}
+
+export const TAG_INSERT_SHEET = {
+  title: 'Tag einfügen',
+  description: 'Tag an der Cursor-Position in den Text einfügen',
+  scroll: false,
+} as const
+
+// The search and the suggestions of „Tag einfügen“: behind the field's button (desktop) and behind the keyboard bar
+// (touch, #642). Mounted while the panel is open, so every opening starts with an empty search.
+export function TagInsertPanel({
+  searchRef,
+  onTake,
+}: {
+  searchRef?: RefObject<HTMLInputElement>
+  onTake: (name: string) => void
+}) {
+  const { list } = useTags()
+  const listId = useId()
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(-1)
+
+  const options = tagOptions(list, query, { tokenOnly: true })
   const activeIndex = Math.min(active, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
-
-  const take = (name: string) => {
-    const { start, end } = selection()
-    if (!onInsert(name, start, end)) return
-    inserted.current = true
-    setOpen(false)
-  }
-
-  const onOpenChange = (next: boolean) => {
-    setOpen(next)
-    if (next) {
-      inserted.current = false
-      setQuery('')
-      setActive(-1)
-    }
-  }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -711,71 +854,53 @@ function TagInsertButton({
       e.preventDefault()
       if (e.nativeEvent.isComposing) return
       const option = activeIndex >= 0 ? options[activeIndex] : null
-      if (option) take(option.kind === 'tag' ? option.id : option.name)
-      else take(query)
+      if (option) onTake(option.kind === 'tag' ? option.id : option.name)
+      else onTake(query)
     }
   }
 
   return (
-    <ResponsivePanel
-      open={open}
-      onOpenChange={onOpenChange}
-      trigger={<InsertTrigger multiline={multiline} />}
-      popover={{ align: 'end', className: 'w-72 p-0', 'aria-label': 'Tag einfügen' }}
-      sheet={{ title: 'Tag einfügen', description: 'Tag an der Cursor-Position in den Text einfügen', scroll: false }}
-      // Desktop: straight into the search. Phone: the most used tags stay visible until the search is tapped.
-      onOpenAutoFocus={(e) => {
-        if (!isDesktop) return
-        e.preventDefault()
-        searchRef.current?.focus()
-      }}
-      // After an insert the caret belongs in the field, behind the token, not on this button.
-      onCloseAutoFocus={(e) => {
-        if (inserted.current && onClosed()) e.preventDefault()
-      }}
-    >
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="p-2 phone:px-4 phone:pt-1.5">
-          <Input
-            ref={searchRef}
-            role="combobox"
-            aria-label="Tag suchen"
-            aria-expanded={options.length > 0}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="enter"
-            placeholder="Tag suchen"
-            className="phone:h-10"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setActive(-1)
-            }}
-            onKeyDown={onKeyDown}
-          />
-        </div>
-        {options.length > 0 ? (
-          <TagOptionList
-            id={listId}
-            label={query.trim() === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
-            options={options}
-            activeIndex={activeIndex}
-            optionId={optionId}
-            onPick={(option) => take(option.kind === 'tag' ? option.id : option.name)}
-            onHover={setActive}
-            className="max-h-64 min-h-0 flex-1 px-2 pt-0 pb-2 phone:max-h-none phone:px-3 phone:pb-4"
-          />
-        ) : (
-          <p role="status" className="px-3 pb-3 text-sm text-muted-foreground phone:px-4">
-            Kein passender Tag.
-          </p>
-        )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="p-2 phone:px-4 phone:pt-1.5">
+        <Input
+          ref={searchRef}
+          role="combobox"
+          aria-label="Tag suchen"
+          aria-expanded={options.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="enter"
+          placeholder="Tag suchen"
+          className="phone:h-10"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(-1)
+          }}
+          onKeyDown={onKeyDown}
+        />
       </div>
-    </ResponsivePanel>
+      {options.length > 0 ? (
+        <TagOptionList
+          id={listId}
+          label={query.trim() === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
+          options={options}
+          activeIndex={activeIndex}
+          optionId={optionId}
+          onPick={(option) => onTake(option.kind === 'tag' ? option.id : option.name)}
+          onHover={setActive}
+          className="max-h-64 min-h-0 flex-1 px-2 pt-0 pb-2 phone:max-h-none phone:px-3 phone:pb-4"
+        />
+      ) : (
+        <p role="status" className="px-3 pb-3 text-sm text-muted-foreground phone:px-4">
+          Kein passender Tag.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -788,19 +913,19 @@ const InsertTrigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<'bu
           <TriggerButton
             ref={ref}
             {...props}
-            variant="ghost"
+            variant="secondary"
             size="icon"
             aria-label="Tag einfügen"
             className={cn(
-              // In the field's end. Desktop shows it while the field is hovered or focused (else it would sit in every
-              // row), touch always; the hit area grows to 40 px on touch (design.md §7) without growing the button.
-              'absolute right-1 size-6 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-2',
+              // In the field's end, a filled button so it reads as one (#642); shown while the field is hovered or
+              // focused, else it would sit in every row. Mouse only: touch uses the keyboard bar instead.
+              'absolute right-1 size-6 rounded-md bg-muted text-muted-foreground shadow-none after:absolute after:-inset-1',
               multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
-              'opacity-0 group-focus-within/tagfield:opacity-100 group-hover/tagfield:opacity-100 data-[state=open]:opacity-100 touch:opacity-100',
+              'opacity-0 group-focus-within/tagfield:opacity-100 group-hover/tagfield:opacity-100 data-[state=open]:opacity-100',
               className,
             )}
           >
-            <Hash className="size-3.5" />
+            <TagIconGlyph className="size-3.5" />
           </TriggerButton>
         </TooltipTrigger>
         <TooltipContent>Tag einfügen</TooltipContent>

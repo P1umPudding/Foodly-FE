@@ -41,6 +41,7 @@ export function staticOriginLabel(pathname: string): string | null {
   if (pathname === '/recipes') return 'Rezepte'
   if (pathname === '/categories') return 'Kategorien'
   if (pathname === '/groups') return 'Gruppen'
+  if (pathname === '/planner') return 'Planer'
   if (pathname === '/profile') return 'Profil'
   return null
 }

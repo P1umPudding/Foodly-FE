@@ -168,6 +168,34 @@ describe('Category page (mock mode)', () => {
   )
 
   it(
+    'links to the category management from the header on phones only (#654)',
+    async () => {
+      setViewport(400)
+      await renderAt('/categories/2')
+      await heading()
+      const header = document.querySelector<HTMLElement>('.site-header')!
+      const link = within(header).getByRole('link', { name: 'Kategorien verwalten' })
+      expect(link.getAttribute('href')).toBe('/categories')
+      fireEvent.focus(link)
+      expect((await screen.findByRole('tooltip')).textContent).toContain('Kategorien verwalten')
+      expect(link.nextElementSibling?.getAttribute('aria-label')).toBe('Kategorie bearbeiten')
+    },
+    SLOW,
+  )
+
+  it(
+    'has no management link in the category header on desktop (the sidebar has it) (#654)',
+    async () => {
+      await renderAt('/categories/2')
+      await heading()
+      const header = document.querySelector<HTMLElement>('.site-header')
+      if (header) expect(within(header).queryByRole('link', { name: 'Kategorien verwalten' })).toBeNull()
+      expect(screen.getAllByRole('link', { name: 'Kategorien verwalten' })).toHaveLength(1)
+    },
+    SLOW,
+  )
+
+  it(
     'renames the category from its head; head and sidebar follow',
     async () => {
       await renderAt('/categories/2')
@@ -196,7 +224,7 @@ describe('Category page (mock mode)', () => {
       const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
       void navigate('/categories/2', { state: SHELL_NAV_STATE })
       await waitFor(() => expect(location).toBe('/categories/2'))
-      expect(scrollTo).toHaveBeenCalledWith(0, 0)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
 
       scrollTo.mockClear()
       void navigate(-1)

@@ -1,5 +1,5 @@
 // Panel content behind the "+" chip of the recipe detail: tick the categories the recipe sits in, or create one.
-// Every toggle saves at once; the state lives in RecipeCategoryChips (see there).
+// Shared by the detail's chips and the editor's field; the state lives in `useCategoryAssign` (see there).
 import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, Input, cn } from '@postxl/ui-components'
@@ -11,20 +11,18 @@ import { categoryColorVars } from '../../lib/categoryColor'
 import { useOffline } from '../../hooks/useOffline'
 import type { useCategories } from '../../catalog/CatalogProvider'
 import type { PanelVariant } from '../ResponsivePanel'
-import type { CategoryAssign } from './RecipeCategoryChips'
-import type { RecipeId, UserCategory } from '../../api/protocol'
+import type { CategoryAssign } from './useCategoryAssign'
+import type { UserCategory } from '../../api/protocol'
 import { userErrorText } from '../../lib/errorMessage'
 
 // The name limit of the categories spec (same as the category dialog, K3).
 const MAX_NAME = 60
 
 export function CategoryAssignPanel({
-  recipeId,
   categories,
   assign,
   variant,
 }: {
-  recipeId: RecipeId
   categories: ReturnType<typeof useCategories>
   assign: CategoryAssign
   variant: PanelVariant
@@ -60,19 +58,17 @@ export function CategoryAssignPanel({
           onRetry={onRetry}
         />
       ) : (
-        <AssignList recipeId={recipeId} list={list} assign={assign} variant={variant} />
+        <AssignList list={list} assign={assign} variant={variant} />
       )}
     </div>
   )
 }
 
 function AssignList({
-  recipeId,
   list,
   assign,
   variant,
 }: {
-  recipeId: RecipeId
   list: UserCategory[]
   assign: CategoryAssign
   variant: PanelVariant
@@ -87,7 +83,7 @@ function AssignList({
           {list.map((c) => (
             <FilterCheckRow
               key={c.id}
-              checked={c.recipes.includes(recipeId)}
+              checked={assign.checked(c)}
               onToggle={() => assign.toggle(c)}
               busy={assign.pending.has(c.id) || assign.creating}
               {...categoryColorVars(c)}

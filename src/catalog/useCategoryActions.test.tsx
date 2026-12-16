@@ -19,6 +19,7 @@ vi.mock('../api', () => ({
     getUsers: () => Promise.resolve([]),
     me: () => Promise.resolve({ id: 1, name: 'Kolja', profilePicture: null }),
     listIngredients: () => Promise.resolve([]),
+    offline: { onSynced: () => () => {} },
     ...api,
   },
 }))

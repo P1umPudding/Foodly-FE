@@ -8,7 +8,7 @@ import { OfflineSettings } from './OfflineSettings'
 vi.mock('../../api/offline/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/offline/db')>()),
   isOfflineStoreAvailable: () => true,
-  offlineUsageBytes: () => Promise.reject(new OfflineDbBlockedError()),
+  offlineUsage: () => Promise.reject(new OfflineDbBlockedError()),
 }))
 
 afterEach(cleanup)

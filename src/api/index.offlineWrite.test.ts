@@ -53,6 +53,18 @@ const writes: string[] = []
 const serverNotes = new Map<number, string>()
 const serverComments: { id: number; user: number; text: string; createdAt: string }[] = []
 const serverTags = new Map<number, string[]>()
+// The user's categories on the server: id → recipe ids (#637).
+const serverCategories = new Map<number, number[]>()
+const categoryOf = (id: number) => ({
+  id,
+  user: ME,
+  name: `K${id}`,
+  recipes: serverCategories.get(id) ?? [],
+  order: null,
+  color: '#16a34a',
+  colorLight: null,
+  colorDark: null,
+})
 
 beforeEach(async () => {
   localStorage.clear()
@@ -63,6 +75,7 @@ beforeEach(async () => {
   serverNotes.clear()
   serverComments.length = 0
   serverTags.clear()
+  serverCategories.clear()
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
@@ -95,6 +108,15 @@ beforeEach(async () => {
         1,
       )
       return jsonResponse(204)
+    }
+    if (/\/categories\?page=/.test(url))
+      return jsonResponse(200, { data: [...serverCategories.keys()].map(categoryOf), cursor: null })
+    const categoryRecipes = url.match(/\/categories\/(\d+)\/recipes$/)
+    if (categoryRecipes && method === 'PUT') {
+      const ids = (sent as unknown as { recipeIds: number[] }).recipeIds
+      serverCategories.set(Number(categoryRecipes[1]), ids)
+      writes[writes.length - 1] += ` [${ids.join(',')}]`
+      return jsonResponse(200, categoryOf(Number(categoryRecipes[1])))
     }
     // Free tags (#567): a save creates them, GET /tags lists the ones on the user's recipes.
     if (url.endsWith('/tags?sort=usage'))
@@ -202,6 +224,28 @@ describe('offline editing (REST)', () => {
     // An edit through the old id goes to the real recipe.
     await foodly.updateRecipe(created.id, body('neu 3'))
     expect(writes).toContain('PUT /recipes/42 neu 3')
+  })
+
+  it('categories picked for a recipe created offline: queued under the temp id, set with the real one after the sync (#637)', async () => {
+    serverCategories.set(7, [3])
+    serverCategories.set(8, [])
+    enableOffline()
+    const foodly = await load()
+    // Opened once online, so the category list is stored for offline.
+    await foodly.listCategories()
+    online = false
+    const created = await foodly.createRecipe(body('neu'))
+
+    // As the editor does after Anlegen: read the list, then one category after the other.
+    for (const c of await foodly.listCategories()) await foodly.setCategoryRecipes(c.id, [...c.recipes, created.id])
+
+    // Both stored lists hold the temp id, so list and sidebar sort the recipe in while still offline.
+    expect((await foodly.listCategories()).map((c) => c.recipes)).toEqual([[3, created.id], [created.id]])
+    expect(writes).toEqual([])
+
+    online = true
+    await foodly.offline.sync()
+    expect(writes).toEqual(['POST /recipes neu', 'PUT /categories/7/recipes [3,42]', 'PUT /categories/8/recipes [42]'])
   })
 
   it('online with the upload not allowed, a recipe keeps its local edits', async () => {

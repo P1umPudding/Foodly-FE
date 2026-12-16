@@ -7,9 +7,21 @@ import { foodly } from '../api'
 import { useRequest } from '../hooks/useRequest'
 import { ErrorState } from '../components/StateCard'
 import { toError } from '../lib/toError'
-import type { Ingredient, IngredientId, Tag, TagId, User, UserCategory, UserCategoryId, UserId } from '../api/protocol'
+import type {
+  Ingredient,
+  IngredientId,
+  RecipeId,
+  Tag,
+  TagId,
+  User,
+  UserCategory,
+  UserCategoryId,
+  UserId,
+} from '../api/protocol'
 import { findTag } from '../api/tags'
 import { userErrorText } from '../lib/errorMessage'
+import { onAppResume } from '../native/appState'
+import { ListedRecipesContext } from './listedRecipes'
 
 // 'loading' only on the first load and while a retry runs.
 export type CatalogStatus = 'loading' | 'ready' | 'error'
@@ -54,6 +66,10 @@ type CategoriesState = { list: UserCategory[]; status: CategoriesStatus; error: 
 
 const CatalogContext = createContext<Catalog | null>(null)
 
+// A list with recipes the categories don't know reloads them at most this often (#636).
+export const UNKNOWN_RECIPE_REFRESH_MS = 30_000
+const COALESCE_MS = 2_000
+
 function indexBy<T, K extends string | number>(rows: T[] | null, key: (t: T) => K): Record<K, T> {
   const out = {} as Record<K, T>
   for (const row of rows ?? []) out[key(row)] = row
@@ -70,6 +86,9 @@ function indexBy<T, K extends string | number>(rows: T[] | null, key: (t: T) => 
 // started again so a membership change it carried isn't lost. Reorders are optimistic and run one after another;
 // while one is pending, loads that land get its order. A load the server answered before the PUT committed but
 // that lands after it still shows the old order until the next load (needs a concurrent copy/delete; accepted).
+// Changes made elsewhere (another device, a share, an import) reach the list without a restart (#636): the app coming
+// back to the foreground, `online` and a finished offline sync reload in the background unless a load is running
+// already, and so does a recipe list holding ids that no category and no earlier report knows (throttled).
 function useCategoriesState() {
   const [state, setState] = useState<CategoriesState>({ list: [], status: 'loading', error: null })
   // Writes read the list synchronously; a ref written during render would lag behind a setState not rendered yet.
@@ -88,18 +107,26 @@ function useCategoriesState() {
   const reordersPending = useRef(0)
   // The last order the server accepted, to roll back to when the latest reorder fails.
   const confirmedOrder = useRef(new Map<UserCategoryId, number | null>())
+  // Listed recipes in no category even after a reload they caused: really uncategorised ones.
+  const seenUncategorised = useRef(new Set<RecipeId>())
+  const lastUnknownRefresh = useRef<number | null>(null)
+  const lastStart = useRef(0)
 
   const load = useCallback(
-    (mode: 'initial' | 'background') => {
+    (mode: 'initial' | 'background', uncategorised: readonly RecipeId[] = []) => {
       if (!mounted.current) return
       const mine = ++latest.current
       inFlight.current.add(mine)
+      lastStart.current = Date.now()
       if (mode === 'initial') commit({ list: [], status: 'loading', error: null })
       foodly
         .listCategories()
         .then((list) => {
           inFlight.current.delete(mine)
+          // Only an answer that is shown covers the ids: a dropped one may have lost to a local patch whose own
+          // reload then fails, and the next list must still ask for them.
           if (mine <= applied.current) return
+          for (const id of uncategorised) seenUncategorised.current.add(id)
           applied.current = mine
           const order = pendingOrder.current
           commit({ list: order ? withOrder(list, order) : list, status: 'ready', error: null })
@@ -129,6 +156,47 @@ function useCategoriesState() {
 
   const refresh = useCallback(() => load('background'), [load])
   const retry = useCallback(() => load('initial'), [load])
+
+  // Not during the first load or a retry. A load started just before is taken as covering the trigger: a resume
+  // usually fires `visibilitychange` too. One started earlier may hold the state from before the app was away, so it
+  // doesn't count.
+  const refreshIfIdle = useCallback(() => {
+    if (current.current.status === 'loading') return
+    if (inFlight.current.size > 0 && Date.now() - lastStart.current < COALESCE_MS) return
+    load('background')
+  }, [load])
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshIfIdle()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', refreshIfIdle)
+    const stopResume = onAppResume(refreshIfIdle)
+    const stopSynced = foodly.offline.onSynced(refreshIfIdle)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', refreshIfIdle)
+      stopResume()
+      stopSynced()
+    }
+  }, [refreshIfIdle])
+
+  // Ids caught by the throttle stay unknown, so the first list after it reloads for them.
+  const noteListed = useCallback(
+    (ids: readonly RecipeId[]) => {
+      if (!mounted.current || current.current.status !== 'ready') return
+      const inCategory = new Set(current.current.list.flatMap((c) => c.recipes))
+      // Temp ids (offline-created, negative) aren't on the server yet; the upload reloads for them.
+      const unknown = ids.filter((id) => id > 0 && !inCategory.has(id) && !seenUncategorised.current.has(id))
+      if (unknown.length === 0) return
+      const now = Date.now()
+      if (lastUnknownRefresh.current !== null && now - lastUnknownRefresh.current < UNKNOWN_RECIPE_REFRESH_MS) return
+      lastUnknownRefresh.current = now
+      load('background', unknown)
+    },
+    [load],
+  )
 
   // false = nothing patched (not loaded, or unmounted).
   const patch = useCallback(
@@ -172,7 +240,7 @@ function useCategoriesState() {
   )
 
   const writer = useMemo<CategoryWriter>(() => ({ patch, reorder, refresh }), [patch, reorder, refresh])
-  return { ...state, refresh, retry, writer }
+  return { ...state, refresh, retry, writer, noteListed }
 }
 
 // Ids the map doesn't know keep their order; sorted like GET /categories (order, then id).
@@ -368,7 +436,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     categoryWriter: categories.writer,
   }
 
-  return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>
+  return (
+    <CatalogContext.Provider value={value}>
+      <ListedRecipesContext.Provider value={categories.noteListed}>{children}</ListedRecipesContext.Provider>
+    </CatalogContext.Provider>
+  )
 }
 
 function useCatalog(): Catalog {

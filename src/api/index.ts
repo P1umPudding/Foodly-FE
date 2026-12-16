@@ -6,7 +6,9 @@ import type { RecipeComment } from './comments'
 import { registerMockUserImage, resetTagIconCache } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
-import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
+import { dropTempStubData, isStubbed, setStubUser, takeTempNoteAndComments } from './stubs'
+import { mealPlanRest } from './mealPlan'
+import { mealPlanStub } from './mealPlanStub'
 import { assertRating } from './views'
 import { findTag } from './tags'
 import { ApiError, NetworkError } from './http'
@@ -15,6 +17,7 @@ import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
   cacheRecipe,
   claimOfflineCache,
+  clearCachedImages,
   clearOfflineCache,
   enforceOfflineLimits,
   isOffline,
@@ -27,12 +30,14 @@ import {
   readCachedRecipe,
   readCatalog,
   removeCachedRecipe,
+  saveOfflineSettings,
   serial,
+  storageBreakdown,
   subscribeOffline,
   withOfflineFallback,
   writeCatalog,
 } from './offline'
-import { cacheRecipeImages, offlineImageUrl } from './offline/images'
+import { cacheRecipeImages, forgetOfflineImageUrls, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
 import { shrinkImage } from './shrinkImage'
 import {
@@ -94,6 +99,13 @@ import type {
   RecipeMembers,
   RecipeSearchQuery,
   Tag,
+  MealPlanCopyInput,
+  MealPlanCopyResult,
+  MealPlanEntry,
+  MealPlanEntryId,
+  MealPlanEntryInput,
+  MealPlanEntryPatch,
+  MealPlanRange,
   RecognizedRecipe,
   UploadedImage,
   User,
@@ -496,6 +508,10 @@ async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } 
   )
 }
 
+// A finished sync pass (not a skipped one), whoever started it: the catalog reloads its categories then (#636).
+const syncedListeners = new Set<() => void>()
+const notifiedPasses = new WeakSet<Promise<unknown>>()
+
 const offline = {
   isOffline,
   subscribe: subscribeOffline,
@@ -540,10 +556,33 @@ const offline = {
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
   clear: () => clearOfflineCache(resetOfflineState),
+  // „Belegter Speicher“ split into „Rezepte“ and „Bilder“ (#640).
+  storage: storageBreakdown,
+  // „Nur Bilder löschen“ (#640): „Bilder speichern“ goes to „Aus“ first, so no sync stores new ones, then the images
+  // go and every recipe's bytes are measured again for the limit. Recipes and waiting changes stay.
+  // A failed clear puts the previous mode back: the images are still there, and the error says nothing happened.
+  clearImages: async (): Promise<void> => {
+    const before = loadOfflineSettings()
+    saveOfflineSettings({ ...before, images: 'off' })
+    try {
+      await clearCachedImages()
+    } catch (error) {
+      saveOfflineSettings({ ...loadOfflineSettings(), images: before.images })
+      throw error
+    }
+    forgetOfflineImageUrls()
+    await enforceOfflineLimits(limitBytes())
+  },
+  onSynced: (handler: () => void): (() => void) => {
+    syncedListeners.add(handler)
+    return () => {
+      syncedListeners.delete(handler)
+    }
+  },
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)
-    return syncOffline(userId, {
+    const pass = syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
       searchRecipes: live.searchRecipes,
@@ -555,6 +594,45 @@ const offline = {
         categories: live.listCategories,
       },
     })
+    // Two callers joining one running pass get the same promise; the guard keeps that to one notice per pass.
+    if (!notifiedPasses.has(pass)) {
+      notifiedPasses.add(pass)
+      void pass.then((result) => {
+        if (result !== 'done') return
+        for (const fn of syncedListeners) {
+          try {
+            fn()
+          } catch {
+            // One failing listener must not keep the others from hearing about the pass.
+          }
+        }
+      }, ignore)
+    }
+    return pass
+  },
+}
+
+const mealPlanRemote = () => (isStubbed('mealPlan') ? mealPlanStub : mealPlanRest)
+const mealPlan = {
+  list: (range: MealPlanRange): Promise<MealPlanEntry[]> =>
+    USE_MOCKS ? socket.request<MealPlanEntry[]>('mealPlan.list', range) : mealPlanRemote().list(range),
+  create: async (input: MealPlanEntryInput): Promise<MealPlanEntry> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<MealPlanEntry>('mealPlan.create', { input }) : mealPlanRemote().create(input)
+  },
+  update: async (id: MealPlanEntryId, patch: MealPlanEntryPatch): Promise<MealPlanEntry> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<MealPlanEntry>('mealPlan.update', { id, patch })
+      : mealPlanRemote().update(id, patch)
+  },
+  remove: async (id: MealPlanEntryId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('mealPlan.remove', { id }) : mealPlanRemote().remove(id)
+  },
+  copy: async (input: MealPlanCopyInput): Promise<MealPlanCopyResult> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRemote().copy(input)
   },
 }
 
@@ -897,6 +975,10 @@ export const foodly = {
     requireOnline()
     return USE_MOCKS ? socket.request<void>('groups.delete', { id }) : rest.del(`/groups/${id}`)
   },
+
+  // The planer (#663). REST runs on the stub until Backend #658 serves /meal-plan (ADR 0003); writes need the network
+  // like every other form, so the stub behaves as the real thing will.
+  mealPlan,
 
   // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view
   // becomes a manual form (ADR 0003, DemoHint 'recognizeRecipe'). The mock only needs to know a photo came in.

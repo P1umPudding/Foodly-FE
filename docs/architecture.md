@@ -80,7 +80,11 @@ werden hier nicht wiederholt.
   Seiten-State. Ohne `me` rendert er statt der App einen Fehler mit „Erneut versuchen“.
   Die Kategorien des Nutzers lädt er beim Start und neu (im Hintergrund), wenn eine
   Rezept-Änderung ihre Mitglieder ändert: wer anlegt, kopiert oder löscht, ruft
-  `useRefreshCategories()`.
+  `useRefreshCategories()`. Änderungen von woanders (anderes Gerät, Freigabe, Import) holt
+  er selbst (#636): beim Sichtbar-Werden bzw. nativen Resume, bei `online`, nach einem
+  fertigen Offline-Sync (`foodly.offline.onSynced`) und wenn eine Rezeptliste
+  (`useRecipeSearch` meldet jede Seite über `useNoteListedRecipes`) ein Rezept zeigt, das
+  in keiner Kategorie steht und noch nicht gemeldet war (höchstens alle 30 s).
 - App-weiter State als Provider in `src/App.tsx` oder, wenn er an der Sitzung hängt,
   in `RequireAuth` (z. B. `TimerProvider`: pro Nutzer, mit `key` auf die User-ID, umschließt
   die `AppShell`, damit Timer Navigation überleben). Kein globaler Store (kein

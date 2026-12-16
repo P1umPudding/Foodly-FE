@@ -8,6 +8,8 @@ import type { DraftSection } from '../../editor/draft'
 import { typeText, fieldText } from '../../test/tagField'
 
 vi.mock('../../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
+  useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useIngredients: () => ({
     byId: { 1: { id: 1, name: 'Zwiebel' }, 2: { id: 2, name: 'Salz' }, 3: { id: 3, name: 'Olivenöl' } },
     status: 'ready',

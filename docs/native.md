@@ -322,11 +322,13 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
 - [ ] Die Startseite zeigt die Mock-Daten.
 - [ ] Navigation: Rezeptliste, Rezept, Koch-Modus, Kategorien, Profil und zurück.
 - [ ] Safe Areas: oben (Statusleiste, Notch) und unten (Home-Indikator, Gestenleiste) ist nichts verdeckt.
-- [ ] Über das Ende ziehen (#564), Rezeptliste und ein langes Rezept: oben und unten weiter ziehen, als die Seite
-      reicht. Header und Tab-Bar bewegen sich keinen Pixel, auch nicht beim Loslassen; die Seite federt nicht
-      (Android: kein Stretch, `MainActivity`; iOS: Capacitor schaltet `bounces` ab). Danach normal scrollen,
-      nachladen, aus einem Rezept zurück: Position bleibt. Im Handy-Browser (Chrome, Safari) genauso, dort ohne
-      Pull-to-Refresh.
+- [ ] Über das Ende ziehen (#564, #628), Rezeptliste und ein langes Rezept: oben und unten weiter ziehen, als die
+      Seite reicht. Nur der Inhalt gibt mit Widerstand nach (max. ~80 px) und federt beim Loslassen zurück; Header
+      und Tab-Bar bewegen sich keinen Pixel (der native Effekt bleibt aus: Android kein Stretch, `MainActivity`;
+      iOS: Capacitor schaltet `bounces` ab; das Federn ist `useRubberBand`). Ziehen in einem Sheet, im Kategorien-
+      Griff oder seitlich in der Filterleiste federt nicht. Danach normal scrollen, nachladen, aus einem Rezept
+      zurück: Position bleibt. Im Handy-Browser (Chrome, Safari) genauso, dort ohne Pull-to-Refresh. Bekannt: Ein
+      Schwung, der erst nach dem Loslassen den Rand erreicht, federt nicht.
 - [ ] iOS: „Fotos hinzufügen“ im Editor (Bereich „Bilder“) öffnet die Auswahl mit Kamera und Fotomediathek.
 - [ ] QR-Scan live (#419), Rezept anlegen → „Aus Link importieren“ → „QR-Code scannen“:
   - Beim ersten Scan erscheint die Kamera-Abfrage (iOS: notieren, ob zusätzlich eine WebKit-Abfrage kommt).

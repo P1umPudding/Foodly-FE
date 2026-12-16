@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearOfflineStore, offlineGet, offlinePut } from '../../api/offline'
+import { clearOfflineStore, offlineGet, offlineKeys, offlinePut, offlinePutImage } from '../../api/offline'
 import { foodly } from '../../api'
 import { OfflineSettings, formatMb } from './OfflineSettings'
 
@@ -9,6 +9,7 @@ const KEY = 'foodly.offline.settings'
 const modeSwitch = () => screen.getByRole('switch', { name: 'Offline-Modus' })
 const slider = () => screen.getByRole('slider', { name: 'Speicher-Limit' })
 const usage = () => screen.getByTestId('offline-usage')
+const EMPTY = 'Rezepte 0 MB·Bilder 0 MB'
 const enable = () => localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
 // Lets the usage read (IndexedDB) settle when its row is hidden and can't be awaited.
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
@@ -45,7 +46,7 @@ describe('OfflineSettings', () => {
     // The slider remounts: its thumb gets name and value text again.
     expect(slider().getAttribute('aria-valuetext')).toBe('1 GB')
     screen.getByRole('button', { name: 'Jetzt synchronisieren' })
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
     screen.getByRole('button', { name: 'Cache leeren' })
 
     fireEvent.click(modeSwitch())
@@ -104,7 +105,7 @@ describe('OfflineSettings', () => {
     fireEvent.click(screen.getByText('Offline-Modus'))
     expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
     expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ enabled: true })
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
 
   it("#439: the limit slider's box carries the touch tap-target classes for its thumb", async () => {
@@ -119,7 +120,7 @@ describe('OfflineSettings', () => {
       ]),
     )
     expect(box.querySelectorAll('[role=slider]')).toHaveLength(1)
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
 
   it('#432: switch and buttons get a 40 px tap target on touch', async () => {
@@ -135,7 +136,7 @@ describe('OfflineSettings', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
     for (const name of ['Abbrechen', 'Leeren'])
       expect(classes(within(dialog).getByRole('button', { name }))).toEqual(expect.arrayContaining(['touch:h-10']))
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
 
   it('keeps the choices after a reload', async () => {
@@ -145,7 +146,7 @@ describe('OfflineSettings', () => {
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Bilder speichern' })).getByRole('radio', { name: 'Immer' }),
     )
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
     cleanup()
 
     render(<OfflineSettings />)
@@ -155,7 +156,7 @@ describe('OfflineSettings', () => {
     const images = screen.getByRole('group', { name: 'Bilder speichern' })
     expect(within(images).getByRole('radio', { name: 'Immer' }).getAttribute('aria-checked')).toBe('true')
     expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ enabled: true, upload: 'mobile', images: 'always' })
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
 
   it('limits the storage slider to 200 MB – 5 GB, 1 GB by default', async () => {
@@ -173,13 +174,13 @@ describe('OfflineSettings', () => {
     fireEvent.keyDown(slider(), { key: 'Home' })
     screen.getByText('200 MB')
     expect(JSON.parse(localStorage.getItem(KEY)!).limitMb).toBe(200)
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
 
   it('#549: „Cache leeren“ stays reachable with offline mode off while the store holds data', async () => {
     await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
     render(<OfflineSettings />)
-    await waitFor(() => expect(usage().textContent).toBe('0,3 MB'))
+    await waitFor(() => expect(usage().textContent).toBe('Rezepte 0,3 MB·Bilder 0 MB'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Cache leeren' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
@@ -200,12 +201,12 @@ describe('OfflineSettings', () => {
   it('#549: switching off with data in the store keeps usage and „Cache leeren“', async () => {
     enable()
     render(<OfflineSettings />)
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
     // Written behind the page's back, as a background sync would.
     await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
     fireEvent.click(modeSwitch())
     expect(screen.queryByRole('group', { name: 'Laden' })).toBeNull()
-    await waitFor(() => expect(usage().textContent).toBe('0,3 MB'))
+    await waitFor(() => expect(usage().textContent).toBe('Rezepte 0,3 MB·Bilder 0 MB'))
     screen.getByRole('button', { name: 'Cache leeren' })
   })
 })
@@ -224,7 +225,7 @@ describe('Speicher-Limit als Texteingabe', () => {
   async function renderEnabled() {
     localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
     render(<OfflineSettings />)
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   }
   afterEach(() => vi.useRealTimers())
 
@@ -409,7 +410,7 @@ describe('Jetzt synchronisieren', () => {
     const help = screen.getByText(/^Foodly gleicht automatisch ab/)
     expect(screen.getByRole('button', { name: 'Jetzt synchronisieren' }).getAttribute('aria-describedby')).toBe(help.id)
     expect(help.textContent).toContain('Zuerst werden deine Änderungen hochgeladen, dann die gespeicherten Rezepte')
-    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
 
   it('is hidden while offline mode is off', async () => {
@@ -438,5 +439,70 @@ describe('formatMb', () => {
     expect(formatMb(800)).toBe('800 MB')
     expect(formatMb(1000)).toBe('1 GB')
     expect(formatMb(1500)).toBe('1,5 GB')
+  })
+})
+
+describe('#640: Rezepte und Bilder getrennt, „Nur Bilder löschen“', () => {
+  const imagesButton = () => screen.queryByRole('button', { name: 'Nur Bilder löschen' })
+  const TITLE = 'Bilder löschen und künftig keine Bilder mehr speichern?'
+  const cached = {
+    userId: 1,
+    recipe: { id: 1, name: 'Suppe', mainImage: null, images: [] },
+    lastOpened: 1,
+    pinned: false,
+    bytes: 0,
+  }
+
+  it('shows both parts and no image button while no images are stored', async () => {
+    enable()
+    await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
+    render(<OfflineSettings />)
+    await waitFor(() => expect(screen.getByTestId('offline-usage-recipes').textContent).toBe('Rezepte 0,3 MB'))
+    expect(screen.getByTestId('offline-usage-images').textContent).toBe('Bilder 0 MB')
+    expect(imagesButton()).toBeNull()
+    screen.getByRole('button', { name: 'Cache leeren' })
+  })
+
+  it('asks first: cancelling keeps the images and the setting, confirming clears only them and sets „Aus“', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ enabled: true, images: 'always' }))
+    await offlinePut('recipes', '1:1', cached)
+    await offlinePutImage('a', { type: 'image/png', data: new ArrayBuffer(200_000) })
+    render(<OfflineSettings />)
+    await waitFor(() => expect(screen.getByTestId('offline-usage-images').textContent).toBe('Bilder 0,2 MB'))
+
+    fireEvent.click(imagesButton()!)
+    const dialog = await screen.findByRole('alertdialog', { name: TITLE })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(await offlineKeys('images')).toEqual(['a'])
+    expect(JSON.parse(localStorage.getItem(KEY)!).images).toBe('always')
+
+    fireEvent.click(imagesButton()!)
+    const confirm = await screen.findByRole('alertdialog', { name: TITLE })
+    await act(async () => fireEvent.click(within(confirm).getByRole('button', { name: 'Bilder löschen' })))
+    await waitFor(() => expect(screen.getByTestId('offline-usage-images').textContent).toBe('Bilder 0 MB'))
+    expect(await offlineKeys('images')).toEqual([])
+    expect((await offlineGet<typeof cached>('recipes', '1:1'))?.recipe).toEqual(cached.recipe)
+    expect(JSON.parse(localStorage.getItem(KEY)!).images).toBe('off')
+    const images = screen.getByRole('group', { name: 'Bilder speichern' })
+    expect(within(images).getByRole('radio', { name: 'Aus' }).getAttribute('aria-checked')).toBe('true')
+    expect(imagesButton()).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cache leeren' })))
+  })
+
+  it('„Cache leeren“ still empties everything, images included, and keeps the image setting', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ enabled: true, images: 'always' }))
+    await offlinePut('recipes', '1:1', cached)
+    await offlinePutImage('a', { type: 'image/png', data: new ArrayBuffer(200_000) })
+    render(<OfflineSettings />)
+    await waitFor(() => expect(imagesButton()).not.toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cache leeren' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
+    await act(async () => fireEvent.click(within(confirm).getByRole('button', { name: 'Leeren' })))
+    await waitFor(() => expect(usage().textContent).toBe(EMPTY))
+    expect(await offlineKeys('images')).toEqual([])
+    expect(await offlineGet('recipes', '1:1')).toBeUndefined()
+    expect(JSON.parse(localStorage.getItem(KEY)!).images).toBe('always')
   })
 })

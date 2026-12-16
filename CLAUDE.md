@@ -92,6 +92,10 @@ There's no server code and no secrets in the repo.
     of its own. `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
+  - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663): its REST calls (`mealPlanRest`) and the plan rules
+    (order, positions, moving, copying) the mock and the REST stub share; `mealPlanStub.ts` is the stub until
+    Backend #658 (ADR 0003, `'mealPlan'`). Plan dates are local calendar days (`src/planner/dates.ts`, never
+    `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
@@ -118,6 +122,7 @@ There's no server code and no secrets in the repo.
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
+  `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint
   forbids `@capacitor/*` (and `@capgo/*`) imports elsewhere. See
@@ -133,23 +138,28 @@ There's no server code and no secrets in the repo.
 - `src/catalog/` — `CatalogProvider` (tags, users, ingredients as `byId`
   maps, plus `me` and the user's categories; users are fetched on demand:
   `useUser(id)` reports unknown ids, batched into one `foodly.getUsers` call;
-  `useUserLookup(id)` also says when a lookup settled without a user, `unknown`).
+  `useUserLookup(id)` also says when a lookup settled without a user, `unknown`; the categories reload in the
+  background on foreground, `online`, a finished offline sync and a list with recipes they don't know, #636).
   `src/list/` — recipe-list state (filters, sort, search, URL, persistence).
   `src/editor/` — recipe-editor draft + autosave (`tagField.ts`: a tag created in a recipe text joins the recipe's
   tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —
   cooking timers per user.
+  `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
+  `urlState.ts` (`?view&date&plan`, the plan filter in the FE), `grouping.ts` (days → meals), `usePlanEntries.ts`
+  (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
   `useRecipeSearch` (cursor-paginated recipe search, infinite scroll),
   `useWakeLock`, `useCoarsePointer` (touch device, same query as the `touch:`
   variant), `useVisualViewportInset` (on-screen keyboard height as
-  `--vv-inset`, for `BottomSheet`). `useSocketStatus` belongs to the future live editing: `ConnectionDot`
+  `--vv-inset`, for `BottomSheet`), `useRubberBand` (touch: only the page content springs at the page's ends,
+  header and tab bar stay; the native overscroll effect stays off, #564/#628). `useSocketStatus` belongs to the future live editing: `ConnectionDot`
   (not rendered in the shell today) shows connected whenever the mock responder
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
-- `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `recipe/`, `shell/`
+- `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
   (app shell and navigation);
-  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Profile`, `NotFound`,
+  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
   `RequireAuth`, see `docs/architecture.md` §5).
 - `src/styles/theme.css` holds the design-token VALUES (direction "Ruhig":
@@ -315,7 +325,8 @@ restating its name and signature. Don't do that.
   `docs/decisions/0002-category-colors.md`; and `useVisualViewportInset` sets the
   keyboard inset `--vv-inset` and `--vv-height` on `BottomSheet`, values that change while the
   keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged; `ImageManager`'s tiles take dnd-kit's
-  per-frame `transform`/`transition` while they are sorted.) Tailwind covers almost every
+  per-frame `transform`/`transition` while they are sorted, and its drag card the size of the slot under the finger, #643; `useRubberBand` moves the shell's `<main>` by
+  `transform` while a finger pulls past the page's end on touch, #628.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

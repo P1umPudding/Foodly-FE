@@ -305,7 +305,7 @@ describe('RecipeList (server-side search)', () => {
       sessionStorage.setItem('recipeList:scroll', JSON.stringify({ list: 'q=Pan&group=0', y: 640 }))
       renderAt('/recipes?q=Pan&group=0&dir=asc')
       await waitFor(() => screen.getByText('Pancakes'))
-      expect(scrollTo).toHaveBeenCalledWith(0, 640)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
     })
 
     it('does not record scroll events from the loading page over the position to restore', async () => {
@@ -321,7 +321,7 @@ describe('RecipeList (server-side search)', () => {
       expect(sessionStorage.getItem('recipeList:scroll')).toBe(saved)
       await act(async () => resolve({ items: [rec(1, 'Pancakes')], cursor: null }))
       await waitFor(() => screen.getByText('Pancakes'))
-      expect(scrollTo).toHaveBeenCalledWith(0, 640)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
     })
 
     // From a recipe page, a sidebar link (router state SHELL_NAV_STATE) opens the list; Back from a
@@ -358,8 +358,8 @@ describe('RecipeList (server-side search)', () => {
       renderFlow(['/recipes/1'], 0)
       fireEvent.click(screen.getByText('open list'))
       await waitFor(() => screen.getByText('Pancakes'))
-      expect(scrollTo).toHaveBeenCalledWith(0, 0)
-      expect(scrollTo).not.toHaveBeenCalledWith(0, 640)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
+      expect(scrollTo).not.toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
     })
 
     it('restores on Back to a list that a shell nav link had opened', async () => {
@@ -373,8 +373,8 @@ describe('RecipeList (server-side search)', () => {
       )
       back()
       await waitFor(() => screen.getByText('Pancakes'))
-      expect(scrollTo).toHaveBeenCalledWith(0, 640)
-      expect(scrollTo).not.toHaveBeenCalledWith(0, 0)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
+      expect(scrollTo).not.toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
     })
 
     it('starts at the top when the position belongs to another list', async () => {

@@ -27,8 +27,9 @@ export function Segment<T extends string>({
 }: {
   value: T
   onChange: (v: T) => void
-  // Without an icon the segment shows its text only (the sort direction).
-  options: { value: T; label: string; Icon?: LucideIcon }[]
+  // Without an icon the segment shows its text only (the sort direction). A disabled option stays focusable
+  // (aria-disabled) and can't be chosen.
+  options: { value: T; label: string; Icon?: LucideIcon; disabled?: boolean }[]
   // Icon + text; without it the segments are icon-only with a tooltip.
   withLabels?: boolean
   // Spread over the full width, segments equally wide (mockup .seg.full).
@@ -43,7 +44,9 @@ export function Segment<T extends string>({
     <ToggleGroup
       type="single"
       value={value}
-      onValueChange={(v) => v && onChange(v as T)}
+      onValueChange={(v) => {
+        if (v && !options.find((o) => o.value === v)?.disabled) onChange(v as T)
+      }}
       disabled={disabled}
       className={cn(SEG_TRACK, full && 'w-full', disabled && 'opacity-50')}
       {...labelling}
@@ -57,12 +60,14 @@ export function Segment<T extends string>({
             key={o.value}
             value={o.value}
             aria-label={withLabels ? undefined : o.label}
+            aria-disabled={o.disabled || undefined}
             onClick={onItemClick && ((e) => onItemClick(o.value, e))}
             className={cn(
               SEG_ITEM,
               SEG_ITEM_STATE,
               full && 'flex-1 gap-1.5 px-1.5',
               selected && cn(SEG_ITEM_ON, 'hover:bg-card'),
+              o.disabled && 'cursor-not-allowed opacity-50 hover:text-muted-foreground',
               itemClassName,
             )}
           >

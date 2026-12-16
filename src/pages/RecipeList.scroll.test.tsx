@@ -133,7 +133,7 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     await act(async () => page2.resolve(page(2, 3)))
     await waitFor(() => screen.getByText('Rezept 20'))
     expect(scrollTo).toHaveBeenCalledTimes(1)
-    expect(scrollTo).toHaveBeenCalledWith(0, 900)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 900, left: 0, behavior: 'instant' })
     expect(search).toHaveBeenCalledTimes(2)
   })
 
@@ -144,8 +144,8 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     savePosition(5000)
 
     renderList()
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 5000))
-    expect(scrollTo).not.toHaveBeenCalledWith(0, 0)
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 5000, left: 0, behavior: 'instant' }))
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
     expect(search).toHaveBeenCalledTimes(1)
   })
 
@@ -158,7 +158,7 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
 
     renderList()
     await waitFor(() => screen.getByText(FAILED))
-    expect(scrollTo).toHaveBeenCalledWith(0, 900)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 900, left: 0, behavior: 'instant' })
     screen.getByRole('button', { name: 'Erneut versuchen' })
   })
 
@@ -168,7 +168,7 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     savePosition(1e6)
 
     renderList()
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 1e6))
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 1e6, left: 0, behavior: 'instant' }))
     expect(search).toHaveBeenCalledTimes(11)
     expect(search).toHaveBeenLastCalledWith(expect.anything(), 11)
   })
@@ -192,7 +192,7 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     act(() => navigate('/recipes?group=0&dir=desc'))
     await waitFor(() => screen.getByText('Rezept 101'))
     await act(async () => page2.resolve(page(2, 3)))
-    expect(scrollTo).not.toHaveBeenCalledWith(0, 900)
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 900, left: 0, behavior: 'instant' })
   })
 
   // The free-text search filters on the client: the query stays, the list stays ready, only its identity changes.
@@ -209,7 +209,7 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     act(() => navigate('/recipes?group=0&q=Rezept'))
     await act(async () => page2.resolve(page(2, 3)))
     await waitFor(() => screen.getByText('Rezept 20'))
-    expect(scrollTo).not.toHaveBeenCalledWith(0, 900)
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 900, left: 0, behavior: 'instant' })
     expect(search).toHaveBeenCalledTimes(2)
   })
 
@@ -224,9 +224,9 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     renderList()
     await waitFor(() => expect(search).toHaveBeenCalledWith(expect.anything(), 2))
     fireEvent.click(screen.getByText('shell link'))
-    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
     await act(async () => page2.resolve(page(2, null)))
     await waitFor(() => screen.getByText('Rezept 20'))
-    expect(scrollTo).not.toHaveBeenCalledWith(0, 900)
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 900, left: 0, behavior: 'instant' })
   })
 })

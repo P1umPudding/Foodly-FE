@@ -9,6 +9,8 @@ import { ChevronLeft, Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
 import { useIsDesktop, useIsWideDesktop } from '../../hooks/useIsDesktop'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useRubberBand } from '../../hooks/useRubberBand'
 import { SHELL_NAV_STATE, isCategoryPage, routeTitle } from './nav'
 import { useHasAppHistory } from '../../hooks/useHasAppHistory'
 import { PageHeaderContext } from './PageHeader'
@@ -37,10 +39,21 @@ const SIDEBAR_WIDTH = {
     shellVar: '[--shell-left:calc(4rem+env(safe-area-inset-left))]',
   },
 }
-// --site-nav-h: header height incl. the top inset, which the list's group headers stick under; the desktop value is
-// the :root default.
-const PHONE_SHELL_VAR = '[--site-nav-h:calc(3.5rem+env(safe-area-inset-top))]'
-const TAB_BAR_SHELL_VAR = '[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]'
+// --site-nav-h (header height incl. the top inset, which the list's group headers stick under) and --shell-bottom
+// (tab bar) live on <html>, not on the shell: the root scroller's scroll-padding reads them too, so a focused field
+// scrolls clear of the header and tab bar (#652). The shell only flags the layout; styles.css holds the values (the
+// desktop header height is the :root default).
+function useShellRootFlags(phone: boolean, tabBar: boolean) {
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-shell-phone', phone)
+    root.toggleAttribute('data-shell-tabbar', tabBar)
+    return () => {
+      root.removeAttribute('data-shell-phone')
+      root.removeAttribute('data-shell-tabbar')
+    }
+  }, [phone, tabBar])
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const isDesktop = useIsDesktop()
@@ -55,6 +68,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The editor takes the whole phone screen: no tab bar there (#218), so the page gets the bottom edge.
   const tabBar = !isDesktop && subpage !== 'editor'
   useScrollTopOnPush(pathname)
+  useShellRootFlags(!isDesktop, tabBar)
+  // Only the content springs at the page's ends; header and tab bar stay put (#628).
+  const rubberBand = useRubberBand<HTMLElement>(useCoarsePointer())
 
   // The page's crumb name, stamped with the path it was set on: on a switch between two recipes the old name must not
   // show (or be remembered) for the new one until that page reports its own.
@@ -81,19 +97,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <TimerPanelProvider>
       <PageHeaderContext.Provider value={headerSlot}>
-        <div
-          className={cn(
-            'flex min-h-screen bg-background text-foreground',
-            isDesktop ? sidebar.shellVar : PHONE_SHELL_VAR,
-            tabBar && TAB_BAR_SHELL_VAR,
-          )}
-        >
+        <div className={cn('flex min-h-screen bg-background text-foreground', isDesktop && sidebar.shellVar)}>
           {isDesktop && (
             <Sidebar collapsed={collapsed} onCollapsedChange={setSidebarCollapsed} widthClass={sidebar.width} />
           )}
           <div
             className={cn(
-              'flex min-w-0 flex-1 flex-col',
+              // clip: the pulled-down content must not lengthen the page (no scroll container, sticky still works).
+              'flex min-w-0 flex-1 flex-col touch:overflow-y-clip',
               tabBar && 'pb-(--shell-bottom)',
               // Side insets in landscape: the sidebar takes the left one on the desktop layout.
               isDesktop
@@ -142,7 +153,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <TimerPanel />
             </header>
             <OfflineBanner />
-            <main className="flex-1">{children}</main>
+            <main ref={rubberBand} className="flex-1">
+              {children}
+            </main>
           </div>
           {tabBar && <TabBar />}
           {/* Moving or resizing this button? The phone bottom padding of RecipeList's and CategoryPage's wrappers
