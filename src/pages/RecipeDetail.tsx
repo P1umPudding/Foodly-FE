@@ -168,7 +168,8 @@ export function RecipeDetail() {
           <HeaderActions>
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Kopie erstellen“ sits in the ⋯
                 menu there, for every role (#542). Order: Teilen · Link teilen · Kopie erstellen · Bearbeiten (redesign
-                README, #513). */}
+                README, #513). The owner gets „Link teilen“ inside the Teilen dialog instead, so only non-owners
+                (who have no Teilen) see it here (#653). */}
             {owner && (
               <ShareRecipeButton
                 recipe={recipe}
@@ -180,7 +181,7 @@ export function RecipeDetail() {
                 }}
               />
             )}
-            <ShareLinkButton recipeId={recipe.id} name={plainName} />
+            {!owner && <ShareLinkButton recipeId={recipe.id} name={plainName} />}
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton
