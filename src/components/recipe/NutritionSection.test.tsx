@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { NutritionSection } from './NutritionSection'
 import type { Recipe } from '../../api/protocol'
+
+const catalog = vi.hoisted(() => ({ status: 'ready' as 'loading' | 'ready' | 'error', retry: () => {} }))
+vi.mock('../../catalog/CatalogProvider', async () => {
+  const { ingredient } = await import('../../test/ingredients')
+  const nutrition = { kcal: 348, fat: 1, carbs: 72, sugar: 0.7, protein: 10, fiber: 4, salt: 0 }
+  const byId = { 1: ingredient(1, 'Mehl', { nutritionPer100g: nutrition }) }
+  return { useIngredients: () => ({ byId, status: catalog.status, retry: catalog.retry }) }
+})
 
 const ingredient = (id: number, name: string, amount: string | null, unit: string | null) => ({
   id,
@@ -26,6 +34,11 @@ const recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'> = {
   ],
 }
 
+afterEach(() => {
+  catalog.status = 'ready'
+  vi.restoreAllMocks()
+})
+
 describe('NutritionSection', () => {
   it('is closed by default and loads the panel on open', async () => {
     render(<NutritionSection recipe={recipe} factor={1} />)
@@ -34,9 +47,9 @@ describe('NutritionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
 
     expect(await screen.findByText('pro Portion')).toBeTruthy()
-    // 200 g Mehl = 696 kcal for 2 portions, from the real src/nutrition/nutrients.json (348 kcal per 100 g).
-    expect(screen.getByText('348 kcal')).toBeTruthy()
-    expect(screen.getByText('696 kcal')).toBeTruthy()
+    // 200 g Mehl = 696 kcal for 2 portions (348 kcal per 100 g in the catalog); computed values carry "≈".
+    expect(screen.getByText('≈ 348 kcal')).toBeTruthy()
+    expect(screen.getByText('≈ 696 kcal')).toBeTruthy()
     expect(screen.getByText(/Ohne 1 Zutat berechnet: Vanillezucker/)).toBeTruthy()
   })
 
@@ -65,6 +78,18 @@ describe('NutritionSection', () => {
 
     expect(await screen.findByText('Keine Nährwerte berechenbar.')).toBeTruthy()
     expect(screen.getByText(/Nicht berechenbar: Gewürz X/)).toBeTruthy()
+  })
+
+  it('offers a retry instead of computing when the catalog failed to load', async () => {
+    catalog.status = 'error'
+    const retry = vi.spyOn(catalog, 'retry')
+    render(<NutritionSection recipe={recipe} factor={1} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
+
+    expect(await screen.findByText('Zutaten konnten nicht geladen werden')).toBeTruthy()
+    expect(screen.queryByText(/Nicht berechenbar/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /erneut/i }))
+    expect(retry).toHaveBeenCalled()
   })
 
   it('renders nothing for a recipe without ingredients or source values', () => {

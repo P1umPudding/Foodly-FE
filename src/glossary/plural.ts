@@ -3,26 +3,23 @@
 // "3 Scheiben Tomate") carries it itself and the name stays singular; everything else follows `weightPlural`: weight
 // and volume units, containers and amounts (g, EL, Tasse, Dose, Glas, Packung, Bund, Schale, Beutel, Handvoll …) and
 // unknown free-text units, which are mostly containers ("1 Dose Tomaten", but "1 Dose Gurke").
-// These word lists serve only this rule; they are not glossary units (the glossary stays abbreviations.json).
-import { normalizeUnit } from './units'
+// The unit spellings are resolved by unitKey; they are not glossary units (the glossary stays abbreviations.json).
+import { unitKey } from './unitKey'
 import type { Ingredient } from '../api/protocol'
 
 export type Countable = Pick<Ingredient, 'name' | 'plural' | 'weightPlural'>
 
-// Normalised like normalizeUnit (lower case, no trailing dot), singular, plural and short forms.
-const PIECE_UNITS = new Set(['stück', 'stücke', 'stk', 'stck', 'st'])
+// unitKey keys: "pr" is Prise.
 const PART_UNITS = new Set([
-  ...['zehe', 'zehen', 'knoblauchzehe', 'knoblauchzehen'],
-  ...['scheibe', 'scheiben', 'stange', 'stangen', 'blatt', 'blätter', 'spalte', 'spalten', 'ring', 'ringe'],
-  ...['kopf', 'köpfe', 'knolle', 'knollen', 'zweig', 'zweige', 'stiel', 'stiele'],
-  ...['prise', 'prisen', 'pr', 'würfel'],
+  ...['zehe', 'scheibe', 'stange', 'blatt', 'spalte', 'ring'],
+  ...['kopf', 'knolle', 'zweig', 'stiel', 'pr', 'würfel'],
 ])
 
 // `amount` is the upper end of the (already scaled) amount, null when there is none or it is not a number ("etwas").
 export function catalogName(entry: Countable, amount: number | null, unit: string | null): string {
   if (!entry.plural) return entry.name
-  const key = normalizeUnit(unit ?? '')
-  if (key === '' || PIECE_UNITS.has(key)) return amount !== null && amount > 1 ? entry.plural : entry.name
+  const key = unitKey(unit)
+  if (key === '' || key === 'st') return amount !== null && amount > 1 ? entry.plural : entry.name
   if (PART_UNITS.has(key)) return entry.name
   return entry.weightPlural ? entry.plural : entry.name
 }

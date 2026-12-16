@@ -14,5 +14,5 @@
   { "abbr": "Bd.", "long": "Bund", "aliases": [] },
   { "abbr": "Zehe", "long": "Knoblauchzehe", "aliases": ["Zehen"] },
   { "abbr": "Ds.", "long": "Dose", "aliases": ["Dosen"] },
-  { "abbr": "Tasse", "long": "Tasse (ca. 150 ml)", "aliases": ["Tassen"] }
+  { "abbr": "Tasse", "long": "Tasse (ca. 250 ml)", "aliases": ["Tassen"] }
 ]

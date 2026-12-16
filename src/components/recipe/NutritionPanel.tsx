@@ -1,4 +1,6 @@
 import { NUTRIENT_LABELS, formatNutrient, nutritionView } from '../../nutrition/compute'
+import { useIngredients } from '../../catalog/CatalogProvider'
+import { ErrorState } from '../StateCard'
 import type { Recipe } from '../../api/protocol'
 
 export function NutritionPanel({
@@ -8,7 +10,21 @@ export function NutritionPanel({
   recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'>
   factor: number
 }) {
-  const view = nutritionView(recipe, factor)
+  const catalog = useIngredients()
+  const view = nutritionView(recipe, factor, catalog.byId)
+  const approx = view.source === 'computed'
+  // Computed values need the catalog; without it every line would read as "nicht berechenbar".
+  if (approx && catalog.status === 'loading') return <p className="mt-3 text-sm text-muted-foreground">Lädt …</p>
+  if (approx && catalog.status === 'error')
+    return (
+      <ErrorState
+        compact
+        className="mt-3"
+        title="Zutaten konnten nicht geladen werden"
+        description="Ohne sie lassen sich die Nährwerte nicht berechnen."
+        onRetry={catalog.retry}
+      />
+    )
   const nothing = view.source === 'computed' && view.counted === 0
 
   return (
@@ -33,9 +49,11 @@ export function NutritionPanel({
                   {NUTRIENT_LABELS[key]}
                 </th>
                 {view.perPortion && (
-                  <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.perPortion[key] ?? 0)}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {formatNutrient(key, view.perPortion[key] ?? 0, approx)}
+                  </td>
                 )}
-                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0)}</td>
+                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0, approx)}</td>
               </tr>
             ))}
           </tbody>
