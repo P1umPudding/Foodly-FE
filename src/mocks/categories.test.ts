@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mockData, mockRequest } from './index'
+import { toCreateRecipe, toDraft } from '../editor/draft'
 import type { Recipe, UserCategory } from '../api/protocol'
 
 it('lists categories as a snapshot that later writes do not change', async () => {
@@ -8,7 +9,10 @@ it('lists categories as a snapshot that later writes do not change', async () =>
   const original = category.recipes[0]
 
   const before = (await mockRequest('categories.list')) as UserCategory[]
-  const copy = (await mockRequest('recipes.copy', { id: original })) as Recipe
+  const source = mockData.recipes.find((r) => r.id === original)
+  if (!source) throw new Error('fixture category holds an unknown recipe')
+  const copy = (await mockRequest('recipes.copy', { id: original, input: toCreateRecipe(toDraft(source)) })) as Recipe
+  await mockRequest('categories.setRecipes', { id: category.id, recipeIds: [...category.recipes, copy.id] })
   const snapshot = before.find((c) => c.id === category.id)
   expect(snapshot?.recipes).not.toContain(copy.id)
 

@@ -20,8 +20,8 @@ Kategorien setzt das FE.
 3. **Kein Autosave.** `recipeId` bleibt `null`, damit bleibt Autosave aus (wie bei „Neues Rezept“). Angelegt wird erst
    mit „Anlegen“.
 4. **Anlegen.** `foodly.copyRecipe(sourceId, { ...toCreateRecipe(draft), nutrition })` statt `createRecipe`. Danach:
-   - Kategorien: Für jede eigene Kategorie, die die Quelle enthält, `setRecipes(kategorie, [...recipes, kopie.id])` über
-     `useCategoryActions` (Katalog wird gepatcht). Die Liste kommt frisch von `foodly.listCategories()` beim Anlegen
+   - Kategorien: Für jede eigene Kategorie, die die Quelle enthält, `foodly.setCategoryRecipes(kategorie, [...recipes,
+     kopie.id])`, danach `refreshCategories()` wie bisher beim Anlegen. Die Liste kommt frisch von `foodly.listCategories()` beim Anlegen
      (PUT ersetzt die ganze Liste, ein veralteter Katalog würde fremde Änderungen überschreiben). Fehler hier brechen nicht ab: Toast „Kopie angelegt, Kategorien konnten nicht übernommen
      werden.“ und weiter zur Kopie.
    - Bilder-Cleanup wie beim Anlegen (`lastSaved`, `uploads.release`), Tag-Refresh, `navigate('/recipes/<kopie>',

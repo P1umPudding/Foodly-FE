@@ -127,8 +127,8 @@ Werkzeughaft, ruhig, dicht. Orientiert an Linear und Things. Die Liste steht im 
   Hauptbild und Galerie öffnen per Klick eine **Lightbox**
   (dunkel, Bild eingepasst, „2 / 4“, Pfeile links/rechts, Vorschaubilder unten, Esc/Pfeiltasten; Handy: wischen,
   keine Pfeil-Knöpfe). Entspricht dem heutigen `Lightbox.tsx` (seit #248).
-  Kopfzeile: Teilen, Kopie erstellen, „Bearbeiten“ (Desktop). Handy nur Icons: Teilen + Stift; wer nur ansehen darf,
-  bekommt statt des Stifts „Kopie erstellen“. Kein „…“-Menü, solange es nur eine Aktion verstecken würde. Portionen-Rezept:
+  Kopfzeile: Teilen, Kopie erstellen, „Bearbeiten“ (Desktop). Handy nur Icons: Teilen + Stift; „Kopie erstellen“
+  steht dort für alle Rollen im ⋯-Menü (#542). Kein „…“-Menü, solange es nur eine Aktion verstecken würde. Portionen-Rezept:
   Stepper über die Anzahl. Rezept mit fester Größe (z. B. „26 cm Springform“, `sizeNumber = null`): Stepper über den
   Faktor ×¼ … ×2.
 

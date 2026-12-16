@@ -417,23 +417,12 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
           'Mit Salz abschmecken.',
         ],
       } satisfies RecognizedRecipe
+    // Like the backend with a body (#541): the draft as sent, no „(Kopie)“, no categories (the FE sets them).
     case 'recipes.copy': {
-      const original = mockData.recipes.find((r) => r.id === id)
-      if (!original) throw new Error(`recipe ${id} not found`)
-      const copy: Recipe = {
-        ...original,
-        id: nextId++,
-        name: `${original.name} (Kopie)`,
-        owner: CURRENT_USER_ID,
-        editors: [],
-        viewers: [],
-        ...freshStamps(),
-      }
+      if (!mockData.recipes.some((r) => r.id === id)) throw new Error(`recipe ${id} not found`)
+      const { input: raw } = payload as { input: CreateRecipe }
+      const copy = expand({ ...raw, tags: storeTags(raw.tags) }, nextId++, CURRENT_USER_ID, freshStamps())
       mockData.recipes.push(copy)
-      // Carry the clone into every category the original belonged to.
-      for (const category of mockData.categories) {
-        if (category.recipes.includes(original.id)) category.recipes.push(copy.id)
-      }
       return copy
     }
     case 'recipes.delete': {

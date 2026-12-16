@@ -29,7 +29,6 @@ import { Skeleton } from '../components/Skeleton'
 import { EmptyState } from '../components/StateCard'
 import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { foodly } from '../api'
-import { errorMessage } from '../lib/errorMessage'
 import { useRequest } from '../hooks/useRequest'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useWakeLock } from '../hooks/useWakeLock'
@@ -102,34 +101,17 @@ export function RecipeDetail() {
 
   const navigate = useNavigate()
   const refreshCategories = useRefreshCategories()
-  const [cloning, setCloning] = useState(false)
-  const [cloneError, setCloneError] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
   const openingDialog = useRef(false)
-  // Leaving the share needs the server (#544).
+  // Leaving the share (#544) and Anlegen of a copy need the server.
   const offline = useOffline()
   const leaveOfflineHintId = useId()
-  // Bumped per clone attempt, on every recipe switch and on leaving the page, so a late result of an outdated clone is
-  // ignored: a failure shows nothing, a success doesn't pull the user to the copy (#453).
-  const cloneAttempt = useRef(0)
-
-  const onClone = async () => {
-    if (!recipe) return
-    const attempt = ++cloneAttempt.current
-    setCloning(true)
-    setCloneError(null)
-    try {
-      const copy = await foodly.copyRecipe(recipe.id)
-      refreshCategories() // the copy joins the original's categories
-      if (attempt !== cloneAttempt.current) return
-      void navigate(`/recipes/${copy.id}`)
-    } catch (e) {
-      if (attempt !== cloneAttempt.current) return
-      setCloneError(errorMessage(e, 'Kopie erstellen fehlgeschlagen'))
-      setCloning(false)
-    }
+  const copyOfflineHintId = useId()
+  // The copy starts as a draft in the editor (#542); nothing is created before its Anlegen.
+  const onCopy = () => {
+    if (!offline && recipe) void navigate(`/recipes/new?copyOf=${recipe.id}`)
   }
 
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
@@ -138,8 +120,8 @@ export function RecipeDetail() {
   const [ratedRecipe, setRatedRecipe] = useState<Recipe | null>(null)
 
   // Size and ticks are shared with the cook mode: the size lives in the URL (src/cook/size.ts), the ticks in a
-  // memory store that only another recipe clears. /recipes/:id keeps this instance across ids, so the rating and
-  // clone state are reset here.
+  // memory store that only another recipe clears. /recipes/:id keeps this instance across ids, so the rating is reset
+  // here.
   const [searchParams, setSearchParams] = useSearchParams()
   const { checkable, checkedIds, setCheckable, toggle: toggleChecked } = useCheckedIngredients(recipeId)
   // Owned here, not by the toggle: on phones the ⋯ menu item switches it, and that item unmounts with the menu.
@@ -159,15 +141,8 @@ export function RecipeDetail() {
 
   useEffect(() => {
     setRatedRecipe(null)
-    setCloning(false)
-    setCloneError(null)
-    cloneAttempt.current++
     // The lock used to end with the toggle's unmount on a recipe switch; keep it that way.
     setWakeLock(false)
-    return () => {
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not a node: the cleanup must invalidate the attempt running now
-      cloneAttempt.current++
-    }
   }, [recipeId, setWakeLock])
 
   // Timer labels are plain text, so tag tokens in the name become the tag's name.
@@ -191,9 +166,9 @@ export function RecipeDetail() {
         <>
           <HeaderCrumbName name={plainName} />
           <HeaderActions>
-            {/* On phones every action is an icon-only 40×40 tap target (design.md §7). Editors get the pencil
-                there; viewers get "Kopie erstellen" in its place, their way to an editable version. Order:
-                Teilen · Link teilen · Kopie erstellen · Bearbeiten (redesign README, #513). */}
+            {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Kopie erstellen“ sits in the ⋯
+                menu there, for every role (#542). Order: Teilen · Link teilen · Kopie erstellen · Bearbeiten (redesign
+                README, #513). */}
             {owner && (
               <ShareRecipeButton
                 recipe={recipe}
@@ -212,9 +187,10 @@ export function RecipeDetail() {
                   variant="ghost"
                   size="icon"
                   aria-label="Kopie erstellen"
-                  onClick={() => void onClone()}
-                  disabled={cloning}
-                  className={cn('phone:size-10', editable && 'phone:hidden')}
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? copyOfflineHintId : undefined}
+                  onClick={onCopy}
+                  className="phone:hidden aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
                 >
                   <Copy className="h-4 w-4" />
                 </TriggerButton>
@@ -337,6 +313,17 @@ export function RecipeDetail() {
                       Offline behalten
                     </ToggleMenuItem>
                   )}
+                  {menuActions.includes('copy') && (
+                    <DropdownMenuItem
+                      className="gap-2 aria-disabled:opacity-50"
+                      aria-disabled={offline || undefined}
+                      aria-describedby={offline ? copyOfflineHintId : undefined}
+                      onSelect={onCopy}
+                    >
+                      <Copy className="size-4" />
+                      Kopie erstellen
+                    </DropdownMenuItem>
+                  )}
                   {menuActions.includes('leave') && (
                     <>
                       <DropdownMenuSeparator />
@@ -378,6 +365,11 @@ export function RecipeDetail() {
               </DropdownMenu>
             )}
           </HeaderActions>
+          {offline && (
+            <p id={copyOfflineHintId} className="mb-4 text-sm text-muted-foreground">
+              Kopie erstellen ist offline nicht möglich.
+            </p>
+          )}
           {offline && menuActions.includes('leave') && (
             <p id={leaveOfflineHintId} className="mb-4 text-sm text-muted-foreground">
               Aus deiner Liste entfernen ist offline nicht möglich.
@@ -418,11 +410,6 @@ export function RecipeDetail() {
                 void navigate('/recipes', { replace: true })
               }}
             />
-          )}
-          {cloneError && (
-            <p role="alert" className="mb-4 text-sm text-destructive">
-              {cloneError}
-            </p>
           )}
         </>
       )}
