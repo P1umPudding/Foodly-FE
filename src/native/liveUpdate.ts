@@ -31,14 +31,14 @@ export async function notifyBundleReady(): Promise<void> {
   }
 }
 
-// Before the first render. reload() replaces this page, so on success the promise never settles; a bundle the plugin
-// rolled back before is marked as failed and not offered again.
+// Before the first render. reload() replaces this page, so on success the promise never settles.
 export async function applyStagedBundle(): Promise<void> {
   if (!liveUpdatesEnabled()) return
   try {
     const { CapacitorUpdater } = await loadPlugin()
     const next = await withBridgeTimeout(CapacitorUpdater.getNextBundle(), 'CapacitorUpdater')
-    if (!next || next.status === 'error') return
+    // After a rollback the plugin may leave the pointer on a deleted bundle; only a ready one is worth a reload.
+    if (next?.status !== 'pending' && next?.status !== 'success') return
     await CapacitorUpdater.reload()
   } catch (error) {
     console.error(error)
@@ -56,25 +56,37 @@ export interface BundleDownload {
   sha256: string
 }
 
-// Downloads the bundle and queues it for the next start. The plugin checks the sha256 itself and refuses a mismatch;
-// the second check here keeps that promise even if a plugin update changed it. A failed download (offline, a
-// challenge page) is retried at the next start; a bundle with the wrong sha256 is discarded and not tried again.
+// The plugin reports a wrong sha256 only as a failed download, like being offline. After this many failed downloads
+// of one version the app gives up on it until a newer release, so a broken zip is not fetched again at every start.
+export const MAX_DOWNLOAD_ATTEMPTS = 3
+export const ATTEMPTS_KEY = 'foodly.liveUpdate.attempts'
+
+// Downloads the bundle and queues it for the next start. The plugin checks the sha256 itself and refuses a mismatch
+// (the download rejects); the second check here keeps that promise even if a plugin update changed it.
 export async function stageBundle(bundle: BundleDownload): Promise<'staged' | 'rejected' | 'failed'> {
+  const version = String(bundle.version)
   try {
     const { CapacitorUpdater } = await loadPlugin()
-    const downloaded = await CapacitorUpdater.download({
-      url: bundle.url,
-      version: String(bundle.version),
-      checksum: bundle.sha256,
-    })
+    let downloaded
+    try {
+      downloaded = await CapacitorUpdater.download({ url: bundle.url, version, checksum: bundle.sha256 })
+    } catch (error) {
+      console.error(error)
+      const [attemptedVersion, count] = (await withBridgeTimeout(loadPref(ATTEMPTS_KEY)))?.split(':') ?? []
+      const attempts = (attemptedVersion === version ? Number(count) || 0 : 0) + 1
+      if (attempts >= MAX_DOWNLOAD_ATTEMPTS) await savePref(STAGED_KEY, version)
+      else await savePref(ATTEMPTS_KEY, `${version}:${attempts}`)
+      return 'failed'
+    }
     if (downloaded.checksum.toLowerCase() !== bundle.sha256) {
-      await savePref(STAGED_KEY, String(bundle.version))
+      await savePref(STAGED_KEY, version)
       await CapacitorUpdater.delete({ id: downloaded.id })
       return 'rejected'
     }
-    await CapacitorUpdater.next({ id: downloaded.id })
+    // The delay first: between next() and it, a switch to the background would already reload the WebView.
     await CapacitorUpdater.setMultiDelay({ delayConditions: [{ kind: 'kill' }] })
-    await savePref(STAGED_KEY, String(bundle.version))
+    await CapacitorUpdater.next({ id: downloaded.id })
+    await savePref(STAGED_KEY, version)
     return 'staged'
   } catch (error) {
     console.error(error)

@@ -284,7 +284,8 @@ Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
 - **Beim Start**, im Hintergrund nach dem ersten Rendern: `version.json` lesen (nur HTTPS, `bundleUrl` ebenso). Ist
   `bundleVersion` neuer als das laufende Bundle und `minShellVersion` ≤ der installierten Hülle (`versionCode` der APK),
   lädt das Plugin die ZIP und prüft die sha256 (eine Abweichung verwirft das Bundle, `src/native/liveUpdate.ts` prüft
-  zusätzlich). Das Bundle wird mit `next` vorgemerkt, mit der Verzögerung `kill`, damit das Plugin nicht schon beim
+  zusätzlich). Das Plugin meldet eine falsche sha256 wie einen abgebrochenen Download; nach drei gescheiterten
+  Downloads derselben Version (`foodly.liveUpdate.attempts`) gibt die App sie auf, bis eine neuere kommt. Das Bundle wird mit `next` vorgemerkt, mit der Verzögerung `kill`, damit das Plugin nicht schon beim
   nächsten Wechsel in den Hintergrund umschaltet (das lädt die WebView neu, Kochmodus oder Editor wären weg). Beim
   **nächsten Start** schaltet `applyStagedBundle()` vor dem ersten Rendern um (`reload`), solange der Splash noch steht.
 - **Rollback:** Nach dem ersten Rendern, mit geladener Sitzung, ruft die App `notifyAppReady()` (`ThemeProvider`, wie

@@ -23,7 +23,14 @@ vi.mock('@capacitor/preferences', () => ({
   },
 }))
 
-import { applyStagedBundle, notifyBundleReady, stageBundle, STAGED_KEY, stagedBundleVersion } from './liveUpdate'
+import {
+  applyStagedBundle,
+  MAX_DOWNLOAD_ATTEMPTS,
+  notifyBundleReady,
+  stageBundle,
+  STAGED_KEY,
+  stagedBundleVersion,
+} from './liveUpdate'
 
 const android = () => vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' })
 const release = () => vi.stubEnv('VITE_BUNDLE_VERSION', '820')
@@ -64,8 +71,10 @@ describe('applyStagedBundle', () => {
     release()
     m.updater.getNextBundle.mockResolvedValue(null)
     await applyStagedBundle()
-    m.updater.getNextBundle.mockResolvedValue({ id: 'x', version: '830', status: 'error' })
-    await applyStagedBundle()
+    for (const status of ['error', 'deleted', 'downloading']) {
+      m.updater.getNextBundle.mockResolvedValue({ id: 'x', version: '830', status })
+      await applyStagedBundle()
+    }
     vi.unstubAllEnvs()
     m.updater.getNextBundle.mockResolvedValue({ id: 'x', version: '830', status: 'pending' })
     await applyStagedBundle()
@@ -80,6 +89,8 @@ describe('stageBundle', () => {
     expect(m.updater.download).toHaveBeenCalledWith({ url: BUNDLE.url, version: '830', checksum: SHA })
     expect(m.updater.next).toHaveBeenCalledWith({ id: 'b1' })
     expect(m.updater.setMultiDelay).toHaveBeenCalledWith({ delayConditions: [{ kind: 'kill' }] })
+    // The delay before next(): otherwise the next switch to the background would reload the app mid-session.
+    expect(m.updater.setMultiDelay.mock.invocationCallOrder[0]).toBeLessThan(m.updater.next.mock.invocationCallOrder[0])
     expect(await stagedBundleVersion()).toBe(830)
   })
 
@@ -91,11 +102,24 @@ describe('stageBundle', () => {
     expect(m.prefs.get(STAGED_KEY)).toBe('830')
   })
 
-  it('leaves a failed download for the next start', async () => {
+  it('retries a failed download at the next starts, then gives the version up', async () => {
+    // The plugin refuses a wrong sha256 this way, too: „Failed to download from: <url>“.
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    m.updater.download.mockRejectedValue(new Error('Checksum failed'))
+    m.updater.download.mockRejectedValue(new Error(`Failed to download from: ${BUNDLE.url}`))
+    for (let i = 1; i < MAX_DOWNLOAD_ATTEMPTS; i++) {
+      expect(await stageBundle(BUNDLE)).toBe('failed')
+      expect(await stagedBundleVersion()).toBeNull()
+    }
     expect(await stageBundle(BUNDLE)).toBe('failed')
+    expect(await stagedBundleVersion()).toBe(830)
     expect(m.updater.next).not.toHaveBeenCalled()
+  })
+
+  it('counts the attempts per version', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.updater.download.mockRejectedValue(new Error('offline'))
+    for (let i = 1; i < MAX_DOWNLOAD_ATTEMPTS; i++) await stageBundle(BUNDLE)
+    await stageBundle({ ...BUNDLE, version: 831 })
     expect(await stagedBundleVersion()).toBeNull()
   })
 })
