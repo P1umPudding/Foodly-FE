@@ -149,6 +149,61 @@ describe('Rating', () => {
     expect(thumb().getAttribute('aria-valuenow')).toBe('4.5')
   })
 
+  it('keeps the newest value while an older save of the same value lands (4 → 4,25 → 4 → 4,25)', async () => {
+    const resolvers: (() => void)[] = []
+    vi.mocked(foodly.setMyRating).mockImplementation(
+      (_id, rating) =>
+        new Promise((resolve) => resolvers.push(() => resolve(recipe({ rating: [{ user: 1, rating }] })))),
+    )
+    render(<Stateful initial={recipe({ rating: [{ user: 1, rating: 4 }] })} />)
+    fireEvent.click(screen.getByRole('button', { name: /von 5/ }))
+    await screen.findByText('Deine Bewertung')
+
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    fireEvent.keyDown(thumb(), { key: 'ArrowLeft' })
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    await waitFor(() => expect(resolvers).toHaveLength(1))
+    resolvers[0]()
+    await waitFor(() => expect(resolvers).toHaveLength(2))
+    resolvers[1]()
+    await waitFor(() => expect(resolvers).toHaveLength(3))
+    // Save 2 handed back 4, but the newest input is still 4,25.
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.25')
+    resolvers[2]()
+    await waitFor(() => expect(vi.mocked(foodly.setMyRating)).toHaveBeenCalledTimes(3))
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.25')
+  })
+
+  it('follows the recipe again after a drag back to the start', async () => {
+    const { rerender } = render(<Rating recipe={recipe({ rating: [{ user: 1, rating: 3 }] })} />)
+    fireEvent.click(screen.getByRole('button', { name: /von 5/ }))
+    await screen.findByText('Deine Bewertung')
+    drag(sliderRoot(), x(3), x(4), x(3))
+    expect(foodly.setMyRating).not.toHaveBeenCalled()
+    rerender(<Rating recipe={recipe({ rating: [{ user: 1, rating: 2.5 }] })} />)
+    expect(thumb().getAttribute('aria-valuenow')).toBe('2.5')
+  })
+
+  it('vibrates on each step', async () => {
+    const vibrate = vi.fn(() => true)
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    vi.mocked(foodly.setMyRating).mockResolvedValue(recipe())
+    open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    await screen.findByText('Deine Bewertung')
+    fireEvent.pointerDown(sliderRoot(), { pointerId: 1, clientX: x(3.25), button: 0 })
+    fireEvent.pointerMove(sliderRoot(), { pointerId: 1, clientX: x(3.5) })
+    fireEvent.pointerMove(sliderRoot(), { pointerId: 1, clientX: x(3.5) })
+    expect(vibrate).toHaveBeenCalledTimes(2)
+    expect(vibrate).toHaveBeenCalledWith(5)
+    delete (navigator as { vibrate?: unknown }).vibrate
+  })
+
+  it('rings the slider box on keyboard focus, rated or not', async () => {
+    open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    await screen.findByText('Deine Bewertung')
+    expect(sliderRoot().parentElement!.className.split(/\s+/)).toContain('has-[[role=slider]:focus-visible]:ring-[3px]')
+  })
+
   it('starts empty while unrated, and the first tap sets the value', async () => {
     vi.mocked(foodly.setMyRating).mockResolvedValue(recipe({ rating: [{ user: 1, rating: 1 }] }))
     open(recipe())

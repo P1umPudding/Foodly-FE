@@ -94,6 +94,11 @@ function MyRatingInput({
   const [draft, setDraft] = useState<number | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const queue = useRef(Promise.resolve())
+  // Bumped by every drag step and save, so a finished save only hands back to the recipe's value when nothing
+  // newer happened (comparing values would misfire on 4 → 4,25 → 4 → 4,25).
+  const edit = useRef(0)
+  const pending = useRef(0)
+  const lastSave = useRef({ edition: 0, value: null as number | null })
   const sliderBoxRef = useRef<HTMLDivElement>(null)
   const labelId = useId()
   const shown = draft === undefined ? own : draft
@@ -107,7 +112,11 @@ function MyRatingInput({
     thumb?.setAttribute('aria-valuetext', shown === null ? 'Nicht bewertet' : `${formatRating(shown)} von 5 Sternen`)
   }, [labelId, shown])
 
+  // A save that fails after the panel closed shows no message; the trigger then just keeps the old value.
   const save = (value: number | null, write: () => Promise<Recipe>) => {
+    const edition = ++edit.current
+    lastSave.current = { edition, value }
+    pending.current++
     setDraft(value)
     queue.current = queue.current.then(async () => {
       setError(null)
@@ -116,10 +125,15 @@ function MyRatingInput({
       } catch (e) {
         setError(errorMessage(e, 'Bewertung konnte nicht gespeichert werden'))
       } finally {
-        // Back to the recipe's value, unless a newer drag or save has moved on (after a failure: the old value).
-        setDraft((d) => (d === value ? undefined : d))
+        pending.current--
+        // Back to the recipe's value (after a failure: the old one), unless a newer drag or save has moved on.
+        if (edition === edit.current) setDraft(undefined)
       }
     })
+  }
+
+  const dropIdleDraft = () => {
+    if (pending.current === 0) setDraft(undefined)
   }
 
   const sheet = layout === 'sheet'
@@ -140,16 +154,20 @@ function MyRatingInput({
       {/* px: room for the knob at both ends. Unrated: no thumb and no range; the keyboard focus rings the box. */}
       <div
         ref={sliderBoxRef}
+        // A drag back to where it started commits nothing; without a save in flight, follow the recipe again.
+        // Runs after Radix' own pointer-up, so a real commit has already counted as pending.
+        onPointerUp={dropIdleDraft}
+        onPointerCancel={dropIdleDraft}
         className={cn(
           'rounded-md px-2 [&_[data-slot=slider-range]]:bg-star',
           // ≥ 40 × 40 on touch (design.md §7): the postxl thumb takes no classes, so ::after grows its hit area.
           '[&_[role=slider]]:touch:after:absolute [&_[role=slider]]:touch:after:-inset-3',
-          unrated &&
-            '[&_[data-slot=slider-range]]:hidden [&_[role=slider]]:opacity-0 has-[[role=slider]:focus-visible]:ring-[3px] has-[[role=slider]:focus-visible]:ring-ring/50',
+          // The gray knob has no focus ring of its own, and the unrated one is invisible: the box shows the focus.
+          'has-[[role=slider]:focus-visible]:ring-[3px] has-[[role=slider]:focus-visible]:ring-ring/50',
+          unrated && '[&_[data-slot=slider-range]]:hidden [&_[role=slider]]:opacity-0',
         )}
       >
         <Slider
-          aria-labelledby={labelId}
           className="h-10"
           sliderVariant="gray"
           knobVariant="gray"
@@ -160,6 +178,9 @@ function MyRatingInput({
           value={[shown ?? UNRATED]}
           onValueChange={([v]) => {
             if (v !== shown) tick()
+            // For keys Radix commits first and reports the change right after: that echo is not a newer edit.
+            const echo = lastSave.current.edition === edit.current && lastSave.current.value === v
+            if (!echo) edit.current++
             setDraft(v)
           }}
           onValueCommit={([v]) => save(v, () => foodly.setMyRating(recipe.id, v))}
