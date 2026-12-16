@@ -21,7 +21,7 @@ vi.mock('react-router', () => ({
   useParams: () => ({}),
   useNavigate: () => navigate,
   useLocation: () => ({ key: 'default', pathname: '/recipes/new', search: '', hash: '', state: locationState }),
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))
 
 vi.mock('../catalog/CatalogProvider', () => ({
@@ -118,9 +118,49 @@ describe('RecipeEditor · Aus URL importieren', () => {
     typeUrl('https://www.example.org/ueber-uns')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
-    expect((await screen.findByRole('alert')).textContent).toBe('Kein Rezept gefunden.')
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Kein Rezept gefunden. Diese Seite stellt ihr Rezept nicht maschinenlesbar bereit. Du kannst es als Foto importieren.',
+    )
+    // The way on (#538): the photo import.
+    expect(screen.getByRole('link', { name: 'als Foto importieren' }).getAttribute('href')).toBe('/recipes/new/photo')
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(value('Titel')).toBe('')
+  })
+
+  it('points to the photo import when a pasted source has no recipe either', () => {
+    view()
+
+    openImport()
+    switchTo('Quelltext einfügen')
+    pasteSource(none)
+    fireEvent.click(importButton())
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Kein Rezept gefunden. Im eingefügten Text steckt kein maschinenlesbares Rezept. Du kannst es als Foto importieren.',
+    )
+    expect(screen.getByRole('link', { name: 'als Foto importieren' }).getAttribute('href')).toBe('/recipes/new/photo')
+  })
+
+  it('says it works with most recipe sites, not a fixed list', () => {
+    view()
+
+    openImport()
+
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'Funktioniert mit den meisten Rezeptseiten, z. B. Chefkoch, Lecker und vielen Food-Blogs.',
+    )
+  })
+
+  it('shows no photo link for other failures', async () => {
+    vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new Error('Netzwerkfehler.'))
+    view()
+
+    openImport()
+    typeUrl('https://www.example.org/r')
+    fireEvent.click(importButton())
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Netzwerkfehler.')
+    expect(screen.queryByRole('link', { name: 'als Foto importieren' })).toBeNull()
   })
 
   it('sends the imported nutrition with Anlegen', async () => {
