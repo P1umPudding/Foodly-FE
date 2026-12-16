@@ -5,9 +5,8 @@ import { cn } from '@postxl/ui-components'
 import type { MealPlanEntry } from '../../api/protocol'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
-import { categoryColorVars } from '../../lib/categoryColor'
+import { categoryColorVars, firstCategory } from '../../lib/categoryColor'
 import { TagText } from '../TagText'
-import { firstCategory } from './EntryDot'
 import { GroupMark } from './GroupMark'
 
 export function PlannerEntry({

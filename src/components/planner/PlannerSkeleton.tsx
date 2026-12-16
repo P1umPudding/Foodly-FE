@@ -2,10 +2,12 @@
 // the phone, or the month's grid. Also the route's fallback while the page's chunk loads (the week).
 import { cn } from '@postxl/ui-components'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
 import type { PlannerView } from '../../planner/urlState'
 import { Skeleton } from '../Skeleton'
 
-export function PlannerSkeleton({ view = 'week' }: { view?: PlannerView }) {
+// `days`: the month grid's 35 or 42 days, so the layout doesn't jump when the entries arrive.
+export function PlannerSkeleton({ view = 'week', days = 35 }: { view?: PlannerView; days?: number }) {
   const desktop = useIsDesktop()
   if (view === 'month') {
     return (
@@ -13,7 +15,19 @@ export function PlannerSkeleton({ view = 'week' }: { view?: PlannerView }) {
         data-testid="planner-skeleton"
         className={cn('grid grid-cols-7', desktop ? 'border-t border-l border-divider' : 'gap-y-1')}
       >
-        {Array.from({ length: 35 }, (_, i) => (
+        {WEEKDAYS_FROM_MONDAY.map((weekday) => (
+          <div
+            key={weekday}
+            aria-hidden
+            className={cn(
+              'py-1 text-center text-xs text-muted-foreground',
+              desktop && 'border-r border-b border-divider px-2 text-left',
+            )}
+          >
+            {weekday}
+          </div>
+        ))}
+        {Array.from({ length: days }, (_, i) => (
           <div
             key={i}
             className={desktop ? 'min-h-24 border-r border-b border-divider p-2' : 'flex h-12 justify-center'}

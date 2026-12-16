@@ -144,22 +144,28 @@ describe('Planner', () => {
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage('/planner?view=week&date=2026-12-16')
     fireEvent.click(await screen.findByRole('radio', { name: 'Monat' }))
-    const day = await screen.findByRole('region', { name: 'Mi 16.12.Heute' })
+    await screen.findByTestId('month-grid')
+    const day = screen.getByRole('region', { name: 'Mi 16.12., Heute' })
     expect(within(day).getByText('Reste')).toBeTruthy()
     within(day).getByText('Kein Zugriff')
-    const today = screen.getByRole('button', { name: 'Mi 16.12., 2 Einträge' })
+    const today = screen.getByRole('button', { name: 'Mi 16.12., 2 Einträge: Reste, Kein Zugriff' })
     expect(today.getAttribute('aria-pressed')).toBe('true')
     expect(todayMark()).toBe(today)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag: Pfannkuchen' }))
     expect(search()).toBe('?view=month&date=2026-12-14')
     // The month stays; the list below shows the chosen day.
     screen.getByTestId('month-grid')
     const monday = screen.getByRole('region', { name: 'Mo 14.12.' })
     expect(within(monday).getByRole('link', { name: 'Pfannkuchen' }).getAttribute('href')).toBe('/recipes/3')
-    expect(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag: Pfannkuchen' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
     expect(today.getAttribute('aria-pressed')).toBe('false')
     // Picking a day of the same month replaces: Back leaves the month instead of walking through the picked days.
+    // So does „Heute“ within today's month.
+    fireEvent.click(screen.getByRole('button', { name: 'Heute' }))
+    expect(search()).toBe('?view=month&date=2026-12-16')
     fireEvent.click(screen.getByRole('button', { name: 'Browser zurück' }))
     expect(search()).toBe('?view=week&date=2026-12-16')
   })

@@ -21,6 +21,7 @@ import { useRequest } from '../hooks/useRequest'
 import { userErrorText } from '../lib/errorMessage'
 import {
   addDays,
+  daysBetween,
   formatDayLabel,
   formatRangeTitle,
   localISODate,
@@ -90,7 +91,7 @@ export function Planner() {
           title={formatRangeTitle(view, state.date)}
           view={view}
           onViewChange={(v) => go({ view: v })}
-          onToday={() => go({ date: todayDate })}
+          onToday={() => go({ date: todayDate }, view === 'month' && sameMonth(todayDate, state.date))}
           onPrevious={() => step(-1)}
           onNext={() => step(1)}
         />
@@ -98,7 +99,7 @@ export function Planner() {
         <DemoHint feature="mealPlan" />
 
         <section aria-label={view === 'month' ? 'Monat' : 'Woche'} aria-busy={loading}>
-          {loading && <PlannerSkeleton view={view} />}
+          {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
           {entries.status === 'error' && (
             <ErrorState
               title="Plan konnte nicht geladen werden"
@@ -127,8 +128,14 @@ export function Planner() {
                 <section aria-labelledby="planner-selected-day">
                   <h3 id="planner-selected-day" className="flex items-center gap-2 text-sm font-semibold tabular-nums">
                     {formatDayLabel(selectedDay.date)}
+                    {/* Its own text, so the region's name reads „Mi 16.12., Heute“ (names are built from trimmed parts). */}
                     {selected === today && (
-                      <span className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">Heute</span>
+                      <>
+                        <span className="sr-only">, Heute</span>
+                        <span aria-hidden className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">
+                          Heute
+                        </span>
+                      </>
                     )}
                   </h3>
                   <DayMeals day={selectedDay} groups={groups.data ?? []} />

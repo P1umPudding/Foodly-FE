@@ -1,14 +1,10 @@
 // The month grid's short form of a plan entry: a dot in the recipe's category colour (neutral --cat-dot without a
 // category; a free text or a recipe out of reach neutral muted, issue #666) and the name.
 import { cn } from '@postxl/ui-components'
-import type { MealPlanEntry, UserCategory } from '../../api/protocol'
-import { categoryColorVars } from '../../lib/categoryColor'
+import type { MealPlanEntry, Tag, UserCategory } from '../../api/protocol'
+import { categoryColorVars, firstCategory } from '../../lib/categoryColor'
+import { plainTagText } from '../../lib/tagTokens'
 import { TagText } from '../TagText'
-
-// The colour comes from the user's own categories; the server sends none (spec „Daten je Ansicht“).
-export function firstCategory(categories: UserCategory[], recipeId: number): UserCategory | undefined {
-  return categories.find((c) => c.recipes.includes(recipeId))
-}
 
 export function EntryDot({
   entry,
@@ -33,6 +29,12 @@ export function EntryDot({
       )}
     />
   )
+}
+
+// The entry as plain text, for the month cell's accessible name.
+export function entryText(entry: MealPlanEntry, tags: Record<string, Tag>): string {
+  if (entry.recipe === null) return entry.text ?? ''
+  return entry.recipe.name === null ? 'Kein Zugriff' : plainTagText(entry.recipe.name, tags)
 }
 
 export function EntryName({ entry }: { entry: MealPlanEntry }) {

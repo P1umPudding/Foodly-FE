@@ -59,13 +59,15 @@ describe('MonthGrid', () => {
     renderGrid()
     const grid = screen.getByRole('group', { name: 'Dez. 2026' })
     expect(within(grid).getAllByRole('button')).toHaveLength(35)
-    const busyDay = screen.getByRole('button', { name: 'Mi 16.12., 4 Einträge' })
+    const busyDay = screen.getByRole('button', {
+      name: 'Mi 16.12., 4 Einträge: Pfannkuchen, Essen 2, Essen 3, Essen 4',
+    })
     within(busyDay).getByText('Pfannkuchen')
     within(busyDay).getByText('Essen 2')
     expect(within(busyDay).queryByText('Essen 3')).toBeNull()
     within(busyDay).getByText('+2')
     // Exactly two: no „+0“.
-    const twoDay = screen.getByRole('button', { name: 'Do 17.12., 2 Einträge' })
+    const twoDay = screen.getByRole('button', { name: 'Do 17.12., 2 Einträge: Essen 5, Essen 6' })
     expect(within(twoDay).queryByText(/^\+/)).toBeNull()
     // The recipe's dot takes its category colour, a free text's is neutral.
     const [recipeDot, textDot] = within(busyDay).getAllByTestId('planner-dot')
@@ -75,7 +77,7 @@ describe('MonthGrid', () => {
   })
 
   it('marks today and the selected day and dims the neighbouring months', () => {
-    setViewport(1200)
+    setViewport(390)
     renderGrid()
     const today = screen.getByRole('button', { name: 'Mi 16.12., 4 Einträge' })
     expect(today.getAttribute('aria-current')).toBe('date')
@@ -91,6 +93,7 @@ describe('MonthGrid', () => {
     fireEvent.click(screen.getByText('+2'))
     expect(onSelect).toHaveBeenLastCalledWith(new Date(2026, 11, 16))
     fireEvent.click(screen.getByRole('button', { name: 'Fr 01.01., nichts geplant' }))
+    // Names on the desktop read as plain text, tag tokens included.
     expect(onSelect).toHaveBeenLastCalledWith(new Date(2027, 0, 1))
   })
 

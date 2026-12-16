@@ -3,12 +3,12 @@
 // page shows the selected day's list below the grid. Days of the neighbouring months are dimmed.
 import { cn } from '@postxl/ui-components'
 import type { MealPlanEntry } from '../../api/protocol'
-import { useCategories } from '../../catalog/CatalogProvider'
+import { useCategories, useTags } from '../../catalog/CatalogProvider'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { formatDayLabel, WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
 import type { PlanDay } from '../../planner/grouping'
 import { TriggerButton } from '../TriggerButton'
-import { EntryDot, EntryName } from './EntryDot'
+import { EntryDot, EntryName, entryText } from './EntryDot'
 
 export const MONTH_CELL_ENTRIES = 2
 export const MONTH_CELL_DOTS = 3
@@ -33,6 +33,7 @@ export function MonthGrid({
 }) {
   const desktop = useIsDesktop()
   const categories = useCategories().list
+  const tags = useTags().byId
 
   return (
     <div
@@ -69,8 +70,11 @@ export function MonthGrid({
             {day.date.getDate()}
           </span>
         )
+        const label = `${formatDayLabel(day.date)}, ${countLabel(entries.length)}`
         const shared = {
-          'aria-label': `${formatDayLabel(day.date)}, ${countLabel(entries.length)}`,
+          // On the phone the dots carry no names; the desktop cell's names are read along with the day.
+          'aria-label':
+            desktop && entries.length > 0 ? `${label}: ${entries.map((e) => entryText(e, tags)).join(', ')}` : label,
           'aria-pressed': isSelected,
           'aria-current': isToday ? ('date' as const) : undefined,
           onClick: () => onSelect(day.date),
