@@ -215,7 +215,9 @@ export function renameCachedRecipe(
   return serial(async () => {
     const existing = await offlineGet<CachedRecipe>('recipes', recipeKey(userId, tempId))
     await offlineDelete('recipes', recipeKey(userId, tempId))
-    const recipe = keepLocal && existing ? { ...existing.recipe, id: created.id } : created
+    // The local content stays, but its base is now the server's stamp (#558).
+    const recipe =
+      keepLocal && existing ? { ...existing.recipe, id: created.id, updatedAt: created.updatedAt } : created
     const entry: CachedRecipe = {
       userId,
       recipe,
@@ -224,6 +226,16 @@ export function renameCachedRecipe(
       bytes: await measure(recipe),
     }
     await offlinePut('recipes', recipeKey(userId, recipe.id), entry)
+  })
+}
+
+// An upload went through while later edits still wait: the local content stays, the stamp becomes the server's, so
+// an editor opened from this copy sends the right baseUpdatedAt (#558).
+export function setCachedStamp(userId: number, id: RecipeId, updatedAt: string | null): Promise<void> {
+  return serial(async () => {
+    const key = recipeKey(userId, id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (existing) await offlinePut('recipes', key, { ...existing, recipe: { ...existing.recipe, updatedAt } })
   })
 }
 

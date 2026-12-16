@@ -28,6 +28,11 @@ const RETRYABLE = new Set([401, 408, 429])
 export const isConflictError = (e: unknown): boolean =>
   e instanceof ApiError && e.status >= 400 && e.status < 500 && !RETRYABLE.has(e.status)
 
+// 409 from PUT /recipes/{id} with an outdated baseUpdatedAt (#557, #558). By code: the server's message is English.
+export const isStaleError = (e: unknown): boolean =>
+  e instanceof ApiError && e.status === 409 && e.code === 'STALE_RECIPE'
+export const STALE_RECIPE_TEXT = 'Das Rezept wurde inzwischen an anderer Stelle geändert.'
+
 export const isGoneError = (e: unknown): boolean => e instanceof ApiError && e.status === 404
 
 // For the sync: a cached recipe the server no longer hands out (deleted, or access withdrawn).

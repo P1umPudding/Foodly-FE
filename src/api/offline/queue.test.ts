@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 
 import { ApiError, NetworkError } from '../http'
 import type { CreateRecipe, Recipe } from '../protocol'
 import { cacheRecipe, readCachedRecipe, writeCatalog } from './cache'
+import { STALE_RECIPE_TEXT } from './conflicts'
 import { clearOfflineStore } from './db'
 import {
   dismissConflict,
@@ -10,11 +11,14 @@ import {
   enqueueOp,
   ensureQueueLoaded,
   flushQueue,
+  latestBase,
   nextTempId,
   onQueueEvent,
   onTempIdResolved,
   queueConflicts,
   queueState,
+  recordConflict,
+  rememberStamp,
   resetQueueState,
   resolveRecipeId,
   type QueuedOp,
@@ -406,5 +410,187 @@ describe('flushQueue', () => {
       await run
       expect(queueConflicts()).toEqual([])
     })
+  })
+})
+
+describe('baseUpdatedAt (#558)', () => {
+  const T0 = '2026-12-16T10:00:00.000Z'
+  const T1 = '2026-12-16T10:05:00.000Z'
+  const T2 = '2026-12-16T10:06:00.000Z'
+  const stamped = (id: number, name: string, updatedAt: string) => ({ ...recipe(id, name), updatedAt }) as Recipe
+  const stale = () => new ApiError('recipe was changed in the meantime', 409, 'STALE_RECIPE', true)
+  let sent: [number, string, string | undefined][]
+  let deps: UploadDeps
+  let stamps: string[]
+
+  beforeEach(async () => {
+    await clearOfflineStore()
+    resetQueueState()
+    sent = []
+    stamps = [T1, T2]
+    deps = {
+      createRecipe: vi.fn(async (input: CreateRecipe) => stamped(42, input.name, stamps.shift()!)),
+      updateRecipe: vi.fn(async (id: number, input: CreateRecipe, base?: string) => {
+        sent.push([id, input.name, base])
+        return stamped(id, input.name, stamps.shift()!)
+      }),
+      deleteRecipe: vi.fn(async () => {}),
+      setCategoryRecipes: vi.fn(async () => {}),
+    }
+  })
+
+  // An upload held on the wire until `release` runs.
+  function holdNextUpdate() {
+    let release!: () => void
+    const held = new Promise<void>((r) => {
+      release = r
+    })
+    vi.mocked(deps.updateRecipe).mockImplementationOnce(async (id, input, base) => {
+      await held
+      sent.push([id, input.name, base])
+      return stamped(id, input.name, stamps.shift()!)
+    })
+    return () => release()
+  }
+
+  it('merging edits keeps the oldest base; a merge into a create has none', () => {
+    let ops = enqueueOp([], { kind: 'update', id: 1, input: body('a'), base: T0 })
+    ops = enqueueOp(ops, { kind: 'update', id: 1, input: body('b'), base: T1 })
+    expect(ops).toEqual([{ seq: 1, kind: 'update', id: 1, input: body('b'), base: T0 }])
+
+    ops = enqueueOp([], { kind: 'create', tempId: -1, input: body('neu') })
+    ops = enqueueOp(ops, { kind: 'update', id: -1, input: body('neu 2'), base: T0 })
+    expect(ops).toEqual([{ seq: 1, kind: 'create', tempId: -1, input: body('neu 2') }])
+  })
+
+  it('an update uploads with its base; one without a known updatedAt sends none', async () => {
+    await enqueue(ME, { kind: 'update', id: 1, input: body('a'), base: T0 })
+    await enqueue(ME, { kind: 'update', id: 2, input: body('b') })
+    await flushQueue(ME, deps)
+    expect(sent).toEqual([
+      [1, 'a', T0],
+      [2, 'b', undefined],
+    ])
+  })
+
+  it('after an upload, the next op of the same recipe takes the updatedAt of the answer', async () => {
+    await cacheRecipe(ME, stamped(1, 'a', T0))
+    await enqueue(ME, { kind: 'update', id: 1, input: body('a'), base: T0 })
+    const release = holdNextUpdate()
+    const run = flushQueue(ME, deps)
+    await vi.waitFor(() => expect(deps.updateRecipe).toHaveBeenCalled())
+    // Appended behind the op on the wire, built on the same base.
+    await enqueue(ME, { kind: 'update', id: 1, input: body('b'), base: T0 })
+    release()
+    await run
+    expect(sent).toEqual([
+      [1, 'a', T0],
+      [1, 'b', T1],
+    ])
+    expect(queueConflicts()).toEqual([])
+    expect((await readCachedRecipe(ME, 1))?.updatedAt).toBe(T2)
+  })
+
+  it('the rebased op is stored, and the cached copy gets the server stamp while edits still wait', async () => {
+    await cacheRecipe(ME, stamped(1, 'a', T0))
+    await enqueue(ME, { kind: 'update', id: 1, input: body('a'), base: T0 })
+    const release = holdNextUpdate()
+    const run = flushQueue(ME, deps)
+    await vi.waitFor(() => expect(deps.updateRecipe).toHaveBeenCalled())
+    await enqueue(ME, { kind: 'update', id: 1, input: body('b'), base: T0 })
+    // The second upload fails at the network level: op b stays.
+    vi.mocked(deps.updateRecipe).mockRejectedValueOnce(new NetworkError(new TypeError('offline')))
+    release()
+    await run
+    expect((await readCachedRecipe(ME, 1))?.updatedAt).toBe(T1)
+    expect((await readCachedRecipe(ME, 1))?.name).toBe('a')
+
+    resetQueueState() // a reload: the queue comes back from the store
+    await ensureQueueLoaded(ME)
+    await flushQueue(ME, deps)
+    expect(sent[sent.length - 1]).toEqual([1, 'b', T1])
+  })
+
+  it('an edit after an offline create gets the stamp of the create', async () => {
+    await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
+    let release!: () => void
+    vi.mocked(deps.createRecipe).mockImplementationOnce(async (input) => {
+      await new Promise<void>((r) => {
+        release = r
+      })
+      return stamped(42, input.name, stamps.shift()!)
+    })
+    const run = flushQueue(ME, deps)
+    await vi.waitFor(() => expect(deps.createRecipe).toHaveBeenCalled())
+    await enqueue(ME, { kind: 'update', id: -1, input: body('während') })
+    release()
+    await run
+    expect(sent).toEqual([[42, 'während', T1]])
+  })
+
+  it('an editor still holding an old stamp sends the one of our own later save', async () => {
+    await enqueue(ME, { kind: 'update', id: 1, input: body('a'), base: T0 })
+    await flushQueue(ME, deps)
+    expect(latestBase(1, T0)).toBe(T1)
+    rememberStamp(1, T1, T2)
+    expect(latestBase(1, T0)).toBe(T2)
+    expect(latestBase(1, undefined)).toBeUndefined()
+    expect(latestBase(2, T0)).toBe(T0)
+
+    // Resolved in the queue step: queued with the old stamp, sent with the newest.
+    await enqueue(ME, { kind: 'update', id: 1, input: body('b'), base: T0 })
+    stamps = ['2026-12-16T10:07:00.000Z']
+    await flushQueue(ME, deps)
+    expect(sent[sent.length - 1]).toEqual([1, 'b', T2])
+    resetQueueState()
+    expect(latestBase(1, T0)).toBe(T0)
+  })
+
+  it('a stale edit becomes one conflict entry with the newest edit, and the queue goes on', async () => {
+    await writeCatalog(ME, 'ingredients', [])
+    await cacheRecipe(ME, stamped(1, 'Linsensuppe', T0))
+    await enqueue(ME, { kind: 'update', id: 1, input: body('Linsensuppe scharf'), base: T0 })
+    vi.mocked(deps.updateRecipe).mockImplementationOnce(async () => {
+      // Edited on, behind the op on the wire.
+      await enqueue(ME, { kind: 'update', id: 1, input: body('Linsensuppe sehr scharf'), base: T0 })
+      throw stale()
+    })
+    await enqueue(ME, { kind: 'delete', id: 2 })
+    const events: unknown[] = []
+    onTestFinished(onQueueEvent((e) => events.push(e)))
+
+    await flushQueue(ME, deps)
+    expect(deps.deleteRecipe).toHaveBeenCalledWith(2)
+    expect(deps.updateRecipe).toHaveBeenCalledTimes(1)
+    expect(queueState()).toEqual({ pending: 0, failed: null })
+    expect(queueConflicts()).toEqual([
+      expect.objectContaining({
+        recipeId: 1,
+        name: 'Linsensuppe sehr scharf',
+        message: STALE_RECIPE_TEXT,
+        status: 409,
+      }),
+    ])
+    expect(events.filter((e) => (e as { type: string }).type === 'conflict')).toHaveLength(1)
+    expect(await readCachedRecipe(ME, 1)).toBeUndefined()
+  })
+
+  it('a stale live save is recorded as an entry and announced, the queue untouched', async () => {
+    await cacheRecipe(ME, stamped(1, 'Linsensuppe', T0))
+    await enqueue(ME, { kind: 'delete', id: 2 })
+    const events: unknown[] = []
+    onTestFinished(onQueueEvent((e) => events.push(e)))
+
+    await recordConflict(ME, { kind: 'update', id: 1, input: body('Linsensuppe scharf') }, stale(), 409)
+    expect(queueConflicts()).toEqual([
+      expect.objectContaining({ recipeId: 1, name: 'Linsensuppe scharf', message: STALE_RECIPE_TEXT, status: 409 }),
+    ])
+    expect(events).toEqual([expect.objectContaining({ type: 'conflict', kind: 'update' })])
+    expect(queueState().pending).toBe(1)
+    expect(await readCachedRecipe(ME, 1)).toBeUndefined()
+    // Kept across a reload.
+    resetQueueState()
+    await ensureQueueLoaded(ME)
+    expect(queueConflicts()).toHaveLength(1)
   })
 })

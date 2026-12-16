@@ -176,6 +176,32 @@ describe('mock write timestamps', () => {
     expect(updated.updatedAt).toBe('2026-11-13T10:00:00.000+00:00')
   })
 
+  it('refuses an update built on an outdated updatedAt like the backend (409 STALE_RECIPE, #558)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-13T09:00:00Z'))
+    const created = (await mockRequest('recipes.create', { input })) as Recipe
+    vi.setSystemTime(new Date('2026-11-13T10:00:00Z'))
+
+    // Compared as times: the same instant in another notation passes.
+    const first = (await mockRequest('recipes.update', {
+      id: created.id,
+      input: { ...input, name: 'eins' },
+      baseUpdatedAt: '2026-11-13T09:00:00Z',
+    })) as Recipe
+    expect(first.name).toBe('eins')
+
+    await expect(
+      mockRequest('recipes.update', { id: created.id, input, baseUpdatedAt: created.updatedAt }),
+    ).rejects.toMatchObject({ status: 409, code: 'STALE_RECIPE' })
+    expect(((await mockRequest('recipes.get', { id: created.id })) as Recipe).name).toBe('eins')
+
+    await expect(
+      mockRequest('recipes.update', { id: created.id, input, baseUpdatedAt: 'kaputt' }),
+    ).rejects.toMatchObject({ status: 400 })
+    // Without a base: last write wins.
+    expect(((await mockRequest('recipes.update', { id: created.id, input })) as Recipe).name).toBe('Testrezept')
+  })
+
   it('stamps a copy as new instead of inheriting the original timestamps', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-13T11:00:00Z'))

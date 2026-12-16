@@ -341,3 +341,96 @@ describe('stub data of a recipe created offline (REST, #452)', () => {
     expect(await foodly.listComments(next.id)).toEqual([])
   })
 })
+
+describe('baseUpdatedAt (REST, #558)', () => {
+  const T0 = '2026-12-16T10:00:00.123456+00:00'
+  const T1 = '2026-12-16T10:05:00.000001+00:00'
+  const FOREIGN = '2026-12-16T10:03:00.000000+00:00'
+  let serverStamp: string
+  let bodies: Record<string, unknown>[]
+
+  beforeEach(() => {
+    serverStamp = T0
+    bodies = []
+    const fallback = fetchSpy.getMockImplementation()!
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (!/\/recipes\/5$/.test(url)) return fallback(input, init)
+      if (method === 'GET') return jsonResponse(200, { ...recipe(5), updatedAt: serverStamp })
+      const sent = JSON.parse(String(init!.body)) as { name: string; baseUpdatedAt?: string }
+      bodies.push(sent)
+      if (sent.baseUpdatedAt !== undefined && sent.baseUpdatedAt !== serverStamp)
+        return jsonResponse(409, { error: { code: 'STALE_RECIPE', message: 'recipe was changed in the meantime' } })
+      serverStamp = serverStamp === T0 ? T1 : `${serverStamp}x`
+      return jsonResponse(200, { ...recipe(5, sent.name), updatedAt: serverStamp })
+    })
+  })
+
+  it('sends the base with a live PUT, none when no updatedAt is known', async () => {
+    const foodly = await load()
+    await foodly.updateRecipe(5, body('ohne'))
+    expect(bodies[0]).not.toHaveProperty('baseUpdatedAt')
+    await foodly.updateRecipe(5, body('mit'), { baseUpdatedAt: T1 })
+    expect(bodies[1]).toMatchObject({ baseUpdatedAt: T1 })
+  })
+
+  it('a live PUT on a recipe changed elsewhere becomes a conflict entry, also without offline mode', async () => {
+    const foodly = await load()
+    serverStamp = FOREIGN
+    const events: unknown[] = []
+    onTestFinished(foodly.offline.onQueueEvent((e) => events.push(e)))
+
+    await expect(foodly.updateRecipe(5, body('meins'), { baseUpdatedAt: T0 })).rejects.toMatchObject({
+      status: 409,
+      code: 'STALE_RECIPE',
+    })
+    expect(foodly.offline.conflicts()).toEqual([
+      expect.objectContaining({
+        recipeId: 5,
+        name: 'meins',
+        message: 'Das Rezept wurde inzwischen an anderer Stelle geändert.',
+        status: 409,
+      }),
+    ])
+    expect(events).toEqual([expect.objectContaining({ type: 'conflict', kind: 'update' })])
+  })
+
+  it('offline edited, changed on the server meanwhile: the upload gives a conflict entry and the queue goes on', async () => {
+    enableOffline()
+    const foodly = await load()
+    const loaded = await foodly.getRecipe(5)
+    expect(loaded.updatedAt).toBe(T0)
+
+    online = false
+    // The local answer keeps the server stamp the edit builds on, so the editor carries it on.
+    const local = await foodly.updateRecipe(5, body('offline'), { baseUpdatedAt: T0 })
+    expect(local.updatedAt).toBe(T0)
+    await foodly.deleteRecipe(6)
+    serverStamp = FOREIGN
+
+    online = true
+    await foodly.offline.upload()
+    expect(bodies).toEqual([expect.objectContaining({ name: 'offline', baseUpdatedAt: T0 })])
+    expect(writes).toContain('DELETE /recipes/6')
+    expect(foodly.offline.queueState()).toEqual({ pending: 0, failed: null })
+    expect(foodly.offline.conflicts()).toEqual([
+      expect.objectContaining({ recipeId: 5, message: 'Das Rezept wurde inzwischen an anderer Stelle geändert.' }),
+    ])
+  })
+
+  it('offline edits then back online: the next live save builds on our own upload, not on a conflict', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+    online = false
+    const local = await foodly.updateRecipe(5, body('offline'), { baseUpdatedAt: T0 })
+    online = true
+    await foodly.offline.upload()
+    // The editor still holds T0 from the local answer.
+    const saved = await foodly.updateRecipe(5, body('online'), { baseUpdatedAt: local.updatedAt ?? undefined })
+    expect(bodies.map((b) => b.baseUpdatedAt)).toEqual([T0, T1])
+    expect(saved.name).toBe('online')
+    expect(foodly.offline.conflicts()).toEqual([])
+  })
+})

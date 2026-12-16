@@ -22,7 +22,8 @@ export function toLocalRecipe(
     editors: base?.editors ?? [],
     viewers: base?.viewers ?? [],
     createdAt: base?.createdAt ?? now,
-    updatedAt: now,
+    // Only a stamp the server handed out: it is the base of the next save (#558). Without a copy there is none.
+    updatedAt: base ? base.updatedAt : null,
     myAccessSince: base?.myAccessSince ?? now,
     rating: base?.rating ?? [],
     name: input.name,

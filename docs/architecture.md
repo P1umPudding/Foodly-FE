@@ -48,7 +48,12 @@ werden hier nicht wiederholt.
   401/408/429, `ApiError.status` aus `rest.ts`; #357), wird sie verworfen und als
   Konflikt-Eintrag (`offline/conflicts.ts`, Store `meta`) im Profil gezeigt
   (kopieren/verwerfen, kein Merge); die Warteschlange läuft weiter. Jeder andere
-  Fehler (5xx, abgelaufene Sitzung) hält sie an. Fotos, Kopieren und Kategorien
+  Fehler (5xx, abgelaufene Sitzung) hält sie an. Ein Rezept-PUT trägt den
+  `updatedAt`, auf dem die Änderung aufbaut, als `baseUpdatedAt` (#558); wurde das
+  Rezept inzwischen woanders geändert, antwortet der Server 409 `STALE_RECIPE` und
+  es gibt einen Konflikt-Eintrag, auch online. Lokale Kopien tragen nur
+  Server-Stempel; nach eigenen Uploads geht die Basis auf den neuen Stempel weiter
+  (Warteschlange und `latestBase`). Fotos, Kopieren und Kategorien
   anlegen/ändern/sortieren/löschen sind offline gesperrt; die Bedienelemente sind
   dann deaktiviert mit Hinweis (`useOffline`).
 

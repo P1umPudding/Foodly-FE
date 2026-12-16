@@ -257,6 +257,10 @@ export type CreateRecipe = {
   nutrition?: Nutrition | null
 }
 
+// PUT only (#557): the `updatedAt` the client last got for this recipe. A different one on the server is 409
+// STALE_RECIPE and nothing is written; absent = last write wins.
+export type UpdateRecipe = CreateRecipe & { baseUpdatedAt?: string }
+
 // `ingredients` and `steps` have no serde default server-side — both keys must
 // be present, even when empty.
 export type CreateSection = {
