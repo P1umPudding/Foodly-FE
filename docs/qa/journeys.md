@@ -23,7 +23,7 @@ Befunde sammelt das Issue „Gerätetest Phase 7: Befunde“.
 Spec: `docs/superpowers/specs/2026-12-16-planer-einkauf-design.md`. Gruppenregel und Offline erst nach #673 (echtes Backend statt Stub).
 
 1. **Handy:** Tab „Planer“ → aktuelle Woche, Scroll zu heute → bei „+ Abend“ ein Rezept einplanen → es erscheint → antippen → verschieben auf morgen → löschen.
-2. **Desktop:** Woche → Monat → einen Tag anklicken → Woche mit diesem Tag → zurück zum Monat.
+2. **Desktop:** Woche → Monat → einen Tag anklicken → der Monat bleibt, darunter erscheint die Liste des Tages.
 3. **Gruppenplan:** Filter auf eine Gruppe → ein Rezept einplanen, das nicht mit der Gruppe geteilt ist → Meldung erscheint. Ein geteiltes Rezept → Erfolg. Ein zweiter Nutzer der Gruppe sieht den Eintrag nach Resume bzw. Fokus.
 4. **Rezept-Detail:** „Einplanen“ → Toast → „Ansehen“ öffnet die Woche mit diesem Tag.
 5. **Start:** Mit Einträgen für heute erscheint „Heute geplant“ über „Zuletzt bearbeitet“. Ohne Einträge fehlt der Abschnitt.

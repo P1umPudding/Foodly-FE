@@ -153,7 +153,7 @@ Planer (Designer, 16.12.):
   „+n weitere“, das die Zelle aufklappt. „+“ erscheint bei Hover bzw. ist auf Touch immer da. Heute ist als Pill `bg-sidebar-accent` markiert.
 - Woche am Handy: ein Abschnitt pro Tag mit klebendem Tageskopf (`sticky top-(--site-nav-h)`). Leere Mahlzeiten
   zeigen eine gestrichelte Zeile „+ Frühstück“.
-- Monat: am Desktop höchstens 2 Einträge pro Zelle plus „+n“, ein Klick auf einen Tag öffnet die Woche mit diesem Tag. Am Handy ein kompaktes Raster mit bis zu 3 Punkten pro
+- Monat: am Desktop höchstens 2 Einträge pro Zelle plus „+n“, ein Klick auf einen Tag lässt den Monat stehen und zeigt darunter die Liste des Tages (wie am Handy). Am Handy ein kompaktes Raster mit bis zu 3 Punkten pro
   Tag. Ein Tipp auf einen Tag zeigt dessen Liste darunter.
 - Eintrag:
   - Ein Rezept erscheint mit Kategoriepunkt und Link. Freitext ist eine einfache Zeile.
