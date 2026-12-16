@@ -1,5 +1,5 @@
 // „Profil & Einstellungen“ (mockup `#/profile`): who is signed in (name and picture editable, #576), the theme, the
-// offline settings, the way to the categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4:
+// offline settings, the way to the categories and the glossary; Abmelden sits in the head (#685). The head counts the own recipes (B19, F4:
 // owned ones only, from the search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the
 // app are left out: Timer-Ton, wake-lock (#245). „App installieren“ (browser only) and the version at the foot: #561.
 import { Link } from 'react-router'
@@ -20,7 +20,7 @@ import {
   Card,
   cn,
 } from '@postxl/ui-components'
-import { ChevronRight, Pencil } from 'lucide-react'
+import { ChevronRight, LogOut, Pencil } from 'lucide-react'
 import { foodly } from '../api'
 import { userImageSrc } from '../api/assets'
 import { useMe } from '../catalog/CatalogProvider'
@@ -116,8 +116,6 @@ export function Profile() {
               <span className="flex-1">Abkürzungen & Mengen</span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>
-            <ChangePassword />
-            {foodly.auth.canSignOut && <SignOut />}
           </Card>
         </section>
 
@@ -127,15 +125,19 @@ export function Profile() {
   )
 }
 
-// Name and picture (#576). Needs the server: offline the button stays (aria-disabled, so focus can return to it when the
-// dialog closes) with the reason next to it.
+// Name and picture (#576), and from its dialog on to „Passwort ändern“ (#579, #685); Abmelden beside it. Needs the server:
+// offline the button stays (aria-disabled, so focus can return to it when the dialog closes) with the reason next to
+// it.
 function EditProfile({ me }: { me: User }) {
   const offline = useOffline()
   const offlineHintId = useId()
   const button = useRef<HTMLButtonElement>(null)
   const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
+  const [password, setPassword] = useState<{ open: boolean; key: number } | null>(null)
+  // Set while the edit dialog hands over to the password one: its close must not pull the focus to „Bearbeiten“.
+  const toPassword = useRef(false)
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
+    <div className="flex shrink-0 flex-col items-end gap-1.5">
       <TriggerButton
         ref={button}
         variant="outline"
@@ -155,6 +157,7 @@ function EditProfile({ me }: { me: User }) {
           Bearbeiten ist offline nicht möglich.
         </p>
       )}
+      {foodly.auth.canSignOut && <SignOut />}
       {dialog && (
         <ProfileEditDialog
           key={dialog.key}
@@ -163,47 +166,21 @@ function EditProfile({ me }: { me: User }) {
           onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
-            button.current?.focus()
+            if (toPassword.current) toPassword.current = false
+            else button.current?.focus()
+          }}
+          onChangePassword={() => {
+            toPassword.current = true
+            setDialog((d) => (d ? { ...d, open: false } : d))
+            setPassword((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
           }}
         />
       )}
-    </div>
-  )
-}
-
-// #579. Like „Bearbeiten“: offline the row stays (aria-disabled, focus can return to it) with the reason under it.
-function ChangePassword() {
-  const offline = useOffline()
-  const offlineHintId = useId()
-  const button = useRef<HTMLButtonElement>(null)
-  const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
-  return (
-    <div className={cn(ROW_DIVIDER, 'flex flex-col')}>
-      <TriggerButton
-        ref={button}
-        variant="ghost"
-        className={cn(
-          ROW,
-          'h-auto w-full justify-start text-base font-medium hover:bg-hover dark:hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
-        )}
-        aria-disabled={offline || undefined}
-        aria-describedby={offline ? offlineHintId : undefined}
-        onClick={() => {
-          if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
-        }}
-      >
-        Passwort ändern
-      </TriggerButton>
-      {offline && (
-        <p id={offlineHintId} className="-mt-1.5 px-3 pb-3 text-xs text-muted-foreground">
-          Passwort ändern ist offline nicht möglich.
-        </p>
-      )}
-      {dialog && (
+      {password && (
         <ChangePasswordDialog
-          key={dialog.key}
-          open={dialog.open}
-          onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
+          key={password.key}
+          open={password.open}
+          onClose={() => setPassword((d) => (d ? { ...d, open: false } : d))}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             button.current?.focus()
@@ -220,8 +197,8 @@ function recipeCountText(count: number): string {
 }
 
 // No confirm, no toast: the guard takes over to /login at once (design spec „Abmelden“). The one exception: offline
-// changes still waiting for upload, which signing out deletes from this device. text-base: the Button's own text-sm
-// would sit smaller than the link row above it.
+// changes still waiting for upload, which signing out deletes from this device. Sits under „Bearbeiten“ in the head
+// (#685), same size.
 function SignOut() {
   const { pending } = useOfflineQueue()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -229,13 +206,12 @@ function SignOut() {
   return (
     <>
       <Button
-        variant="ghost"
-        className={cn(
-          ROW,
-          'h-auto w-full justify-start text-base font-medium text-destructive hover:bg-transparent hover:text-destructive dark:hover:bg-transparent',
-        )}
+        variant="outline"
+        size="sm"
+        className="gap-1.5 touch:h-10 text-destructive hover:text-destructive"
         onClick={() => (pending > 0 ? setConfirmOpen(true) : signOut())}
       >
+        <LogOut aria-hidden className="size-4" />
         Abmelden
       </Button>
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

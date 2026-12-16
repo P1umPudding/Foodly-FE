@@ -159,8 +159,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   **kein Avatar** (Unterseiten haben links den Zurück-Pfeil).
   Der Profil-Tab (Handy) bzw. der Profil-Eintrag unten in der Seitenleiste führt zur Profilseite `/profile` (#245):
   Kopf mit Avatar und Name (ohne Rezeptzahl bis B19), „Darstellung“ mit Segment „Design“ (Hell/Dunkel/System),
-  „Kategorien ›“, „Passwort ändern“ (Dialog bzw. Bottom-Sheet mit aktuellem und zweimal neuem Passwort, offline
-  deaktiviert, #579) und „Abmelden“ in Rot (nur REST). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
+  „Kategorien ›“. Im Kopf neben „Bearbeiten“ steht „Abmelden“ als Outline-Button in Rot (nur REST, #685);
+  „Passwort ändern…“ ist eine Zeile im Bearbeiten-Dialog (gesperrt bei ungespeicherten Änderungen, „Erst speichern
+  oder verwerfen“) und öffnet den Passwort-Dialog bzw. das Bottom-Sheet (#579). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
   `/profile` ist eine Hauptseite (kein Zurück-Pfeil, Handy-Titel „Profil“);
   Elternseite von `/categories` und `/glossary` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
 - **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`) und Gruppen (`/groups`,

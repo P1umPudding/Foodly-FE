@@ -276,3 +276,22 @@ it(
   },
   SLOW,
 )
+
+it(
+  'offers Passwort ändern… only while nothing is edited: unsaved changes block it with a hint (#685)',
+  async () => {
+    await renderPage()
+    const dialog = await openDialog()
+    const row = dialog.getByRole('button', { name: 'Passwort ändern…' })
+    expect(row.getAttribute('aria-disabled')).toBeNull()
+    expect(dialog.queryByText('Erst speichern oder verwerfen')).toBeNull()
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Kolja K.' } })
+    expect(row.getAttribute('aria-disabled')).toBe('true')
+    expect(description(row)).toBe('Erst speichern oder verwerfen')
+    fireEvent.click(row)
+    expect(screen.getByRole('dialog', { name: 'Profil bearbeiten' })).toBeTruthy()
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Kolja' } })
+    expect(row.getAttribute('aria-disabled')).toBeNull()
+  },
+  SLOW,
+)
