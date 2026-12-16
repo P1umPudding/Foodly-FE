@@ -136,7 +136,7 @@ There's no server code and no secrets in the repo.
   `useUserLookup(id)` also says when a lookup settled without a user, `unknown`).
   `src/list/` — recipe-list state (filters, sort, search, URL, persistence).
   `src/editor/` — recipe-editor draft + autosave (`tagField.ts`: a tag created in a recipe text joins the recipe's
-  tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`). `src/timers/` —
+  tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —
   cooking timers per user.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
