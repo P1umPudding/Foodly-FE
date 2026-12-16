@@ -5,6 +5,7 @@ import { Rating } from './Rating'
 import { foodly } from '../../api'
 import type { Recipe } from '../../api/protocol'
 import { setViewport } from '../../test/viewport'
+import { drag, stubSliderPointer } from '../../test/slider'
 
 const currentUser = vi.hoisted(() => ({ id: 1 as number | null }))
 vi.mock('../../api', () => ({ foodly: { setMyRating: vi.fn(), clearMyRating: vi.fn() } }))
@@ -39,10 +40,30 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
   }
 }
 
+beforeEach(stubSliderPointer)
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.clearAllMocks()
   currentUser.id = 1
 })
+
+// stubSliderPointer makes the track 180 px wide: 1–5 stars map to 0–180, so 45 px per star.
+const x = (stars: number) => (stars - 1) * 45
+const thumb = () => screen.getByRole('slider')
+const sliderRoot = () => document.querySelector<HTMLElement>('[data-slot=slider]')!
+
+function Stateful({ initial, onChange }: { initial: Recipe; onChange?: (r: Recipe) => void }) {
+  const [current, setCurrent] = useState(initial)
+  return (
+    <Rating
+      recipe={current}
+      onChange={(r) => {
+        onChange?.(r)
+        setCurrent(r)
+      }}
+    />
+  )
+}
 
 function open(r: Recipe, onChange = vi.fn()) {
   render(<Rating recipe={r} onChange={onChange} />)
@@ -56,48 +77,240 @@ describe('Rating', () => {
     expect(screen.getByText('Bewerten')).toBeTruthy()
   })
 
-  it('sets the own rating and hands the updated recipe back', async () => {
-    const updated = recipe({ rating: [{ user: 1, rating: 4 }] })
+  it('shows the value while dragging and saves once, on release', async () => {
+    const updated = recipe({ rating: [{ user: 1, rating: 4.25 }] })
     vi.mocked(foodly.setMyRating).mockResolvedValue(updated)
-    const onChange = open(recipe())
+    const onChange = open(recipe({ rating: [{ user: 1, rating: 2 }] }))
+    await screen.findByText('Deine Bewertung')
 
-    fireEvent.click(await screen.findByRole('button', { name: '4 von 5' }))
-    expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4)
+    fireEvent.pointerDown(sliderRoot(), { pointerId: 1, clientX: x(3), button: 0 })
+    fireEvent.pointerMove(sliderRoot(), { pointerId: 1, clientX: x(4.25) })
+    expect(screen.getByText('4,25')).toBeTruthy()
+    expect(thumb().getAttribute('aria-valuetext')).toBe('4,25 von 5 Sternen')
+    expect(foodly.setMyRating).not.toHaveBeenCalled()
+
+    fireEvent.pointerUp(sliderRoot(), { pointerId: 1, clientX: x(4.25) })
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenCalledTimes(1))
+    expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4.25)
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(updated))
     // Ratings are stored on the server now (#476): no demo hint.
     expect(screen.queryByText(/^Demo:/)).toBeNull()
   })
 
-  it('fills the stars once the parent passes the updated recipe back', async () => {
-    vi.mocked(foodly.setMyRating).mockResolvedValue(recipe({ rating: [{ user: 1, rating: 4 }] }))
-    function Stateful() {
-      const [current, setCurrent] = useState(recipe())
-      return <Rating recipe={current} onChange={setCurrent} />
-    }
-    render(<Stateful />)
-    fireEvent.click(screen.getByRole('button', { name: 'Bewerten' }))
-    fireEvent.click(await screen.findByRole('button', { name: '4 von 5' }))
-
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '4 von 5' }).getAttribute('aria-pressed')).toBe('true'),
-    )
-    expect((screen.getByRole('button', { name: 'Entfernen' }) as HTMLButtonElement).disabled).toBe(false)
+  it('snaps a drag to quarter stars', async () => {
+    vi.mocked(foodly.setMyRating).mockResolvedValue(recipe())
+    open(recipe({ rating: [{ user: 1, rating: 2 }] }))
+    await screen.findByText('Deine Bewertung')
+    drag(sliderRoot(), x(3), x(3.6))
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenCalledWith(5, 3.5))
   })
 
-  it('keeps Entfernen disabled while unrated', async () => {
+  it('steps by a quarter with the arrow keys, Home and End jump to 1 and 5', async () => {
+    vi.mocked(foodly.setMyRating).mockImplementation(async (_id, rating) => recipe({ rating: [{ user: 1, rating }] }))
+    render(<Stateful initial={recipe({ rating: [{ user: 1, rating: 4 }] })} />)
+    fireEvent.click(screen.getByRole('button', { name: /von 5/ }))
+    await screen.findByText('Deine Bewertung')
+
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenLastCalledWith(5, 4.25))
+    fireEvent.keyDown(thumb(), { key: 'ArrowLeft' })
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenLastCalledWith(5, 4))
+    fireEvent.keyDown(thumb(), { key: 'Home' })
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenLastCalledWith(5, 1))
+    fireEvent.keyDown(thumb(), { key: 'End' })
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenLastCalledWith(5, 5))
+    expect(foodly.setMyRating).toHaveBeenCalledTimes(4)
+    await waitFor(() => expect(thumb().getAttribute('aria-valuetext')).toBe('5,0 von 5 Sternen'))
+  })
+
+  it('saves fast steps in order, one after another', async () => {
+    const resolvers: (() => void)[] = []
+    vi.mocked(foodly.setMyRating).mockImplementation(
+      (_id, rating) =>
+        new Promise((resolve) => resolvers.push(() => resolve(recipe({ rating: [{ user: 1, rating }] })))),
+    )
+    const onChange = vi.fn()
+    render(<Stateful initial={recipe({ rating: [{ user: 1, rating: 4 }] })} onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: /von 5/ }))
+    await screen.findByText('Deine Bewertung')
+
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    // The slider stays usable (a disabled thumb would lose focus) and shows the newest value.
+    expect(thumb().hasAttribute('data-disabled')).toBe(false)
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.5')
+    await waitFor(() => expect(resolvers).toHaveLength(1))
+    resolvers[0]()
+    await waitFor(() => expect(resolvers).toHaveLength(2))
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.5')
+    resolvers[1]()
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(foodly.setMyRating).mock.calls.map(([, r]) => r)).toEqual([4.25, 4.5])
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.5')
+  })
+
+  it('keeps the newest value while an older save of the same value lands (4 → 4,25 → 4 → 4,25)', async () => {
+    const resolvers: (() => void)[] = []
+    vi.mocked(foodly.setMyRating).mockImplementation(
+      (_id, rating) =>
+        new Promise((resolve) => resolvers.push(() => resolve(recipe({ rating: [{ user: 1, rating }] })))),
+    )
+    render(<Stateful initial={recipe({ rating: [{ user: 1, rating: 4 }] })} />)
+    fireEvent.click(screen.getByRole('button', { name: /von 5/ }))
+    await screen.findByText('Deine Bewertung')
+
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    fireEvent.keyDown(thumb(), { key: 'ArrowLeft' })
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    await waitFor(() => expect(resolvers).toHaveLength(1))
+    resolvers[0]()
+    await waitFor(() => expect(resolvers).toHaveLength(2))
+    resolvers[1]()
+    await waitFor(() => expect(resolvers).toHaveLength(3))
+    // Save 2 handed back 4, but the newest input is still 4,25.
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.25')
+    resolvers[2]()
+    await waitFor(() => expect(vi.mocked(foodly.setMyRating)).toHaveBeenCalledTimes(3))
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4.25')
+  })
+
+  it('follows the recipe again after a drag back to the start', async () => {
+    const { rerender } = render(<Rating recipe={recipe({ rating: [{ user: 1, rating: 3 }] })} />)
+    fireEvent.click(screen.getByRole('button', { name: /von 5/ }))
+    await screen.findByText('Deine Bewertung')
+    drag(sliderRoot(), x(3), x(4), x(3))
+    expect(foodly.setMyRating).not.toHaveBeenCalled()
+    rerender(<Rating recipe={recipe({ rating: [{ user: 1, rating: 2.5 }] })} />)
+    expect(thumb().getAttribute('aria-valuenow')).toBe('2.5')
+  })
+
+  it('vibrates on each step', async () => {
+    const vibrate = vi.fn(() => true)
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    vi.mocked(foodly.setMyRating).mockResolvedValue(recipe())
+    open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    await screen.findByText('Deine Bewertung')
+    fireEvent.pointerDown(sliderRoot(), { pointerId: 1, clientX: x(3.25), button: 0 })
+    fireEvent.pointerMove(sliderRoot(), { pointerId: 1, clientX: x(3.5) })
+    fireEvent.pointerMove(sliderRoot(), { pointerId: 1, clientX: x(3.5) })
+    expect(vibrate).toHaveBeenCalledTimes(2)
+    expect(vibrate).toHaveBeenCalledWith(5)
+    delete (navigator as { vibrate?: unknown }).vibrate
+  })
+
+  it('rings the slider box on keyboard focus, rated or not', async () => {
+    open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    await screen.findByText('Deine Bewertung')
+    expect(sliderRoot().parentElement!.className.split(/\s+/)).toContain('has-[[role=slider]:focus-visible]:ring-[3px]')
+  })
+
+  it('starts empty while unrated, and the first tap sets the value', async () => {
+    vi.mocked(foodly.setMyRating).mockResolvedValue(recipe({ rating: [{ user: 1, rating: 1 }] }))
     open(recipe())
-    expect(((await screen.findByRole('button', { name: 'Entfernen' })) as HTMLButtonElement).disabled).toBe(true)
+    const panel = await screen.findByRole('dialog')
+    expect(within(panel).getByText('Bewerten')).toBeTruthy()
+    expect(thumb().getAttribute('aria-valuetext')).toBe('Nicht bewertet')
+    // Even a tap at the far left, on 1, is a change from „no rating“.
+    drag(sliderRoot(), x(1))
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenCalledWith(5, 1))
+  })
+
+  it('sets a first rating from the keyboard', async () => {
+    vi.mocked(foodly.setMyRating).mockResolvedValue(recipe({ rating: [{ user: 1, rating: 1 }] }))
+    open(recipe())
+    await screen.findByText('Deine Bewertung')
+    fireEvent.keyDown(thumb(), { key: 'Home' })
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenCalledWith(5, 1))
+  })
+
+  it('names the thumb after the label', async () => {
+    open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    expect(await screen.findByRole('slider', { name: 'Deine Bewertung' })).toBeTruthy()
   })
 
   it('removes the own rating', async () => {
     const cleared = recipe()
     vi.mocked(foodly.clearMyRating).mockResolvedValue(cleared)
-    const onChange = open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    const onChange = open(recipe({ rating: [{ user: 1, rating: 3.75 }] }))
 
-    expect((await screen.findByRole('button', { name: '3 von 5' })).getAttribute('aria-pressed')).toBe('true')
+    expect((await screen.findByRole('slider')).getAttribute('aria-valuenow')).toBe('3.75')
     fireEvent.click(screen.getByRole('button', { name: 'Entfernen' }))
-    expect(foodly.clearMyRating).toHaveBeenCalledWith(5)
+    await waitFor(() => expect(foodly.clearMyRating).toHaveBeenCalledWith(5))
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(cleared))
+  })
+
+  it('disables the slider while the current user is unknown', async () => {
+    currentUser.id = null
+    open(recipe())
+    expect((await screen.findByRole('slider')).hasAttribute('data-disabled')).toBe(true)
+  })
+
+  it('shows a failed write inline and falls back to the saved value', async () => {
+    vi.mocked(foodly.setMyRating).mockRejectedValue(new Error('kaputt'))
+    open(recipe({ rating: [{ user: 1, rating: 2 }] }))
+    await screen.findByText('Deine Bewertung')
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    expect((await screen.findByRole('alert')).textContent).toBe('kaputt')
+    expect(thumb().getAttribute('aria-valuenow')).toBe('2')
+  })
+
+  it.each([
+    ['an Error without message', new Error('')],
+    ['a non-Error rejection', { status: 500 }],
+  ])('announces a fallback for %s', async (_name, reason) => {
+    vi.mocked(foodly.setMyRating).mockRejectedValue(reason)
+    open(recipe({ rating: [{ user: 1, rating: 2 }] }))
+    await screen.findByText('Deine Bewertung')
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    expect((await screen.findByRole('alert')).textContent).toBe('Bewertung konnte nicht gespeichert werden')
+  })
+
+  it('keeps average and raters in collaborative mode next to the editable row', async () => {
+    open(
+      recipe({
+        editors: [2],
+        rating: [
+          { user: 1, rating: 4 },
+          { user: 2, rating: 2 },
+        ],
+      }),
+    )
+    expect(await screen.findByText('Durchschnitt')).toBeTruthy()
+    expect(screen.getByText('Deine Bewertung')).toBeTruthy()
+    expect(screen.getByText('User 2')).toBeTruthy()
+    expect(thumb().getAttribute('aria-valuenow')).toBe('4')
+  })
+
+  it('shows quarter ratings with two decimals and the average with one', async () => {
+    open(
+      recipe({
+        editors: [2],
+        rating: [
+          { user: 1, rating: 4.25 },
+          { user: 2, rating: 4.5 },
+        ],
+      }),
+    )
+    const panel = await screen.findByRole('dialog')
+    // Average 4.375 is rounded to 4.4 by averageRating.
+    expect(within(panel).getAllByText('4,4').length).toBeGreaterThan(0)
+    expect(within(panel).getAllByText('4,25').length).toBe(2)
+    expect(within(panel).getByText('4,5')).toBeTruthy()
+  })
+
+  it('gives the slider a 40 px track area and colours the range like the stars', async () => {
+    open(recipe({ rating: [{ user: 1, rating: 3 }] }))
+    await screen.findByText('Deine Bewertung')
+    expect(sliderRoot().classList.contains('h-10')).toBe(true)
+    const box = sliderRoot().parentElement!.className.split(/\s+/)
+    expect(box).toEqual(
+      expect.arrayContaining(['[&_[data-slot=slider-range]]:bg-star', '[&_[role=slider]]:touch:after:-inset-3']),
+    )
+  })
+
+  it('keeps Entfernen disabled while unrated', async () => {
+    open(recipe())
+    expect(((await screen.findByRole('button', { name: 'Entfernen' })) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('shows a failed removal inline', async () => {
@@ -108,19 +321,6 @@ describe('Rating', () => {
     await waitFor(() =>
       expect((screen.getByRole('button', { name: 'Entfernen' }) as HTMLButtonElement).disabled).toBe(false),
     )
-  })
-
-  it('disables the stars while a write is in flight', async () => {
-    vi.mocked(foodly.setMyRating).mockReturnValue(new Promise(() => {}))
-    open(recipe())
-    fireEvent.click(await screen.findByRole('button', { name: '4 von 5' }))
-    expect((screen.getByRole('button', { name: '5 von 5' }) as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it('disables the stars while the current user is unknown', async () => {
-    currentUser.id = null
-    open(recipe())
-    expect(((await screen.findByRole('button', { name: '4 von 5' })) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('labels the trigger with the current value', () => {
@@ -155,39 +355,6 @@ describe('Rating', () => {
     expect(trigger.textContent).toBe('Bewerten')
   })
 
-  it('shows a failed write inline', async () => {
-    vi.mocked(foodly.setMyRating).mockRejectedValue(new Error('kaputt'))
-    open(recipe())
-    fireEvent.click(await screen.findByRole('button', { name: '2 von 5' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('kaputt')
-  })
-
-  it.each([
-    ['an Error without message', new Error('')],
-    ['a non-Error rejection', { status: 500 }],
-  ])('announces a fallback for %s', async (_name, reason) => {
-    vi.mocked(foodly.setMyRating).mockRejectedValue(reason)
-    open(recipe())
-    fireEvent.click(await screen.findByRole('button', { name: '2 von 5' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Bewertung konnte nicht gespeichert werden')
-  })
-
-  it('keeps average and raters in collaborative mode next to the editable row', async () => {
-    open(
-      recipe({
-        editors: [2],
-        rating: [
-          { user: 1, rating: 4 },
-          { user: 2, rating: 2 },
-        ],
-      }),
-    )
-    expect(await screen.findByText('Durchschnitt')).toBeTruthy()
-    expect(screen.getByText('Deine Bewertung')).toBeTruthy()
-    expect(screen.getByText('User 2')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '4 von 5' }).getAttribute('aria-pressed')).toBe('true')
-  })
-
   it('shows average and rater values with a decimal comma', async () => {
     open(
       recipe({
@@ -198,10 +365,10 @@ describe('Rating', () => {
         ],
       }),
     )
-    // The trigger shows the average too; check the popover's own rows.
+    // The trigger shows the average too; check the popover's own rows (the own rating sits on the slider).
     const panel = await screen.findByRole('dialog')
     expect(within(panel).getByText('4,5')).toBeTruthy()
-    expect(within(panel).getByText('4,0')).toBeTruthy()
+    expect(within(panel).getAllByText('4,0')).toHaveLength(2)
     expect(within(panel).getByText('5,0')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/\d\.\d/)
   })
@@ -234,16 +401,6 @@ describe('Rating', () => {
     const panel = await screen.findByRole('dialog', { name: 'Bewertung' })
     expect(panel.getAttribute('data-slot')).toBe('popover-content')
   })
-
-  it('opens a popover with the compact stars on desktop', async () => {
-    open(recipe())
-    const panel = await screen.findByRole('dialog')
-    expect(panel.getAttribute('data-slot')).toBe('popover-content')
-    for (const star of screen.getAllByRole('button', { name: /^\d von 5$/ })) {
-      expect(star.className).toContain('size-7.5')
-      expect(star.className).not.toContain('size-10')
-    }
-  })
 })
 
 describe('Rating on a phone', () => {
@@ -274,32 +431,12 @@ describe('Rating on a phone', () => {
     expect((await screen.findByRole('dialog')).getAttribute('data-slot')).toBe('popover-content')
   })
 
-  it('shows a failed write inside the sheet', async () => {
-    vi.mocked(foodly.setMyRating).mockRejectedValue(new Error('kaputt'))
-    open(recipe())
-    const sheet = await screen.findByRole('dialog', { name: 'Bewertung' })
-    fireEvent.click(within(sheet).getByRole('button', { name: '2 von 5' }))
-    expect(await within(sheet).findByText('kaputt')).toBeTruthy()
-  })
-
   it('keeps the tap-target classes on the sheet trigger', () => {
     // A different trigger component than on desktop (SheetTrigger), and the rated label.
     render(<Rating recipe={recipe({ rating: [{ user: 1, rating: 4 }] })} />)
     const trigger = screen.getByRole('button', { name: /Bewert/ })
     expect(trigger.classList.contains('phone:min-h-10')).toBe(true)
     expect(trigger.classList.contains('phone:-my-2')).toBe(true)
-  })
-
-  it('gives the stars a 40 px tap target', async () => {
-    open(recipe())
-    const sheet = await screen.findByRole('dialog', { name: 'Bewertung' })
-    const stars = within(sheet).getAllByRole('button', { name: /^\d von 5$/ })
-    expect(stars).toHaveLength(5)
-    for (const star of stars) {
-      expect(star.className).toContain('size-10')
-      expect(star.className).not.toContain('size-9')
-    }
-    expect(within(sheet).getByRole('button', { name: 'Entfernen' }).className).toContain('h-10')
   })
 
   it('closes the sheet and keeps the trigger when the viewport grows to desktop', async () => {
@@ -313,17 +450,23 @@ describe('Rating on a phone', () => {
     expect((await screen.findByRole('dialog')).getAttribute('data-slot')).toBe('popover-content')
   })
 
-  it('rates from the sheet', async () => {
-    const updated = recipe({ rating: [{ user: 1, rating: 4 }] })
+  it('rates from the sheet, with a 40 px Entfernen', async () => {
+    const updated = recipe({ rating: [{ user: 1, rating: 4.75 }] })
     vi.mocked(foodly.setMyRating).mockResolvedValue(updated)
     const onChange = open(recipe())
-
     const sheet = await screen.findByRole('dialog', { name: 'Bewertung' })
-    fireEvent.click(within(sheet).getByRole('button', { name: '4 von 5' }))
-    expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4)
+    drag(sliderRoot(), x(2), x(4.75))
+    await waitFor(() => expect(foodly.setMyRating).toHaveBeenCalledWith(5, 4.75))
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(updated))
-    expect(within(sheet).getByRole('button', { name: 'Entfernen' })).toBeTruthy()
-    expect(within(sheet).queryByText(/^Demo:/)).toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Entfernen' }).className).toContain('h-10')
+  })
+
+  it('shows a failed write inside the sheet', async () => {
+    vi.mocked(foodly.setMyRating).mockRejectedValue(new Error('kaputt'))
+    open(recipe())
+    const sheet = await screen.findByRole('dialog', { name: 'Bewertung' })
+    drag(sliderRoot(), x(2))
+    expect(await within(sheet).findByText('kaputt')).toBeTruthy()
   })
 
   it('shows the shared collaborative content in the sheet', async () => {

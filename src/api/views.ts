@@ -45,11 +45,11 @@ export function averageRating(recipe: Recipe): number | null {
   return Math.round((sum / ratings.length) * 10) / 10
 }
 
-// Whole stars only; shared by the mock responder and the REST stub so both
+// Quarter stars 1–5 (#534, the backend's rule); shared by the mock responder and setMyRating so both
 // reject the same inputs.
 export function assertRating(rating: number): void {
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5)
-    throw new Error('Bewertung muss eine ganze Zahl von 1 bis 5 sein')
+  if (!Number.isInteger(rating * 4) || rating < 1 || rating > 5)
+    throw new Error('Bewertung muss zwischen 1 und 5 liegen, in Viertelschritten')
 }
 
 // The rating visible to the current user, accounting for collaboration mode.
@@ -63,7 +63,14 @@ export function visibleRating(recipe: Recipe, currentUserId: UserId | null): num
 }
 
 // Fixed German notation (design.md §8); no Intl, locale switching is a non-goal.
+// A single rating: one or two decimals („4,0“, „4,25“). Averages are already rounded to one decimal by
+// averageRating, so a value that may be either can use this too.
 export function formatRating(value: number): string {
+  const fixed = value.toFixed(2)
+  return (fixed.endsWith('0') ? fixed.slice(0, -1) : fixed).replace('.', ',')
+}
+
+export function formatAverageRating(value: number): string {
   return value.toFixed(1).replace('.', ',')
 }
 

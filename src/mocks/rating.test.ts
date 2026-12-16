@@ -27,9 +27,14 @@ describe('mock ratings', () => {
     expect(out.rating).toEqual(others)
   })
 
-  it('rejects ratings outside whole 1–5 stars', async () => {
+  it('rejects ratings outside quarter stars 1–5', async () => {
     await expect(mockRequest('ratings.set', { id: target.id, rating: 0 })).rejects.toThrow()
-    await expect(mockRequest('ratings.set', { id: target.id, rating: 4.5 })).rejects.toThrow()
+    await expect(mockRequest('ratings.set', { id: target.id, rating: 0.75 })).rejects.toThrow()
+    await expect(mockRequest('ratings.set', { id: target.id, rating: 4.3 })).rejects.toThrow()
+  })
+
+  it('accepts quarter stars', async () => {
+    await expect(mockRequest('ratings.set', { id: target.id, rating: 4.25 })).resolves.toBeTruthy()
   })
 
   it('rejects unknown recipes', async () => {

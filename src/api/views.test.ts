@@ -4,6 +4,7 @@ import {
   collaborationState,
   visibleRating,
   formatRating,
+  formatAverageRating,
   canViewRecipe,
   scaleAmount,
   isScalableAmount,
@@ -254,15 +255,27 @@ describe('visibleRating', () => {
 })
 
 describe('formatRating', () => {
-  it('always shows one decimal with a comma', () => {
-    expect(formatRating(4.5)).toBe('4,5')
+  it('shows one or two decimals with a comma for single ratings', () => {
     expect(formatRating(4)).toBe('4,0')
-    expect(formatRating(0)).toBe('0,0')
+    expect(formatRating(4.25)).toBe('4,25')
+    expect(formatRating(4.5)).toBe('4,5')
+    expect(formatRating(4.75)).toBe('4,75')
+    expect(formatRating(1)).toBe('1,0')
     expect(formatRating(5)).toBe('5,0')
+    expect(formatRating(0)).toBe('0,0')
   })
 
-  it('rounds raw values to one decimal', () => {
-    expect(formatRating(3.6666)).toBe('3,7')
+  it('keeps an average rounded by averageRating at one decimal', () => {
+    expect(formatRating(4.3)).toBe('4,3')
+  })
+})
+
+describe('formatAverageRating', () => {
+  it('always shows one decimal with a comma', () => {
+    expect(formatAverageRating(4.3)).toBe('4,3')
+    expect(formatAverageRating(4)).toBe('4,0')
+    expect(formatAverageRating(4.25)).toBe('4,3')
+    expect(formatAverageRating(3.6666)).toBe('3,7')
   })
 })
 
