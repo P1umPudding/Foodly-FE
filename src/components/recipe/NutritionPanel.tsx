@@ -1,4 +1,5 @@
 import { NUTRIENT_LABELS, formatNutrient, nutritionView } from '../../nutrition/compute'
+import { useIngredients } from '../../catalog/CatalogProvider'
 import type { Recipe } from '../../api/protocol'
 
 export function NutritionPanel({
@@ -8,7 +9,9 @@ export function NutritionPanel({
   recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'>
   factor: number
 }) {
-  const view = nutritionView(recipe, factor)
+  const { byId } = useIngredients()
+  const view = nutritionView(recipe, factor, byId)
+  const approx = view.source === 'computed'
   const nothing = view.source === 'computed' && view.counted === 0
 
   return (
@@ -33,9 +36,11 @@ export function NutritionPanel({
                   {NUTRIENT_LABELS[key]}
                 </th>
                 {view.perPortion && (
-                  <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.perPortion[key] ?? 0)}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {formatNutrient(key, view.perPortion[key] ?? 0, approx)}
+                  </td>
                 )}
-                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0)}</td>
+                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0, approx)}</td>
               </tr>
             ))}
           </tbody>

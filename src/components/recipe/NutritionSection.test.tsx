@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { NutritionSection } from './NutritionSection'
 import type { Recipe } from '../../api/protocol'
+
+vi.mock('../../catalog/CatalogProvider', async () => {
+  const { ingredient } = await import('../../test/ingredients')
+  const nutrition = { kcal: 348, fat: 1, carbs: 72, sugar: 0.7, protein: 10, fiber: 4, salt: 0 }
+  return { useIngredients: () => ({ byId: { 1: ingredient(1, 'Mehl', { nutritionPer100g: nutrition }) } }) }
+})
 
 const ingredient = (id: number, name: string, amount: string | null, unit: string | null) => ({
   id,
@@ -34,9 +40,9 @@ describe('NutritionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
 
     expect(await screen.findByText('pro Portion')).toBeTruthy()
-    // 200 g Mehl = 696 kcal for 2 portions, from the real src/nutrition/nutrients.json (348 kcal per 100 g).
-    expect(screen.getByText('348 kcal')).toBeTruthy()
-    expect(screen.getByText('696 kcal')).toBeTruthy()
+    // 200 g Mehl = 696 kcal for 2 portions (348 kcal per 100 g in the catalog); computed values carry "≈".
+    expect(screen.getByText('≈ 348 kcal')).toBeTruthy()
+    expect(screen.getByText('≈ 696 kcal')).toBeTruthy()
     expect(screen.getByText(/Ohne 1 Zutat berechnet: Vanillezucker/)).toBeTruthy()
   })
 

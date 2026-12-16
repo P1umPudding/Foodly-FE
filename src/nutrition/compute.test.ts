@@ -1,12 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { computeNutrition, formatNutrient, gramsOf, findNutrients, nutritionView } from './compute'
+import { computeNutrition, formatNutrient, nutritionView, type CatalogById } from './compute'
+import { ingredient } from '../test/ingredients'
 import type { Recipe, RecipeIngredient } from '../api/protocol'
 
+const nutrition = (kcal: number, fat: number, carbs: number, protein: number, salt: number | null = null) => ({
+  kcal,
+  fat,
+  carbs,
+  protein,
+  salt,
+  sugar: null,
+  fiber: null,
+})
+const catalog: CatalogById = {
+  1: ingredient(1, 'Mehl (Type 405)', { nutritionPer100g: nutrition(348, 1, 72, 10, 0.25), densityGPerMl: 0.53 }),
+  2: ingredient(2, 'Ei', {
+    plural: 'Eier',
+    weightPlural: false,
+    pieceWeightG: 55,
+    nutritionPer100g: nutrition(143, 9.5, 0.7, 12.6, 0.35),
+  }),
+  3: ingredient(3, 'Salz', { nutritionPer100g: nutrition(0, 0, 0, 0, 100), unitWeights: [{ unit: 'pr', grams: 0.5 }] }),
+  // Known, but no conversion for "Päckchen" and no values.
+  4: ingredient(4, 'Vanillezucker'),
+}
+
 let nextId = 1
-function line(name: string | null, amount: string | null, unit: string | null, text: string | null = null) {
+function line(id: number | null, amount: string | null, unit: string | null, text: string | null = null) {
   return {
     id: nextId++,
-    ingredient: name === null ? null : { id: nextId++, name },
+    ingredient: id === null ? null : { id, name: catalog[id]?.name ?? 'Alt' },
     text,
     amount,
     amountPrefix: null,
@@ -24,66 +47,63 @@ const fixture: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'> = {
       name: null,
       steps: [],
       ingredients: [
-        line('Mehl (Type 405)', '200', 'g'),
-        line('Eier', '2', null),
-        line('Salz', '1', 'Prise'),
-        line('Vanillezucker', '1', 'Päckchen'),
+        line(1, '200', 'g'),
+        line(2, '2', null),
+        line(3, '1', 'Prise'),
+        line(4, '1', 'Päckchen'),
         line(null, null, null, 'etwas {Vegan} Liebe'),
-        line('Vanillezucker', '1', 'Päckchen'),
+        line(4, '1', 'Päckchen'),
       ],
     },
   ],
 }
 
 describe('computeNutrition', () => {
-  it('sums the table values for a fixed recipe (AC1)', () => {
-    const { base, counted } = computeNutrition(fixture)
+  it('sums the catalog values per 100 g through toGrams (AC1)', () => {
+    const { base, counted } = computeNutrition(fixture, catalog)
     expect(counted).toBe(3)
     expect(base.kcal).toBeCloseTo(696 + 157.3, 5)
     expect(base.protein).toBeCloseTo(20 + 13.86, 5)
-    expect(base.salt).toBeCloseTo(0.5 + 0.385, 5)
+    expect(base.salt).toBeCloseTo(0.5 + 0.385 + 0.5, 5)
   })
 
   it('lists the lines it left out once, without tag braces (AC3)', () => {
-    expect(computeNutrition(fixture).missing).toEqual(['Vanillezucker', 'etwas Vegan Liebe'])
+    expect(computeNutrition(fixture, catalog).missing).toEqual(['Vanillezucker', 'etwas Vegan Liebe'])
   })
-})
 
-describe('gramsOf', () => {
-  it('uses the quantity table through the nutrient aliases', () => {
-    expect(gramsOf(line('Olivenöl', '2', 'EL'), findNutrients('Olivenöl')!)).toBe(20)
+  it('leaves out lines whose entry is missing from the catalog, or whose unit has no conversion', () => {
+    const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(99, '1', null), line(1, '1', 'Bund')] }] }
+    expect(computeNutrition(recipe, catalog)).toMatchObject({ counted: 0, missing: ['Alt', 'Mehl (Type 405)'] })
   })
-  it('falls back to general spoon weights and converts metric units', () => {
-    expect(gramsOf(line('Tomatenmark', '2', 'EL'), findNutrients('Tomatenmark')!)).toBe(30)
-    expect(gramsOf(line('Milch', '0,5', 'l'), findNutrients('Milch')!)).toBe(500)
-    expect(gramsOf(line('Knoblauchzehe', '2', 'Zehen'), findNutrients('Knoblauchzehe')!)).toBe(8)
-  })
-  it('uses piece weights for packets', () => {
-    expect(gramsOf(line('Backpulver', '1', 'Päckchen'), findNutrients('Backpulver')!)).toBe(15)
-  })
-  it('gives up on units without a conversion and on missing amounts', () => {
-    expect(gramsOf(line('Mehl', '1', 'Bund'), findNutrients('Mehl')!)).toBeNull()
-    expect(gramsOf(line('Salz', null, null), findNutrients('Salz')!)).toBeNull()
+
+  it('converts volume through the density', () => {
+    const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(1, '2', 'EL')] }] }
+    // 2 × 15 ml × 0.53 g/ml = 15.9 g
+    expect(computeNutrition(recipe, catalog).base.kcal).toBeCloseTo(348 * 0.159, 5)
   })
 })
 
 describe('nutritionView', () => {
   it('doubles the totals but keeps per portion when the portions double (AC2)', () => {
-    const one = nutritionView(fixture, 1)
-    const two = nutritionView(fixture, 2)
+    const one = nutritionView(fixture, 1, catalog)
+    const two = nutritionView(fixture, 2, catalog)
     expect(two.total.kcal).toBeCloseTo(one.total.kcal! * 2, 5)
     expect(two.perPortion!.kcal).toBeCloseTo(one.perPortion!.kcal!, 5)
     expect(one.perPortion!.kcal).toBeCloseTo((696 + 157.3) / 2, 5)
   })
 
   it('shows only totals without a portion count', () => {
-    const view = nutritionView({ ...fixture, sizeNumber: null }, 1.5)
+    const view = nutritionView({ ...fixture, sizeNumber: null }, 1.5, catalog)
     expect(view.perPortion).toBeNull()
     expect(view.total.kcal).toBeCloseTo((696 + 157.3) * 1.5, 5)
   })
 
   it('prefers the values the recipe brings and scales them', () => {
-    const view = nutritionView({ ...fixture, nutrition: { kcal: 500, fat: 20, carbs: 60, protein: 15, salt: 0 } }, 2)
+    const view = nutritionView(
+      { ...fixture, nutrition: { kcal: 500, fat: 20, carbs: 60, protein: 15, salt: 0 } },
+      2,
+      catalog,
+    )
     expect(view.source).toBe('recipe')
     expect(view.perPortion).toEqual({ kcal: 500, fat: 20, carbs: 60, protein: 15, salt: 0 })
     expect(view.total.kcal).toBe(2000)
@@ -95,5 +115,10 @@ describe('formatNutrient', () => {
   it('rounds kcal whole and grams to one decimal with a comma', () => {
     expect(formatNutrient('kcal', 426.6)).toBe('427 kcal')
     expect(formatNutrient('fat', 6.24)).toBe('6,2 g')
+  })
+
+  it('marks computed values as approximate', () => {
+    expect(formatNutrient('kcal', 426.6, true)).toBe('≈ 427 kcal')
+    expect(formatNutrient('salt', 0.25, true)).toBe('≈ 0,3 g')
   })
 })

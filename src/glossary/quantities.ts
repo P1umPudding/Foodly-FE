@@ -1,22 +1,46 @@
-import QUANTITIES from './quantities.json'
-import { normalizeUnit } from './units'
+// The glossary's quantity table (#350), built from the ingredient catalog (#550): each entry's own unit weights, plus
+// EL and TL through its density where it has no own weight for them. Tasse is left out of the table on purpose: with
+// several hundred dense entries it would add as many rows again, and toGrams still converts it.
+import { gramsPerUnit } from './grams'
+import { findAbbreviation } from './units'
+import { unitKey } from './unitKey'
+import type { Ingredient } from '../api/protocol'
 
 export type Quantity = { unit: string; ingredient: string; grams: number }
 
-export const ALL_QUANTITIES = QUANTITIES as Quantity[]
+const DENSITY_UNITS = ['EL', 'TL']
+
+// Catalog units are stored normalised ("pck", "scheibe"): shown as the glossary's short form or capitalised.
+function displayUnit(unit: string): string {
+  return findAbbreviation(unit)?.abbr ?? unit.charAt(0).toUpperCase() + unit.slice(1)
+}
+
+export function quantitiesOf(catalog: readonly Ingredient[]): Quantity[] {
+  const rows: Quantity[] = []
+  for (const entry of [...catalog].sort((a, b) => a.name.localeCompare(b.name, 'de'))) {
+    const own = new Set(entry.unitWeights.map((w) => unitKey(w.unit)))
+    for (const w of entry.unitWeights) rows.push({ unit: displayUnit(w.unit), ingredient: entry.name, grams: w.grams })
+    for (const unit of DENSITY_UNITS) {
+      const grams = own.has(unitKey(unit)) ? null : gramsPerUnit(unit, entry)
+      if (grams !== null) rows.push({ unit, ingredient: entry.name, grams })
+    }
+  }
+  return rows
+}
 
 // Case-insensitive over unit and ingredient, so "zucker", "el" and the row as shown ("1 EL Zucker") all find it.
-export function searchQuantities(query: string): Quantity[] {
+export function searchQuantities(rows: Quantity[], query: string): Quantity[] {
   const q = query.trim().toLowerCase().replace(/^1\s+/, '')
-  if (q === '') return ALL_QUANTITIES
-  return ALL_QUANTITIES.filter((e) => {
-    const unit = normalizeUnit(e.unit)
+  if (q === '') return rows
+  const qUnit = unitKey(q)
+  return rows.filter((e) => {
+    const unit = e.unit.toLowerCase()
     const ingredient = e.ingredient.toLowerCase()
-    return ingredient.includes(q) || unit.includes(normalizeUnit(q)) || `${unit} ${ingredient}`.includes(q)
+    return ingredient.includes(q) || unitKey(e.unit) === qUnit || `${unit} ${ingredient}`.includes(q)
   })
 }
 
-// Fixed German notation like views.ts (no Intl).
+// Fixed German notation like views.ts (no Intl), one decimal at most.
 export function formatGrams(grams: number): string {
-  return `≈ ${String(grams).replace('.', ',')} g`
+  return `≈ ${String(Math.round(grams * 10) / 10).replace('.', ',')} g`
 }

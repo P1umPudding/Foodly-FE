@@ -1,0 +1,28 @@
+// Grams for an amount of a catalog ingredient (#532/#550), for nutrition and the glossary. Order: the entry's own
+// unit weight, metric units (volume only through the density), spoons and cups through the density, pieces through
+// the piece weight; anything else has no conversion. Null always means "unknown", never 0.
+import { unitKey } from './unitKey'
+import type { Ingredient } from '../api/protocol'
+
+export type Convertible = Pick<Ingredient, 'densityGPerMl' | 'pieceWeightG' | 'unitWeights'>
+
+const MASS: Record<string, number> = { g: 1, kg: 1000, mg: 0.001 }
+const VOLUME_ML: Record<string, number> = { ml: 1, cl: 10, l: 1000 }
+export const SPOON_ML: Record<string, number> = { el: 15, tl: 5, tasse: 250 }
+
+export function gramsPerUnit(unit: string | null, entry: Convertible): number | null {
+  const key = unitKey(unit) || 'st'
+  const own = entry.unitWeights.find((w) => unitKey(w.unit) === key)
+  if (own) return own.grams
+  if (key in MASS) return MASS[key]
+  const ml = VOLUME_ML[key] ?? SPOON_ML[key]
+  if (ml !== undefined) return entry.densityGPerMl === null ? null : ml * entry.densityGPerMl
+  if (key === 'st') return entry.pieceWeightG
+  return null
+}
+
+export function toGrams(amount: number | null, unit: string | null, entry: Convertible): number | null {
+  if (amount === null) return null
+  const perUnit = gramsPerUnit(unit, entry)
+  return perUnit === null ? null : amount * perUnit
+}

@@ -5,6 +5,18 @@ import { foodly } from '../api'
 import { Glossary } from './Glossary'
 import { ALL_ABBREVIATIONS } from '../glossary/units'
 
+const catalog = vi.hoisted(() => ({ status: 'ready' as 'loading' | 'ready' | 'error', retry: () => {} }))
+vi.mock('../catalog/CatalogProvider', async () => {
+  const { ingredient } = await import('../test/ingredients')
+  const byId = {
+    1: ingredient(1, 'Zucker', { densityGPerMl: 0.85, unitWeights: [{ unit: 'el', grams: 12 }] }),
+    2: ingredient(2, 'Puderzucker', { unitWeights: [{ unit: 'el', grams: 8 }] }),
+    3: ingredient(3, 'Mehl', { unitWeights: [{ unit: 'tasse', grams: 90 }] }),
+    4: ingredient(4, 'Reis', { unitWeights: [{ unit: 'tasse', grams: 140 }] }),
+  }
+  return { useIngredients: () => ({ byId, status: catalog.status, retry: catalog.retry }) }
+})
+
 function renderGlossary(units: Promise<string[]>) {
   vi.spyOn(foodly, 'listMyUnits').mockReturnValue(units)
   render(
@@ -22,7 +34,10 @@ const shownAbbr = () =>
 const onlyMine = () => screen.getByRole('switch', { name: 'Nur aus meinen Rezepten' })
 const quantityRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  catalog.status = 'ready'
+})
 
 describe('Glossary', () => {
   it('shows only the abbreviations of my recipes by default, all when switched off', async () => {
@@ -61,9 +76,9 @@ describe('Glossary', () => {
 
     fireEvent.change(search, { target: { value: 'Zucker' } })
     expect(quantityRows().map((r) => r.textContent)).toEqual([
-      '1 ELZucker≈ 12 g',
-      '1 TLZucker≈ 4 g',
       '1 ELPuderzucker≈ 8 g',
+      '1 ELZucker≈ 12 g',
+      '1 TLZucker≈ 4,3 g',
     ])
 
     fireEvent.change(search, { target: { value: '1 EL Zucker' } })
@@ -75,5 +90,19 @@ describe('Glossary', () => {
     fireEvent.change(search, { target: { value: 'Trüffel' } })
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.getByText('Keine Treffer.')).toBeTruthy()
+  })
+
+  it('shows that the catalog is still loading', async () => {
+    catalog.status = 'loading'
+    renderGlossary(Promise.resolve(['EL']))
+    expect(within(screen.getByRole('region', { name: 'Mengen' })).getByText('Lädt …')).toBeTruthy()
+  })
+
+  it('offers a retry when the catalog failed', async () => {
+    catalog.status = 'error'
+    const retry = vi.spyOn(catalog, 'retry')
+    renderGlossary(Promise.resolve(['EL']))
+    fireEvent.click(screen.getByRole('button', { name: /erneut/i }))
+    expect(retry).toHaveBeenCalled()
   })
 })
