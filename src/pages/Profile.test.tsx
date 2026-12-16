@@ -60,6 +60,11 @@ describe('Profile', () => {
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 
+  it('shows the build version at the foot (#561)', () => {
+    renderProfile()
+    expect(screen.getByText(`Version ${__FOODLY_VERSION__}`).className).toContain('text-muted-foreground')
+  })
+
   it.each([
     [1, '1 Rezept'],
     [0, 'Noch keine Rezepte'],

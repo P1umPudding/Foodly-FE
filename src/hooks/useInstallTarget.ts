@@ -14,7 +14,8 @@ const notify = () => listeners.forEach((listener) => listener())
 
 export function captureInstallPrompt(): () => void {
   const onPrompt = (event: Event) => {
-    // Keeps Chrome's own mini-infobar away; the profile offers the prompt instead.
+    // Needed to call prompt() later. It also keeps Chrome's mini-infobar away, on Android too: there the profile offers
+    // the APK; the PWA stays installable from Chrome's menu.
     event.preventDefault()
     deferred = event as BeforeInstallPromptEvent
     notify()
@@ -32,13 +33,18 @@ export function captureInstallPrompt(): () => void {
   }
 }
 
-// A prompt works once. Chrome fires a fresh event later when the user dismissed it, which brings the button back.
+// A prompt works once, accepted or not. Chrome fires a fresh event only on the next page load, so after „Abbrechen“
+// the section stays hidden until then.
 export async function promptInstall(): Promise<void> {
   const event = deferred
   if (!event) return
   deferred = null
   notify()
-  await event.prompt()
+  try {
+    await event.prompt()
+  } catch (error) {
+    console.error(error)
+  }
 }
 
 function subscribe(listener: () => void) {

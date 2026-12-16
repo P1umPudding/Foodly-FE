@@ -1,4 +1,4 @@
-import { APK_URL, fetchAppRelease } from './appRelease'
+import { APK_URL, AppNotReleasedError, fetchAppRelease } from './appRelease'
 
 const json = (body: unknown, init?: ResponseInit) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' }, ...init })
@@ -28,13 +28,21 @@ describe('fetchAppRelease', () => {
     expect(APK_URL).toBe('/app/foodly.apk')
   })
 
-  it('rejects an HTTP error, the SPA fallback page and unexpected content', async () => {
+  it('reports a missing release for a 404 and for the SPA fallback page', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
-    fetchMock.mockResolvedValueOnce(json({}, { status: 404 }))
-    await expect(fetchAppRelease()).rejects.toThrow('HTTP 404')
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 404 }))
+    await expect(fetchAppRelease()).rejects.toBeInstanceOf(AppNotReleasedError)
     fetchMock.mockResolvedValueOnce(
-      new Response('<!doctype html><html></html>', { headers: { 'Content-Type': 'text/html' } }),
+      new Response('<!doctype html><html></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
     )
+    await expect(fetchAppRelease()).rejects.toBeInstanceOf(AppNotReleasedError)
+  })
+
+  it('rejects a server error and unexpected content as plain errors', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    fetchMock.mockResolvedValueOnce(json({}, { status: 503 }))
+    await expect(fetchAppRelease()).rejects.toThrow('HTTP 503')
+    fetchMock.mockResolvedValueOnce(new Response('not json', { headers: { 'Content-Type': 'application/json' } }))
     await expect(fetchAppRelease()).rejects.toThrow()
     fetchMock.mockResolvedValueOnce(json({ versionName: 'x', size: '8 MB' }))
     await expect(fetchAppRelease()).rejects.toThrow('unerwarteter Inhalt')

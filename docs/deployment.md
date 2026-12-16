@@ -149,7 +149,9 @@ Jeder Deploy legt die signierte Android-App neben das Web-FE: `https://foodly.ko
   `Access-Control-Allow-Origin: *` (die App liest die Datei von ihrem eigenen Origin). `deploy-fe.sh` prüft beide Regeln.
 
 **Im FE (#561):** Das Profil zeigt im Android-Browser „App herunterladen“ (Link auf `/app/foodly.apk`) und liest die
-Größe aus `version.json` (`foodly.appRelease()`, `src/api/appRelease.ts`); fehlt die Datei, entfällt nur die Größe.
+Größe aus `version.json` (`foodly.appRelease()`, `src/api/appRelease.ts`). Fehlt `/app/` auf dem Server (404 oder die SPA-Seite aus
+`_redirects`), entfällt der Abschnitt, sonst würde der Link `index.html` als APK laden; bei anderen Fehlern (offline,
+Serverfehler) entfällt nur die Größe.
 Unten im Profil steht die Build-Version `JJJJ.MM.TT-<kurz-sha>` (`src/buildVersion.ts`, gleiches Format wie
 `versionName`), in der App zusätzlich deren `versionName`.
 

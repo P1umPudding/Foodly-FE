@@ -608,10 +608,10 @@ export const foodly = {
     }),
   clearMyRating: (id: RecipeId): Promise<Recipe> => writeRating(id, null),
 
-  // Own recipes (F4, B19) from the search's `total`; the mock counts its data the same way.
   // The Android app's release beside the web build (#561): version and APK size from /app/version.json.
   appRelease: (): Promise<AppRelease> => (USE_MOCKS ? socket.request<AppRelease>('app.release') : fetchAppRelease()),
 
+  // Own recipes (F4, B19) from the search's `total`; the mock counts its data the same way.
   countMyRecipes: (): Promise<number> =>
     USE_MOCKS
       ? socket.request<number>('recipes.countMine')

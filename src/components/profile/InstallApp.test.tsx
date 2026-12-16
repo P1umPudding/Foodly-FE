@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { foodly } from '../../api'
+import { AppNotReleasedError } from '../../api/appRelease'
 import { captureInstallPrompt } from '../../hooks/useInstallTarget'
 import { InstallApp } from './InstallApp'
 
@@ -55,6 +56,25 @@ describe('InstallApp', () => {
     expect(screen.queryByText(/MB/)).toBeNull()
   })
 
+  it('hides the section on Android when the server has no APK', async () => {
+    useUserAgent(ANDROID)
+    vi.spyOn(foodly, 'appRelease').mockRejectedValue(new AppNotReleasedError())
+    render(<InstallApp />)
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    expect(screen.queryByRole('heading', { name: 'App installieren' })).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('logs a failing prompt instead of leaving it unhandled', async () => {
+    const event = firePrompt()
+    event.prompt.mockRejectedValueOnce(new DOMException('no gesture', 'NotAllowedError'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<InstallApp />)
+    fireEvent.click(screen.getByRole('button', { name: 'Als App installieren' }))
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    expect(log).toHaveBeenCalledTimes(1)
+  })
+
   it('calls the remembered prompt on a desktop, once', async () => {
     const event = firePrompt()
     expect(event.defaultPrevented).toBe(true)
@@ -80,7 +100,7 @@ describe('InstallApp', () => {
   it('shows the home-screen hint on iOS instead of the APK', () => {
     useUserAgent(IPHONE)
     render(<InstallApp />)
-    screen.getByText('In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.')
+    screen.getByText('Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.')
     expect(screen.queryByRole('link')).toBeNull()
   })
 
@@ -97,7 +117,19 @@ describe('InstallApp', () => {
         ? ({ ...matchMedia(query), matches: true } as MediaQueryList)
         : matchMedia(query),
     )
-    render(<InstallApp />)
+    const { unmount: unmountPwa } = render(<InstallApp />)
     expect(screen.queryByRole('heading', { name: 'App installieren' })).toBeNull()
+    unmountPwa()
+  })
+
+  it('is hidden in a home-screen app on iOS (navigator.standalone)', () => {
+    useUserAgent(IPHONE)
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    try {
+      render(<InstallApp />)
+      expect(screen.queryByRole('heading', { name: 'App installieren' })).toBeNull()
+    } finally {
+      delete (navigator as Navigator & { standalone?: boolean }).standalone
+    }
   })
 })
