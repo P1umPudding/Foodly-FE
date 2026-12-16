@@ -28,6 +28,7 @@ import { Page } from '../components/shell/Page'
 import { TriggerButton } from '../components/TriggerButton'
 import { ImportRecipeDialog } from '../components/editor/ImportRecipeDialog'
 import { DiscardDraftDialog } from '../components/editor/DiscardDraftDialog'
+import { ADD_BUTTON_LOOK } from '../components/editor/addButton'
 import type { ImageRef, Nutrition, RecipeId } from '../api/protocol'
 
 export function RecipeEditor() {
@@ -436,7 +437,7 @@ export function RecipeEditor() {
               <TriggerButton
                 ref={addSection}
                 variant="outline"
-                className="w-full gap-1.5 border-dashed text-muted-foreground touch:h-10"
+                className={`w-full gap-1.5 touch:h-10 ${ADD_BUTTON_LOOK}`}
                 onClick={() => patch({ sections: [...draft.sections, newSection()] })}
               >
                 <Plus className="size-4" />

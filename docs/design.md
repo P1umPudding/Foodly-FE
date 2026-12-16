@@ -59,10 +59,19 @@ Fokus-Ring (`--ring`, `--sidebar-ring`): bei voller Token-Deckkraft ≥ 3:1 auf 
 
 Meta-Text (Zähler, Zeiten): steht in `text-xs`/`text-sm`, also kleiner Text, für den AA ≥ 4,5:1 verlangt, und bleibt deshalb
 `text-muted-foreground`. Gemessen nach WCAG 2.x mit den Token-Werten aus `theme.css` auf `background`, `card`/`popover`,
-`muted`, `accent`, `sidebar` und `sidebar-accent`: `subtle-foreground` erreicht hell 2,96–3,64:1 und dunkel 3,34–4,20:1,
-`muted-foreground` hell 5,55–6,83:1 und dunkel 6,26–7,88:1. Schlechtester Fall ist der aktive Navigationspunkt
-(`bg-sidebar-accent`); hell liegt `subtle` dort mit 2,96:1 auch unter 3:1 und taugt dort nicht einmal für großen Text oder
-Nicht-Text. Siehe auch den Hinweis in `src/components/recipe/IngredientLine.tsx` (#116).
+`muted`, `accent`/`hover`, `sidebar` und `sidebar-accent`: `subtle-foreground` erreicht hell 2,96–3,64:1 und dunkel
+4,53–6,35:1, `muted-foreground` hell 5,55–6,83:1 und dunkel 6,55–9,18:1. Schlechtester Fall ist hell der aktive
+Navigationspunkt (`bg-sidebar-accent`); `subtle` liegt dort mit 2,96:1 auch unter 3:1 und taugt dort nicht einmal für
+großen Text oder Nicht-Text. Dunkel sind es `accent`, `hover` und `sidebar-accent` (alle L 0,30). Die Regel für kleinen Text
+gilt in beiden Themes gleich, auch wenn `subtle` dunkel 4,5:1 erreicht. Siehe auch den Hinweis in
+`src/components/recipe/IngredientLine.tsx` (#116).
+
+Eingabe-Rahmen (`--input`, auch Rahmen und Füllung `dark:bg-input/30` der postxl-Felder und Outline-Buttons) und
+`--border-strong` (gestrichelte Hinzufügen-Knöpfe, Checkbox-Rand): ≥ 3:1 gegen `background`, `card` und `popover`, hell
+und dunkel (WCAG 1.4.11, #528). Hell L 0,65 (3,10–3,23:1), dunkel L 0,54 (3,17–3,67:1). Dunkle Flächen-Leiter
+(L): `sidebar` 0,175 · `background` 0,19 · `card` 0,23 · `popover` 0,25 · `muted`/`secondary` 0,27 · `accent`/`hover`/
+`sidebar-accent` 0,30. Geprüft in `src/styles/themeContrast.test.ts` (Text ≥ 4,5:1 auf `background`, `card`, `popover`,
+`accent`, `hover`; Eingabe-Rahmen ≥ 3:1).
 
 ### Radien – genau drei
 
@@ -119,9 +128,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
 | Rolle | Einsatz | Hell L / max C | Dunkel L / max C |
 |---|---|---|---|
 | `dot` | Punkte, Swatches | 0,62 / 0,17 | 0,70 / 0,15 |
-| `soft` | Chip-, Kachel-, Gruppenkopf-Fläche | 0,955 / 0,035 | 0,27 / 0,045 |
+| `soft` | Chip-, Kachel-, Gruppenkopf-Fläche | 0,955 / 0,035 | 0,30 / 0,045 |
 | `ink` | Text/Symbol auf `soft`, Kategorie-Label | 0,46 / 0,13 | 0,86 / 0,10 |
-| `line` | Rahmen (die 2-px-Linie an Gruppen nutzt seit V3 #229 `dot`, wie im Mockup) | 0,84 / 0,08 | 0,42 / 0,09 |
+| `line` | Rahmen (die 2-px-Linie an Gruppen nutzt seit V3 #229 `dot`, wie im Mockup) | 0,84 / 0,08 | 0,50 / 0,09 |
 
 - Spezifikation des Utils (Entscheidung: `docs/decisions/0002-category-colors.md`): Eingabe beliebige Hex-Farbe,
   Ausgabe `{ light, dark }` je mit den vier Rollen als sRGB-Hex. Ungültige Eingabe sowie Schwarz/Weiß/Grau

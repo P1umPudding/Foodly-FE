@@ -24,7 +24,10 @@ function MinutesField({
         id={id}
         min={0}
         suffix="min"
-        className="text-left"
+        // The lib fills only the input (dark:bg-input/30), not the „min“ beside it: the wrapper takes the fill, like
+        // every other field, and the input stays transparent so it doesn't fill twice.
+        wrapperClassName="dark:bg-input/30"
+        className="bg-transparent text-left dark:bg-transparent"
         value={value ?? undefined}
         onChange={(v) => onChange(v ?? null)}
       />

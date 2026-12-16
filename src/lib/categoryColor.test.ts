@@ -18,8 +18,8 @@ const cat = (color: string, colorLight: string | null = null, colorDark: string 
   colorDark,
 })
 
-// --background from theme.css: light oklch(0.985 0 0), dark oklch(0.17 0 0).
-const BACKGROUND = { light: oklchToHex(0.985, 0, 0), dark: oklchToHex(0.17, 0, 0) }
+// --background from theme.css: light oklch(0.985 0 0), dark oklch(0.19 0 0).
+const BACKGROUND = { light: oklchToHex(0.985, 0, 0), dark: oklchToHex(0.19, 0, 0) }
 
 const MAX_C = {
   light: { dot: 0.17, soft: 0.035, ink: 0.13, line: 0.08 },
@@ -27,7 +27,7 @@ const MAX_C = {
 }
 const ROLE_L = {
   light: { dot: 0.62, soft: 0.955, ink: 0.46, line: 0.84 },
-  dark: { dot: 0.7, soft: 0.27, ink: 0.86, line: 0.42 },
+  dark: { dot: 0.7, soft: 0.3, ink: 0.86, line: 0.5 },
 }
 const ROLES: CategoryRole[] = ['dot', 'soft', 'ink', 'line']
 const THEMES = ['light', 'dark'] as const
@@ -65,7 +65,7 @@ describe('colour math reference values', () => {
 
   it('converts OKLCH back to hex and computes WCAG contrast', () => {
     expect(BACKGROUND.light).toBe('#fafafa')
-    expect(BACKGROUND.dark).toBe('#0f0f0f')
+    expect(BACKGROUND.dark).toBe('#141414')
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 2)
     expect(contrastRatio('#ffffff', '#000000')).toBeCloseTo(21, 2)
   })

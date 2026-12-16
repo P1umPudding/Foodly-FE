@@ -10,12 +10,13 @@ import { PasteIngredientsDialog } from './PasteIngredientsDialog'
 import { RowMenu } from './RowMenu'
 import { StepRow } from './StepRow'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { ADD_BUTTON_LOOK } from './addButton'
 import { appendIngredients, isBlank, move, newIngredient, newStep } from '../../editor/draft'
 import type { DraftIngredient, DraftSection } from '../../editor/draft'
 
 // One card per section (mockup `.ed-sec`): the name as the card's heading with ⋯ beside it, ingredients as a table,
-// numbered steps. The "+" buttons are muted like the mockup's `.btn.add` (audit E9).
-const ADD_BUTTON = 'gap-1.5 self-start text-muted-foreground touch:h-10'
+// numbered steps.
+const ADD_BUTTON = `gap-1.5 self-start touch:h-10 ${ADD_BUTTON_LOOK}`
 
 export function SectionEditor({
   section,
@@ -93,7 +94,7 @@ export function SectionEditor({
             variant="discreet"
             aria-label="Abschnittsname"
             placeholder="Abschnitt ohne Namen"
-            className="flex-1 px-1 text-lg font-semibold dark:bg-transparent"
+            className="flex-1 border-dashed border-b-border-strong px-1 text-lg font-semibold hover:border-solid hover:border-b-input focus:border-solid focus:border-b-input dark:bg-transparent"
             value={section.name}
             onChange={(e) => onChange({ ...section, name: e.target.value })}
           />
@@ -178,7 +179,7 @@ export function SectionEditor({
         <div className="flex gap-1 self-start">
           <TriggerButton
             ref={addIngredient}
-            variant="ghost"
+            variant="outline"
             size="sm"
             aria-label="Zutat hinzufügen"
             className={ADD_BUTTON}
@@ -193,7 +194,7 @@ export function SectionEditor({
           </TriggerButton>
           <TriggerButton
             ref={pasteButton}
-            variant="ghost"
+            variant="outline"
             size="sm"
             className={ADD_BUTTON}
             onClick={() => setPaste((p) => ({ key: (p?.key ?? 0) + 1, open: true }))}
@@ -234,7 +235,7 @@ export function SectionEditor({
         ))}
         <TriggerButton
           ref={addStep}
-          variant="ghost"
+          variant="outline"
           size="sm"
           aria-label="Schritt hinzufügen"
           className={ADD_BUTTON}
