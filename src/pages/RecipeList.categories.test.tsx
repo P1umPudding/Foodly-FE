@@ -144,11 +144,11 @@ describe('RecipeList while the categories load', () => {
 
     await screen.findByTestId('list-categories-skeleton')
     await act(async () => {})
-    expect(scrollTo).not.toHaveBeenCalledWith(0, 640)
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
 
     view.settle({ list: [cat(3, [1])], status: 'ready' })
     await screen.findByText('Pancakes')
-    expect(scrollTo).toHaveBeenCalledWith(0, 640)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
   })
 })
 

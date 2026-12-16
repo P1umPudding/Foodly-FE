@@ -196,7 +196,7 @@ describe('Category page (mock mode)', () => {
       const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
       void navigate('/categories/2', { state: SHELL_NAV_STATE })
       await waitFor(() => expect(location).toBe('/categories/2'))
-      expect(scrollTo).toHaveBeenCalledWith(0, 0)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
 
       scrollTo.mockClear()
       void navigate(-1)
