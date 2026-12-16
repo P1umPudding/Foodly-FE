@@ -23,9 +23,9 @@ const ROLE_TABLE: Record<Theme, Record<CategoryRole, { l: number; maxC: number }
   },
   dark: {
     dot: { l: 0.7, maxC: 0.15 },
-    soft: { l: 0.27, maxC: 0.045 },
+    soft: { l: 0.3, maxC: 0.045 },
     ink: { l: 0.86, maxC: 0.1 },
-    line: { l: 0.42, maxC: 0.09 },
+    line: { l: 0.5, maxC: 0.09 },
   },
 }
 
