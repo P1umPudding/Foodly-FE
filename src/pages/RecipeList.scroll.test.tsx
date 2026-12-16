@@ -162,7 +162,8 @@ describe('RecipeList (scroll restore beyond the first page)', () => {
     screen.getByRole('button', { name: 'Erneut versuchen' })
   })
 
-  it('stops loading after ten pages and scrolls as far as it can', async () => {
+  // The test's own limit stays above the waitFor's, so a slow run fails with the assertion, not a bare timeout.
+  it('stops loading after ten pages and scrolls as far as it can', { timeout: 10_000 }, async () => {
     const search = vi.spyOn(foodly, 'searchRecipes').mockImplementation((_q, n) => Promise.resolve(page(n, n + 1)))
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     savePosition(1e6)
