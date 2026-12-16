@@ -776,7 +776,7 @@ describe('Rubber band on touch', () => {
     expect(main.style.transform).toBe('')
   })
 
-  it('is off on the desktop', () => {
+  it('is off without a coarse pointer (desktop, mouse, trackpad)', () => {
     setViewport(1280)
     renderAt('/recipes')
     pullDown(screen.getByRole('button', { name: 'count 0' }))

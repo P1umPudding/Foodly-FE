@@ -206,7 +206,8 @@ export function ImageManager({
           }}
         >
           <SortableContext items={order.map((image) => image.id)} strategy={rectSortingStrategy}>
-            <div className="relative grid grid-cols-4 gap-1.5 phone:grid-cols-5">
+            {/* The long-press sort keeps the page's touch-action, so the content's rubber band must skip it (#628). */}
+            <div data-no-rubber-band className="relative grid grid-cols-4 gap-1.5 phone:grid-cols-5">
               {order.map((image, i) => (
                 <SortableImage
                   key={image.id}

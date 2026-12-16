@@ -1,11 +1,7 @@
-// Phone rubber band for the page content (#628). The browser's own overscroll effect stays off (`overscroll-behavior-y:
-// none` in styles.css, OVER_SCROLL_NEVER natively, #564) because it moved the sticky header and fixed tab bar too.
-// Instead, a pull past the top or bottom edge moves only the element the returned ref is attached to (the shell's
-// <main>), with resistance, and it springs back on release. The window stays the scroll container.
-// The transform is set from code, the sanctioned inline exception (CLAUDE.md): it follows the finger every frame. At
-// rest the element has no transform at all, so it never becomes the containing block of fixed descendants.
-// Listeners are passive: the browser's scrolling is never held up. Portalled overlays (sheets, dialogs, lightbox,
-// menus) live under <body>, so their touches never reach the content element.
+// Phone rubber band for the page content (#628): the native overscroll effect stays off (#564, it moved header and
+// tab bar too), so a pull past the top or bottom moves only the element the ref is on (the shell's <main>), with
+// resistance, and springs it back on release. At rest the element has no transform, so it never becomes the
+// containing block of fixed descendants. Listeners are passive; portalled overlays never send touches here.
 import { useCallback, useRef } from 'react'
 
 export const RUBBER_BAND_RESISTANCE = 0.35
@@ -56,6 +52,7 @@ export function useRubberBand<T extends HTMLElement>(enabled: boolean) {
       detach.current = null
       if (!el || !enabled) return
 
+      const opts: AddEventListenerOptions = { passive: true }
       let offset = 0
       let ignored = false
       let direction: 'vertical' | 'horizontal' | null = null
@@ -64,6 +61,15 @@ export function useRubberBand<T extends HTMLElement>(enabled: boolean) {
       let edge: Edge | null = null
       let anchor = 0
       let settle = 0
+      // Touch events go to the node first touched, even once it's removed (an infinite-scroll row replaced under the
+      // finger); a detached node no longer bubbles to `el`, so the gesture also listens on that node itself.
+      const targets = new Set<EventTarget>()
+      let lastEvent: Event | null = null
+      const firstSight = (e: Event) => {
+        if (e === lastEvent) return false
+        lastEvent = e
+        return true
+      }
 
       const onSettled = () => {
         clearSettle()
@@ -101,6 +107,12 @@ export function useRubberBand<T extends HTMLElement>(enabled: boolean) {
       }
 
       const onStart = (e: TouchEvent) => {
+        if (e.target && !targets.has(e.target)) {
+          targets.add(e.target)
+          e.target.addEventListener('touchmove', onMove as EventListener, opts)
+          e.target.addEventListener('touchend', onEnd as EventListener, opts)
+          e.target.addEventListener('touchcancel', onEnd as EventListener, opts)
+        }
         if (e.touches.length > 1) {
           ignored = true
           springBack()
@@ -121,7 +133,13 @@ export function useRubberBand<T extends HTMLElement>(enabled: boolean) {
       }
 
       const onMove = (e: TouchEvent) => {
-        if (ignored || e.touches.length !== 1) return
+        if (!firstSight(e) || ignored || e.touches.length !== 1) return
+        if (e.defaultPrevented) {
+          // Someone else's drag took the touch (e.g. a long-press sort).
+          ignored = true
+          springBack()
+          return
+        }
         const { clientX: x, clientY: y } = e.touches[0]
         if (direction === null) {
           const dx = Math.abs(x - startX)
@@ -160,13 +178,22 @@ export function useRubberBand<T extends HTMLElement>(enabled: boolean) {
         apply(next)
       }
 
+      const releaseTargets = () => {
+        for (const t of targets) {
+          t.removeEventListener('touchmove', onMove as EventListener)
+          t.removeEventListener('touchend', onEnd as EventListener)
+          t.removeEventListener('touchcancel', onEnd as EventListener)
+        }
+        targets.clear()
+      }
+
       const onEnd = (e: TouchEvent) => {
-        if (e.touches.length > 0) return
+        if (!firstSight(e) || e.touches.length > 0) return
+        releaseTargets()
         ignored = false
         springBack()
       }
 
-      const opts: AddEventListenerOptions = { passive: true }
       el.addEventListener('touchstart', onStart, opts)
       el.addEventListener('touchmove', onMove, opts)
       el.addEventListener('touchend', onEnd, opts)
@@ -176,6 +203,7 @@ export function useRubberBand<T extends HTMLElement>(enabled: boolean) {
         el.removeEventListener('touchmove', onMove)
         el.removeEventListener('touchend', onEnd)
         el.removeEventListener('touchcancel', onEnd)
+        releaseTargets()
         clearSettle()
         el.style.transition = ''
         el.style.transform = ''

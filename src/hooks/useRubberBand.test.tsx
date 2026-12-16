@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUBBER_BAND_MAX, SNAP_BACK_MS, SNAP_BACK_REDUCED_MS, useRubberBand } from './useRubberBand'
@@ -17,6 +18,13 @@ function Content({ enabled = true }: { enabled?: boolean }) {
       <div data-no-rubber-band>
         <span data-testid="opted-out">opted out</span>
       </div>
+      {/* Like a sheet or dialog: rendered from inside the page, portalled to <body>. */}
+      {createPortal(
+        <div role="dialog" data-testid="sheet">
+          sheet
+        </div>,
+        document.body,
+      )}
     </main>
   )
 }
@@ -169,5 +177,66 @@ describe('useRubberBand', () => {
     render(<Content enabled={false} />)
     drag(screen.getByTestId('text'), [100, 110, 210], { end: false })
     expect(translate()).toBe('')
+  })
+
+  it('ignores a touch in a portalled sheet or dialog', () => {
+    render(<Content />)
+    drag(screen.getByTestId('sheet'), [100, 110, 210], { end: false })
+    expect(translate()).toBe('')
+  })
+
+  it('springs back when another handler takes the touch', () => {
+    render(<Content />)
+    const text = screen.getByTestId('text')
+    drag(text, [100, 110, 210], { end: false })
+    const move = new TouchEvent('touchmove', { bubbles: true, cancelable: true })
+    Object.defineProperty(move, 'touches', { value: [point(250)] })
+    move.preventDefault()
+    text.dispatchEvent(move)
+    expect(translate()).toBe('translateY(0px)')
+    fireEvent.touchMove(text, { touches: [point(300)] })
+    expect(translate()).toBe('translateY(0px)')
+  })
+
+  it('still releases when the touched node was removed mid-pull', () => {
+    render(<Content />)
+    const text = screen.getByTestId('text')
+    drag(text, [100, 110, 210], { end: false })
+    text.remove()
+    fireEvent.touchMove(text, { touches: [point(310)] })
+    expect(translate()).toBe('translateY(70px)')
+    fireEvent.touchEnd(text, { touches: [] })
+    expect(translate()).toBe('translateY(0px)')
+  })
+
+  it('handles each event once although it reaches both the touched node and the content', () => {
+    render(<Content />)
+    const text = screen.getByTestId('text')
+    drag(text, [100, 110, 210], { end: false })
+    fireEvent.touchEnd(text, { touches: [] })
+    fireEvent.transitionEnd(content())
+    drag(text, [100, 110, 210], { end: false })
+    expect(translate()).toBe('translateY(35px)')
+  })
+
+  it('catches the content mid spring-back without a jump', () => {
+    render(<Content />)
+    const text = screen.getByTestId('text')
+    drag(text, [100, 110, 210])
+    // Where the animation has got to (jsdom doesn't animate).
+    content().style.transform = 'translateY(20px)'
+    fireEvent.touchStart(text, { touches: [point(300)] })
+    expect(translate()).toBe('translateY(20px)')
+    expect(content().style.transition).toBe('')
+    fireEvent.touchMove(text, { touches: [point(310)] })
+    expect(parseFloat(/translateY\((.+)px\)/.exec(translate())![1])).toBeCloseTo(23.5)
+  })
+
+  it('removes its transform and listeners on unmount', () => {
+    const { unmount } = render(<Content />)
+    const main = content()
+    drag(screen.getByTestId('text'), [100, 110, 210], { end: false })
+    unmount()
+    expect(main.style.transform).toBe('')
   })
 })
