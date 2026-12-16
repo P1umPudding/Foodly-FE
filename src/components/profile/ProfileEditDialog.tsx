@@ -256,7 +256,7 @@ export function ProfileEditDialog({
           <AvatarCropper src={picture.src} size={picture.size} disabled={pending} onChange={onCrop} />
         ) : (
           <Avatar aria-hidden className="size-20 self-center">
-            {shownPicture && <AvatarImage src={userImageSrc(shownPicture)} alt="" />}
+            <AvatarImage src={shownPicture ? userImageSrc(shownPicture) : undefined} alt="" />
             <AvatarFallback className="text-[30px] font-semibold">{initial}</AvatarFallback>
           </Avatar>
         )}

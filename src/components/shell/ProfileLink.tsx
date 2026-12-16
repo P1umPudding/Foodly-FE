@@ -15,7 +15,7 @@ export function ProfileAvatar() {
   const { initial } = profileName(me)
   return (
     <Avatar aria-hidden className="size-5.5">
-      {me?.profilePicture && <AvatarImage src={userImageSrc(me.profilePicture)} alt="" />}
+      <AvatarImage src={me?.profilePicture ? userImageSrc(me.profilePicture) : undefined} alt="" />
       <AvatarFallback className="text-[11px] font-semibold">{initial}</AvatarFallback>
     </Avatar>
   )

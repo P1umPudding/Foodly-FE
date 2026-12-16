@@ -59,7 +59,9 @@ export function Profile() {
         {/* 22 px: mockup `.avatar.lg` and the profile's `.page-title` size, off the text scale. */}
         <div className="mb-6 flex items-center gap-4">
           <Avatar aria-hidden className="size-14">
-            {me?.profilePicture && <AvatarImage src={userImageSrc(me.profilePicture)} alt="" />}
+            {/* Always mounted: Radix keeps „loaded“ when the image unmounts, which would hide the initial after
+                „Bild entfernen“; without a src it reports an error and the fallback shows. */}
+            <AvatarImage src={me?.profilePicture ? userImageSrc(me.profilePicture) : undefined} alt="" />
             <AvatarFallback className="text-[22px] font-semibold">{initial}</AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1">
