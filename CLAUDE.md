@@ -87,7 +87,7 @@ There's no server code and no secrets in the repo.
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived
     values as pure functions. `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
-    before `uploadImage` sends them (#524).
+    before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
@@ -108,8 +108,8 @@ There's no server code and no secrets in the repo.
   (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
-  the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“
-  and the QR scan of the URL import;
+  the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
+  the QR scan of the URL import and the profile picture;
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint
@@ -294,7 +294,7 @@ restating its name and signature. Don't do that.
   category-colour helper sets `--cat-*` custom properties, see
   `docs/decisions/0002-category-colors.md`; and `useVisualViewportInset` sets the
   keyboard inset `--vv-inset` and `--vv-height` on `BottomSheet`, values that change while the
-  keyboard animates.) Tailwind covers almost every
+  keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

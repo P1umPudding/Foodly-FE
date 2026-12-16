@@ -1,9 +1,9 @@
-// „Profil & Einstellungen“ (mockup `#/profile`): who is signed in, the theme, the offline settings, the way to the
-// categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4: owned ones only, from the
-// search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the app are left out:
-// Timer-Ton, wake-lock (#245).
+// „Profil & Einstellungen“ (mockup `#/profile`): who is signed in (name and picture editable, #576), the theme, the
+// offline settings, the way to the categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4:
+// owned ones only, from the search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the
+// app are left out: Timer-Ton, wake-lock (#245).
 import { Link } from 'react-router'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,12 +15,14 @@ import {
   AlertDialogTitle,
   Avatar,
   AvatarFallback,
+  AvatarImage,
   Button,
   Card,
   cn,
 } from '@postxl/ui-components'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Pencil } from 'lucide-react'
 import { foodly } from '../api'
+import { userImageSrc } from '../api/assets'
 import { useMe } from '../catalog/CatalogProvider'
 import { ThemeSegment } from '../components/ThemeMenu'
 import { FOCUS_RING } from '../components/focusRing'
@@ -28,8 +30,11 @@ import { ROW_DIVIDER } from '../components/rowDivider'
 import { Page } from '../components/shell/Page'
 import { profileName } from '../components/shell/profileName'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
-import { useOfflineQueue } from '../hooks/useOffline'
+import { ProfileEditDialog } from '../components/profile/ProfileEditDialog'
+import { TriggerButton } from '../components/TriggerButton'
+import { useOffline, useOfflineQueue } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
+import type { User } from '../api/protocol'
 
 // Mockup `.card.set-card` and `.row.set`.
 const CARD = 'mb-5 gap-0 px-1 py-0.5'
@@ -54,14 +59,18 @@ export function Profile() {
         {/* 22 px: mockup `.avatar.lg` and the profile's `.page-title` size, off the text scale. */}
         <div className="mb-6 flex items-center gap-4">
           <Avatar aria-hidden className="size-14">
+            {/* Always mounted: Radix keeps „loaded“ when the image unmounts, which would hide the initial after
+                „Bild entfernen“; without a src it reports an error and the fallback shows. */}
+            <AvatarImage src={me?.profilePicture ? userImageSrc(me.profilePicture) : undefined} alt="" />
             <AvatarFallback className="text-[22px] font-semibold">{initial}</AvatarFallback>
           </Avatar>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="truncate text-[22px] leading-[1.15] font-[650] tracking-[-0.025em]">{name}</h2>
             {headCounts.length > 0 && (
               <p className="mt-1 text-sm text-muted-foreground tabular-nums">{headCounts.join(' · ')}</p>
             )}
           </div>
+          {me && <EditProfile me={me} />}
         </div>
 
         <section aria-labelledby="profile-appearance">
@@ -104,6 +113,50 @@ export function Profile() {
         </section>
       </div>
     </Page>
+  )
+}
+
+// Name and picture (#576). Needs the server: offline the button stays (aria-disabled, so focus can return to it when the
+// dialog closes) with the reason next to it.
+function EditProfile({ me }: { me: User }) {
+  const offline = useOffline()
+  const offlineHintId = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1">
+      <TriggerButton
+        ref={button}
+        variant="outline"
+        size="sm"
+        className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        aria-disabled={offline || undefined}
+        aria-describedby={offline ? offlineHintId : undefined}
+        onClick={() => {
+          if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
+        }}
+      >
+        <Pencil aria-hidden className="size-4" />
+        Bearbeiten
+      </TriggerButton>
+      {offline && (
+        <p id={offlineHintId} className="max-w-40 text-right text-xs text-muted-foreground">
+          Bearbeiten ist offline nicht möglich.
+        </p>
+      )}
+      {dialog && (
+        <ProfileEditDialog
+          key={dialog.key}
+          open={dialog.open}
+          me={me}
+          onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            button.current?.focus()
+          }}
+        />
+      )}
+    </div>
   )
 }
 
