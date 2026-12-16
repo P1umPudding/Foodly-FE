@@ -262,5 +262,7 @@ alles wie bisher.
   (Spec `superpowers/specs/2026-11-08-auth-login-design.md`). Sitzung und
   Token-Refresh liegen seit #141 in `src/api/auth.ts`; Anmelden, Registrieren und
   Routen-Schutz seit #142 (§5), Abmelden (heute auf der Profilseite, #245) und Hinweis bei
-  abgelaufener Sitzung seit #143. Nativ liegt die Sitzung seit #327 in Preferences statt in
+  abgelaufener Sitzung seit #143. „Passwort ändern“ (`POST /auth/password`, #579) sendet `auth.ts` unter der
+  Refresh-Sperre; die Antwort ersetzt das gespeicherte Token-Paar, kein Fehler meldet ab (falsches aktuelles
+  Passwort = 403 `PASSWORD_INVALID`). Nativ liegt die Sitzung seit #327 in Preferences statt in
   `localStorage` (§6a).

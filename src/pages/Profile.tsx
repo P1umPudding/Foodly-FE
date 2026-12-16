@@ -34,6 +34,7 @@ import { AppUpdate } from '../components/profile/AppUpdate'
 import { InstallApp } from '../components/profile/InstallApp'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
 import { ProfileEditDialog } from '../components/profile/ProfileEditDialog'
+import { ChangePasswordDialog } from '../components/profile/ChangePasswordDialog'
 import { TriggerButton } from '../components/TriggerButton'
 import { useOffline, useOfflineQueue } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
@@ -115,6 +116,7 @@ export function Profile() {
               <span className="flex-1">Abkürzungen & Mengen</span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>
+            <ChangePassword />
             {foodly.auth.canSignOut && <SignOut />}
           </Card>
         </section>
@@ -158,6 +160,49 @@ function EditProfile({ me }: { me: User }) {
           key={dialog.key}
           open={dialog.open}
           me={me}
+          onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            button.current?.focus()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+// #579. Like „Bearbeiten“: offline the row stays (aria-disabled, focus can return to it) with the reason under it.
+function ChangePassword() {
+  const offline = useOffline()
+  const offlineHintId = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
+  return (
+    <div className={cn(ROW_DIVIDER, 'flex flex-col')}>
+      <TriggerButton
+        ref={button}
+        variant="ghost"
+        className={cn(
+          ROW,
+          'h-auto w-full justify-start text-base font-medium hover:bg-hover dark:hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+        )}
+        aria-disabled={offline || undefined}
+        aria-describedby={offline ? offlineHintId : undefined}
+        onClick={() => {
+          if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
+        }}
+      >
+        Passwort ändern
+      </TriggerButton>
+      {offline && (
+        <p id={offlineHintId} className="-mt-1.5 px-3 pb-3 text-xs text-muted-foreground">
+          Passwort ändern ist offline nicht möglich.
+        </p>
+      )}
+      {dialog && (
+        <ChangePasswordDialog
+          key={dialog.key}
+          open={dialog.open}
           onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
           onCloseAutoFocus={(e) => {
             e.preventDefault()

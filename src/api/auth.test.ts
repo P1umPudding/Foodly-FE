@@ -421,3 +421,126 @@ describe('sessionEnd', () => {
     expect(auth.sessionEnd()).toBeNull()
   })
 })
+
+describe('changePassword (#579)', () => {
+  const isPassword = (url: unknown) => String(url).endsWith('/auth/password')
+  const isLogout = (url: unknown) => String(url).endsWith('/auth/logout')
+  const user = (id: number) => ({ id, name: 'Kim', profilePicture: null })
+
+  it('replaces the stored session with the new pair and keeps the e-mail', async () => {
+    const old = seedSession({ refreshToken: 'r1', email: 'kim@example.org' })
+    const fresh = jwt(900)
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(200, { accessToken: fresh, refreshToken: 'r2', user: user(1) }))
+    const listener = vi.fn()
+    subscribe(listener)
+
+    await auth.changePassword('alt-passwort', 'neues-passwort')
+
+    expect(storedSession()).toEqual({ accessToken: fresh, refreshToken: 'r2', userId: 1, email: 'kim@example.org' })
+    const [url, init] = spy.mock.calls[0]
+    expect(isPassword(url)).toBe(true)
+    expect(init?.headers).toMatchObject({ Authorization: `Bearer ${old.accessToken}` })
+    expect(JSON.parse(String(init?.body))).toEqual({ currentPassword: 'alt-passwort', newPassword: 'neues-passwort' })
+    // The old pair is already dead on the server: no logout for it.
+    expect(spy.mock.calls.some(([u]) => isLogout(u))).toBe(false)
+    expect(listener).not.toHaveBeenCalledWith(null, expect.anything())
+    expect(auth.session()).toEqual({ userId: 1 })
+  })
+
+  it.each([
+    [403, 'PASSWORD_INVALID'],
+    [401, 'UNAUTHORIZED'],
+  ])('leaves the session alone on %i: no refresh, no sign-out', async (status, code) => {
+    const old = seedSession({ refreshToken: 'r1' })
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(status, { error: { code, message: 'nope' } }))
+    const listener = vi.fn()
+    subscribe(listener)
+
+    await expect(auth.changePassword('falsch', 'neues-passwort')).rejects.toMatchObject({ status, code })
+
+    expect(storedSession()).toEqual(old)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(listener).not.toHaveBeenCalled()
+    expect(auth.sessionEnd()).toBeNull()
+  })
+
+  it('revokes the new pair instead of storing it when signed out meanwhile', async () => {
+    seedSession({ refreshToken: 'r1' })
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (isPassword(url)) {
+        localStorage.removeItem('foodly.auth')
+        return jsonResponse(200, { accessToken: jwt(900), refreshToken: 'r2', user: user(1) })
+      }
+      return jsonResponse(204)
+    })
+
+    await auth.changePassword('alt-passwort', 'neues-passwort')
+
+    expect(storedSession()).toBeNull()
+    const logout = spy.mock.calls.find(([u]) => isLogout(u))
+    expect(JSON.parse(String(logout?.[1]?.body))).toEqual({ refreshToken: 'r2' })
+  })
+
+  it('sends under the refresh lock with the token stored by then', async () => {
+    seedSession({ refreshToken: 'r1' })
+    const otherTab = jwt(900)
+    const request = vi.fn(async (_name: string, callback: () => Promise<unknown>) => {
+      seedSession({ accessToken: otherTab, refreshToken: 'r-other' })
+      return callback()
+    })
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(200, { accessToken: jwt(900), refreshToken: 'r2', user: user(1) }))
+
+    await auth.changePassword('alt-passwort', 'neues-passwort')
+
+    expect(request).toHaveBeenCalledWith('foodly-auth-refresh', expect.any(Function))
+    expect(spy.mock.calls[0][1]?.headers).toMatchObject({ Authorization: `Bearer ${otherTab}` })
+    expect(storedSession()?.refreshToken).toBe('r2')
+  })
+
+  it('sends nothing without a session', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    await expect(auth.changePassword('a', 'b')).rejects.toThrow()
+    expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('changePassword without Web Locks', () => {
+  it("waits for this tab's running refresh and sends the refreshed token", async () => {
+    seedSession({ accessToken: jwt(-60), refreshToken: 'r1' })
+    const refreshed = jwt(900)
+    let finishRefresh: (r: Response) => void = () => {}
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).endsWith('/auth/refresh')) return new Promise((resolve) => (finishRefresh = resolve))
+      return Promise.resolve(
+        jsonResponse(200, {
+          accessToken: jwt(900),
+          refreshToken: 'r3',
+          user: { id: 1, name: 'K', profilePicture: null },
+        }),
+      )
+    })
+    const pending = auth.getAccessToken()
+    const change = auth.changePassword('alt-passwort', 'neues-passwort')
+    finishRefresh(jsonResponse(200, { accessToken: refreshed, refreshToken: 'r2' }))
+    await Promise.all([pending, change])
+
+    const passwordCall = spy.mock.calls.find(([u]) => String(u).endsWith('/auth/password'))
+    expect(passwordCall?.[1]?.headers).toMatchObject({ Authorization: `Bearer ${refreshed}` })
+    expect(spy.mock.calls.filter(([u]) => String(u).endsWith('/auth/refresh'))).toHaveLength(1)
+    expect(storedSession()?.refreshToken).toBe('r3')
+  })
+
+  it('reports a lost answer as a NetworkError and keeps the session', async () => {
+    const old = seedSession()
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(auth.changePassword('a', 'neues-passwort')).rejects.toMatchObject({ name: 'NetworkError' })
+    expect(storedSession()).toEqual(old)
+  })
+})
