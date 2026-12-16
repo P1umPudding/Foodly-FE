@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   computeNutrition,
   formatNutrient,
+  NUTRIENT_ORDER,
+  NUTRIENT_PARENT,
   missingCount,
   nutrientLine,
   nutritionView,
@@ -195,9 +197,26 @@ describe('formatNutrient', () => {
     expect(formatNutrient('fat', 6.24)).toBe('6,2 g')
   })
 
-  it('marks computed values as approximate', () => {
-    expect(formatNutrient('kcal', 426.6, true)).toBe('≈ 427 kcal')
-    expect(formatNutrient('salt', 0.25, true)).toBe('≈ 0,3 g')
+  it('carries no „≈“ (the estimate is said once beside the values, #617)', () => {
+    expect(formatNutrient('kcal', 426.6)).toBe('427 kcal')
+    expect(formatNutrient('salt', 0.25)).toBe('0,3 g')
+  })
+})
+
+describe('table order (#617)', () => {
+  it('follows the EU label, a „davon“ row right behind its parent', () => {
+    expect(NUTRIENT_ORDER).toEqual(['kcal', 'fat', 'carbs', 'sugar', 'fiber', 'protein', 'salt'])
+    expect(NUTRIENT_PARENT).toEqual({ sugar: 'carbs' })
+    expect(NUTRIENT_ORDER.indexOf('sugar')).toBe(NUTRIENT_ORDER.indexOf('carbs') + 1)
+  })
+
+  it('shows the optional rows in that order', () => {
+    const view = nutritionView(
+      { ...fixture, nutrition: { kcal: 1, fat: 1, carbs: 1, protein: 1, salt: 1, sugar: 1, fiber: 1 } },
+      1,
+      catalog,
+    )
+    expect(view.keys).toEqual(NUTRIENT_ORDER)
   })
 })
 
@@ -205,15 +224,15 @@ describe('nutrientLine (#514)', () => {
   const per100g = { kcal: 300, fat: 30, carbs: 3, sugar: 0, protein: null, fiber: null, salt: 0.1 }
 
   it('scales to the grams and leaves unknown values out instead of showing 0', () => {
-    expect(nutrientLine(per100g, 200)).toBe('≈ 600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
+    expect(nutrientLine(per100g, 200)).toBe('600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
   })
 
   it('leaves out an optional value that rounds to 0 for a small amount', () => {
-    expect(nutrientLine(per100g, 10)).toBe('≈ 30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
+    expect(nutrientLine(per100g, 10)).toBe('30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
   })
 
   it('is per 100 g by default', () => {
-    expect(nutrientLine(per100g)).toBe('≈ 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
+    expect(nutrientLine(per100g)).toBe('300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
   })
 
   it('is null when nothing is known', () => {

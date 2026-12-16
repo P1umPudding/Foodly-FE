@@ -195,26 +195,33 @@ describe('IngredientLine — quantity popover (#514)', () => {
     renderQuantity({ ...sahne, amount: '200', unit: 'g' })
     const { popover } = await open(/^200 g/)
     expect(
-      within(popover).getByText('≈ 600 kcal · 60 g Fett · 6 g Kohlenhydrate · 5 g Eiweiß · 6 g Zucker · 0,2 g Salz'),
+      within(popover).getByText('600 kcal · 60 g Fett · 6 g Kohlenhydrate · 5 g Eiweiß · 6 g Zucker · 0,2 g Salz'),
     ).toBeTruthy()
     expect(
       within(popover).getByText(
-        'pro 100 g: ≈ 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 2,5 g Eiweiß · 3 g Zucker · 0,1 g Salz',
+        'pro 100 g: 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 2,5 g Eiweiß · 3 g Zucker · 0,1 g Salz',
       ),
     ).toBeTruthy()
+  })
+
+  it('says the nutrients are estimated in the heading, not with a „≈“ per number (#617)', async () => {
+    renderQuantity({ ...sahne, amount: '200', unit: 'g' })
+    const { popover } = await open(/^200 g/)
+    expect(within(popover).getByText(/^Nährwerte für .* \(geschätzt\)$/)).toBeTruthy()
+    expect(within(popover).queryByText(/kcal.*≈|≈.*kcal/)).toBeNull()
   })
 
   it('doubles the nutrients with the portions', async () => {
     renderQuantity({ ...sahne, amount: '100', unit: 'g' }, { factor: 2 })
     const { popover } = await open(/^200 g/)
-    expect(within(popover).getByText(/^≈ 600 kcal · 60 g Fett/)).toBeTruthy()
+    expect(within(popover).getByText(/^600 kcal · 60 g Fett/)).toBeTruthy()
   })
 
   it('shows only "pro 100 g" when the grams are unknown', async () => {
     renderQuantity({ ...sahne, amount: '1', unit: 'Becher' })
     const { popover } = await open(/^1 Becher/)
-    expect(within(popover).queryByText(/^≈ \d+ kcal/)).toBeNull()
-    expect(within(popover).getByText(/^pro 100 g: ≈ 300 kcal/)).toBeTruthy()
+    expect(within(popover).queryByText(/^\d+ kcal/)).toBeNull()
+    expect(within(popover).getByText(/^pro 100 g: 300 kcal/)).toBeTruthy()
   })
 
   it('lists at most four synonyms', async () => {

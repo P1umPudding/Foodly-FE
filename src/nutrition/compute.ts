@@ -1,5 +1,6 @@
 // Nutrition for the recipe detail (#351), from the ingredient catalog's values per 100 g (#550). Carbohydrates exclude
-// fibre there (German labelling), so nothing is subtracted; part of the values are estimates, hence the "≈".
+// fibre there (German labelling), so nothing is subtracted; part of the values are estimates, which the UI says once
+// (a hint under the table, „(geschätzt)“ in the popover) instead of marking every number.
 import { toGrams } from '../glossary/grams'
 import { amountValue, hasPortions, ingredientParts } from '../api/views'
 import { TAG_TOKEN } from '../lib/tagTokens'
@@ -7,6 +8,10 @@ import type { Ingredient, IngredientId, Nutrition, NutritionPer100g, Recipe } fr
 
 export type NutrientKey = keyof Nutrition
 export const NUTRIENT_KEYS: NutrientKey[] = ['kcal', 'fat', 'carbs', 'protein', 'sugar', 'fiber', 'salt']
+// The table's rows in the order of the EU label. A „davon“ row follows its parent and is indented (NUTRIENT_PARENT);
+// a further sub-nutrient (e.g. saturated fat) needs only a key, an entry here and one in the map.
+export const NUTRIENT_ORDER: NutrientKey[] = ['kcal', 'fat', 'carbs', 'sugar', 'fiber', 'protein', 'salt']
+export const NUTRIENT_PARENT: Partial<Record<NutrientKey, NutrientKey>> = { sugar: 'carbs' }
 export const NUTRIENT_LABELS: Record<NutrientKey, string> = {
   kcal: 'Energie',
   fat: 'Fett',
@@ -119,7 +124,7 @@ export function nutritionView(
       source: 'recipe',
       perPortion: portions === null ? null : given,
       total: scale(given, (portions ?? 1) * factor),
-      keys: NUTRIENT_KEYS.filter((k) => given[k] !== undefined),
+      keys: NUTRIENT_ORDER.filter((k) => given[k] !== undefined),
       counted: 0,
       missing: noneMissing(),
     }
@@ -129,17 +134,15 @@ export function nutritionView(
     source: 'computed',
     perPortion: portions === null ? null : scale(base, 1 / portions),
     total: scale(base, factor),
-    keys: NUTRIENT_KEYS.filter((k) => REQUIRED.includes(k) || base[k] > 0),
+    keys: NUTRIENT_ORDER.filter((k) => REQUIRED.includes(k) || base[k] > 0),
     counted,
     missing,
   }
 }
 
-// Fixed German notation like views.ts (no Intl): kcal whole, grams with one decimal. `approx` marks computed values.
-export function formatNutrient(key: NutrientKey, value: number, approx = false): string {
-  const shown =
-    key === 'kcal' ? `${Math.round(value)} kcal` : `${String(Math.round(value * 10) / 10).replace('.', ',')} g`
-  return approx ? `≈ ${shown}` : shown
+// Fixed German notation like views.ts (no Intl): kcal whole, grams with one decimal.
+export function formatNutrient(key: NutrientKey, value: number): string {
+  return key === 'kcal' ? `${Math.round(value)} kcal` : `${String(Math.round(value * 10) / 10).replace('.', ',')} g`
 }
 
 const SHORT_LABELS: Record<Exclude<NutrientKey, 'kcal'>, string> = {
@@ -151,7 +154,7 @@ const SHORT_LABELS: Record<Exclude<NutrientKey, 'kcal'>, string> = {
   salt: 'Salz',
 }
 
-// One line for the quantity popover (#514): "≈ 600 kcal · 60 g Fett · …" for `grams` of the entry. Unknown values are
+// One line for the quantity popover (#514): "600 kcal · 60 g Fett · …" for `grams` of the entry. Unknown values are
 // left out, never shown as 0; the optional ones only above 0, as in the recipe's table. Null when nothing is known.
 export function nutrientLine(per100g: NutritionPer100g, grams = 100): string | null {
   const parts = NUTRIENT_KEYS.flatMap((key) => {
@@ -164,5 +167,5 @@ export function nutrientLine(per100g: NutritionPer100g, grams = 100): string | n
     const shown = formatNutrient(key, value)
     return [key === 'kcal' ? shown : `${shown} ${SHORT_LABELS[key]}`]
   })
-  return parts.length > 0 ? `≈ ${parts.join(' · ')}` : null
+  return parts.length > 0 ? parts.join(' · ') : null
 }
