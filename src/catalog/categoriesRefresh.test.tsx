@@ -1,8 +1,8 @@
 // #636: the categories reload when the app comes back, goes online, finishes an offline sync, or a list shows a recipe
 // they don't know.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { CatalogProvider, UNKNOWN_RECIPE_REFRESH_MS, useCategories } from './CatalogProvider'
+import { CatalogProvider, UNKNOWN_RECIPE_REFRESH_MS, useCategories, useCategoryWriter } from './CatalogProvider'
 import { useNoteListedRecipes } from './listedRecipes'
 
 const h = vi.hoisted(() => ({
@@ -54,7 +54,10 @@ function setVisibility(state: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
 }
 
+const writer: { current: ReturnType<typeof useCategoryWriter> | null } = { current: null }
+
 function Probe() {
+  writer.current = useCategoryWriter()
   const cats = useCategories()
   const note = useNoteListedRecipes()
   return (
@@ -63,6 +66,7 @@ function Probe() {
         cats:{cats.status}:{cats.list.map((c) => `${c.id}/${c.recipes.join('+')}`).join(',')}
       </span>
       <button onClick={() => note([5, 6])}>list 5 6</button>
+      <button onClick={() => note([5])}>list 5</button>
       <button onClick={() => note([7])}>list 7</button>
       <button onClick={() => note([-3])}>list temp</button>
       <button onClick={cats.retry}>retry</button>
@@ -172,13 +176,14 @@ it('tries again on online after a failed first load', async () => {
 })
 
 it('stops listening after unmount', async () => {
-  render(
-    <CatalogProvider>
-      <Probe />
-    </CatalogProvider>,
-  ).unmount()
+  await ready()
+  const removeDoc = vi.spyOn(document, 'removeEventListener')
+  const removeWin = vi.spyOn(window, 'removeEventListener')
+  cleanup()
   expect(h.synced.size).toBe(0)
   expect(h.resumed.size).toBe(0)
+  expect(removeDoc).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+  expect(removeWin).toHaveBeenCalledWith('online', expect.any(Function))
 })
 
 describe('a list with recipes the categories do not know', () => {
@@ -226,6 +231,30 @@ describe('a list with recipes the categories do not know', () => {
     now += UNKNOWN_RECIPE_REFRESH_MS
     fireEvent.click(screen.getByText('list 5 6'))
     expect(h.calls).toHaveLength(3)
+  })
+
+  it('does not reload for a list of recipes that are all in a category', async () => {
+    await ready()
+    fireEvent.click(screen.getByText('list 5'))
+    expect(h.calls).toHaveLength(1)
+  })
+
+  it('asks again when its reload lost to a local patch whose own reload failed', async () => {
+    await ready()
+    fireEvent.click(screen.getByText('list 5 6'))
+    expect(h.calls).toHaveLength(2)
+    // A local write lands meanwhile: it outranks the running load and starts it again.
+    await act(async () => {
+      writer.current!.patch((list) => list)
+    })
+    expect(h.calls).toHaveLength(3)
+    await act(async () => h.calls[1].resolve([category(1, [5, 6])]))
+    await act(async () => h.calls[2].reject(new Error('offline')))
+    screen.getByText('cats:ready:1/5')
+
+    now += UNKNOWN_RECIPE_REFRESH_MS
+    fireEvent.click(screen.getByText('list 5 6'))
+    expect(h.calls).toHaveLength(4)
   })
 
   it('ignores temp ids of recipes created offline', async () => {

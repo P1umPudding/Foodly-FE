@@ -569,7 +569,14 @@ const offline = {
     if (!notifiedPasses.has(pass)) {
       notifiedPasses.add(pass)
       void pass.then((result) => {
-        if (result === 'done') syncedListeners.forEach((fn) => fn())
+        if (result !== 'done') return
+        for (const fn of syncedListeners) {
+          try {
+            fn()
+          } catch {
+            // One failing listener must not keep the others from hearing about the pass.
+          }
+        }
       }, ignore)
     }
     return pass

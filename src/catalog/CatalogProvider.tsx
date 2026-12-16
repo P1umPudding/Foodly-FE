@@ -123,9 +123,10 @@ function useCategoriesState() {
         .listCategories()
         .then((list) => {
           inFlight.current.delete(mine)
-          // Even when a newer answer wins: that one is newer still, so these ids are covered either way.
-          for (const id of uncategorised) seenUncategorised.current.add(id)
+          // Only an answer that is shown covers the ids: a dropped one may have lost to a local patch whose own
+          // reload then fails, and the next list must still ask for them.
           if (mine <= applied.current) return
+          for (const id of uncategorised) seenUncategorised.current.add(id)
           applied.current = mine
           const order = pendingOrder.current
           commit({ list: order ? withOrder(list, order) : list, status: 'ready', error: null })
@@ -157,8 +158,8 @@ function useCategoriesState() {
   const retry = useCallback(() => load('initial'), [load])
 
   // Not during the first load or a retry. A load started just before is taken as covering the trigger: a resume
-  // usually fires `visibilitychange` too, and `online` a finished sync shortly after. One started earlier may hold
-  // the state from before the app was away, so it doesn't count.
+  // usually fires `visibilitychange` too. One started earlier may hold the state from before the app was away, so it
+  // doesn't count.
   const refreshIfIdle = useCallback(() => {
     if (current.current.status === 'loading') return
     if (inFlight.current.size > 0 && Date.now() - lastStart.current < COALESCE_MS) return
