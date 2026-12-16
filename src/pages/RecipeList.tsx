@@ -144,7 +144,7 @@ export function RecipeList() {
   useEffect(() => {
     if (!fromShellNav) return
     scrollRestored.current = true
-    window.scrollTo(0, 0)
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [locationKey, fromShellNav])
   useEffect(() => {
     const onScroll = () => {
@@ -184,7 +184,8 @@ export function RecipeList() {
       return
     }
     scrollRestored.current = true
-    window.scrollTo(0, y)
+    // 'instant': html's `scroll-behavior: smooth` would animate the restore from the top (#651).
+    window.scrollTo({ top: y, left: 0, behavior: 'instant' })
   }, [listReady, hasMore, loadingMore, loadMoreError, loadMore])
 
   // Desktop: the search is ready to type into when the page opens. Not on phones, where focusing would pop the

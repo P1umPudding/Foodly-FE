@@ -43,13 +43,13 @@ export function CategoryPage() {
   // The window is the scroll container: opening a category (keyed by id in App.tsx, so a fresh mount) starts at the
   // top. The second effect is for a sidebar click on the category already open, which doesn't remount.
   useEffect(() => {
-    window.scrollTo(0, 0)
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [])
   const { key: locationKey, state: locationState } = useLocation()
   const navigationType = useNavigationType()
   const fromShellNav = isShellNavState(locationState) && navigationType !== 'POP'
   useEffect(() => {
-    if (fromShellNav) window.scrollTo(0, 0)
+    if (fromShellNav) window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [locationKey, fromShellNav])
 
   return (
