@@ -81,7 +81,9 @@ There's no server code and no secrets in the repo.
     refreshes 30 s before `exp`; at most one refresh at a time, across tabs via
     `navigator.locks` (the backend rotates refresh tokens and rate-limits
     refresh). `subscribe` reports changes and `signed-out` (`expired` |
-    `signed-out`), also from other tabs. Components use `foodly.auth.*`; in
+    `signed-out`), also from other tabs. `changePassword` (`POST /auth/password`,
+    #579) runs under the refresh lock and replaces the stored pair; a wrong
+    current password is 403 `PASSWORD_INVALID`, no error signs out. Components use `foodly.auth.*`; in
     mock mode it is always signed in as user 1.
   - `protocol.ts` — wire types, 1:1 with the backend. `adapters.ts` — shape
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived

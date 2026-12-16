@@ -8,7 +8,7 @@
 // The backend rotates refresh tokens (a used one is invalid at once) and rate-limits /auth/refresh, so at
 // most one refresh runs at a time: one shared promise per tab, a Web Lock across tabs.
 
-import { apiError, apiUrl, errorMessage } from './http'
+import { apiError, apiUrl, errorMessage, NetworkError } from './http'
 import { isNative } from '../native/platform'
 import { loadAuth, saveAuth, withBridgeTimeout } from '../native/storage'
 import type { AuthResponse, TokenPair, UserId } from './protocol'
@@ -341,6 +341,55 @@ export function signIn(email: string, password: string): Promise<AuthSession> {
 
 export function signUp(name: string, email: string, password: string, inviteCode: string): Promise<AuthSession> {
   return startSession('/auth/register', { name, email, password, inviteCode })
+}
+
+// A slow change must not hold the refresh lock (and with it every request that needs a refresh) forever.
+const PASSWORD_TIMEOUT_MS = 30_000
+
+// The server deletes every refresh token of the user, the sent one too, and answers with a new pair. Sent under
+// the refresh lock: a refresh that reached the server after the change would get 401 and end the session as
+// expired. A refresh waiting for the lock finds the new pair afterwards and takes its token. Every error (403
+// PASSWORD_INVALID for a wrong current password, also 401) leaves the session as it is: no refresh, no sign-out.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  // Fetched before the lock: a due refresh needs that lock itself.
+  if ((await getAccessToken()) === null) throw new Error('Not signed in')
+  const locks = 'locks' in navigator ? navigator.locks : undefined
+  if (!locks) {
+    // No Web Locks: at least don't overtake this tab's own refresh.
+    await inflight?.promise.catch(() => null)
+    return changePasswordLocked(currentPassword, newPassword)
+  }
+  // As in refreshOnce: the DOM typing resolves to the callback's promise, the lock actually unwraps it.
+  return locks
+    .request(REFRESH_LOCK, () => changePasswordLocked(currentPassword, newPassword))
+    .then((pending) => pending)
+}
+
+async function changePasswordLocked(currentPassword: string, newPassword: string): Promise<void> {
+  // Another tab may have refreshed while this one waited for the lock.
+  const sent = readStored()
+  if (!sent) throw new Error('Not signed in')
+  // A lost answer (network, timeout) is a NetworkError: the change may have gone through on the server.
+  const res = await fetch(apiUrl('/auth/password'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${sent.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword, newPassword }),
+    signal: AbortSignal.timeout(PASSWORD_TIMEOUT_MS),
+  }).catch((reason: unknown) => {
+    throw new NetworkError(reason)
+  })
+  if (!res.ok) throw await apiError(res)
+  const { accessToken, refreshToken, user } = (await res.json()) as AuthResponse
+  const now = readStored()
+  // Signed out or in as someone else meanwhile: don't bring a session back, revoke the new pair instead.
+  if (now?.userId !== sent.userId || user.id !== sent.userId) {
+    void logout({ accessToken, refreshToken })
+    return
+  }
+  // The old refresh token is already dead on the server: persist the new pair before reporting success. The old
+  // pair needs no logout. Same user, so notify() has nothing to report; other tabs read the new pair on demand.
+  await writeStored({ ...now, accessToken, refreshToken })
+  notify()
 }
 
 // Clears locally first, so the guard and other tabs follow at once and a hanging or failing logout

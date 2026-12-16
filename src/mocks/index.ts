@@ -52,6 +52,8 @@ export const CURRENT_USER_ID = 1
 // The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
 // never shows it there; it serves tests of the mock contract.
 export const INVALID_INVITE_CODE = 'UNGUELTIG'
+// The current password the mock rejects for „Passwort ändern“ (#579), like the backend's 403 PASSWORD_INVALID.
+export const WRONG_PASSWORD = 'falsch'
 
 // Latency so loading states are actually visible in dev.
 const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms))
@@ -198,6 +200,13 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const { inviteCode } = payload as { inviteCode: string }
       if (inviteCode === INVALID_INVITE_CODE) {
         throw new ApiError('invite code is missing, unknown or already used', 403, 'INVITE_INVALID', true)
+      }
+      return null
+    }
+    case 'auth.password': {
+      const { currentPassword } = payload as { currentPassword: string }
+      if (currentPassword === WRONG_PASSWORD) {
+        throw new ApiError('current password is wrong', 403, 'PASSWORD_INVALID', true)
       }
       return null
     }

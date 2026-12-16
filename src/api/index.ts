@@ -188,6 +188,11 @@ const auth = {
     USE_MOCKS
       ? socket.request('auth.register', { inviteCode }).then(() => MOCK_SESSION)
       : session.signUp(name, email, password, inviteCode),
+  // The mock rejects the current password „falsch“ like the backend (src/mocks, `auth.password`).
+  changePassword: (currentPassword: string, newPassword: string): Promise<void> =>
+    USE_MOCKS
+      ? socket.request('auth.password', { currentPassword }).then(() => undefined)
+      : session.changePassword(currentPassword, newPassword),
   // Caches go first, so listeners reacting to the sign-out already see them empty (the subscription
   // above resets them once more; harmless).
   signOut: (): Promise<void> => {
