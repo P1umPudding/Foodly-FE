@@ -1,9 +1,9 @@
 // One category: its tinted head and the recipes in it, with the list's search, sort and view but no filters or layout.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router'
-import { Button } from '@postxl/ui-components'
+import { Button, buttonVariants, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { EyeOff, FolderOpen, Pencil, Search } from 'lucide-react'
+import { EyeOff, FolderOpen, Pencil, Search, Settings } from 'lucide-react'
 import { useCategories, useCurrentUserId } from '../catalog/CatalogProvider'
 import { CategoryEditDialog } from '../components/category/CategoryEditDialog'
 import { CategoryMark } from '../components/category/CategoryMark'
@@ -141,6 +141,21 @@ function CategoryHead({ category }: { category: UserCategory }) {
       )}
       {!isDesktop && (
         <HeaderActions>
+          {/* No sidebar here, so this is the way to the category management (#654). A Link styled via
+              buttonVariants, not <Button asChild>: the postxl Button would drop the tooltip's ref. Plain navigation,
+              so it stays enabled offline. */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                to="/categories"
+                aria-label="Kategorien verwalten"
+                className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'phone:size-10 touch:size-10')}
+              >
+                <Settings aria-hidden className="size-4" />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>Kategorien verwalten</TooltipContent>
+          </Tooltip>
           {/* aria-disabled offline, not disabled: the closing dialog returns focus here. */}
           <Tooltip>
             <TooltipTrigger asChild>
