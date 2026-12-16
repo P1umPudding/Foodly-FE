@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { TooltipProvider } from '@postxl/ui-components'
 import { describe, it, expect, vi } from 'vitest'
 import { CookNeed } from './CookNeed'
 import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
@@ -19,25 +18,21 @@ function renderChip(line: Partial<RecipeIngredient>, checked = false) {
     ...line,
   } as RecipeIngredient
   const checkedIds = new Set<RecipeIngredientId>(checked ? [ingredient.id] : [])
-  render(
-    <TooltipProvider delayDuration={0}>
-      <CookNeed ingredients={[ingredient]} factor={1} checkedIds={checkedIds} />
-    </TooltipProvider>,
-  )
+  render(<CookNeed ingredients={[ingredient]} factor={1} checkedIds={checkedIds} />)
   return screen.getByRole('listitem')
 }
 
-describe('CookNeed — unit tooltip', () => {
-  it('shows the long form of a known unit on tap and closes it on a second tap', async () => {
+describe('CookNeed — quantity popover (#514)', () => {
+  it('opens on a tap on the quantity and closes on a second tap', async () => {
     const chip = renderChip({ unit: 'EL' })
     expect(chip.textContent).toBe('2 EL Zucker')
-    const trigger = screen.getByRole('button', { name: 'EL: Esslöffel' })
-    fireEvent.pointerDown(trigger)
+    const trigger = screen.getByRole('button', { name: '2 EL (Esslöffel)' })
     fireEvent.click(trigger)
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Esslöffel')
-    fireEvent.pointerDown(trigger)
+    const popover = await screen.findByRole('dialog')
+    expect(popover.textContent).toContain('Esslöffel')
+    expect(popover.textContent).toContain('30 ml')
     fireEvent.click(trigger)
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('leaves an unknown unit as plain text', () => {
@@ -52,9 +47,9 @@ describe('CookNeed — unit tooltip', () => {
     expect(chip.textContent).toBe('Salz')
   })
 
-  it('keeps the tooltip on a ticked chip', () => {
+  it('keeps the popover on a ticked chip', () => {
     const chip = renderChip({ unit: 'TL' }, true)
-    expect(screen.getByRole('button', { name: 'TL: Teelöffel' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '2 TL (Teelöffel)' })).toBeTruthy()
     expect(chip.textContent).toBe('2 TL Zucker (abgehakt)')
   })
 
@@ -72,7 +67,7 @@ describe('CookNeed — chip layout (#425)', () => {
     expect(chip.classList.contains('min-h-[30px]')).toBe(true)
     expect(chip.classList.contains('h-[30px]')).toBe(false)
     expect(chip.classList.contains('flex-wrap')).toBe(true)
-    const trigger = screen.getByRole('button', { name: 'EL: Esslöffel' })
+    const trigger = screen.getByRole('button', { name: /EL \(Esslöffel\)$/ })
     trigger.focus()
     expect(document.activeElement).toBe(trigger)
   })

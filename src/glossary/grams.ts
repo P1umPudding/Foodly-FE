@@ -6,8 +6,8 @@ import type { Ingredient } from '../api/protocol'
 
 export type Convertible = Pick<Ingredient, 'densityGPerMl' | 'pieceWeightG' | 'unitWeights'>
 
-const MASS: Record<string, number> = { g: 1, kg: 1000, mg: 0.001 }
-const VOLUME_ML: Record<string, number> = { ml: 1, cl: 10, l: 1000 }
+export const MASS: Record<string, number> = { g: 1, kg: 1000, mg: 0.001 }
+export const VOLUME_ML: Record<string, number> = { ml: 1, cl: 10, l: 1000 }
 export const SPOON_ML: Record<string, number> = { el: 15, tl: 5, tasse: 250 }
 
 export function gramsPerUnit(unit: string | null, entry: Convertible): number | null {

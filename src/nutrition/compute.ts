@@ -3,7 +3,7 @@
 import { toGrams } from '../glossary/grams'
 import { amountValue, hasPortions } from '../api/views'
 import { TAG_TOKEN } from '../lib/tagTokens'
-import type { Ingredient, IngredientId, Nutrition, Recipe } from '../api/protocol'
+import type { Ingredient, IngredientId, Nutrition, NutritionPer100g, Recipe } from '../api/protocol'
 
 export type NutrientKey = keyof Nutrition
 export const NUTRIENT_KEYS: NutrientKey[] = ['kcal', 'fat', 'carbs', 'protein', 'sugar', 'fiber', 'salt']
@@ -105,4 +105,26 @@ export function formatNutrient(key: NutrientKey, value: number, approx = false):
   const shown =
     key === 'kcal' ? `${Math.round(value)} kcal` : `${String(Math.round(value * 10) / 10).replace('.', ',')} g`
   return approx ? `≈ ${shown}` : shown
+}
+
+const SHORT_LABELS: Record<Exclude<NutrientKey, 'kcal'>, string> = {
+  fat: 'Fett',
+  carbs: 'Kohlenhydrate',
+  protein: 'Eiweiß',
+  sugar: 'Zucker',
+  fiber: 'Ballaststoffe',
+  salt: 'Salz',
+}
+
+// One line for the quantity popover (#514): "≈ 600 kcal · 60 g Fett · …" for `grams` of the entry. Unknown values are
+// left out, never shown as 0; the optional ones only above 0, as in the recipe's table. Null when nothing is known.
+export function nutrientLine(per100g: NutritionPer100g, grams = 100): string | null {
+  const parts = NUTRIENT_KEYS.flatMap((key) => {
+    // `== null`: a catalog cached offline before a nutrient existed lacks the field.
+    const per100 = per100g[key]
+    if (per100 == null || (!REQUIRED.includes(key) && per100 <= 0)) return []
+    const shown = formatNutrient(key, (per100 * grams) / 100)
+    return [key === 'kcal' ? shown : `${shown} ${SHORT_LABELS[key]}`]
+  })
+  return parts.length > 0 ? `≈ ${parts.join(' · ')}` : null
 }
