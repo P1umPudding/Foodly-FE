@@ -80,7 +80,7 @@ describe('RecipeEditor · title with a trailing space (#687)', () => {
     typeText(title(), 'Pasta {Vegan} ')
     await act(() => vi.advanceTimersByTimeAsync(800))
     await waitFor(() => expect(update).toHaveBeenCalled())
-    expect(update.mock.calls.at(-1)![1].name).toBe('Pasta {Vegan}')
+    expect(update.mock.calls[update.mock.calls.length - 1][1].name).toBe('Pasta {Vegan}')
     await act(() => vi.advanceTimersByTimeAsync(2000))
     expect(fieldText(title())).toBe('Pasta {Vegan} ')
 
