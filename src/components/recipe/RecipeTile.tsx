@@ -4,6 +4,7 @@ import { TagText } from '../TagText'
 import { RatingMeta } from './Stars'
 import { RoleCollabIndicator } from './RoleCollabIndicator'
 import { CategoryLine } from './CategoryDots'
+import { TileTagBadge } from './TileTagBadge'
 import { formatMinutes, visibleRating } from '../../api/views'
 import { useRecipeImageSrc } from './useRecipeImageSrc'
 import { useCurrentUserId, useUser } from '../../catalog/CatalogProvider'
@@ -33,7 +34,8 @@ export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; catego
       to={`/recipes/${recipe.id}`}
       className="group flex min-w-0 flex-col gap-2 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <div className="aspect-[4/3] overflow-hidden rounded-lg bg-muted">
+      {/* relative for the tag badge, which sits outside the <img> so the photo's hover zoom leaves it in place. */}
+      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">
         {photo !== null ? (
           <img
             src={photo}
@@ -52,6 +54,7 @@ export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; catego
             </span>
           </div>
         )}
+        <TileTagBadge tags={recipe.tags} />
       </div>
 
       {/* Title first in the DOM so the link reads name-first; the category line moves up visually. */}
