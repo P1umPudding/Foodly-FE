@@ -21,6 +21,8 @@ type Props = {
   revealable?: boolean
   revealed?: boolean
   onRevealedChange?: (revealed: boolean) => void
+  // Ids of further inputs the show-password button reveals, for screen readers.
+  revealsAlso?: string[]
   inputRef?: Ref<HTMLInputElement>
   // For codes typed by hand: no autocorrect or spellcheck, capitals on mobile keyboards and on screen.
   code?: boolean
@@ -41,6 +43,7 @@ export function AuthField({
   revealable,
   revealed: revealedProp,
   onRevealedChange,
+  revealsAlso = [],
   inputRef,
   code,
 }: Props) {
@@ -85,6 +88,7 @@ export function AuthField({
                 size="icon"
                 className="absolute top-0 right-0 size-10"
                 aria-label={toggleLabel}
+                aria-controls={[id, ...revealsAlso].join(' ')}
                 onClick={() => setRevealed(!revealed)}
                 onBlur={blur}
                 // Keeps the focus (and the caret) in the field, also where clicking a button doesn't focus it.

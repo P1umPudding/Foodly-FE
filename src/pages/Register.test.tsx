@@ -116,6 +116,8 @@ describe('Register', () => {
       const repeat = field('Passwort wiederholen')
       expect(repeat.getAttribute('aria-invalid')).toBe('true')
       expect(noteOf(repeat)?.textContent).toBe('Bitte wiederhole dein Passwort.')
+      expect(field('Passwort').getAttribute('aria-invalid')).toBeNull()
+      expect(document.activeElement).toBe(repeat)
     })
 
     it('shows the mismatch on leaving the repetition and clears it once the password matches', () => {
@@ -139,6 +141,9 @@ describe('Register', () => {
     it('shows and hides both fields with the one show-password button', () => {
       renderAuthRoutes('/register', { register: <Register /> })
       expect(screen.getAllByRole('button', { name: 'Passwort anzeigen' })).toHaveLength(1)
+      expect(screen.getByRole('button', { name: 'Passwort anzeigen' }).getAttribute('aria-controls')).toBe(
+        'register-password register-password-repeat',
+      )
       fireEvent.click(screen.getByRole('button', { name: 'Passwort anzeigen' }))
       expect(field('Passwort').type).toBe('text')
       expect(field('Passwort wiederholen').type).toBe('text')

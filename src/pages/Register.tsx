@@ -111,7 +111,7 @@ export function Register() {
     if (field === 'inviteCode') setRejectedCode(false)
   }
   // Like Login: checked on leaving only once edited.
-  // A repetition already checked is checked again with the password, so fixing either field clears the mismatch.
+  // An edited repetition is checked again with the password, so fixing either field clears the mismatch.
   const blur = (field: Field) => () => {
     const found = validate(values)
     const recheck = field === 'password' && touched.passwordRepeat ? { passwordRepeat: found.passwordRepeat } : {}

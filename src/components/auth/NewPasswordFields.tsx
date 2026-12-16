@@ -53,6 +53,7 @@ export function NewPasswordFields({
         revealable
         revealed={revealed}
         onRevealedChange={setRevealed}
+        revealsAlso={[`${idPrefix}-password-repeat`]}
         value={password}
         onChange={onPasswordChange}
         onBlur={onPasswordBlur}
