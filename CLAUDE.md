@@ -117,8 +117,10 @@ There's no server code and no secrets in the repo.
   [`docs/decisions/0005-native-shell.md`](docs/decisions/0005-native-shell.md)
   and [`docs/native.md`](docs/native.md) (build, sync, device checklist);
   `android/` and `ios/` are the generated Capacitor projects.
-- `src/serviceWorker.ts` — registers `public/sw.js` (no cache, pass-through) in the web
-  production build only, so browsers offer "Install app" (`docs/native.md`, Web-App installieren).
+- `src/serviceWorker.ts` — registers `public/sw.js` in the web production build only (installable PWA, offline
+  start): the worker precaches the app shell (list + build id filled in by `src/swPrecache.ts` via the Vite plugin),
+  never `/api` or images; a new version waits for the „Neue Version verfügbar“ toast (`UpdateToast`) or the next
+  start (`docs/native.md`, Web-App installieren; `docs/decisions/0008-pwa-app-shell-cache.md`).
 - `src/mocks/` — mock responder + JSON data (`src/mocks/data/`), used only for
   `VITE_MOCK=1` (`bootstrap()` doesn't load it in REST mode).
 - `src/catalog/` — `CatalogProvider` (tags, users, ingredients as `byId`

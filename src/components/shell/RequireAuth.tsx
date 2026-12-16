@@ -12,6 +12,7 @@ import type { LoginState } from '../auth/loginState'
 import { AppShell } from './AppShell'
 import { AppToaster } from './AppToaster'
 import { OfflineSync } from './OfflineSync'
+import { UpdateToast } from './UpdateToast'
 
 export function RequireAuth() {
   const session = useAuthSession()
@@ -34,6 +35,7 @@ export function RequireAuth() {
         <Outlet />
         <AppToaster />
         <OfflineSync />
+        <UpdateToast />
       </CatalogProvider>
     </TimerProvider>
   )

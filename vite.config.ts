@@ -1,12 +1,13 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { buildBase, nativeEnvError, nativeEnvWarnings } from './src/nativeBuild'
 import { headersFile } from './src/securityHeaders'
+import { injectPrecache, precacheList } from './src/swPrecache'
 import { hasModuleSideEffects } from './src/treeshake'
 
 // Cloudflare Pages reads dist/_headers (#498). Written from the finished index.html, so the CSP hash always matches
@@ -22,6 +23,38 @@ function securityHeadersPlugin(apiUrl: string | undefined): Plugin {
         join(options.dir, '_headers'),
         headersFile(String(html.source), apiUrl, (s) => createHash('sha256').update(s).digest('base64')),
       )
+    },
+  }
+}
+
+// Fills BUILD_ID and PRECACHE into dist/sw.js (#539, public/sw.js). The build id hashes every precached file, so any
+// change to the shell installs a new worker and a new cache. Web builds only, like the headers.
+function swPrecachePlugin(): Plugin {
+  let publicDir = ''
+  return {
+    name: 'foodly:sw-precache',
+    apply: 'build',
+    configResolved(config) {
+      publicDir = config.publicDir
+    },
+    writeBundle(options, bundle) {
+      if (!options.dir || !publicDir) throw new Error('sw precache: no output or public dir')
+      const publicFiles = (readdirSync(publicDir, { recursive: true }) as string[])
+        .map((file) => file.split(sep).join('/'))
+        .filter((file) => statSync(join(publicDir, file)).isFile())
+      const precache = precacheList(Object.keys(bundle), publicFiles)
+      const hash = createHash('sha256')
+      for (const file of precache) {
+        if (file === './') continue
+        const item = bundle[file]
+        const content = item ? (item.type === 'chunk' ? item.code : item.source) : readFileSync(join(publicDir, file))
+        hash.update(file).update(content)
+      }
+      const html = bundle['index.html']
+      if (html?.type !== 'asset') throw new Error('sw precache: no index.html in the build')
+      hash.update(html.source)
+      const worker = join(options.dir, 'sw.js')
+      writeFileSync(worker, injectPrecache(readFileSync(worker, 'utf8'), hash.digest('hex').slice(0, 12), precache))
     },
   }
 }
@@ -48,7 +81,11 @@ export default defineConfig(({ mode }) => {
   return {
     base: buildBase(mode, process.env.SKAILE_PREVIEW_BASE),
     define: forceMock ? { 'import.meta.env.VITE_MOCK': JSON.stringify('1') } : {},
-    plugins: [react(), tailwindcss(), ...(mode === 'native' ? [] : [securityHeadersPlugin(env.VITE_API_URL)])],
+    plugins: [
+      react(),
+      tailwindcss(),
+      ...(mode === 'native' ? [] : [securityHeadersPlugin(env.VITE_API_URL), swPrecachePlugin()]),
+    ],
     // Dev-only: proxy REST calls to the backend so the browser talks same-origin.
     // Avoids CORS entirely — the backend's `Allow-Headers: *` does NOT cover the
     // required `Authorization` header cross-origin. Prod must serve same-origin.

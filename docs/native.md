@@ -345,27 +345,47 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
 
 Unabhängig von der Capacitor-App lässt sich die Web-App aus dem Browser installieren (#345): Chrome (Android und
 Desktop) und Samsung Internet bieten „App installieren“ an, die installierte App startet ohne Browserleiste mit eigenem
-Icon. Grundlage sind `public/manifest.webmanifest` (Icons aus `public/icons/`, URLs relativ, folgen also `base`) und ein
-minimaler Service Worker `public/sw.js`.
+Icon. Grundlage sind `public/manifest.webmanifest` (Icons aus `public/icons/`, URLs relativ, folgen also `base`) und der
+Service Worker `public/sw.js`, der die App-Shell cacht (#539, Entscheidung
+[`decisions/0008-pwa-app-shell-cache.md`](decisions/0008-pwa-app-shell-cache.md)).
 
 - **Registrierung** (`src/serviceWorker.ts`, aufgerufen in `src/main.tsx`) nur im Web-Produktionsbuild: nicht in
   `vite dev`, nicht in Tests, nicht bei `--mode native` (dort entfernt der Build den Code) und nicht in der
-  Capacitor-Hülle (`isNative()`). `sw.js` landet zwar auch im nativen `dist/`, wird dort aber nie registriert.
-- **Kein Offline-Modus, kein Cache:** `sw.js` hat einen `fetch`-Listener ohne `respondWith`, jede Anfrage (App, `/api`,
-  Bilder) geht unverändert ans Netz. Aktuelles Chrome verlangt für die Installation keinen Fetch-Handler mehr; der
-  Listener ist für ältere Chromium-Versionen, Samsung Internet und Brave da. Chrome kann in der Konsole vor
-  einem „no-op fetch handler“ warnen, das ist gewollt. Offline-Daten bleiben Phase 8 (`docs/plan.md`).
-- **Updates:** Kein Precache, `skipWaiting` und `clients.claim`: Ein neues Deployment wirkt beim nächsten Laden, wie
-  ohne Service Worker. Wie lange der Server `index.html` cachen lässt, ist eine Hosting-Frage.
+  Capacitor-Hülle (`isNative()`). `sw.js` landet zwar auch im nativen `dist/` (als unausgefüllte Vorlage), wird dort
+  aber nie registriert.
+- **Offline-Start:** Der Build schreibt die Precache-Liste und eine Build-ID in `dist/sw.js` (Plugin
+  `foodly:sw-precache` in `vite.config.ts`, `src/swPrecache.ts`): `index.html` (als `./`), alle JS/CSS-Chunks
+  einschließlich der Lazy-Routen, Fonts, Icons, Manifest und `favicon.svg`. Nach einem Besuch mit Netz startet die App
+  offline per Reload, Kaltstart und Deep Link und arbeitet mit dem Offline-Speicher (`src/api/offline/`).
+  - Navigationen: erst das Netz, nach 3 s oder ohne Netz das gecachte `index.html` (SPA-Fallback).
+  - Precachte Dateien und `assets/*`: aus dem eigenen Cache, sonst aus dem Cache einer wartenden neuen Version, sonst
+    Netz. Ein Reload mit Netz holt `index.html` frisch und kann so schon die neue Version laden, während der alte
+    Worker noch aktiv ist; deren Chunks findet er im wartenden Cache.
+  - **Nie aus dem Cache:** `/api/*` (auch unter einem Unterpfad), die APK unter `/app/` (`foodly.apk`,
+    `version.json`, #560; auch der Download-Link geht immer ans Netz), Bilder (auch die Mock-Bilder in `recipes/`,
+    `tags/`) und alles, was nicht in der Liste steht. Diese Anfragen gehen unverändert ans Netz.
+- **Updates:** Eine neue Version installiert sich im Hintergrund (Cache `foodly-<Build-ID>`) und wartet. Die App zeigt
+  „Neue Version verfügbar“ mit „Neu laden“ (`UpdateToast`, nur angemeldet: Login und Registrieren haben keinen
+  Toaster); der Klick aktiviert sie, und alle offenen Tabs laden ohne Rückfrage neu, damit keine Seite alten Code mit
+  neuem Cache mischt. Ohne Klick wird die neue Version aktiv, sobald
+  alle Foodly-Tabs bzw. die installierte App geschlossen waren. Beim Aktivieren löscht der Worker alle anderen
+  `foodly-*`-Caches. Nach Updates sucht die App beim Laden und jedes Mal, wenn sie wieder in den Vordergrund kommt.
+- **Header** (`dist/_headers`, `src/securityHeaders.ts`): `/`, `/index.html` und `/sw.js` mit `Cache-Control:
+  no-cache`, damit der Browser neue Versionen sofort sieht; `/assets/*` (gehashte Namen) `immutable`. Die CSP erlaubt
+  den Worker mit `worker-src 'self'`.
 - **Unterpfad:** Die Worker-URL ist `${BASE_URL}sw.js`, der Scope (Standard: Ordner des Workers) also `base`, z. B.
-  unter `SKAILE_PREVIEW_BASE`.
-- **iOS/Safari:** unverändert, Installation über Teilen → „Zum Home-Bildschirm“.
+  unter `SKAILE_PREVIEW_BASE`; die Precache-Pfade sind relativ dazu.
+- **iOS/Safari:** Installation über Teilen → „Zum Home-Bildschirm“; der Offline-Start sollte dort ebenso gehen (nicht auf
+  einem Gerät geprüft).
 - **Brave, Firefox:** ohne Gewähr, das Verhalten liegt beim Browser. Echte installierte Apps (WebAPK, eigenes Icon im
   App-Drawer) legen auf Android zuverlässig nur Chrome und Samsung Internet an; andere Browser bieten oft nur eine Verknüpfung an.
 - **Entfernen:** `sw.js` nicht einfach löschen. Die SPA-Weiterleitung (`public/_redirects`) liefert dann `index.html`
-  aus, das Update schlägt fehl und installierte Worker bleiben. Stattdessen eine `sw.js` ausliefern, die sich selbst
-  abmeldet (`self.registration.unregister()`).
+  aus, das Update schlägt fehl und installierte Worker bleiben (samt Cache). Stattdessen eine `sw.js` ausliefern, die im
+  `activate` ihre `foodly-*`-Caches löscht und sich selbst abmeldet (`self.registration.unregister()`).
 
 Prüfen: `npm run build && npm run preview`, in Chrome öffnen, DevTools → Application: unter „Service workers“ genau ein
-aktiver `sw.js`, unter „Manifest“ keine Installierbarkeitsfehler, „Cache storage“ leer. Nach einem neuen Build lädt ein
-Reload das neue `index-*.js`.
+aktiver `sw.js`, unter „Manifest“ keine Installierbarkeitsfehler, unter „Cache storage“ ein `foodly-<Build-ID>` mit der
+App-Shell. Dann unter „Network“ „Offline“ wählen: Reload, ein Deep Link (`/recipes/5`) und ein neuer Tab starten die
+App. Neuer Build (etwas ändern, `npm run build`, Preview neu starten) und Reload: Der Toast „Neue Version verfügbar“
+erscheint (die Seite selbst kann wegen „Netz zuerst“ schon die neue Version sein), „Neu laden“ aktiviert den neuen
+Worker, und unter „Cache storage“ bleibt nur der neue Cache.
