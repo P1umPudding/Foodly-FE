@@ -47,9 +47,42 @@ describe('pickEvictions', () => {
   it('keeps at most maxUnpinned unpinned entries', () => {
     expect(pickEvictions([entry('a', 1, 1), entry('b', 2, 1), entry('c', 3, 1)], 1000, 2)).toEqual(['a'])
   })
+
+  it('has no count limit for null („Alle“), the storage limit still applies', () => {
+    const many = Array.from({ length: 600 }, (_, i) => entry(`r${i}`, i + 1, 1))
+    expect(pickEvictions(many, 1000, null)).toEqual([])
+    expect(pickEvictions(many, 598, null)).toEqual(['r0', 'r1'])
+  })
+
+  it('drops filled ones (lastOpened 0) before opened ones, pins never count (#556)', () => {
+    const entries = [entry('opened', 5, 1), entry('fill1', 0, 1), entry('pin', 1, 1, true), entry('fill2', 0, 1)]
+    expect(pickEvictions(entries, 1000, 1)).toEqual(['fill1', 'fill2'])
+    expect(pickEvictions(entries, 3, 2)).toEqual(['fill1'])
+  })
 })
 
 describe('offline recipe cache', () => {
+  it('evicts by the „Rezepte offline“ setting on the next write (#556)', async () => {
+    localStorage.setItem('foodly.offline.settings', JSON.stringify({ maxRecipes: 10 }))
+    for (let id = 1; id <= 12; id++) await cacheRecipe(ME, recipe(id), { opened: true })
+    await enforceOfflineLimits(1000 * MB)
+    const ids = (await listCachedRecipes(ME)).map((r) => r.id).sort((a, b) => a - b)
+    expect(ids).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    localStorage.clear()
+  })
+
+  it('gives a filled recipe lastOpened 0 until it is opened (#556)', async () => {
+    await cacheRecipe(ME, recipe(1), { opened: true })
+    await cacheRecipe(ME, recipe(2), { filled: true })
+    await enforceOfflineLimits(1000 * MB, 1)
+    expect((await listCachedRecipes(ME)).map((r) => r.id)).toEqual([1])
+
+    await cacheRecipe(ME, recipe(2), { filled: true })
+    await cacheRecipe(ME, recipe(2), { opened: true })
+    await enforceOfflineLimits(1000 * MB, 1)
+    expect((await listCachedRecipes(ME)).map((r) => r.id)).toEqual([2])
+  })
+
   it('the 51st opened recipe evicts the oldest, pins stay', async () => {
     await cacheRecipe(ME, recipe(0), { opened: true, pinned: true })
     for (let id = 1; id <= 51; id++) await cacheRecipe(ME, recipe(id), { opened: true })

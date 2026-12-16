@@ -19,7 +19,14 @@ describe('offline settings', () => {
   })
 
   it('survives a reload', () => {
-    const chosen = { enabled: true, download: 'mobile', upload: 'wifi', images: 'always', limitMb: 2500 } as const
+    const chosen = {
+      enabled: true,
+      download: 'mobile',
+      upload: 'wifi',
+      images: 'always',
+      limitMb: 2500,
+      maxRecipes: null,
+    } as const
     saveOfflineSettings(chosen)
     // A reload only keeps localStorage; a fresh load reads it back.
     expect(loadOfflineSettings()).toEqual(chosen)
@@ -33,6 +40,18 @@ describe('offline settings', () => {
     expect(loadOfflineSettings().limitMb).toBe(5000)
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, limitMb: 1 })
     expect(JSON.parse(localStorage.getItem(KEY)!).limitMb).toBe(200)
+  })
+
+  it('keeps 50 recipes by default, takes the steps and „Alle“, refuses anything else (#556)', () => {
+    expect(DEFAULT_OFFLINE_SETTINGS.maxRecipes).toBe(50)
+    for (const maxRecipes of [10, 500, null]) {
+      localStorage.setItem(KEY, JSON.stringify({ maxRecipes }))
+      expect(loadOfflineSettings().maxRecipes).toBe(maxRecipes)
+    }
+    for (const maxRecipes of [0, 33, 'all', -1]) {
+      localStorage.setItem(KEY, JSON.stringify({ maxRecipes }))
+      expect(loadOfflineSettings().maxRecipes).toBe(50)
+    }
   })
 
   it('falls back field by field on broken values', () => {

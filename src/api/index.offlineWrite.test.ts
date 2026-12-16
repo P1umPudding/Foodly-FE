@@ -66,7 +66,8 @@ beforeEach(async () => {
     const url = String(input)
     const method = init?.method ?? 'GET'
     const sent = init?.body ? (JSON.parse(String(init.body)) as { name?: string; rating?: number }) : undefined
-    if (method !== 'GET')
+    // The recipe search is a read sent as POST (the sync's fill uses it, #556).
+    if (method !== 'GET' && !url.includes('/recipes/search'))
       writes.push(
         `${method} ${url.replace(/^.*\/api\/v1/, '')}${sent?.name ? ` ${sent.name}` : ''}${sent?.rating ? ` ${sent.rating}` : ''}`,
       )

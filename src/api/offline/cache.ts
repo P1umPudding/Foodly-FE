@@ -16,8 +16,7 @@ import {
   offlinePutImage,
   sizeOf,
 } from './db'
-
-export const MAX_UNPINNED = 50
+import { loadOfflineSettings } from './settings'
 
 export type CachedRecipe = {
   userId: number
@@ -144,24 +143,32 @@ async function measure(recipe: Recipe): Promise<number> {
 }
 
 // `opened` marks a real visit (LRU order); a sync or a write only refreshes the copy. `onlyIfCached` updates an
-// existing entry without adding one (writes to recipes that were never opened offline-on).
+// existing entry without adding one (writes to recipes that were never opened offline-on). `filled`: added by the
+// sync to fill free places (#556); a new entry gets lastOpened 0, so it goes before every opened one. Resolves to the
+// entry's bytes (0 when nothing was written).
 export function cacheRecipe(
   userId: number,
   recipe: Recipe,
-  { opened = false, pinned, onlyIfCached = false }: { opened?: boolean; pinned?: boolean; onlyIfCached?: boolean } = {},
-): Promise<void> {
+  {
+    opened = false,
+    pinned,
+    onlyIfCached = false,
+    filled = false,
+  }: { opened?: boolean; pinned?: boolean; onlyIfCached?: boolean; filled?: boolean } = {},
+): Promise<number> {
   return serial(async () => {
     const key = recipeKey(userId, recipe.id)
     const existing = await offlineGet<CachedRecipe>('recipes', key)
-    if (!existing && onlyIfCached) return
+    if (!existing && onlyIfCached) return 0
     const entry: CachedRecipe = {
       userId,
       recipe,
-      lastOpened: opened || !existing ? stamp() : existing.lastOpened,
+      lastOpened: opened ? stamp() : existing ? existing.lastOpened : filled ? 0 : stamp(),
       pinned: pinned ?? existing?.pinned ?? false,
       bytes: await measure(recipe),
     }
     await offlinePut('recipes', key, entry)
+    return entry.bytes
   })
 }
 
@@ -172,6 +179,20 @@ export async function readCachedRecipe(userId: number, id: RecipeId): Promise<Re
 export async function listCachedRecipes(userId: number): Promise<Recipe[]> {
   const entries = await offlineEntries<CachedRecipe>('recipes')
   return entries.filter((e) => e.value.userId === userId).map((e) => e.value.recipe)
+}
+
+// What the sync's fill needs: the user's cached ids, the unpinned ones among them (they count against `maxRecipes`),
+// and the bytes the store holds on this device (the limit is per device).
+export async function offlineRecipeStats(
+  userId: number,
+): Promise<{ ids: Set<RecipeId>; unpinned: RecipeId[]; totalBytes: number }> {
+  const entries = (await offlineEntries<CachedRecipe>('recipes')).map((e) => e.value)
+  const mine = entries.filter((e) => e.userId === userId)
+  return {
+    ids: new Set(mine.map((e) => e.recipe.id)),
+    unpinned: mine.filter((e) => !e.pinned).map((e) => e.recipe.id),
+    totalBytes: entries.reduce((n, e) => n + e.bytes, 0),
+  }
 }
 
 export function removeCachedRecipe(userId: number, id: RecipeId): Promise<void> {
@@ -228,14 +249,18 @@ export function readCachedImage(hash: string): Promise<CachedImage | undefined> 
 
 type EvictionCandidate = { key: string; pinned: boolean; lastOpened: number; bytes: number }
 
-// Unpinned beyond `maxUnpinned` go first, then, while the total is over the limit, the least recently opened
-// unpinned ones. Pins are never evicted, even when they alone exceed the limit.
-export function pickEvictions(entries: EvictionCandidate[], limitBytes: number, maxUnpinned = MAX_UNPINNED): string[] {
+// Unpinned beyond `maxUnpinned` (null: no count limit) go first, then, while the total is over the limit, the least
+// recently opened unpinned ones. Pins are never evicted, even when they alone exceed the limit.
+export function pickEvictions(
+  entries: EvictionCandidate[],
+  limitBytes: number,
+  maxUnpinned: number | null = null,
+): string[] {
   const unpinned = entries.filter((e) => !e.pinned).sort((a, b) => a.lastOpened - b.lastOpened)
   const evicted: string[] = []
   let total = entries.reduce((n, e) => n + e.bytes, 0)
   for (const entry of unpinned) {
-    if (unpinned.length - evicted.length <= maxUnpinned && total <= limitBytes) break
+    if ((maxUnpinned === null || unpinned.length - evicted.length <= maxUnpinned) && total <= limitBytes) break
     evicted.push(entry.key)
     total -= entry.bytes
   }
@@ -253,7 +278,11 @@ async function keysWithPendingOps(): Promise<Set<string>> {
 }
 
 // Per device, across users: the limit is about this device's storage. Images no remaining recipe uses go too.
-export function enforceOfflineLimits(limitBytes: number): Promise<void> {
+// The count comes from the settings at call time, so a changed „Rezepte offline“ applies on the next write or sync.
+export function enforceOfflineLimits(
+  limitBytes: number,
+  maxUnpinned: number | null = loadOfflineSettings().maxRecipes,
+): Promise<void> {
   return serial(async () => {
     const entries = await offlineEntries<CachedRecipe>('recipes')
     const pending = await keysWithPendingOps()
@@ -266,6 +295,7 @@ export function enforceOfflineLimits(limitBytes: number): Promise<void> {
           bytes: e.value.bytes,
         })),
         limitBytes,
+        maxUnpinned,
       ),
     )
     await Promise.all([...evicted].map((key) => offlineDelete('recipes', key)))

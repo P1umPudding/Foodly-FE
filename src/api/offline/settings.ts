@@ -14,11 +14,15 @@ export type OfflineSettings = {
   upload: Transfer
   images: ImageMode
   limitMb: number
+  // Unpinned recipes kept offline; null = all the user can see. The storage limit still wins.
+  maxRecipes: number | null
 }
 
 export const LIMIT_MIN_MB = 200
 export const LIMIT_MAX_MB = 5000
 export const LIMIT_STEP_MB = 100
+
+export const MAX_RECIPES_STEPS: readonly number[] = [10, 25, 50, 100, 250, 500]
 
 export const DEFAULT_OFFLINE_SETTINGS: OfflineSettings = {
   enabled: false,
@@ -26,6 +30,7 @@ export const DEFAULT_OFFLINE_SETTINGS: OfflineSettings = {
   upload: 'wifi',
   images: 'wifi',
   limitMb: 1000,
+  maxRecipes: 50,
 }
 
 const KEY = 'foodly.offline.settings'
@@ -72,6 +77,10 @@ function parseSettings(json: string | null): OfflineSettings {
     upload: pick(r.upload, TRANSFERS, d.upload),
     images: pick(r.images, IMAGE_MODES, d.images),
     limitMb: typeof r.limitMb === 'number' ? clampLimit(r.limitMb) : d.limitMb,
+    maxRecipes:
+      r.maxRecipes === null || (typeof r.maxRecipes === 'number' && MAX_RECIPES_STEPS.includes(r.maxRecipes))
+        ? r.maxRecipes
+        : d.maxRecipes,
   }
 }
 

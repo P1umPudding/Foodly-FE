@@ -16,6 +16,11 @@ import {
   Card,
   Input,
   Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Slider,
   Spinner,
   cn,
@@ -26,6 +31,7 @@ import {
   LIMIT_MAX_MB,
   LIMIT_MIN_MB,
   LIMIT_STEP_MB,
+  MAX_RECIPES_STEPS,
   OfflineDbBlockedError,
   offlineUsageBytes,
 } from '../../api/offline'
@@ -63,6 +69,16 @@ const IMAGE_OPTIONS: { value: ImageMode; label: string }[] = [
   { value: 'wifi', label: 'Nur WLAN' },
   { value: 'always', label: 'Immer' },
 ]
+
+// Select values are strings; 'all' stands for null („Alle“).
+const ALL = 'all'
+const countLabel = (n: number | null) => (n === null ? 'Alle' : String(n))
+
+function keptHint(n: number | null): string {
+  return n === null
+    ? 'Foodly hält alle Rezepte offline bereit, die du sehen kannst, zuletzt geöffnete zuerst, dann deine neuesten. Das Speicher-Limit gilt weiter.'
+    : `Foodly hält bis zu ${n} Rezepte offline bereit, zuletzt geöffnete zuerst, dann deine neuesten. Angeheftete kommen dazu.`
+}
 
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
 
@@ -200,6 +216,34 @@ export function OfflineSettings() {
                 itemClassName={SEGMENT_ITEM}
                 aria-labelledby="offline-images"
               />
+            </div>
+            <div className={SEGMENT_ROW}>
+              <span id="offline-max-recipes" className={LABEL}>
+                Rezepte offline behalten
+              </span>
+              <Select
+                value={settings.maxRecipes === null ? ALL : String(settings.maxRecipes)}
+                onValueChange={(v) => update({ maxRecipes: v === ALL ? null : Number(v) })}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-24 touch:h-10"
+                  aria-labelledby="offline-max-recipes"
+                  aria-describedby="offline-max-recipes-hint"
+                >
+                  <SelectValue>{countLabel(settings.maxRecipes)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {[...MAX_RECIPES_STEPS, null].map((n) => (
+                    <SelectItem key={countLabel(n)} value={n === null ? ALL : String(n)}>
+                      {countLabel(n)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p id="offline-max-recipes-hint" className="basis-full text-sm text-muted-foreground">
+                {keptHint(settings.maxRecipes)}
+              </p>
             </div>
             <LimitField
               value={limitDraft}

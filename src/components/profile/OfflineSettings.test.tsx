@@ -54,6 +54,26 @@ describe('OfflineSettings', () => {
     expect(screen.queryByTestId('offline-usage')).toBeNull()
   })
 
+  it('#556: picks how many recipes stay offline, 50 by default, „Alle“ possible', async () => {
+    enable()
+    render(<OfflineSettings />)
+    const select = () => screen.getByRole('combobox', { name: 'Rezepte offline behalten' })
+    expect(select().textContent).toBe('50')
+    expect(select().getAttribute('aria-describedby')).toBe('offline-max-recipes-hint')
+    screen.getByText(/bis zu 50 Rezepte offline bereit, zuletzt geöffnete zuerst, dann deine neuesten/)
+
+    fireEvent.keyDown(select(), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Alle' }))
+    expect(JSON.parse(localStorage.getItem(KEY)!).maxRecipes).toBeNull()
+    expect(select().textContent).toBe('Alle')
+    screen.getByText(/alle Rezepte offline bereit/)
+
+    fireEvent.keyDown(select(), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: '250' }))
+    expect(JSON.parse(localStorage.getItem(KEY)!).maxRecipes).toBe(250)
+    await settle()
+  })
+
   it('#549: the settings fade in only without reduced motion', () => {
     enable()
     render(<OfflineSettings />)
