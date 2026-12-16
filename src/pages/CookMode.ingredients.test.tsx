@@ -13,7 +13,7 @@ const quantityCell = (text: string) => (_: string, el: Element | null) =>
   el?.tagName === 'TD' && el.textContent?.trim() === text
 
 vi.mock('../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,
 }))

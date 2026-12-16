@@ -8,14 +8,33 @@ import { useRequest } from '../hooks/useRequest'
 import { ErrorState } from '../components/StateCard'
 import { toError } from '../lib/toError'
 import type { Ingredient, IngredientId, Tag, TagId, User, UserCategory, UserCategoryId, UserId } from '../api/protocol'
+import { findTag } from '../api/tags'
 import { userErrorText } from '../lib/errorMessage'
 
 // 'loading' only on the first load and while a retry runs.
 export type CatalogStatus = 'loading' | 'ready' | 'error'
 export type CategoriesStatus = CatalogStatus
 
+type TagCatalog = {
+  byId: Record<TagId, Tag>
+  // Server order (most used first, #568), then the tags created on this device that the server doesn't list yet.
+  list: Tag[]
+  status: CatalogStatus
+  retry: () => void
+  // A free tag the editor created: known everywhere at once, before any save. Returns the tag the catalog now holds
+  // under that name (an existing one when it matches case-insensitively).
+  add: (name: TagId) => Tag
+  // Drops a tag created on this device again (removed before any save, or swapped for „Meinst du …?“), so a typo
+  // doesn't linger in suggestions and filters. Server tags stay.
+  forget: (name: TagId) => void
+  // Reloads in the background: the loaded list stays until the answer, and a failure keeps it.
+  refresh: () => void
+  // Whether any of these was created on this device and isn't listed by the server yet.
+  hasLocal: (ids: readonly TagId[]) => boolean
+}
+
 type Catalog = {
-  tags: { byId: Record<TagId, Tag>; status: CatalogStatus; retry: () => void }
+  tags: TagCatalog
   users: { byId: Record<UserId, User>; missing: ReadonlySet<UserId>; request: (id: UserId) => void }
   me: User | null
   setMe: (change: (me: User) => User) => void
@@ -210,8 +229,59 @@ function useUserDirectory(me: User | null) {
   return { byId: withMe, missing, request }
 }
 
+// The loaded tags plus a background refresh (after a save that created a tag) and the tags created on this device.
+// A refresh answer counts only for the load it was started from (a retry starts over) and only if no newer refresh
+// answered first. A local tag stays until the server lists it under any spelling.
+function useTagCatalog() {
+  const req = useRequest(() => foodly.listTags(), [])
+  const [refreshed, setRefreshed] = useState<{ base: Tag[]; list: Tag[] } | null>(null)
+  const [local, setLocal] = useState<Tag[]>([])
+  const seq = useRef(0)
+  const base = req.data
+  const server = refreshed && refreshed.base === base ? refreshed.list : base
+
+  const refresh = useCallback(() => {
+    if (!base) return
+    const mine = ++seq.current
+    foodly
+      .listTags()
+      .then((list) => {
+        if (mine === seq.current) setRefreshed({ base, list })
+      })
+      .catch(() => {})
+  }, [base])
+
+  const list = useMemo(() => {
+    const known = server ?? []
+    const pending = local.filter((tag) => !findTag(known, tag.id))
+    return pending.length > 0 ? [...known, ...pending] : known
+  }, [server, local])
+  const byId = useMemo(() => indexBy(list, (t) => t.id), [list])
+
+  const listRef = useRef(list)
+  listRef.current = list
+  const add = useCallback((name: TagId): Tag => {
+    const existing = findTag(listRef.current, name)
+    if (existing) return existing
+    const tag: Tag = { id: name, svg: null }
+    listRef.current = [...listRef.current, tag]
+    setLocal((tags) => [...tags, tag])
+    return tag
+  }, [])
+  const forget = useCallback((name: TagId) => {
+    listRef.current = listRef.current.filter((t) => t.id !== name)
+    setLocal((tags) => tags.filter((t) => t.id !== name))
+  }, [])
+  const hasLocal = useCallback(
+    (ids: readonly TagId[]) => ids.some((id) => findTag(local, id) && !findTag(server ?? [], id)),
+    [local, server],
+  )
+  return { req, list, byId, add, forget, refresh, hasLocal }
+}
+
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const tagsReq = useRequest(() => foodly.listTags(), [])
+  const tagCatalog = useTagCatalog()
+  const tagsReq = tagCatalog.req
   const meReq = useRequest(() => foodly.me(), [])
   // Profile edits (#576) replace the loaded `me` until it is loaded again. Through `users` it reaches useUser too.
   const [edited, setEdited] = useState<{ base: User; me: User } | null>(null)
@@ -275,7 +345,16 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }
 
   const value: Catalog = {
-    tags: { byId: indexBy(tagsReq.data, (t) => t.id), status: tagsReq.status, retry: retryTags },
+    tags: {
+      byId: tagCatalog.byId,
+      list: tagCatalog.list,
+      status: tagsReq.status,
+      retry: retryTags,
+      add: tagCatalog.add,
+      forget: tagCatalog.forget,
+      refresh: tagCatalog.refresh,
+      hasLocal: tagCatalog.hasLocal,
+    },
     users,
     me,
     setMe,

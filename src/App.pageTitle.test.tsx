@@ -29,7 +29,7 @@ vi.mock('./catalog/CatalogProvider', () => ({
   useUser: () => undefined,
   useUserLookup: () => ({ user: undefined, unknown: false }),
   useUsers: () => [],
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCategories: () => {
     const req = useRequest(() => foodly.listCategories(), [])

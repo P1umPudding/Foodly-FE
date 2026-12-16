@@ -25,7 +25,7 @@ vi.mock('../native/timerNotifications', () => ({
   onForeground: () => () => {},
 }))
 vi.mock('../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useCurrentUserId: () => 1,
 }))

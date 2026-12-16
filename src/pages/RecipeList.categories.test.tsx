@@ -9,7 +9,7 @@ import type { Recipe, UserCategory } from '../api/protocol'
 // The categories state is swapped per test (loading / ready / error); rerendering picks up the change.
 const catalog = vi.hoisted(() => ({
   categories: { list: [] as unknown[], status: 'loading', error: null as Error | null, retry: () => {} },
-  tags: { byId: {}, status: 'ready', retry: () => {} },
+  tags: { byId: {}, list: [], status: 'ready', retry: () => {} },
 }))
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
@@ -83,7 +83,7 @@ class CapturingIO {
 
 beforeEach(() => {
   catalog.categories = { list: [], status: 'loading', error: null, retry: () => {} }
-  catalog.tags = { byId: {}, status: 'ready', retry: () => {} }
+  catalog.tags = { byId: {}, list: [], status: 'ready', retry: () => {} }
   intersect = null
   vi.stubGlobal('IntersectionObserver', CapturingIO)
 })
@@ -189,7 +189,7 @@ describe('RecipeList when the tag catalog failed', () => {
     vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [rec(1, 'Pancakes')], cursor: null })
     const retry = vi.fn()
     catalog.categories = { ...catalog.categories, status: 'ready' }
-    catalog.tags = { byId: {}, status: 'error', retry }
+    catalog.tags = { byId: {}, list: [], status: 'error', retry }
     list('/recipes')
 
     fireEvent.click(await screen.findByRole('button', { name: 'Tags' }))

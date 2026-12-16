@@ -21,7 +21,7 @@ vi.mock('../../import/qr', async (importOriginal) => ({
   decodeQrFile: (file: Blob) => decodeQrFile(file),
 }))
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
 }))
 

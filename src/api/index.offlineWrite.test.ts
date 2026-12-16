@@ -52,6 +52,7 @@ let online = true
 const writes: string[] = []
 const serverNotes = new Map<number, string>()
 const serverComments: { id: number; user: number; text: string; createdAt: string }[] = []
+const serverTags = new Map<number, string[]>()
 
 beforeEach(async () => {
   localStorage.clear()
@@ -61,6 +62,7 @@ beforeEach(async () => {
   writes.length = 0
   serverNotes.clear()
   serverComments.length = 0
+  serverTags.clear()
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
@@ -94,9 +96,16 @@ beforeEach(async () => {
       )
       return jsonResponse(204)
     }
+    // Free tags (#567): a save creates them, GET /tags lists the ones on the user's recipes.
+    if (url.endsWith('/tags?sort=usage'))
+      return jsonResponse(200, { data: [...new Set([...serverTags.values()].flat())].map((id) => ({ id, svg: null })) })
     const match = url.match(/\/recipes\/(\d+)$/)
-    if (match && method === 'PUT') return jsonResponse(200, recipe(Number(match[1]), sent?.name))
-    if (match) return jsonResponse(200, recipe(Number(match[1])))
+    const withTags = (id: number, name?: string) => ({ ...recipe(id, name), tags: serverTags.get(id) ?? [] })
+    if (match && method === 'PUT') {
+      serverTags.set(Number(match[1]), (sent as { tags?: string[] }).tags ?? [])
+      return jsonResponse(200, withTags(Number(match[1]), sent?.name))
+    }
+    if (match) return jsonResponse(200, withTags(Number(match[1])))
     throw new Error(`unexpected fetch ${method} ${url}`)
   })
 })
@@ -133,6 +142,25 @@ describe('offline editing (REST)', () => {
     await foodly.offline.upload()
     expect(writes).toEqual(['PUT /recipes/5 zwei'])
     expect(foodly.offline.queueState().pending).toBe(0)
+  })
+
+  it('a tag created offline stays in the tag catalog, also after a restart, and is on the recipe after the upload (#568)', async () => {
+    enableOffline()
+    let foodly = await load()
+    await foodly.getRecipe(5)
+    expect(await foodly.listTags()).toEqual([])
+
+    online = false
+    await foodly.updateRecipe(5, { ...body('mit Tag'), tags: ['Meal Prep'] })
+    expect((await foodly.listTags()).map((t) => t.id)).toEqual(['Meal Prep'])
+    foodly = await load()
+    expect((await foodly.listTags()).map((t) => t.id)).toEqual(['Meal Prep'])
+
+    online = true
+    await foodly.offline.upload()
+    expect(writes).toEqual(['PUT /recipes/5 mit Tag'])
+    expect((await foodly.getRecipe(5)).tags).toEqual(['Meal Prep'])
+    expect(await foodly.listTags()).toEqual([{ id: 'Meal Prep', svg: null }])
   })
 
   it('an offline rating shows at once and uploads through the rating endpoint (#476)', async () => {

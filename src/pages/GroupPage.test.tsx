@@ -16,7 +16,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useUser: () => undefined,
   useUserLookup: () => ({ user: undefined, unknown: false }),
   useUsersSettled: () => ({ users: [], settled: true }),
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
 }))
 
 const network = vi.hoisted(() => ({ offline: false }))

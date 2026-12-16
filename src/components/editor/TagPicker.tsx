@@ -4,11 +4,19 @@ import { X } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { TagIcon } from '../TagText'
 import { CatalogLoadError } from '../CatalogLoadError'
-import type { TagId } from '../../api/protocol'
+import { TAG_MAX_LENGTH, findTag, normalizeTagName, sameTag, tagKey, tagLength } from '../../api/tags'
+import { similarTag } from '../../lib/similarTag'
+import type { Tag, TagId } from '../../api/protocol'
+
+const SUGGESTED = 8
+
+type Option = { kind: 'tag'; id: TagId } | { kind: 'create'; name: TagId }
 
 // One field with the chosen tags as chips and an input "Tag hinzufügen" (mockup `.tags-input`); the suggestions open
-// right below it while typing (a combobox, no popover with a search field of its own). Selection only: the backend has
-// no create-tag endpoint, and a recipe naming an unknown tag is rejected with 422, so Enter on free text does nothing.
+// right below it (a combobox, no popover with a search field of its own): on focus the most used tags, while typing
+// the matching ones. Tags are free (#568): the backend creates an unknown tag when the recipe is saved, so Enter or a
+// comma takes the typed text, an existing tag (case-insensitively) or a new one, which joins the catalog at once.
+// Enter takes the highlighted option instead once one was picked with the arrow keys or the mouse.
 // The list is rendered inline (no portal) and the keyboard stays on the input, which drives it via aria-activedescendant.
 export function TagPicker({
   inputId,
@@ -19,24 +27,102 @@ export function TagPicker({
   value: TagId[]
   onChange: (tags: TagId[]) => void
 }) {
-  const { byId, status, retry } = useTags()
+  const { byId, list, status, retry, add: addToCatalog, forget } = useTags()
   const listId = useId()
+  const hintId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
+  // -1: nothing highlighted, so Enter takes the typed text.
+  const [active, setActive] = useState(-1)
+  // The tag just created and an existing one close to it („Meinst du …?“).
+  const [hint, setHint] = useState<{ created: TagId; similar: TagId } | null>(null)
   // Focus handed back after removing a chip shouldn't pop the suggestions open.
   const skipOpen = useRef(false)
 
-  const q = query.trim().toLowerCase()
-  const options = Object.keys(byId).filter((id) => !value.includes(id) && id.toLowerCase().includes(q))
+  const chosen = (id: TagId) => value.some((v) => sameTag(v, id))
+  const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
+
+  const typed = normalizeTagName(query)
+  const key = tagKey(typed)
+  const tooLong = typed !== '' && !findTag(list, typed) && tagLength(typed) > TAG_MAX_LENGTH
+  const options: Option[] =
+    typed === ''
+      ? list
+          .filter((t) => !chosen(t.id))
+          .slice(0, SUGGESTED)
+          .map((t) => ({ kind: 'tag', id: t.id }))
+      : [
+          ...list
+            .filter((t) => !chosen(t.id) && tagKey(t.id).includes(key))
+            // A stable sort: the exact match on top, the rest in usage order.
+            .sort((a, b) => Number(tagKey(b.id) === key) - Number(tagKey(a.id) === key))
+            .map((t): Option => ({ kind: 'tag', id: t.id })),
+          ...(findTag(list, typed) || chosen(typed) || tooLong ? [] : [{ kind: 'create' as const, name: typed }]),
+        ]
   const activeIndex = Math.min(active, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
 
-  const add = (id: TagId) => {
+  const choose = (id: TagId) => {
     onChange([...value, id])
-    setQuery('')
-    setActive(0)
+    setHint(null)
+  }
+
+  // false: the text can't become a tag (too long); it then stays in the field.
+  const takeText = (raw: string, current: TagId[]): { ok: boolean; tags: TagId[] } => {
+    const name = normalizeTagName(raw)
+    if (name === '') return { ok: true, tags: current }
+    const existing = findTag(list, name)
+    if (existing) {
+      setHint(null)
+      return { ok: true, tags: current.some((v) => sameTag(v, existing.id)) ? current : [...current, existing.id] }
+    }
+    if (current.some((v) => sameTag(v, name))) return { ok: true, tags: current }
+    if (tagLength(name) > TAG_MAX_LENGTH) return { ok: false, tags: current }
+    const tag = addToCatalog(name)
+    const similar = similarTag(
+      tag.id,
+      list.map((t) => t.id).filter((id) => !current.some((v) => sameTag(v, id))),
+    )
+    setHint(similar ? { created: tag.id, similar } : null)
+    return { ok: true, tags: [...current, tag.id] }
+  }
+
+  const commit = (tags: TagId[], rest: string) => {
+    if (tags !== value) onChange(tags)
+    setQuery(rest)
+    setActive(-1)
+  }
+
+  const pick = (option: Option) => {
+    if (option.kind === 'tag') {
+      choose(option.id)
+      setQuery('')
+      setActive(-1)
+    } else {
+      const { tags } = takeText(option.name, value)
+      commit(tags, '')
+    }
+  }
+
+  // A comma ends a tag, typed or pasted („Suppe, schnell“). Handled on change, not on keydown: phone keyboards often
+  // send no key events for it.
+  const onType = (text: string) => {
+    setOpen(true)
+    if (!text.includes(',')) {
+      setQuery(text)
+      setActive(-1)
+      return
+    }
+    const parts = text.split(',')
+    const last = parts.pop() ?? ''
+    let tags = value
+    for (let i = 0; i < parts.length; i++) {
+      const taken = takeText(parts[i], tags)
+      tags = taken.tags
+      if (!taken.ok) return commit(tags, [...parts.slice(i), last].join(','))
+    }
+    commit(tags, last.trimStart())
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -44,33 +130,50 @@ export function TagPicker({
       e.preventDefault()
       if (!open) return setOpen(true)
       if (options.length === 0) return
-      const next = (activeIndex + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
+      const from = activeIndex < 0 ? (e.key === 'ArrowDown' ? -1 : 0) : activeIndex
+      const next = (from + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
       setActive(next)
       document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
     } else if (e.key === 'Enter') {
-      // Never submits anything; an unknown tag simply isn't added.
+      // Never submits anything. The Enter that ends an IME composition belongs to the composition.
       e.preventDefault()
-      if (open && activeIndex >= 0) add(options[activeIndex])
+      if (e.nativeEvent.isComposing) return
+      if (open && activeIndex >= 0) pick(options[activeIndex])
+      else if (typed !== '') {
+        const { ok, tags } = takeText(query, value)
+        if (ok) commit(tags, '')
+      }
     } else if (e.key === 'Escape') {
       if (open) {
         e.preventDefault()
         setOpen(false)
       }
     } else if (e.key === 'Backspace' && query === '' && value.length > 0) {
-      onChange(value.slice(0, -1))
+      remove(value[value.length - 1])
     }
   }
 
-  // The retry button gives way to the loading hint: keep the keyboard in the field, without popping the list open.
-  const retryTags = () => {
-    retry()
+  const remove = (id: TagId) => {
+    onChange(value.filter((t) => t !== id))
+    forget(id)
+    setHint(null)
+  }
+
+  const keepFocus = () => {
     skipOpen.current = true
     inputRef.current?.focus()
     skipOpen.current = false
   }
 
+  // The retry button gives way to the loading hint: keep the keyboard in the field, without popping the list open.
+  const retryTags = () => {
+    retry()
+    keepFocus()
+  }
+
   const expanded = open && options.length > 0
-  const noMatch = open && options.length === 0 && q !== ''
+  const noMatch = open && options.length === 0 && typed !== ''
+  const shownHint = hint && value.includes(hint.created) ? hint : null
 
   return (
     <>
@@ -91,7 +194,7 @@ export function TagPicker({
               key={id}
               className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
             >
-              {byId[id]?.svg && <TagIcon tag={byId[id]} alt="" size="xs" />}
+              <TagIcon tag={tagOf(id)} alt="" size="xs" hashFallback />
               <span className="truncate">{id}</span>
               <Button
                 variant="ghost"
@@ -100,11 +203,9 @@ export function TagPicker({
                 // The hit area grows past the 22 px chip on touch (design.md §7) without growing the chip.
                 className="relative size-4 shrink-0 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-3"
                 onClick={() => {
-                  onChange(value.filter((t) => t !== id))
+                  remove(id)
                   // The chip and its ✕ are gone: keep focus in the field.
-                  skipOpen.current = true
-                  inputRef.current?.focus()
-                  skipOpen.current = false
+                  keepFocus()
                 }}
               >
                 <X className="size-3" />
@@ -119,19 +220,22 @@ export function TagPicker({
             aria-controls={expanded ? listId : undefined}
             aria-autocomplete="list"
             aria-activedescendant={expanded && activeIndex >= 0 ? optionId(activeIndex) : undefined}
+            aria-describedby={tooLong ? hintId : undefined}
             autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="enter"
             placeholder="Tag hinzufügen"
             value={query}
             className="h-7 min-w-[100px] flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setActive(0)
-              setOpen(true)
-            }}
+            onChange={(e) => onType(e.target.value)}
             onFocus={() => {
               if (!skipOpen.current) setOpen(true)
             }}
-            onBlur={() => setOpen(false)}
+            onBlur={() => {
+              setOpen(false)
+              setActive(-1)
+            }}
             onKeyDown={onKeyDown}
           />
         </div>
@@ -139,42 +243,71 @@ export function TagPicker({
           <div
             id={listId}
             role="listbox"
-            aria-label="Tag-Vorschläge"
+            aria-label={typed === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
             className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
           >
-            {options.map((id, i) => (
+            {options.map((option, i) => (
               <div
-                key={id}
+                key={option.kind === 'tag' ? option.id : `+${option.name}`}
                 id={optionId(i)}
                 role="option"
                 aria-selected={i === activeIndex}
                 // mousedown would blur the input (and close the list) before the click lands.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => add(id)}
+                onClick={() => pick(option)}
                 onMouseMove={() => setActive(i)}
                 className={cn(
                   'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 touch:min-h-10',
                   i === activeIndex && 'bg-accent text-accent-foreground',
                 )}
               >
-                {byId[id]?.svg && <TagIcon tag={byId[id]} alt="" size="sm" />}
-                {id}
+                {option.kind === 'tag' ? (
+                  <>
+                    <TagIcon tag={tagOf(option.id)} alt="" size="sm" hashFallback />
+                    {option.id}
+                  </>
+                ) : (
+                  <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
+                )}
               </div>
             ))}
           </div>
         )}
         {/* Outside the listbox (only options belong in there); a live region, so typing into nothing is announced. */}
-        <p role="status" className="absolute inset-x-0 top-full z-20">
+        <p role="status" id={hintId} className="absolute inset-x-0 top-full z-20">
           {noMatch && (
             <span className="mt-1 block rounded-md border bg-popover px-3 py-2 text-muted-foreground shadow-md">
-              Kein passender Tag.
+              {tooLong ? `Tags haben höchstens ${TAG_MAX_LENGTH} Zeichen.` : 'Kein passender Tag.'}
             </span>
           )}
         </p>
       </div>
       {/* Below the field, so chips already on the recipe can still be removed while the catalog is missing. A live
-          region, so the retry's loading and its outcome are announced. */}
+          region, so the retry's loading and its outcome are announced, and so is „Meinst du …?“. */}
       <div role="status">
+        {shownHint && (
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
+            <span>Neuer Tag „{shownHint.created}“.</span>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto px-0 touch:min-h-10"
+              onClick={() => {
+                onChange(
+                  chosen(shownHint.similar)
+                    ? value.filter((v) => v !== shownHint.created)
+                    : value.map((v) => (v === shownHint.created ? shownHint.similar : v)),
+                )
+                forget(shownHint.created)
+                setHint(null)
+                keepFocus()
+              }}
+            >
+              Meinst du ‚{shownHint.similar}‘?
+            </Button>
+          </p>
+        )}
         {status === 'error' && (
           <CatalogLoadError className="mt-1.5 px-0" text="Tags konnten nicht geladen werden." onRetry={retryTags} />
         )}

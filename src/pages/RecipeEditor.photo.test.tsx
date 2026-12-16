@@ -22,7 +22,7 @@ vi.mock('react-router', () => ({
 
 vi.mock('../catalog/CatalogProvider', () => ({
   useRefreshCategories: () => () => {},
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useTag: () => undefined,
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useIngredient: () => undefined,

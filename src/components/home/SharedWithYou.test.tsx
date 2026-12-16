@@ -13,7 +13,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
     user: users.names[id] ? { id, name: users.names[id], profilePicture: null } : undefined,
     unknown: users.unknown.has(id),
   }),
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
 }))
 
 function recipe(id: RecipeId, owner: UserId = 2, withPhoto = false): Recipe {

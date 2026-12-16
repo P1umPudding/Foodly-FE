@@ -73,7 +73,7 @@ export function RecipeList() {
   const awaitingCategories = categoriesCatalog.status === 'loading' && (state.categories.length > 0 || state.grouped)
   const categoryState = categoriesFailed ? { ...state, categories: [] } : state
   const grouped = state.grouped && !categoriesFailed
-  const tagList = Object.values(tags.byId)
+  const tagList = tags.list
 
   // Ingredient facet: prefer ingredients actually present on loaded recipes; when
   // those carry no ingredient data (REST previews), fall back to the full catalog

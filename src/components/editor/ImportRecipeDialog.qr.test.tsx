@@ -16,7 +16,7 @@ vi.mock('../../import/qr', async (importOriginal) => {
 })
 
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
 }))
 

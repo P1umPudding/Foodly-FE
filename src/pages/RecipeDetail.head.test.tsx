@@ -22,7 +22,7 @@ const session = vi.hoisted(() => ({ me: 1 as number | null }))
 vi.mock('../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => session.me,
   useUsers: (ids: number[]): User[] =>
     ids.filter((id) => names[id]).map((id) => ({ id, name: names[id], profilePicture: null })),

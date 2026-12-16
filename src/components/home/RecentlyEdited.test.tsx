@@ -12,7 +12,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useCategories: () => ({ list: [], status: 'ready', error: null }),
   useUser: () => undefined,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
 }))
 
 function recipe(id: RecipeId): Recipe {

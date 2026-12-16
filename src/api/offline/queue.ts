@@ -3,7 +3,7 @@
 // consecutive edits of one recipe collapse into one op. A recipe created offline gets a negative temp id until the
 // server assigns the real one, which an alias map then resolves everywhere.
 import { isBareHttpStatus, NetworkError, userErrorText } from '../http'
-import type { CreateRecipe, Ingredient, Recipe, RecipeId, UserCategory, UserCategoryId } from '../protocol'
+import type { CreateRecipe, Ingredient, Recipe, RecipeId, TagId, UserCategory, UserCategoryId } from '../protocol'
 import {
   renameCachedRecipe,
   cacheRecipe,
@@ -204,6 +204,10 @@ export function hasPendingOps(recipeIds: RecipeId[], categoryId?: UserCategoryId
 }
 
 export const hasPendingCategoryOps = () => ops.some((o) => o.kind === 'categoryRecipes')
+
+export function queuedTagNames(): Set<TagId> {
+  return new Set(ops.flatMap((o) => (o.kind === 'create' || o.kind === 'update' ? o.input.tags : [])))
+}
 
 export function pendingRecipeIds(): Set<RecipeId> {
   return new Set(ops.map(recipeOf).filter((id): id is RecipeId => id !== null))

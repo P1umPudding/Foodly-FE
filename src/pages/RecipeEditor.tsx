@@ -11,7 +11,7 @@ import { isRemovedConflict } from '../api/offline/conflicts'
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
-import { useCurrentUserId, useRefreshCategories } from '../catalog/CatalogProvider'
+import { useCurrentUserId, useRefreshCategories, useTags } from '../catalog/CatalogProvider'
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
@@ -38,6 +38,8 @@ export function RecipeEditor() {
   const location = useLocation()
   const currentUserId = useCurrentUserId()
   const refreshCategories = useRefreshCategories()
+  // A save carrying a tag created here (#568) has made it a server tag: the catalog reloads to take its counts.
+  const { hasLocal: hasLocalTags, refresh: refreshTags } = useTags()
 
   // One component, two modes. `recipeId` is null on /recipes/new for the editor's whole life (Anlegen leaves for the
   // detail page, and the route remounts per id), and that null is exactly what keeps autosave switched off.
@@ -199,6 +201,7 @@ export function RecipeEditor() {
       try {
         await foodly.updateRecipe(recipeId, toCreateRecipe(value), { signal })
         if (signal.aborted) return
+        if (hasLocalTags(value.tags)) refreshTags()
         lastSaved.current = imageIdsOf(value)
         uploads.release(lastSaved.current, draftRef.current ? imageIdsOf(draftRef.current) : [])
       } catch (e) {
@@ -361,6 +364,7 @@ export function RecipeEditor() {
       if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
       // A new recipe can't be given a category yet, so this changes nothing today; keeps the sidebar right once it can.
       refreshCategories()
+      if (hasLocalTags(draft.tags)) refreshTags()
       // replace: Back leads to where the user came from, not to the empty new-recipe editor.
       if (alive.current) void navigate(`/recipes/${recipe.id}`, { replace: true })
     } catch (e) {

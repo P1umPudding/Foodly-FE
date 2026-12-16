@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { cn } from '@postxl/ui-components'
+import { Hash } from 'lucide-react'
 import { useTags } from '../catalog/CatalogProvider'
 import { useTagIcon } from '../hooks/useTagIcon'
 import { markTagIconBroken } from '../api/assets'
@@ -9,31 +10,46 @@ import { TAG_TOKEN } from '../lib/tagTokens'
 // Tag icons are sized per context (body text vs. the larger meta vs. the title),
 // but always through this one component so the dimensions live in one place and
 // are never hand-written inline at each call site.
+// `square` sizes the stand-in `Hash` icon, which has no aspect ratio of its own to keep.
 const TAG_ICON_SIZE = {
-  xs: { height: 'h-3', align: '' }, // tag chips (12 px)
-  sm: { height: 'h-[1.15em]', align: 'align-[-0.22em]' }, // ingredients, steps, notes
-  md: { height: 'h-[1.2em]', align: 'align-[-0.25em]' }, // time, portions, section headings
-  lg: { height: 'h-[1.2em]', align: 'align-[-0.23em]' }, // title (optically centred on cap height)
+  xs: { height: 'h-3', square: 'size-3', align: '' }, // tag chips (12 px)
+  sm: { height: 'h-[1.15em]', square: 'size-[1.15em]', align: 'align-[-0.22em]' }, // ingredients, steps, notes
+  md: { height: 'h-[1.2em]', square: 'size-[1.2em]', align: 'align-[-0.25em]' }, // time, portions, section headings
+  lg: { height: 'h-[1.2em]', square: 'size-[1.2em]', align: 'align-[-0.23em]' }, // title (optically centred on cap height)
 } as const
 
 export type TagSize = keyof typeof TAG_ICON_SIZE
 
 // `fallback` shows while the icon loads (REST) and when it can't be shown, so a
-// missing icon never renders as a broken image.
+// missing icon never renders as a broken image. `hashFallback`: a tag without an icon (`svg: null`, e.g. a free tag,
+// #568) shows Lucide `Hash` instead; one whose icon is still loading or broken still gets `fallback`.
 export function TagIcon({
   tag,
   alt,
   size = 'sm',
   fallback = null,
+  hashFallback = false,
 }: {
   tag: Tag
   alt: string
   size?: TagSize
   fallback?: ReactNode
+  hashFallback?: boolean
 }) {
   const src = useTagIcon(tag)
-  if (!src) return <>{fallback}</>
-  const { height, align } = TAG_ICON_SIZE[size]
+  const { height, square, align } = TAG_ICON_SIZE[size]
+  if (!src) {
+    if (hashFallback && tag.svg === null)
+      return (
+        <Hash
+          role={alt ? 'img' : undefined}
+          aria-label={alt || undefined}
+          aria-hidden={alt ? undefined : true}
+          className={cn('inline-block shrink-0 text-muted-foreground', square, align)}
+        />
+      )
+    return <>{fallback}</>
+  }
   return (
     <img
       src={src}

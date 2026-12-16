@@ -18,9 +18,19 @@ vi.mock('react-router', () => ({
 }))
 
 const refreshCategories = vi.hoisted(() => vi.fn())
+// A tag named „Neu“ counts as created on this device and not yet known to the server (#568).
+const refreshTags = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
   useRefreshCategories: () => refreshCategories,
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({
+    byId: {},
+    list: [],
+    status: 'ready',
+    hasLocal: (ids: string[]) => ids.includes('Neu'),
+    add: (id: string) => ({ id, svg: null }),
+    forget: () => {},
+    refresh: refreshTags,
+  }),
   useIngredients: () => ({ byId: { 1: { id: 1, name: 'Zwiebel' } }, status: 'ready' }),
   useCurrentUserId: () => 1,
 }))
@@ -153,6 +163,24 @@ describe('RecipeEditor · edit', () => {
       expect.objectContaining({ name: 'Pasta bianca', time: '20 min' }),
       expect.anything(),
     )
+  })
+
+  it('reloads the tag catalog after a save only when the recipe carries a tag created here (#568)', async () => {
+    params = { id: '5' }
+    refreshTags.mockClear()
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
+    const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
+    view()
+    await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Pasta'))
+
+    fireEvent.change(screen.getByLabelText('Titel'), { target: { value: 'Pasta bianca' } })
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(refreshTags).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'Neu,' } })
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    expect(update).toHaveBeenLastCalledWith(5, expect.objectContaining({ tags: ['Neu'] }), expect.anything())
+    await waitFor(() => expect(refreshTags).toHaveBeenCalledTimes(1))
   })
 
   it('keeps the uploaded ref in the draft and saves only its id', async () => {

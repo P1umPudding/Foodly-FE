@@ -16,7 +16,7 @@ vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChi
 vi.mock('../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
-  useTags: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => 1,
   useUsers: () => [],
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),

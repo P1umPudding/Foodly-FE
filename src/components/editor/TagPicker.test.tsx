@@ -3,23 +3,41 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { TagPicker } from './TagPicker'
 import { resetTagIconCache } from '../../api/assets'
-import type { TagId } from '../../api/protocol'
+import type { Tag, TagId } from '../../api/protocol'
 
 // The mode is read when the modules load, so pin mock mode before the imports run (vi.hoisted): there the icon
 // src is known at once, without a fetch.
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
+// The catalog in usage order (as GET /tags?sort=usage answers); `add` appends like the real one.
+const catalog = vi.hoisted(() => {
+  const seed = (): Tag[] => [
+    { id: 'Vegan', svg: 'vegan' },
+    { id: 'Vegetarisch', svg: 'vegetarisch' },
+    { id: 'Scharf', svg: null },
+  ]
+  const state = { list: seed(), seed, server: { Vegan: 1, Vegetarisch: 1, Scharf: 1 } as Record<string, number> }
+  return state
+})
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => ({
-    byId: {
-      Vegan: { id: 'Vegan', svg: 'vegan' },
-      Vegetarisch: { id: 'Vegetarisch', svg: 'vegetarisch' },
-      Scharf: { id: 'Scharf', svg: null },
-    },
+    byId: Object.fromEntries(catalog.list.map((t) => [t.id, t])),
+    list: catalog.list,
     status: 'ready',
+    add: (id: string) => {
+      const tag = { id, svg: null }
+      catalog.list = [...catalog.list, tag]
+      return tag
+    },
+    forget: (id: string) => {
+      catalog.list = catalog.list.filter((t) => t.id !== id || t.id in catalog.server)
+    },
   }),
 }))
 
-afterEach(() => resetTagIconCache())
+afterEach(() => {
+  resetTagIconCache()
+  catalog.list = catalog.seed()
+})
 afterAll(() => vi.unstubAllEnvs())
 
 function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
@@ -55,7 +73,7 @@ describe('TagPicker', () => {
     fireEvent.change(input(), { target: { value: 'veg' } })
 
     expect(input().getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Vegetarisch'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Vegetarisch', '„veg“ hinzufügen'])
   })
 
   it('adds a tag with the arrow keys and Enter', () => {
@@ -65,6 +83,7 @@ describe('TagPicker', () => {
     fireEvent.focus(input())
     fireEvent.change(input(), { target: { value: 've' } })
     fireEvent.keyDown(input(), { key: 'ArrowDown' })
+    fireEvent.keyDown(input(), { key: 'ArrowDown' })
     const active = screen.getByRole('option', { selected: true })
     expect(input().getAttribute('aria-activedescendant')).toBe(active.id)
     expect(active.textContent).toBe('Vegetarisch')
@@ -73,19 +92,6 @@ describe('TagPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith(['Vegetarisch'])
     expect(chips()).toEqual(['Vegetarisch entfernen'])
     expect((input() as HTMLInputElement).value).toBe('')
-  })
-
-  it('does not add free text that is no known tag', () => {
-    const onChange = vi.fn()
-    render(<Stateful onChange={onChange} />)
-
-    fireEvent.focus(input())
-    fireEvent.change(input(), { target: { value: 'Neu' } })
-    expect(screen.getByText('Kein passender Tag.')).toBeTruthy()
-    expect(screen.queryByRole('listbox')).toBeNull()
-    fireEvent.keyDown(input(), { key: 'Enter' })
-
-    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('removes the last tag with Backspace in the empty field', () => {
@@ -125,7 +131,7 @@ describe('TagPicker', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('ArrowUp from the first suggestion wraps to the last', () => {
+  it('ArrowUp with nothing highlighted wraps to the last suggestion', () => {
     render(<Stateful />)
 
     fireEvent.focus(input())
@@ -162,6 +168,7 @@ describe('TagPicker', () => {
     expect(icon.getAttribute('alt')).toBe('')
     expect(icon.getAttribute('src')).toMatch(/tags\/vegan\.svg$/)
     expect(chip('Scharf').querySelector('img')).toBeNull()
+    expect(chip('Scharf').querySelector('svg.lucide-hash')).not.toBeNull()
     expect(screen.getByRole('option', { name: 'Vegetarisch' }).querySelector('img')).not.toBeNull()
   })
 
@@ -174,5 +181,189 @@ describe('TagPicker', () => {
 
     expect(chip('Vegan').querySelector('img')).toBeNull()
     expect(screen.getByRole('option', { name: 'Vegetarisch' }).querySelector('img')).not.toBeNull()
+  })
+
+  it('suggests the most used tags on focus without input, in the server order, at most 8', () => {
+    catalog.list = Array.from({ length: 10 }, (_, i) => ({ id: `Tag ${i + 1}`, svg: null }))
+    render(<Stateful initial={['Tag 2']} />)
+
+    fireEvent.focus(input())
+
+    expect(screen.getByRole('listbox', { name: 'Meistgenutzte Tags' })).toBeTruthy()
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Tag 1',
+      'Tag 3',
+      'Tag 4',
+      'Tag 5',
+      'Tag 6',
+      'Tag 7',
+      'Tag 8',
+      'Tag 9',
+    ])
+    expect(input().getAttribute('aria-activedescendant')).toBeNull()
+  })
+
+  it('offers a new tag as the last option „„<Text>“ hinzufügen“', () => {
+    render(<Stateful />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Veg' } })
+
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Vegan',
+      'Vegetarisch',
+      '„Veg“ hinzufügen',
+    ])
+  })
+
+  it('puts the exact match first and offers no new tag for it', () => {
+    catalog.list = [
+      { id: 'Suppen', svg: null },
+      { id: 'Suppe', svg: null },
+    ]
+    render(<Stateful />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'suppe' } })
+
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Suppe', 'Suppen'])
+  })
+
+  it('creates a new tag with Enter on free text and puts it into the catalog', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: '  Meal   Prep ' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+
+    expect(onChange).toHaveBeenLastCalledWith(['Meal Prep'])
+    expect(catalog.list.map((t) => t.id)).toContain('Meal Prep')
+    expect((input() as HTMLInputElement).value).toBe('')
+  })
+
+  it('creates a new tag with a comma, typed or pasted, and keeps the rest in the field', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Grillen,' } })
+    expect(onChange).toHaveBeenLastCalledWith(['Grillen'])
+    expect((input() as HTMLInputElement).value).toBe('')
+
+    fireEvent.change(input(), { target: { value: 'Sommer, scharf, Pic' } })
+    expect(onChange).toHaveBeenLastCalledWith(['Grillen', 'Sommer', 'Scharf'])
+    expect((input() as HTMLInputElement).value).toBe('Pic')
+  })
+
+  it('takes the existing tag for „ #Vegan “ instead of creating one', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: ' #vegan ' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+
+    expect(onChange).toHaveBeenLastCalledWith(['Vegan'])
+    expect(catalog.list).toHaveLength(3)
+  })
+
+  it('does not add a tag twice in another spelling', () => {
+    const onChange = vi.fn()
+    render(<Stateful initial={['Vegan']} onChange={onChange} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'VEGAN,' } })
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(chips()).toEqual(['Vegan entfernen'])
+  })
+
+  it('refuses a new tag over 40 characters and keeps the text', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />)
+    const long = 'x'.repeat(41)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: long } })
+    expect(screen.getByText('Tags haben höchstens 40 Zeichen.')).toBeTruthy()
+    fireEvent.keyDown(input(), { key: 'Enter' })
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect((input() as HTMLInputElement).value).toBe(long)
+    expect(input().getAttribute('aria-describedby')).toBeTruthy()
+  })
+
+  it('suggests a close existing tag after creating one, and the hint swaps it in', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Vegetarich' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(onChange).toHaveBeenLastCalledWith(['Vegetarich'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Meinst du ‚Vegetarisch‘?' }))
+
+    expect(onChange).toHaveBeenLastCalledWith(['Vegetarisch'])
+    expect(screen.queryByRole('button', { name: /Meinst du/ })).toBeNull()
+    // The typo doesn't linger in the catalog.
+    expect(catalog.list.map((t) => t.id)).toEqual(['Vegan', 'Vegetarisch', 'Scharf'])
+  })
+
+  it('drops a new tag from the catalog again when its chip is removed before any save', () => {
+    render(<Stateful />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Grillen,' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Grillen entfernen' }))
+
+    expect(catalog.list.map((t) => t.id)).toEqual(['Vegan', 'Vegetarisch', 'Scharf'])
+  })
+
+  it('hides the hint once an existing tag is added', () => {
+    render(<Stateful />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Scharfe,' } })
+    fireEvent.change(input(), { target: { value: 'vegan' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+
+    expect(screen.queryByRole('button', { name: /Meinst du/ })).toBeNull()
+  })
+
+  it('leaves the Enter that ends an IME composition alone', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Neu' } })
+    fireEvent.keyDown(input(), { key: 'Enter', isComposing: true })
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps the new tag when the hint is ignored', () => {
+    render(<Stateful />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Scharfe,' } })
+    expect(screen.getByRole('button', { name: 'Meinst du ‚Scharf‘?' })).toBeTruthy()
+    fireEvent.change(input(), { target: { value: 'Grillen,' } })
+
+    expect(chips()).toEqual(['Scharfe entfernen', 'Grillen entfernen'])
+    expect(screen.queryByRole('button', { name: /Meinst du/ })).toBeNull()
+  })
+
+  it('shows the standard symbol for tags without an icon, in chips and suggestions', () => {
+    render(<Stateful initial={['Vegan']} />)
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Neu,' } })
+    fireEvent.change(input(), { target: { value: 'scha' } })
+
+    expect(chip('Neu').querySelector('svg.lucide-hash')).not.toBeNull()
+    expect(screen.getByRole('option', { name: 'Scharf' }).querySelector('svg.lucide-hash')).not.toBeNull()
+    expect(chip('Vegan').querySelector('svg.lucide-hash')).toBeNull()
   })
 })
