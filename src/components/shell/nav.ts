@@ -52,6 +52,15 @@ export function inRecipesSection(pathname: string): boolean {
   return pathname === '/recipes' || pathname.startsWith('/recipes/') || isCategoryPage(pathname)
 }
 
+// The profile's own page and the settings opened from it (/categories, /glossary) — like their back arrow
+// (parentHref), the profile entry in sidebar and tab bar counts them as its section.
+export const PROFILE_PATH = '/profile'
+export const PROFILE_SUBPAGES: readonly string[] = ['/categories', '/glossary']
+
+export function inProfileSection(pathname: string): boolean {
+  return pathname === PROFILE_PATH || PROFILE_SUBPAGES.includes(pathname)
+}
+
 // A group's page belongs to "Gruppen" (#495).
 export function inGroupsSection(pathname: string): boolean {
   return pathname === '/groups' || pathname.startsWith('/groups/')

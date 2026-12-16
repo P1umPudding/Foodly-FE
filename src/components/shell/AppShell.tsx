@@ -8,7 +8,7 @@ import { ChevronLeft, Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
 import { useIsDesktop, useIsWideDesktop } from '../../hooks/useIsDesktop'
-import { NAV_DESTINATIONS, SHELL_NAV_STATE, isCategoryPage, routeTitle } from './nav'
+import { SHELL_NAV_STATE, isCategoryPage, routeTitle } from './nav'
 import { useHasAppHistory } from '../../hooks/useHasAppHistory'
 import { PageHeaderContext } from './PageHeader'
 import { parentHref, staticOriginLabel, subpageOf, type Origin } from './origin'
@@ -18,7 +18,6 @@ import { useCategories } from '../../catalog/CatalogProvider'
 import { useNavState } from './useNavState'
 import { FOCUS_RING } from '../focusRing'
 import { OfflineBanner } from './OfflineBanner'
-import { ProfileLink } from './ProfileLink'
 import { Sidebar, loadSidebarCollapsed, saveSidebarCollapsed } from './Sidebar'
 import { TabBar } from './TabBar'
 
@@ -52,7 +51,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isWide = useIsWideDesktop()
   const collapsed = savedChoice ?? !isWide
   const sidebar = SIDEBAR_WIDTH[collapsed ? 'collapsed' : 'expanded']
-  const onMainPage = NAV_DESTINATIONS.some((d) => d.path === pathname)
   // The editor takes the whole phone screen: no tab bar there (#218), so the page gets the bottom edge.
   const tabBar = !isDesktop && subpage !== 'editor'
   useScrollTopOnPush(pathname)
@@ -76,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     saveSidebarCollapsed(next)
   }
 
-  // One tree for both layouts: only the sidebar, tab bar, "+" button and avatar are conditional, so
+  // One tree for both layouts: only the sidebar, tab bar and "+" button are conditional, so
   // crossing the breakpoint never remounts the page (an editor draft or the list's state survive).
   // TimerPanelProvider spans header and page, so a time chip in a step can open the header's panel.
   return (
@@ -141,7 +139,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               {/* Page actions (HeaderActions). Always mounted at this spot, so a portalled menu survives re-renders. */}
               <div ref={setActionsTarget} className="flex items-center gap-2 empty:hidden" />
               <TimerPanel />
-              {!isDesktop && onMainPage && <ProfileLink variant="avatar" />}
             </header>
             <OfflineBanner />
             <main className="flex-1">{children}</main>

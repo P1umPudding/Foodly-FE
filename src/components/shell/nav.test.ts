@@ -5,6 +5,7 @@ import {
   NAV_DESTINATIONS,
   activeCategoryId,
   categoryPageHref,
+  inProfileSection,
   inRecipesSection,
   inSection,
   listHref,
@@ -22,6 +23,13 @@ describe('NAV_DESTINATIONS', () => {
       ['Rezepte', '/recipes'],
       ['Gruppen', '/groups'],
     ])
+  })
+})
+
+describe('inProfileSection', () => {
+  it('covers the profile and the settings opened from it, not a category page (#537)', () => {
+    expect(['/profile', '/categories', '/glossary'].map(inProfileSection)).toEqual([true, true, true])
+    expect(['/categories/2', '/profile/x', '/', '/recipes'].map(inProfileSection)).toEqual([false, false, false, false])
   })
 })
 

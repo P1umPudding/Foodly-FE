@@ -54,6 +54,7 @@ function renderAt(entry: string) {
                 <Route path="/recipes/:id/edit" element={<p>editor page</p>} />
                 <Route path="/recipes/:id" element={<p>detail page</p>} />
                 <Route path="/categories" element={<p>categories page</p>} />
+                <Route path="/glossary" element={<p>glossary page</p>} />
                 <Route path="/categories/:id" element={<p>category page</p>} />
                 <Route path="/profile" element={<p>profile page</p>} />
                 <Route path="/groups" element={<p>groups page</p>} />
@@ -336,7 +337,7 @@ describe('AppShell on the desktop', () => {
     screen.getByText('profile page')
   })
 
-  it('marks the profile entry current on /profile and on /categories, not on a category page', () => {
+  it('marks the profile entry current on /profile, /categories and /glossary, not on a category page', () => {
     const profileRow = () => within(sidebar()).getByRole('link', { name: 'Kolja – Profil & Einstellungen' })
     const { unmount } = renderAt('/profile')
     expect(profileRow().getAttribute('aria-current')).toBe('page')
@@ -346,6 +347,9 @@ describe('AppShell on the desktop', () => {
     const second = renderAt('/categories')
     expect(profileRow().getAttribute('aria-current')).toBe('location')
     second.unmount()
+    const third = renderAt('/glossary')
+    expect(profileRow().getAttribute('aria-current')).toBe('location')
+    third.unmount()
     renderAt('/categories/2')
     expect(profileRow().getAttribute('aria-current')).toBeNull()
   })
@@ -441,11 +445,21 @@ describe('AppShell on the phone', () => {
     expect(fab.className).not.toContain('shadow-lg')
   })
 
-  it('has a 28 px avatar pulled to the header edge (#246)', () => {
+  it('has no avatar in the header (#537)', () => {
     renderAt('/recipes')
-    const link = screen.getByRole('link', { name: 'Profil & Einstellungen' })
-    expect(link.className.split(/\s+/)).toEqual(expect.arrayContaining(['-mr-1.5', 'size-10']))
-    expect(link.firstElementChild!.className.split(/\s+/)).toContain('size-7')
+    expect(within(screen.getByRole('banner')).queryByRole('link', { name: /Profil/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Profil & Einstellungen' })).toBeNull()
+  })
+
+  it('has a "Profil" tab with the 22 px avatar, the initial as fallback (#537)', () => {
+    renderAt('/recipes')
+    const tab = within(mainNav()).getByRole('link', { name: 'Profil' })
+    expect(tab.getAttribute('href')).toBe('/profile')
+    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-[3px]']))
+    const avatar = tab.firstElementChild!
+    expect(avatar.className.split(/\s+/)).toEqual(expect.arrayContaining(['size-5.5', 'rounded-full']))
+    expect(avatar.textContent).toBe('K')
+    expect(tab.getAttribute('aria-current')).toBeNull()
   })
 
   it('has a translucent, blurred tab bar with 22 px icons and 11 px labels (#246)', () => {
@@ -459,48 +473,58 @@ describe('AppShell on the phone', () => {
     expect(tab.querySelector('svg')!.getAttribute('class')!.split(/\s+/)).toContain('size-5.5')
   })
 
-  it('leads to the profile page from the avatar', () => {
-    renderAt('/recipes')
-    const avatar = screen.getByRole('link', { name: 'Profil & Einstellungen' })
-    expect(avatar.getAttribute('href')).toBe('/profile')
-    fireEvent.click(avatar)
+  it('leads to the profile page from the "Profil" tab, also from a subpage', () => {
+    renderAt('/recipes/7')
+    fireEvent.click(within(mainNav()).getByRole('link', { name: 'Profil' }))
     screen.getByText('profile page')
   })
 
-  it('has no avatar and no active tab on /profile', () => {
+  it('marks only "Profil" current on /profile, /categories and /glossary (#537)', () => {
+    const current = () =>
+      ['Start', 'Rezepte', 'Gruppen', 'Profil'].map((name) =>
+        within(mainNav()).getByRole('link', { name }).getAttribute('aria-current'),
+      )
     renderAt('/profile')
-    expect(screen.queryByRole('link', { name: 'Profil & Einstellungen' })).toBeNull()
-    expect(within(mainNav()).getByRole('link', { name: 'Start' }).getAttribute('aria-current')).toBeNull()
-    expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBeNull()
+    expect(current()).toEqual([null, null, null, 'page'])
+    expect(within(mainNav()).getByRole('link', { name: 'Profil' }).className).toContain('text-foreground')
+    cleanup()
+    renderAt('/categories')
+    expect(current()).toEqual([null, null, null, 'location'])
+    cleanup()
+    renderAt('/glossary')
+    expect(current()).toEqual([null, null, null, 'location'])
+    cleanup()
+    renderAt('/categories/2')
+    expect(within(mainNav()).getByRole('link', { name: 'Profil' }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('shows tab bar, "+" button and avatar on the list; "+" opens the editor', () => {
+  it('shows tab bar and "+" button on the list; "+" opens the editor', () => {
     renderAt('/recipes')
     expect(screen.queryByRole('complementary', { name: 'Seitenleiste' })).toBeNull()
     expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('page')
-    screen.getByRole('link', { name: 'Profil & Einstellungen' })
     fireEvent.click(screen.getByRole('link', { name: 'Neues Rezept' }))
     screen.getByText('editor page')
   })
 
-  it('shows Start active, the wordmark, "+" button and avatar on /', () => {
+  it('shows Start active, the wordmark and the "+" button on /', () => {
     renderAt('/')
     expect(within(mainNav()).getByRole('link', { name: 'Start' }).getAttribute('aria-current')).toBe('page')
     expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBeNull()
     const banner = within(screen.getByRole('banner'))
     banner.getByText('Foodly')
     expect(banner.queryByText('Start')).toBeNull()
-    banner.getByRole('link', { name: 'Profil & Einstellungen' })
     expect(screen.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
   })
 
-  it('has three tabs plus the avatar; Gruppen is current on /groups and on a group page (#495)', () => {
+  it('has four tabs, Profil last; Gruppen is current on /groups and on a group page (#495, #537)', () => {
     renderAt('/groups')
     const tabs = within(mainNav()).getAllByRole('link')
-    expect(tabs.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Gruppen'])
+    expect(tabs).toEqual(
+      ['Start', 'Rezepte', 'Gruppen', 'Profil'].map((name) => within(mainNav()).getByRole('link', { name })),
+    )
     expect(tabs[2].getAttribute('href')).toBe('/groups')
     expect(tabs[2].getAttribute('aria-current')).toBe('page')
-    screen.getByRole('link', { name: 'Profil & Einstellungen' })
+    expect(tabs[3].getAttribute('aria-current')).toBeNull()
     cleanup()
     renderAt('/groups/3')
     expect(within(mainNav()).getByRole('link', { name: 'Gruppen' }).getAttribute('aria-current')).toBe('location')
