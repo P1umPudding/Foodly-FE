@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeCategoryChips } from './RecipeCategoryChips'
 import type { Recipe, UserCategory } from '../../api/protocol'
@@ -26,8 +26,11 @@ const recipe = { id: 5 } as Recipe
 
 function renderChips() {
   render(
-    <MemoryRouter useTransitions={false}>
-      <RecipeCategoryChips recipe={recipe} />
+    <MemoryRouter useTransitions={false} initialEntries={['/recipes/5']}>
+      <Routes>
+        <Route path="/recipes/:id" element={<RecipeCategoryChips recipe={recipe} />} />
+        <Route path="/categories/:id" element={<p>Kategorie-Seite</p>} />
+      </Routes>
     </MemoryRouter>,
   )
 }
@@ -45,6 +48,13 @@ describe('RecipeCategoryChips', () => {
     expect(links.map((a) => a.textContent)).toEqual(['Eins', 'Zwei'])
     expect(links[0].getAttribute('href')).toBe('/categories/1')
     expect(links[0].hasAttribute('data-cat')).toBe(true)
+  })
+
+  it('navigates to the category when a chip is tapped', () => {
+    catalog.value.list = [category(1, 'Eins', 0, [5])]
+    renderChips()
+    fireEvent.click(screen.getByRole('link', { name: 'Eins' }))
+    screen.getByText('Kategorie-Seite')
   })
 
   it('shows a pencil labelled "Kategorien" once the recipe sits in a category', () => {

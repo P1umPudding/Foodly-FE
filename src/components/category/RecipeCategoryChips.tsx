@@ -112,8 +112,8 @@ function useCategoryAssign(recipeId: RecipeId, list: UserCategory[]): CategoryAs
 export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
   const categories = useCategories()
   const assign = useCategoryAssign(recipe.id, categories.list)
-  const cats = categories.status === 'ready' ? recipeCategories(recipe, categories.list) : []
   const ready = categories.status === 'ready'
+  const cats = ready ? recipeCategories(recipe, categories.list) : []
   const triggerText = !ready ? null : cats.length === 0 ? 'Zu Kategorie hinzufügen' : 'Kategorien'
   const TriggerIcon = cats.length === 0 ? Plus : Pencil
 
