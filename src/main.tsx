@@ -5,6 +5,7 @@ import { ThemeProvider } from './theme/ThemeProvider'
 import { bootstrap } from './api'
 import { startSplash } from './native/appShell'
 import { registerServiceWorker } from './serviceWorker'
+import { captureInstallPrompt } from './hooks/useInstallTarget'
 import App from './App'
 import './styles/styles.css'
 
@@ -34,6 +35,7 @@ function render() {
 // Native: arms the splash fallback before anything can fail; ThemeProvider hides it on the first render.
 startSplash()
 registerServiceWorker()
+captureInstallPrompt()
 void bootstrap()
   .catch((error: unknown) => console.error(error))
   .then(render)

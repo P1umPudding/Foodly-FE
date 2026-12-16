@@ -1,10 +1,12 @@
 /// <reference types="vitest/config" />
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { buildVersion } from './src/buildVersion'
 import { buildBase, nativeEnvError, nativeEnvWarnings } from './src/nativeBuild'
 import { headersFile } from './src/securityHeaders'
 import { injectPrecache, precacheList } from './src/swPrecache'
@@ -80,7 +82,19 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: buildBase(mode, process.env.SKAILE_PREVIEW_BASE),
-    define: forceMock ? { 'import.meta.env.VITE_MOCK': JSON.stringify('1') } : {},
+    define: {
+      ...(forceMock ? { 'import.meta.env.VITE_MOCK': JSON.stringify('1') } : {}),
+      // Shown in the profile (#561). TZ=UTC0: the date in UTC, like the APK's versionName (scripts/build-apk.sh).
+      __FOODLY_VERSION__: JSON.stringify(
+        buildVersion((args) =>
+          execFileSync('git', args, {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+            env: { ...process.env, TZ: 'UTC0' },
+          }),
+        ),
+      ),
+    },
     plugins: [
       react(),
       tailwindcss(),

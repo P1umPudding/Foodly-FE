@@ -14,3 +14,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** Build version, `JJJJ.MM.TT-<kurz-sha>` or `dev` (vite.config.ts, src/buildVersion.ts). */
+declare const __FOODLY_VERSION__: string
