@@ -78,6 +78,7 @@ describe('Profile', () => {
     await flush()
     // Counts only: the offline hint below says „Rezepte“ too.
     expect(document.body.textContent).not.toMatch(/\d+ (Rezept|Gruppe)/)
+    expect(screen.queryByText('Noch keine Rezepte')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

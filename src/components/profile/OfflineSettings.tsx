@@ -143,7 +143,11 @@ export function OfflineSettings() {
             aria-describedby={lockedOn ? 'offline-mode-locked' : off ? 'offline-mode-hint' : undefined}
             checked={settings.enabled}
             disabled={lockedOn}
-            onCheckedChange={(enabled) => update({ enabled })}
+            onCheckedChange={(enabled) => {
+              update({ enabled })
+              // A background sync may have filled the store since the last read; the row must not hide leftover data.
+              if (!enabled) refreshUsage()
+            }}
           />
         </div>
         {lockedOn && (
@@ -240,7 +244,13 @@ export function OfflineSettings() {
         )}
       </Card>
       <OfflineConflicts />
-      <ClearCacheDialog open={confirmOpen} onOpenChange={setConfirmOpen} onCleared={refreshUsage} />
+      <ClearCacheDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        onCleared={refreshUsage}
+        // Off, the emptied store takes the row and its button with it, so focus goes to the switch instead.
+        focusAfterClear={off ? () => document.getElementById('offline-mode-switch')?.focus() : undefined}
+      />
     </section>
   )
 }
@@ -440,12 +450,15 @@ function ClearCacheDialog({
   open,
   onOpenChange,
   onCleared,
+  focusAfterClear,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onCleared: () => void
+  focusAfterClear?: () => void
 }) {
   const [pending, setPending] = useState(false)
+  const cleared = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const waiting = useOfflineQueue().pending
 
@@ -455,6 +468,7 @@ function ClearCacheDialog({
     setError(null)
     try {
       await foodly.offline.clear()
+      cleared.current = true
       onCleared()
       onOpenChange(false)
     } catch (e) {
@@ -473,7 +487,15 @@ function ClearCacheDialog({
         onOpenChange(next)
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(e) => {
+          if (cleared.current && focusAfterClear) {
+            e.preventDefault()
+            focusAfterClear()
+          }
+          cleared.current = false
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Cache leeren?</AlertDialogTitle>
           <AlertDialogDescription>

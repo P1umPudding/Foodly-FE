@@ -174,6 +174,19 @@ describe('OfflineSettings', () => {
     expect(await offlineGet('recipes', '1')).toBeUndefined()
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cache leeren' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(modeSwitch()))
+  })
+
+  it('#549: switching off with data in the store keeps usage and „Cache leeren“', async () => {
+    enable()
+    render(<OfflineSettings />)
+    await waitFor(() => expect(usage().textContent).toBe('0 MB'))
+    // Written behind the page's back, as a background sync would.
+    await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
+    fireEvent.click(modeSwitch())
+    expect(screen.queryByRole('group', { name: 'Laden' })).toBeNull()
+    await waitFor(() => expect(usage().textContent).toBe('0,3 MB'))
+    screen.getByRole('button', { name: 'Cache leeren' })
   })
 })
 
