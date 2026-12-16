@@ -55,7 +55,7 @@ export function inRecipesSection(pathname: string): boolean {
 // The profile's own page and the settings opened from it (/categories, /glossary) — like their back arrow
 // (parentHref), the profile entry in sidebar and tab bar counts them as its section.
 export const PROFILE_PATH = '/profile'
-export const PROFILE_SUBPAGES = ['/categories', '/glossary']
+export const PROFILE_SUBPAGES: readonly string[] = ['/categories', '/glossary']
 
 export function inProfileSection(pathname: string): boolean {
   return pathname === PROFILE_PATH || PROFILE_SUBPAGES.includes(pathname)

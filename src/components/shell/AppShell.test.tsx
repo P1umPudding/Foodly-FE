@@ -519,7 +519,9 @@ describe('AppShell on the phone', () => {
   it('has four tabs, Profil last; Gruppen is current on /groups and on a group page (#495, #537)', () => {
     renderAt('/groups')
     const tabs = within(mainNav()).getAllByRole('link')
-    expect(tabs.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Gruppen', 'KProfil'])
+    expect(tabs).toEqual(
+      ['Start', 'Rezepte', 'Gruppen', 'Profil'].map((name) => within(mainNav()).getByRole('link', { name })),
+    )
     expect(tabs[2].getAttribute('href')).toBe('/groups')
     expect(tabs[2].getAttribute('aria-current')).toBe('page')
     expect(tabs[3].getAttribute('aria-current')).toBeNull()
