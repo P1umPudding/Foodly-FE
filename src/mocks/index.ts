@@ -5,11 +5,17 @@ import type {
   CategoryInput,
   CreateRecipe,
   Group,
+  GroupId,
   GroupInput,
   ImageId,
   Ingredient,
   IngredientId,
   IngredientRef,
+  MealPlanCopyInput,
+  MealPlanEntry,
+  MealPlanEntryInput,
+  MealPlanEntryPatch,
+  MealPlanRange,
   Recipe,
   RecipeId,
   RecognizedRecipe,
@@ -30,6 +36,8 @@ import { SEED_COMMENTS } from './comments'
 import { imageRef, withImageRefs } from './images'
 import { unitsOf } from '../glossary/units'
 import type { PaginatedRecipes, RecipeSearchQuery } from '../api/protocol'
+import { copiedItems, entryNotFound, inRange, newItem, patchedItem } from '../api/mealPlan'
+import { addDays, localISODate } from '../planner/dates'
 
 import recipes from './data/recipes.json'
 import users from './data/users.json'
@@ -37,8 +45,17 @@ import tags from './data/tags.json'
 import ingredients from './data/ingredients.json'
 import categories from './data/categories.json'
 import groups from './data/groups.json'
+import mealPlan from './data/mealPlan.json'
 
 type RawRecipe = Omit<Recipe, 'mainImage' | 'images'> & { mainImage: ImageId | null; images: ImageId[] }
+// The wire's `recipe` is built on every read, so a recipe that is renamed or no longer visible shows that.
+type MockPlanEntry = Omit<MealPlanEntry, 'recipe'> & { recipeId: RecipeId | null }
+type RawPlanEntry = Omit<MockPlanEntry, 'date'> & { dayOffset: number }
+
+// Plan days are offsets from today, so mock and preview always show something this week.
+function planFromToday(raw: RawPlanEntry[], today = new Date()): MockPlanEntry[] {
+  return raw.map(({ dayOffset, ...entry }) => ({ ...entry, date: localISODate(addDays(today, dayOffset)) }))
+}
 
 export const mockData = {
   recipes: (recipes as RawRecipe[]).map((r): Recipe => ({ ...r, ...withImageRefs(r) })),
@@ -48,6 +65,7 @@ export const mockData = {
   ingredients: ingredients as unknown as Ingredient[],
   categories: categories as UserCategory[],
   groups: groups as Group[],
+  mealPlan: planFromToday(mealPlan as RawPlanEntry[]),
 }
 
 export const CURRENT_USER_ID = 1
@@ -231,6 +249,45 @@ function listTags(sort: 'name' | 'usage'): Tag[] {
   )
 }
 
+// --- Planer (Backend #658, spec B-P). Personal entries in the mock are all the current user's.
+
+function inMyPlans(entry: MockPlanEntry): boolean {
+  return entry.groupId === null || mockData.groups.some((g) => g.id === entry.groupId && isMyGroup(g))
+}
+
+function planEntryToWire({ recipeId, ...entry }: MockPlanEntry): MealPlanEntry {
+  const recipe = recipeId === null ? undefined : mockData.recipes.find((r) => r.id === recipeId)
+  const visible = recipe !== undefined && roleOf(recipe, CURRENT_USER_ID) !== 'other'
+  return {
+    ...entry,
+    recipe:
+      recipeId === null
+        ? null
+        : { id: recipeId, name: visible ? recipe.name : null, mainImage: visible ? recipe.mainImage : null },
+  }
+}
+
+function myPlanEntry(id: unknown): MockPlanEntry {
+  const entry = mockData.mealPlan.find((e) => e.id === id && inMyPlans(e))
+  if (!entry) throw entryNotFound()
+  return entry
+}
+
+function myGroup(id: GroupId): Group {
+  const group = mockData.groups.find((g) => g.id === id && isMyGroup(g))
+  if (!group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
+  return group
+}
+
+// Rule 4: the caller must see the recipe; in a group plan every person of the group must.
+function unplanableRecipe(recipeId: RecipeId, groupId: GroupId | null): ApiError | null {
+  const recipe = mockData.recipes.find((r) => r.id === recipeId && roleOf(r, CURRENT_USER_ID) !== 'other')
+  if (!recipe) return new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
+  if (groupId !== null && !sharedWithGroup(recipe, myGroup(groupId)))
+    return new ApiError('not everyone in the group can see this recipe', 422, 'RECIPE_NOT_VISIBLE_TO_GROUP', true)
+  return null
+}
+
 export async function mockRequest(type: string, payload?: unknown): Promise<unknown> {
   await delay()
   const id = (payload as { id?: number } | undefined)?.id
@@ -374,6 +431,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'groups.delete': {
       mockData.groups.splice(mockData.groups.indexOf(ownGroup(id)), 1)
+      mockData.mealPlan = mockData.mealPlan.filter((e) => e.groupId !== id)
       return undefined
     }
     case 'recipes.search': {
@@ -429,6 +487,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const index = mockData.recipes.findIndex((r) => r.id === id)
       if (index === -1) throw new Error(`recipe ${id} not found`)
       mockData.recipes.splice(index, 1)
+      mockData.mealPlan = mockData.mealPlan.filter((e) => e.recipeId !== id)
       for (const category of mockData.categories) {
         category.recipes = category.recipes.filter((r) => r !== id)
       }
@@ -566,6 +625,38 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     // The mock keeps no image store: a referenced image would stay anyway, an unreferenced one has nothing to remove.
     case 'images.delete':
       return undefined
+    case 'mealPlan.list':
+      return inRange(mockData.mealPlan.filter(inMyPlans), payload as MealPlanRange).map(planEntryToWire)
+    case 'mealPlan.create': {
+      const { input } = payload as { input: MealPlanEntryInput }
+      const item = newItem(mockData.mealPlan, nextId, input)
+      if (item.groupId !== null) myGroup(item.groupId)
+      const refused = input.recipeId === undefined ? null : unplanableRecipe(input.recipeId, item.groupId)
+      if (refused) throw refused
+      const entry: MockPlanEntry = { ...item, createdBy: CURRENT_USER_ID, recipeId: input.recipeId ?? null }
+      nextId++
+      mockData.mealPlan.push(entry)
+      return planEntryToWire(entry)
+    }
+    case 'mealPlan.update': {
+      const { patch } = payload as { patch: MealPlanEntryPatch }
+      const entry = myPlanEntry(id)
+      Object.assign(entry, patchedItem(mockData.mealPlan, entry, patch))
+      return planEntryToWire(entry)
+    }
+    case 'mealPlan.remove':
+      mockData.mealPlan.splice(mockData.mealPlan.indexOf(myPlanEntry(id)), 1)
+      return undefined
+    case 'mealPlan.copy': {
+      const { input } = payload as { input: MealPlanCopyInput }
+      const groupId = input.groupId ?? null
+      if (groupId !== null) myGroup(groupId)
+      const planable = (e: MockPlanEntry) => e.recipeId === null || unplanableRecipe(e.recipeId, groupId) === null
+      const { copies, skipped } = copiedItems(mockData.mealPlan, input, () => nextId++, planable)
+      const created = copies.map((e) => ({ ...e, createdBy: CURRENT_USER_ID }))
+      mockData.mealPlan.push(...created)
+      return { data: created.map(planEntryToWire), skipped }
+    }
     default:
       throw new Error(`[mock] no handler for message type "${type}"`)
   }

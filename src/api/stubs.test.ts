@@ -16,12 +16,13 @@ afterEach(() => {
 })
 
 describe('STUBBED register', () => {
-  it('stubs only recipe recognition in REST mode', async () => {
+  it('stubs recipe recognition and the planer in REST mode', async () => {
     vi.stubEnv('VITE_MOCK', '')
     vi.resetModules()
     const { STUBBED, isStubbed } = await import('./stubs')
-    expect([...STUBBED].sort()).toEqual(['recognizeRecipe'])
+    expect([...STUBBED].sort()).toEqual(['mealPlan', 'recognizeRecipe'])
     expect(isStubbed('recognizeRecipe')).toBe(true)
+    expect(isStubbed('mealPlan')).toBe(true)
     expect(isStubbed('sharing')).toBe(false)
   })
 

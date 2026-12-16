@@ -6,7 +6,9 @@ import type { RecipeComment } from './comments'
 import { registerMockUserImage, resetTagIconCache } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
-import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
+import { dropTempStubData, isStubbed, setStubUser, takeTempNoteAndComments } from './stubs'
+import { mealPlanRest } from './mealPlan'
+import { mealPlanStub } from './mealPlanStub'
 import { assertRating } from './views'
 import { findTag } from './tags'
 import { ApiError, NetworkError } from './http'
@@ -97,6 +99,13 @@ import type {
   RecipeMembers,
   RecipeSearchQuery,
   Tag,
+  MealPlanCopyInput,
+  MealPlanCopyResult,
+  MealPlanEntry,
+  MealPlanEntryId,
+  MealPlanEntryInput,
+  MealPlanEntryPatch,
+  MealPlanRange,
   RecognizedRecipe,
   UploadedImage,
   User,
@@ -603,6 +612,30 @@ const offline = {
   },
 }
 
+const mealPlanRemote = () => (isStubbed('mealPlan') ? mealPlanStub : mealPlanRest)
+const mealPlan = {
+  list: (range: MealPlanRange): Promise<MealPlanEntry[]> =>
+    USE_MOCKS ? socket.request<MealPlanEntry[]>('mealPlan.list', range) : mealPlanRemote().list(range),
+  create: async (input: MealPlanEntryInput): Promise<MealPlanEntry> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<MealPlanEntry>('mealPlan.create', { input }) : mealPlanRemote().create(input)
+  },
+  update: async (id: MealPlanEntryId, patch: MealPlanEntryPatch): Promise<MealPlanEntry> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<MealPlanEntry>('mealPlan.update', { id, patch })
+      : mealPlanRemote().update(id, patch)
+  },
+  remove: async (id: MealPlanEntryId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('mealPlan.remove', { id }) : mealPlanRemote().remove(id)
+  },
+  copy: async (input: MealPlanCopyInput): Promise<MealPlanCopyResult> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRemote().copy(input)
+  },
+}
+
 // Reads and writes go over REST; with VITE_MOCK=1 (opt-in; Skaile preview default)
 // everything goes through the socket's mock responder instead.
 export const foodly = {
@@ -942,6 +975,10 @@ export const foodly = {
     requireOnline()
     return USE_MOCKS ? socket.request<void>('groups.delete', { id }) : rest.del(`/groups/${id}`)
   },
+
+  // The planer (#663). REST runs on the stub until Backend #658 serves /meal-plan (ADR 0003); writes need the network
+  // like every other form, so the stub behaves as the real thing will.
+  mealPlan,
 
   // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view
   // becomes a manual form (ADR 0003, DemoHint 'recognizeRecipe'). The mock only needs to know a photo came in.

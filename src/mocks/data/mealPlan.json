@@ -1,0 +1,156 @@
+[
+  {
+    "id": 1,
+    "groupId": null,
+    "dayOffset": 0,
+    "meal": "breakfast",
+    "position": 0,
+    "servings": 2,
+    "recipeId": 9,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 2,
+    "groupId": null,
+    "dayOffset": 0,
+    "meal": "dinner",
+    "position": 0,
+    "servings": 4,
+    "recipeId": 1,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 3,
+    "groupId": 1,
+    "dayOffset": 0,
+    "meal": "dinner",
+    "position": 0,
+    "servings": 8,
+    "recipeId": 2,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 4,
+    "groupId": null,
+    "dayOffset": 1,
+    "meal": "lunch",
+    "position": 0,
+    "servings": null,
+    "recipeId": null,
+    "text": "Reste",
+    "createdBy": 1
+  },
+  {
+    "id": 5,
+    "groupId": 2,
+    "dayOffset": 1,
+    "meal": "dinner",
+    "position": 0,
+    "servings": 4,
+    "recipeId": 7,
+    "text": null,
+    "createdBy": 2
+  },
+  {
+    "id": 6,
+    "groupId": null,
+    "dayOffset": 2,
+    "meal": "dinner",
+    "position": 0,
+    "servings": null,
+    "recipeId": null,
+    "text": "Essen gehen",
+    "createdBy": 1
+  },
+  {
+    "id": 7,
+    "groupId": 1,
+    "dayOffset": 3,
+    "meal": "lunch",
+    "position": 0,
+    "servings": 6,
+    "recipeId": 14,
+    "text": null,
+    "createdBy": 3
+  },
+  {
+    "id": 8,
+    "groupId": 1,
+    "dayOffset": 3,
+    "meal": "lunch",
+    "position": 1,
+    "servings": null,
+    "recipeId": null,
+    "text": "Salat mitbringen",
+    "createdBy": 2
+  },
+  {
+    "id": 9,
+    "groupId": null,
+    "dayOffset": -1,
+    "meal": "dinner",
+    "position": 0,
+    "servings": 4,
+    "recipeId": 6,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 10,
+    "groupId": null,
+    "dayOffset": 4,
+    "meal": "breakfast",
+    "position": 0,
+    "servings": 2,
+    "recipeId": 3,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 11,
+    "groupId": 2,
+    "dayOffset": 5,
+    "meal": "dinner",
+    "position": 0,
+    "servings": null,
+    "recipeId": null,
+    "text": "Grillen bei Oma",
+    "createdBy": 2
+  },
+  {
+    "id": 12,
+    "groupId": null,
+    "dayOffset": -3,
+    "meal": "lunch",
+    "position": 0,
+    "servings": 2,
+    "recipeId": 12,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 13,
+    "groupId": null,
+    "dayOffset": 6,
+    "meal": "dinner",
+    "position": 0,
+    "servings": 4,
+    "recipeId": 11,
+    "text": null,
+    "createdBy": 1
+  },
+  {
+    "id": 14,
+    "groupId": 3,
+    "dayOffset": 0,
+    "meal": "lunch",
+    "position": 0,
+    "servings": 4,
+    "recipeId": 14,
+    "text": null,
+    "createdBy": 3
+  }
+]

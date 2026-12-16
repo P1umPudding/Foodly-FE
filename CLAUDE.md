@@ -92,6 +92,10 @@ There's no server code and no secrets in the repo.
     of its own. `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
+  - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663): its REST calls (`mealPlanRest`) and the plan rules
+    (order, positions, moving, copying) the mock and the REST stub share; `mealPlanStub.ts` is the stub until
+    Backend #658 (ADR 0003, `'mealPlan'`). Plan dates are local calendar days (`src/planner/dates.ts`, never
+    `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
@@ -140,6 +144,7 @@ There's no server code and no secrets in the repo.
   `src/editor/` — recipe-editor draft + autosave (`tagField.ts`: a tag created in a recipe text joins the recipe's
   tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —
   cooking timers per user.
+  `src/planner/` — the planer's pure helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels).
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),

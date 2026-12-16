@@ -12,6 +12,10 @@ import { headersFile } from './src/securityHeaders'
 import { injectPrecache, precacheList } from './src/swPrecache'
 import { hasModuleSideEffects } from './src/treeshake'
 
+// Tests run in one fixed time zone with a daylight-saving change (the planer's local calendar days, #663). Set here,
+// before the workers start: a worker thread can't change the zone of the process it shares.
+if (process.env.VITEST) process.env.TZ = 'Europe/Berlin'
+
 // Cloudflare Pages reads dist/_headers (#498). Written from the finished index.html, so the CSP hash always matches
 // the inline theme script as shipped. Web builds only: the native shell serves dist/ itself and ignores the file.
 function securityHeadersPlugin(apiUrl: string | undefined): Plugin {

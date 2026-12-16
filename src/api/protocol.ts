@@ -283,3 +283,36 @@ export type UploadedImage = ImageRef
 // Text recognised on a recipe photo (Backend #28, B17). Placeholder shape: the backend plans a CreateRecipe-like
 // draft plus the raw lines; the review view only needs these three for now.
 export type RecognizedRecipe = { name: string; ingredients: string[]; steps: string[] }
+
+// --- Planer (Backend #658, spec B-P) -------------------------------------
+
+export type Meal = 'breakfast' | 'lunch' | 'dinner'
+export type MealPlanEntryId = number
+// `date` is the user's local calendar day, `YYYY-MM-DD`. `groupId` null = the personal plan. Exactly one of `recipe`
+// and `text` is set. `recipe.name` null: the caller can no longer see the recipe („Kein Zugriff“).
+export type MealPlanEntry = {
+  id: MealPlanEntryId
+  groupId: GroupId | null
+  date: string
+  meal: Meal
+  position: number
+  servings: number | null
+  text: string | null
+  createdBy: UserId
+  recipe: { id: RecipeId; name: string | null; mainImage: ImageRef | null } | null
+}
+// Both days inclusive, at most 62 days (422 beyond).
+export type MealPlanRange = { from: string; to: string }
+// POST /meal-plan/entries: a recipe or a free text (1–120 characters). Without `groupId` the entry is personal.
+export type MealPlanEntryInput = {
+  groupId?: GroupId
+  date: string
+  meal: Meal
+  servings?: number | null
+} & ({ recipeId: RecipeId; text?: never } | { text: string; recipeId?: never })
+// PATCH /meal-plan/entries/:id. A new date or meal moves the entry to the end of that meal; `text` only for free text.
+export type MealPlanEntryPatch = { date?: string; meal?: Meal; servings?: number | null; text?: string }
+// POST /meal-plan/copy: `from`..`to` (inclusive, at most 31 days) of one plan, appended from `targetFrom` on.
+export type MealPlanCopyInput = { groupId?: GroupId; from: string; to: string; targetFrom: string }
+// `skipped`: entries whose recipe the group may no longer see (rule 4).
+export type MealPlanCopyResult = { data: MealPlanEntry[]; skipped: number }
