@@ -1,15 +1,7 @@
 import { createRef } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  Button,
-} from '@postxl/ui-components'
+import { Popover, PopoverContent, PopoverTrigger, TooltipProvider, Button } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from './Tooltip'
 import { describe, expect, it } from 'vitest'
 import { TriggerButton } from './TriggerButton'
 

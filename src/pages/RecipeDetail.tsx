@@ -19,12 +19,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   buttonVariants,
   cn,
 } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { Skeleton } from '../components/Skeleton'
 import { EmptyState } from '../components/StateCard'
 import { RecipeLoadError } from '../components/recipe/RecipeLoadError'

@@ -1,7 +1,8 @@
 // One category: its tinted head and the recipes in it, with the list's search, sort and view but no filters or layout.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router'
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { Button } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { EyeOff, FolderOpen, Pencil, Search } from 'lucide-react'
 import { useCategories, useCurrentUserId } from '../catalog/CatalogProvider'
 import { CategoryEditDialog } from '../components/category/CategoryEditDialog'

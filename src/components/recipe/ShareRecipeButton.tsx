@@ -2,7 +2,8 @@
 // on the phone. Offline it stays visible but does nothing and says why. The dialog loads on first use.
 import { Suspense, lazy, useId, useRef, useState } from 'react'
 import { Share2 } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
+import { cn } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { useOffline } from '../../hooks/useOffline'
 import type { Recipe, RecipeMembers } from '../../api/protocol'

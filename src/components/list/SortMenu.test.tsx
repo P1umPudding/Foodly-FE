@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SortMenu } from './SortMenu'
+import { touchNoFocusFillSelector } from '../../test/touchFocus'
 import { DEFAULT_STATE, type ListState } from '../../list/state'
 
 // Controlled like the page: patches merge into the state, and every patch is reported.
@@ -135,4 +136,31 @@ it.each([
   const menu = await openMenu()
   const dirs = within(within(menu).getByRole('group', { name: 'Richtung' })).getAllByRole('menuitemradio')
   expect(dirs.map((d) => d.textContent)).toEqual(labels)
+})
+
+// #519: the menu stays open on a pick, so a tapped entry stays focused; on touch it keeps its resting look, on the
+// desktop hover and keyboard still highlight it. jsdom applies no CSS: check the tokens.
+it('drops the focus highlight of its entries on touch only', async () => {
+  render(<Harness />)
+  const menu = await openMenu()
+  const criteria = within(within(menu).getByRole('group', { name: 'Sortieren nach' })).getAllByRole('menuitemradio')
+  const rule = touchNoFocusFillSelector()
+  for (const c of criteria) {
+    const classes = c.className.split(/\s+/)
+    expect(classes).toEqual(
+      expect.arrayContaining(['focus:bg-hover', 'touch:[&:focus:not(:focus-visible)]:bg-transparent']),
+    )
+    c.focus()
+    // Its own focus fill replaced postxl's, so the central rule in styles.css does not apply; the class above does.
+    expect(c.matches(rule)).toBe(false)
+  }
+  const dirs = within(within(menu).getByRole('group', { name: 'Richtung' })).getAllByRole('menuitemradio')
+  const off = dirs.find((d) => d.getAttribute('aria-checked') === 'false')!
+  expect(off.className.split(/\s+/)).toEqual(
+    expect.arrayContaining([
+      'focus:text-foreground',
+      'touch:[&:focus:not(:focus-visible)]:text-muted-foreground',
+      'focus:bg-transparent',
+    ]),
+  )
 })

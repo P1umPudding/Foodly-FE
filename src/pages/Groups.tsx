@@ -2,15 +2,8 @@
 // group's page like on the start page; the owner edits or deletes a group from its row's ⋯ menu, members only see it.
 import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@postxl/ui-components'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { foodly } from '../api'
 import type { Group, GroupId } from '../api/protocol'

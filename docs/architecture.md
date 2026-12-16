@@ -184,8 +184,9 @@ werden hier nicht wiederholt.
 
 ## 6. UI & Styling
 
-Verbindlich nach `CLAUDE.md`: nur `@postxl/ui-components` für Controls, postxl
-`Tooltip`, Tailwind first, keine Inline-Styles, Theme-Tokens nur in `theme.css` für
+Verbindlich nach `CLAUDE.md`: nur `@postxl/ui-components` für Controls, Tooltips
+über den Wrapper `src/components/Tooltip.tsx` (postxl-API; auf Touch öffnet ein
+unkontrollierter Tooltip nie, #519), Tailwind first, keine Inline-Styles, Theme-Tokens nur in `theme.css` für
 Light/Dark-Werte. Wiederverwendetes Styling = React-Komponente. Komponenten nach
 Feature in `src/components/<feature>/`.
 
@@ -209,6 +210,7 @@ Altlasten in `eslint-suppressions.json`):
 | `import-x/no-extraneous-dependencies` | jeder Import steht in `package.json`, devDependencies nur in Tests/Configs |
 | `import-x/no-restricted-paths` | `src/lib`, `src/api`, `src/list`, `src/import`, `src/nutrition` importieren nichts aus `src/components`; Geteiltes gehört nach `src/lib` (Tests ausgenommen) |
 | `no-restricted-imports` (`@capacitor/*`, `@capacitor-community/*`) | Native APIs nur in `src/native/` (ADR [0005](decisions/0005-native-shell.md)); gilt für statische Importe, `import()` bleibt Konvention |
+| `no-restricted-imports` (`Tooltip`, `TooltipTrigger`, `TooltipContent` aus `@postxl/ui-components`) | Tooltips nur über `src/components/Tooltip.tsx`, der auf Touch keinen Tooltip öffnet (#519); ausgenommen der Wrapper selbst |
 
 Tests (`*.test.ts(x)`, `src/test/`) dürfen rohe Elemente und `style` nutzen.
 Begründete Einzelausnahme: `eslint-disable-next-line <regel> -- <grund>`.

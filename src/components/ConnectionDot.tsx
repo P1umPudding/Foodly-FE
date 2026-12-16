@@ -1,4 +1,4 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from './Tooltip'
 import { useSocketStatus } from '../hooks/useSocketStatus'
 
 const LABEL: Record<string, string> = {

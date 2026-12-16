@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { Recipe } from '../api/protocol'
+import { touchNoFocusFillSelector } from '../test/touchFocus'
 import { setViewport } from '../test/viewport'
 
 // #301: on phones the action row's two toggles move into the header's ⋯ menu.
@@ -122,6 +123,29 @@ describe('RecipeDetail on phones (#301)', () => {
     expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' }).getAttribute('aria-checked')).toBe('true')
     expect(rowToggle('Zutaten abhaken').getAttribute('aria-pressed')).toBe('true')
     expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+  })
+
+  // #519: a tapped entry stays focused while the menu stays open; on touch it must not stay grey (the rule in
+  // styles.css), on the desktop it keeps postxl's fill for hover and keyboard.
+  it('leaves no focus fill on a tapped ⋯ entry on touch', async () => {
+    stubWakeLock()
+    await renderDetail(OWNER)
+    const menu = await openMenu()
+    const entries = [...menu.getAllByRole('menuitemcheckbox'), menu.getByRole('menuitem', { name: 'Löschen' })]
+    expect(entries.map((e) => e.getAttribute('aria-label') ?? e.textContent)).toEqual(
+      expect.arrayContaining(['Zutaten abhaken', 'Bildschirm anlassen']),
+    )
+    const rule = touchNoFocusFillSelector()
+    for (const entry of entries) {
+      entry.focus()
+      expect(document.activeElement).toBe(entry)
+      expect(entry.matches(rule), entry.textContent ?? '').toBe(true)
+      expect(entry.className.split(/\s+/)).toContain('focus:bg-accent')
+    }
+    const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
+    fireEvent.click(item)
+    item.focus()
+    expect(item.matches(rule)).toBe(true)
   })
 
   it('shows every toggle item with an icon left and its state as a switch right, on and off', async () => {

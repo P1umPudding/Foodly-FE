@@ -273,6 +273,23 @@ div:has(> input[data-slot='input']):focus-within {
   }
 }
 
+/* No focus highlight on touch (docs/design.md §7, #519): Radix focuses a tapped menu or select entry, and in a menu
+   that stays open (⋯ toggles) postxl's focus:bg-accent kept it grey. postxl puts that class on the entry itself and
+   each menu builds its entries, so no `touch:` class can be attached centrally. Only entries that still carry postxl's
+   class match (an own focus:bg-* replaces it via twMerge and brings its own touch:focus:*). The text colour needs
+   no rule: focus:text-accent-foreground equals the popover text in both themes. Keyboard focus (focus-visible) keeps
+   the fill, as postxl entries have no ring. UNLAYERED to beat @layer utilities. */
+@media (pointer: coarse) {
+  :is(
+      [data-slot='dropdown-menu-item'],
+      [data-slot='dropdown-menu-checkbox-item'],
+      [data-slot='dropdown-menu-radio-item'],
+      [data-slot='select-item']
+    ).focus\:bg-accent:focus:not(:focus-visible) {
+    background-color: transparent;
+  }
+}
+
 /* postxl's ring-ring/50 halves --ring to about 2:1 (#77); on focus use the full token. aria-invalid is
    excluded so the destructive ring still wins. UNLAYERED to beat @layer utilities. */
 .focus-visible\:ring-ring\/50:focus-visible:not([aria-invalid='true']),

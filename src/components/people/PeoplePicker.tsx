@@ -15,11 +15,9 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { foodly } from '../../api'
 import { userImageSrc } from '../../api/assets'
 import type { Group, User, UserId } from '../../api/protocol'

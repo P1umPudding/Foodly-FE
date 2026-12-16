@@ -2,7 +2,8 @@
 // aria-describedby. `revealable` adds the show-password button inside the field. `revealed` +
 // `onRevealedChange` lift that state out, so one button can show a password and its repetition (#578).
 import { useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
-import { cn, Input, Label, Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { cn, Input, Label } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { Eye, EyeOff } from 'lucide-react'
 import { TriggerButton } from '../TriggerButton'
 

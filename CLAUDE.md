@@ -137,7 +137,8 @@ There's no server code and no secrets in the repo.
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
   `useRecipeSearch` (cursor-paginated recipe search, infinite scroll),
-  `useWakeLock`, `useVisualViewportInset` (on-screen keyboard height as
+  `useWakeLock`, `useCoarsePointer` (touch device, same query as the `touch:`
+  variant), `useVisualViewportInset` (on-screen keyboard height as
   `--vv-inset`, for `BottomSheet`). `useSocketStatus` belongs to the future live editing: `ConnectionDot`
   (not rendered in the shell today) shows connected whenever the mock responder
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
@@ -285,10 +286,18 @@ restating its name and signature. Don't do that.
 - Use `@postxl/ui-components` for all interactive UI — buttons, inputs,
   checkboxes, selects, dropdowns, dialogs, etc. Never hand-roll them with raw
   HTML controls (`<button>`, `<input>`, …).
-- **Tooltips:** always use the postxl `Tooltip` (`Tooltip` + `TooltipTrigger
-  asChild` + `TooltipContent`) — never the native `title=""` attribute. The
-  shared `TooltipProvider` lives once at the app root (`src/App.tsx`); individual
-  tooltips just need the trigger/content wrapper, not their own provider.
+- **Tooltips:** always use the wrapper `src/components/Tooltip.tsx` (`Tooltip` +
+  `TooltipTrigger asChild` + `TooltipContent`, same API as postxl) — never the
+  native `title=""` attribute and never these three from `@postxl/ui-components`
+  (lint). On touch (`(pointer: coarse)`) an uncontrolled tooltip never opens; a
+  controlled one (`open` set) is left alone (#519). The shared `TooltipProvider`
+  (postxl) lives once at the app root (`src/App.tsx`); individual tooltips just
+  need the trigger/content wrapper, not their own provider.
+- **Touch: no hover or focus highlight** (except `focus-visible` rings for the
+  keyboard, `docs/design.md` §7). Tailwind's `hover:` only fires on `(hover: hover)`;
+  an own `focus:bg-*`/`focus:text-*` on a menu or select entry gets a
+  `touch:[&:focus:not(:focus-visible)]:*` counterpart that keeps the resting look. postxl's own entry
+  fill is dropped centrally by one rule in `styles.css`.
 - Style components through their `variant`/`size` props, not by re-implementing
   their look in Tailwind. You MAY add Tailwind classes to tweak spacing/layout —
   just don't rebuild what a prop already does.

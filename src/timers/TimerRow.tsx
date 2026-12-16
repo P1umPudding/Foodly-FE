@@ -1,5 +1,6 @@
 import { Pause, Play, RotateCcw, Square, X } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
+import { cn } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { TriggerButton } from '../components/TriggerButton'
 import type { Timer } from './TimerProvider'
 import { useTimers } from './TimerProvider'

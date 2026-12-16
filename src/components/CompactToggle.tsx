@@ -2,7 +2,7 @@
 // size stepper's buttons. The on-state keys on aria-pressed, not Radix' data-state: under TooltipTrigger asChild
 // the tooltip's data-state would win. Its dark border tells "on" apart from a hovered "off".
 import type { ReactNode } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from './Tooltip'
 import { TriggerButton } from './TriggerButton'
 
 export function CompactToggle({

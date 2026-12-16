@@ -1,7 +1,8 @@
 // Segmented single-choice control in the mockup's track look (base.css .seg): 2 px around and between the
 // segments, radius 8 outside and 6 inside; the active segment is a card-coloured surface with a light shadow (flat
 // in dark). Used for the desktop view toggles and the phone sheet; the sort menu's direction reuses the classes.
-import { cn, ToggleGroup, Tooltip, TooltipContent, TooltipTrigger } from '@postxl/ui-components'
+import { cn, ToggleGroup } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { FocusToggleGroupItem } from './FocusToggleGroupItem'
 import type { LucideIcon } from 'lucide-react'
 import type { MouseEvent } from 'react'

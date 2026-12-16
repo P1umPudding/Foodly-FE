@@ -2,7 +2,8 @@
 // only in state, so a reload starts at step 1 again; App keys the page on the id.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { Button, Progress, Tooltip, TooltipContent, TooltipTrigger, cn } from '@postxl/ui-components'
+import { Button, Progress, cn } from '@postxl/ui-components'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { Check, ChefHat, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { foodly } from '../api'
 import { useCurrentUserId, useTags } from '../catalog/CatalogProvider'
