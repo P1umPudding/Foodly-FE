@@ -1,6 +1,6 @@
 # Zutaten-Analyse im Admin-Bereich (#529) — Design
 
-Stand 16.12.2026. Ziel-Issue: #529. Der Tag-Bereich ist ausgelagert nach #696 (nach dem Tag-Rework #695).
+Stand 16.12.2026. Ziel-Issue: #529. Issues: Z1a #701, Z1b #702, BE1 #703, BE2 #704, Z2a #705, Z2b #706, Z3 #707, Z4a #708, Z4b #709, Z4c #710. Der Tag-Bereich ist ausgelagert nach #696 (nach dem Tag-Rework #695).
 
 ## Ziel
 
@@ -21,7 +21,7 @@ Was die Admins entscheiden, landet in einer **Änderungsliste**. Daraus macht ei
 | Datensparsamkeit | Nur Aggregate. Die Endpunkte liefern keine Nutzer, Rezepttitel, Rezept-IDs, Mengen oder Links, es gibt keine Drilldowns | Kolja, Kommentar in #529, 16.12. |
 | Gruppierung | Im **FE**, als reines TS-Modul. Das Backend liefert nur Zählungen je exaktem Text | Lead (Architektur): testbar ohne DB; nutzt Plural- und Alias-Logik des FE; Datenmenge klein |
 | Synonyme | Ein sicherer Treffer (Kern ist schon Name, Plural oder Synonym) erzeugt kein neues Synonym. Beim unsicheren Treffer gibt es die Checkbox „Als Synonym speichern“, Default aus, weil es oft ein Tippfehler ist. Bei „Zuordnen zu …“ ist sie Default an. Nur ein gespeichertes Synonym wird `displayName` | Lead: Synonyme lassen #607 künftige Eingaben automatisch verknüpfen, Tippfehler sollen kein Synonym werden |
-| Backend-Abhängigkeit im FE | Die UI-Issues bauen gegen Mocks, der REST-Zweig folgt der Spec. Geprüft wird nach dem Deploy von BE1 (Muster wie ADR 0003, ohne Stub, weil nur Admins betroffen sind) | Lead |
+| Backend-Abhängigkeit im FE | Die UI-Issues bauen gegen Mocks, der REST-Zweig folgt der Spec. Geprüft wird nach dem Deploy von BE1 (#703) (Muster wie ADR 0003, ohne Stub, weil nur Admins betroffen sind) | Lead |
 | Diagramme | Einfache horizontale Balken mit Tailwind, keine Chart-Bibliothek | Lead: keine neue Abhängigkeit für Balken |
 
 ## User Flows
@@ -45,7 +45,7 @@ Unteransicht „Freitexte“. Gezeigt werden Gruppen ähnlicher Freitexte, sorti
 Spalten und Balken wie in A, ohne Kategoriefilter, weil Freitexte keine Kategorie haben.
 
 ### C. Änderungsliste umsetzen
-Ein Admin kopiert die Liste und gibt sie dem Dispatcher, z. B. „Katalog-Änderungsliste umsetzen“ mit dem JSON. Der Dispatcher legt ein `backend`-Issue an und startet einen Worker. Der Worker führt `resources/data/apply_catalog_changes.py` aus (kommt aus BE2). Das Skript ergänzt `ingredients.json` und erzeugt die Einmal-Migration. Dann recherchiert der Worker die Nährwerte der neuen Einträge und öffnet den PR. Nach Merge und Deploy sind die Zeilen verknüpft und verschwinden aus „Freitexte“. Der Entwurf in der App wird danach mit „Verwerfen“ geleert.
+Ein Admin kopiert die Liste und gibt sie dem Dispatcher, z. B. „Katalog-Änderungsliste umsetzen“ mit dem JSON. Der Dispatcher legt ein `backend`-Issue an und startet einen Worker. Der Worker führt `resources/data/apply_catalog_changes.py` aus (kommt aus BE2 (#704)). Das Skript ergänzt `ingredients.json` und erzeugt die Einmal-Migration. Dann recherchiert der Worker die Nährwerte der neuen Einträge und öffnet den PR. Nach Merge und Deploy sind die Zeilen verknüpft und verschwinden aus „Freitexte“. Der Entwurf in der App wird danach mit „Verwerfen“ geleert.
 
 ## Screens und Zustände
 
@@ -63,7 +63,7 @@ Ein Admin kopiert die Liste und gibt sie dem Dispatcher, z. B. „Katalog-Änder
 | Freitexte | `foodly.admin.ingredientTexts()` → `{ text, lines, recipes, units }[]` + Katalog (für die Vorschläge) |
 | Änderungsliste | lokal: `localStorage["foodly.admin.catalogDraft.v1"]`, an keinen Server gesendet |
 
-## Wire-Typen (Vorschlag für das Backend, BE1)
+## Wire-Typen (Vorschlag für das Backend, BE1 (#703))
 
 ```ts
 // GET /api/v1/admin/ingredient-texts
@@ -104,7 +104,7 @@ Die Zahlen einer Gruppe (mehrere `key`s) und der Änderungsliste sind Summen üb
 ```
 (`category` ist einer der 18 Werte von `IngredientCategory` in `src/api/protocol.ts`.)
 - `ingredient` ist immer der **Name** (bestehend oder aus `newEntries`), nie eine ID. So kann das Skript die Liste gegen die JSON anwenden.
-- `links[].key` ist der `key` aus BE1, unverändert übernommen.
+- `links[].key` ist der `key` aus BE1 (#703), unverändert übernommen.
 - **`displayName`-Regel** (`catalogDraft`): Entspricht der Kern (nach dem Abschneiden des Zusatzes, im Singular) einem bestehenden Alias oder einem aus `newAliases` bzw. `newEntries[].aliases`, wird `displayName` dieser Alias in Katalog-Schreibweise. Entspricht er Name oder Plural, ist er `null`. Getestet.
 - **`suffix`** ist der abgeschnittene Zusatz der **Leit-Schreibweise** (z. B. „hell“) oder `null`.
 - **Keine Verknüpfung bei Mengenresten:** Beginnt ein Text mit einer Zahl oder Einheit (z. B. „2 Zwiebeln“), schlägt die App zwar die Zuordnung vor, erzeugt aber **keinen** `links`-Eintrag. Die Gruppe zeigt den Hinweis „Enthält Menge – wird nicht automatisch verknüpft“. Sonst ginge die Menge verloren, weil `amount` leer bleibt.
@@ -112,7 +112,7 @@ Die Zahlen einer Gruppe (mehrere `key`s) und der Änderungsliste sind Summen üb
 - `ignored` hält „Ignorieren“ fest. Das Backend wertet es nicht aus, es dient nur der App.
 - Nicht enthalten: Rezept-IDs, Nutzer, Mengen.
 
-### Migration der Verknüpfungen (BE2, verbindlich)
+### Migration der Verknüpfungen (BE2 (#704), verbindlich)
 In einem geclaimten `DO`-Block, im Stil von 022:
 1. Die Zielzeilen in eine Temp-Tabelle sammeln: `(row_id, ingredient_id, suffix, display_name)`, wobei `ingredient_id IS NULL AND <key-Ausdruck>(text) = key`. `ingredient_id` kommt per Name-Lookup (case-insensitiv). `display_name` wird **nur** gesetzt, wenn per `JOIN ingredient_aliases` auf (`ingredient_id`, `lower(alias)`) der Alias wirklich existiert, in Katalog-Schreibweise. Sonst `NULL`, z. B. wenn ein Alias-Insert wegen einer Kollision übersprungen wurde.
 2. `UPDATE recipe_ingredients SET ingredient_id, text = suffix` per Join auf `row_id`.
@@ -148,16 +148,16 @@ Ausgabe: `{ key, lead, members: { text, lines, recipes, suffix }[], lines, recip
 
 - **Falsche Vorschläge:** Unsichere Treffer sind markiert, nichts wird ohne Klick übernommen.
 - **Entwurf veraltet:** Ändern sich Freitexte zwischen Entwurf und Umsetzung, verknüpft die Migration nur Zeilen, die noch passen. Andere bleiben Freitext. Das Skript meldet Namen, die es nicht gibt, und Alias-Kollisionen als Fehler.
-- **Suffix-Verlust:** Die Migration übernimmt den Zusatz als `text`, die Menge bleibt unverändert. Getestet über einen Migrationstest (BE2).
+- **Suffix-Verlust:** Die Migration übernimmt den Zusatz als `text`, die Menge bleibt unverändert. Getestet über einen Migrationstest (BE2 (#704)).
 - **Autoverknüpfen (#607)** greift für neue Speicherungen nach dem Deploy von selbst.
 
 ## Backend dependencies
 
 | # | Was | Status |
 |---|---|---|
-| BE1 | `GET /admin/ingredient-texts`, `GET /admin/ingredient-usage` (nur Aggregate, `require_admin`) | fehlt → neues `backend`-Issue |
-| BE2 | `resources/data/apply_catalog_changes.py` mit zwei Schritten. **(1) `merge`:** Änderungsliste v1 → `ingredients.json` ergänzen. Neue Einträge bekommen leere Felder, die der Worker danach füllt (`weightPlural`, Dichte, Stückgewicht, Unit-Weights, Nährwerte inkl. `saturatedFat`, `nutritionSource`). Nicht existierende Namen und Alias-Kollisionen sind Fehler. **(2) `migration`:** aus der **fertigen** JSON plus der Liste die Einmal-Migration im Stil von 022 erzeugen (Inserts inkl. `saturated_fat_100g`, Aliase, Verknüpfungen nach „Migration der Verknüpfungen“), danach `gen_ingredients_migration.py` für 015/024 und `check_ingredients.py`. Dazu ein Migrationstest im Stil von `test_ingredient_aliases_612_*` mit diesen Fällen: Zusatz, `display_name`, Trigger, schon verknüpfte Zeile unverändert, übersprungener Alias ergibt `display_name` NULL. Format v1 und Ablauf werden in `05_Ingredient_Catalog_Data.md` dokumentiert | fehlt → neues `backend`-Issue |
-| — | `isAdmin`, `/admin`, `src/pages/Admin.tsx`, `foodly.admin.*` | kommt mit #603 (FE, offen). Die UI-Issues hängen an #603. BE1 wird erst für die echte Prüfung gebraucht. Reine Module (`src/admin/*`) können sofort entstehen |
+| BE1 (#703) | `GET /admin/ingredient-texts`, `GET /admin/ingredient-usage` (nur Aggregate, `require_admin`) | fehlt → neues `backend`-Issue |
+| BE2 (#704) | `resources/data/apply_catalog_changes.py` mit zwei Schritten. **(1) `merge`:** Änderungsliste v1 → `ingredients.json` ergänzen. Neue Einträge bekommen leere Felder, die der Worker danach füllt (`weightPlural`, Dichte, Stückgewicht, Unit-Weights, Nährwerte inkl. `saturatedFat`, `nutritionSource`). Nicht existierende Namen und Alias-Kollisionen sind Fehler. **(2) `migration`:** aus der **fertigen** JSON plus der Liste die Einmal-Migration im Stil von 022 erzeugen (Inserts inkl. `saturated_fat_100g`, Aliase, Verknüpfungen nach „Migration der Verknüpfungen“), danach `gen_ingredients_migration.py` für 015/024 und `check_ingredients.py`. Dazu ein Migrationstest im Stil von `test_ingredient_aliases_612_*` mit diesen Fällen: Zusatz, `display_name`, Trigger, schon verknüpfte Zeile unverändert, übersprungener Alias ergibt `display_name` NULL. Format v1 und Ablauf werden in `05_Ingredient_Catalog_Data.md` dokumentiert | fehlt → neues `backend`-Issue |
+| — | `isAdmin`, `/admin`, `src/pages/Admin.tsx`, `foodly.admin.*` | kommt mit #603 (FE, offen). Die UI-Issues hängen an #603. BE1 (#703) wird erst für die echte Prüfung gebraucht. Reine Module (`src/admin/*`) können sofort entstehen |
 
 ## Open decisions
 
@@ -167,7 +167,7 @@ Keine. Ort und Schreibweg sind entschieden (siehe oben), die Gruppierung im FE h
 
 **16.12.2026, unabhängiger Review (Subagent).** Eingearbeitet:
 - Blocker: Die Verknüpfungs-Migration läuft jetzt über eine Temp-Tabelle mit `row_id` und zwei UPDATEs. `display_name` wird nur per JOIN auf einen existierenden Alias gesetzt.
-- Major: Expliziter `key` aus SQL statt FE-Kleinschreibung. Ungültiges Beispiel (Lauchzwiebeln ist schon Alias) ersetzt, Kollisionsprüfung im Dialog. BE2-Reihenfolge: erst `merge` und Nährwerte, dann Migration aus der fertigen JSON, Neugenerierung von 015/024 und Migrationstest. `displayName`-Regel festgelegt. Keine automatische Verknüpfung bei Mengenresten.
-- Minor: „bis zu N Rezepte“ bei summierten Zahlen. Feste Balkenklassen. Matching aus `ingredientLine.ts` wiederverwenden. Lebenszyklus des Entwurfs (`ignored`, Bereinigung beim Laden, pro Gerät). Die Felder für neue Einträge sind Aufgabe des Workers. Voraussetzungen (#603, BE1) genannt.
+- Major: Expliziter `key` aus SQL statt FE-Kleinschreibung. Ungültiges Beispiel (Lauchzwiebeln ist schon Alias) ersetzt, Kollisionsprüfung im Dialog. BE2 (#704)-Reihenfolge: erst `merge` und Nährwerte, dann Migration aus der fertigen JSON, Neugenerierung von 015/024 und Migrationstest. `displayName`-Regel festgelegt. Keine automatische Verknüpfung bei Mengenresten.
+- Minor: „bis zu N Rezepte“ bei summierten Zahlen. Feste Balkenklassen. Matching aus `ingredientLine.ts` wiederverwenden. Lebenszyklus des Entwurfs (`ignored`, Bereinigung beim Laden, pro Gerät). Die Felder für neue Einträge sind Aufgabe des Workers. Voraussetzungen (#603, BE1 (#703)) genannt.
 - Designer nicht gefragt: reines Admin-Werkzeug ohne neue Gestaltungsmuster. Es nutzt Tabelle, Liste, Sheet und Dialog wie #603.
 - Breakdown-Review 16.12.: Synonym-Regel und der Umgang mit der Backend-Abhängigkeit sind in die Entscheidungstabelle aufgenommen, der Speicherschlüssel ist versioniert.

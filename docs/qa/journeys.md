@@ -30,3 +30,12 @@ Spec: `docs/superpowers/specs/2026-12-16-planer-einkauf-design.md`. Gruppenregel
 6. **Woche kopieren:** in die nächste Woche kopieren, der Toast nennt die Anzahl.
 7. **Navigation Handy:** Profil → Gruppen → eine Gruppe → Zurück → Gruppen → Zurück → Profil.
 8. **Offline (erst nach P10, solange der Stub aktiv ist, lädt der Planer offline aus localStorage):** Einplanen ist deaktiviert, die Planer-Seite zeigt den Fehler mit „Erneut versuchen“.
+
+## Zutaten-Analyse im Admin-Bereich (nach #701–#710)
+
+Spec: `docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md`. Echte Daten erst nach Deploy von #703.
+
+1. **Gemappt:** Profil → Verwaltung → Zutaten → Gemappt: Tabelle sortieren, Kategorie filtern, Balken folgen; am Handy Liste + Sortier-Select.
+2. **Freitexte:** Gruppen mit Vorschlägen, Aufklappen zeigt Schreibweisen, Hinweis bei Texten mit Menge.
+3. **Änderungsliste:** Vorschlag übernehmen, neuen Eintrag anlegen (Feldfehler bei vorhandenem Synonym), Schreibweise abtrennen, Gruppe ignorieren; Leiste zählt mit; Reload behält den Entwurf; Kopieren liefert gültiges JSON; Verwerfen leert.
+4. **Kein Admin:** Profil ohne „Verwaltung“, `/admin?tab=ingredients` → NotFound.
