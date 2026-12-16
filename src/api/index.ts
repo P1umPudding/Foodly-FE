@@ -781,12 +781,12 @@ export const foodly = {
       { recipeIds: [resolved], signal },
       async () => {
         const base = latestBase(resolved, baseUpdatedAt)
+        const userId = currentUserId()
         try {
           const saved = await liveWrite.updateRecipe(resolved, input, base)
-          rememberStamp(resolved, base, saved.updatedAt)
+          if (base !== undefined) rememberStamp(resolved, base, saved.updatedAt)
           return updateCached(saved)
         } catch (e) {
-          const userId = currentUserId()
           if (isStaleError(e) && userId !== null)
             await recordConflict(userId, { kind: 'update', id: resolved, input }, e, 409)
           throw e

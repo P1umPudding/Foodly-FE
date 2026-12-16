@@ -207,8 +207,12 @@ export function rememberStamp(id: RecipeId, base: string | undefined, updatedAt:
 // The base to send for an edit built on `base`: the stamp of our own last save that followed it, if any.
 export function latestBase(id: RecipeId, base: string | undefined): string | undefined {
   let current = base
-  for (let next = ownStamps.get(stampKey(id, current)); next !== undefined; next = ownStamps.get(stampKey(id, current)))
+  // Bounded: a server clock stepping back could hand out an earlier stamp again and close a cycle.
+  for (let hops = 0; hops < 100; hops++) {
+    const next = ownStamps.get(stampKey(id, current))
+    if (next === undefined) break
     current = next
+  }
   return current
 }
 
@@ -400,7 +404,9 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
       // Every later edit of this recipe builds on the local state, which already holds this one.
       const stamp = saved.updatedAt
       next = next.map((o) => (o.kind === 'update' && o.id === saved.id ? { ...o, base: stamp } : o))
-      rememberStamp(saved.id, op.kind === 'update' ? op.base : undefined, stamp)
+      // A create's "no base" maps too (an editor still on the temp id has none); a base-less update stays base-less.
+      if (op.kind === 'create' || (op.kind === 'update' && op.base !== undefined))
+        rememberStamp(saved.id, op.kind === 'update' ? op.base : undefined, stamp)
     }
     inFlight = null
     await store(userId, next)
@@ -480,8 +486,12 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
     await store(userId, next)
     setConflicts(nextConflicts)
     // The local copy shows a change the server refused; the next open fetches the server's version. Later edits of
-    // the same recipe still waiting keep it, they upload (or fail) on their own.
-    if (recipeId !== null && (tempId !== null || !hasPendingOps([recipeId])))
+    // the same recipe still waiting keep it, they upload (or fail) on their own. A stale edit took those edits with
+    // it, and what else may wait (a rating) doesn't show in the copy: it goes either way.
+    if (
+      recipeId !== null &&
+      (tempId !== null || followers.length > 0 || isStaleError(error) || !hasPendingOps([recipeId]))
+    )
       await removeCachedRecipeInStep(userId, recipeId).catch(() => {})
     return entry
   })
@@ -493,22 +503,25 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
 
 // A live PUT refused as stale (#558): the same entry and event as a refused upload, the queue stays as it is. Also
 // without offline mode; if the store can't keep the entry, the editor still hears of it.
+// `userId` is the one the PUT was sent for; a sign-out or „Cache leeren“ since then drops the entry (like `rejected`).
 export async function recordConflict(userId: number, op: NewOp, error: unknown, status?: number): Promise<void> {
   const queued = { ...op, seq: 0 } as QueuedOp
   const recipeId = recipeOf(op)
-  let conflict: Conflict
+  const startedIn = generation
+  let conflict: Conflict | null
   try {
     await ensureQueueLoaded(userId)
     conflict = await serial(async () => {
+      if (startedIn !== generation || loadedFor !== userId) return null
       const entry = await conflictEntry(userId, queued, error, 'live', status)
       const nextConflicts = [...conflicts, entry]
       await offlinePut('meta', conflictsKey(userId), nextConflicts)
       setConflicts(nextConflicts)
-      if (recipeId !== null && !hasPendingOps([recipeId]))
-        await removeCachedRecipeInStep(userId, recipeId).catch(() => {})
+      if (recipeId !== null) await removeCachedRecipeInStep(userId, recipeId).catch(() => {})
       return entry
     })
   } catch {
+    if (startedIn !== generation) return
     const now = Date.now()
     conflict = {
       ...describeOp(queued, { ingredientName: () => undefined }),
@@ -519,7 +532,7 @@ export async function recordConflict(userId: number, op: NewOp, error: unknown, 
       ...(status !== undefined && { status }),
     }
   }
-  emit({ type: 'conflict', conflict, kind: op.kind })
+  if (conflict) emit({ type: 'conflict', conflict, kind: op.kind })
 }
 
 export function dismissConflict(userId: number, id: string): Promise<void> {

@@ -471,6 +471,14 @@ describe('baseUpdatedAt (#558)', () => {
       [1, 'a', T0],
       [2, 'b', undefined],
     ])
+    // A base-less update stays base-less: no stamp is invented for it.
+    expect(latestBase(2, undefined)).toBeUndefined()
+  })
+
+  it('a server clock stepping back cannot hang the lookup', () => {
+    rememberStamp(1, T0, T1)
+    rememberStamp(1, T1, T0)
+    expect([T0, T1]).toContain(latestBase(1, T0))
   })
 
   it('after an upload, the next op of the same recipe takes the updatedAt of the answer', async () => {

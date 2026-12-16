@@ -62,6 +62,7 @@
   Scheitert das Speichern der Liste (IndexedDB), kommt das Event trotzdem. Andere 4xx online bleiben wie heute.
 
 ### Bekannte Grenze
+Konflikt-Einträge eines Live-409 werden auch ohne Offline-Modus im Gerätespeicher (IndexedDB) abgelegt, damit das Profil sie zeigt.
 Ein PUT, den der Server angenommen hat, dessen Antwort aber verloren ging (`NetworkError`), wird eingereiht und mit
 der alten Basis wiederholt → Konflikt gegen die eigene Änderung. Sicher (Eintrag mit „Meine Änderung kopieren“), aber
 lästig; ein Vergleich mit dem Serverstand wäre der nächste Schritt, falls das in der Praxis auftritt.

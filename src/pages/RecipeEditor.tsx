@@ -7,7 +7,7 @@ import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { AlertTriangle, Camera, Link2, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
-import { isRemovedConflict, STALE_RECIPE_TEXT } from '../api/offline/conflicts'
+import { isRemovedConflict, isStaleError, STALE_RECIPE_TEXT } from '../api/offline/conflicts'
 import { trackPendingSave } from '../api/pendingSaves'
 import { useRequest } from '../hooks/useRequest'
 import { useHasAppHistory } from '../hooks/useHasAppHistory'
@@ -222,7 +222,10 @@ export function RecipeEditor() {
       enabled: draft !== null && recipeId !== null && editable,
       // The unmount-flush save outlives the component that would have shown
       // its status, so a failure needs a channel that doesn't need one.
-      onFlushError: () => toast.error('Änderungen konnten nicht gespeichert werden.'),
+      // A recipe changed elsewhere already has its conflict toast and entry.
+      onFlushError: (e) => {
+        if (!isStaleError(e)) toast.error('Änderungen konnten nicht gespeichert werden.')
+      },
       // Leaving any other way than "Fertig" doesn't wait for the save; the next page's
       // read of this recipe waits instead.
       onUnmountFlush: (done) => {
@@ -254,7 +257,8 @@ export function RecipeEditor() {
   // A save still running is called back (#427): it neither reaches the queue nor reports „Gespeichert“. Limits: a PUT
   // already on the wire (also one sent in the moment the refused op left the queue, just before this event) or a save
   // whose queue step came before the rejection can't be. Such a queued edit, like any edit queued after the refused
-  // one, keeps the local copy, so the reload shows that instead of the server's.
+  // one, keeps the local copy, so the reload shows that instead of the server's. Not so for a recipe changed elsewhere
+  // (#558): the queue takes the later edits of it into the one entry and the reload shows the server's state.
   useEffect(() => {
     if (recipeId === null) return
     return foodly.offline.onQueueEvent((event) => {
