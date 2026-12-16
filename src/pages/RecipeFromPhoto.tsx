@@ -9,6 +9,7 @@ import {
   AlertTitle,
   Button,
   Card,
+  CardContent,
   Input,
   Label,
   Spinner,
@@ -96,22 +97,25 @@ export function RecipeFromPhoto() {
   return (
     <Page className={`pb-10 ${SAFE_BOTTOM}`}>
       <h1 className="sr-only">Rezept aus Foto</h1>
-      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-8 phone:flex phone:flex-col phone:gap-5">
-        <Card className="gap-3 p-4">
-          {preview ? (
-            <img src={preview} alt="Rezeptfoto" className="max-h-[70vh] w-full rounded-md object-contain" />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Fotografiere ein Rezept aus einem Kochbuch oder von einem Zettel. Die erkannten Felder kannst du vor dem
-              Übernehmen prüfen.
-            </p>
-          )}
-          <PhotoSource
-            hasPhoto={photo !== null}
-            disabled={phase === 'recognizing'}
-            onFile={onFile}
-            onCamera={() => void onCamera()}
-          />
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
+        {/* postxl's Card is a plain block (no flex): its gap and self-* go on CardContent, as in the editor (#522). */}
+        <Card className="py-0">
+          <CardContent className="flex flex-col gap-3 p-4 phone:p-3.5">
+            {preview ? (
+              <img src={preview} alt="Rezeptfoto" className="max-h-[70vh] w-full rounded-md object-contain" />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Fotografiere ein Rezept aus einem Kochbuch oder von einem Zettel. Die erkannten Felder kannst du vor dem
+                Übernehmen prüfen.
+              </p>
+            )}
+            <PhotoSource
+              hasPhoto={photo !== null}
+              disabled={phase === 'recognizing'}
+              onFile={onFile}
+              onCamera={() => void onCamera()}
+            />
+          </CardContent>
         </Card>
 
         <div className="flex flex-col gap-4">
@@ -148,39 +152,41 @@ export function RecipeFromPhoto() {
             </Alert>
           )}
           {phase === 'review' && (
-            <Card className="gap-4 p-4">
-              <DemoHint feature="recognizeRecipe" />
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="photo-name">Titel</Label>
-                <Input id="photo-name" value={fields.name} onChange={(e) => patch({ name: e.target.value })} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="photo-ingredients">Zutaten (eine pro Zeile)</Label>
-                <Textarea
-                  id="photo-ingredients"
-                  rows={8}
-                  value={fields.ingredients}
-                  onChange={(e) => patch({ ingredients: e.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="photo-steps">Schritte (einer pro Zeile)</Label>
-                <Textarea
-                  id="photo-steps"
-                  rows={8}
-                  value={fields.steps}
-                  onChange={(e) => patch({ steps: e.target.value })}
-                />
-              </div>
-              {photo !== null && (
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="photo-as-image">Foto als Rezeptbild verwenden</Label>
-                  <TouchSwitch id="photo-as-image" checked={usePhoto} onCheckedChange={setUsePhoto} />
+            <Card className="py-0">
+              <CardContent className="flex flex-col gap-4 p-4 phone:p-3.5">
+                <DemoHint feature="recognizeRecipe" />
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="photo-name">Titel</Label>
+                  <Input id="photo-name" value={fields.name} onChange={(e) => patch({ name: e.target.value })} />
                 </div>
-              )}
-              <Button className="self-end" onClick={accept}>
-                Übernehmen
-              </Button>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="photo-ingredients">Zutaten (eine pro Zeile)</Label>
+                  <Textarea
+                    id="photo-ingredients"
+                    rows={8}
+                    value={fields.ingredients}
+                    onChange={(e) => patch({ ingredients: e.target.value })}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="photo-steps">Schritte (einer pro Zeile)</Label>
+                  <Textarea
+                    id="photo-steps"
+                    rows={8}
+                    value={fields.steps}
+                    onChange={(e) => patch({ steps: e.target.value })}
+                  />
+                </div>
+                {photo !== null && (
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="photo-as-image">Foto als Rezeptbild verwenden</Label>
+                    <TouchSwitch id="photo-as-image" checked={usePhoto} onCheckedChange={setUsePhoto} />
+                  </div>
+                )}
+                <Button className="mt-2 self-end touch:h-10" onClick={accept}>
+                  Übernehmen
+                </Button>
+              </CardContent>
             </Card>
           )}
         </div>
