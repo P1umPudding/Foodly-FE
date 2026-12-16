@@ -214,9 +214,9 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 - **Quellen:** `assets/` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`,
   `splash-dark.png`), abgeleitet aus `public/favicon.svg` (Kochmütze wie `BrandMark`, #525):
   `node assets/brand-icons.mjs` rendert sie zusammen mit den PWA-Icons in `public/icons/` aus dem SVG neu (nach jeder
-  Änderung am Favicon, danach `npm run cap:assets`). `npm run cap:assets` erzeugt daraus die Dateien unter
-  `android/app/src/main/res/` und `ios/App/App/Assets.xcassets/`; sie sind committet. Das Skript läuft nur für
-  Android und iOS, `public/` (PWA, Favicon) bleibt unverändert. `assets/adaptive-icon.mjs` läuft danach mit: Es
+  Änderung am Favicon). `npm run cap:assets` erzeugt aus `assets/` die Dateien unter `android/app/src/main/res/` und
+  `ios/App/App/Assets.xcassets/`; sie sind committet. `cap:assets` läuft nur für Android und iOS und lässt `public/`
+  unverändert. `assets/adaptive-icon.mjs` läuft danach mit: Es
   rendert die Adaptive-Icon-Ebenen neu (das Werkzeug schreibt sie in 48 dp, unscharf; der Hintergrund bekommt die
   vollen 108 dp ohne Inset) und ersetzt das querformatige `drawable-night/splash.png` durch das hochformatige. Die
   Legacy-Icons `mipmap-*/ic_launcher*.png` (nur Android 7) lässt es, wie das Werkzeug sie erzeugt. Danach `git status` prüfen: Das Werkzeug formatiert
@@ -226,7 +226,8 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
   es der 3-s-Fallback noch einmal.
 - **Android:** Der System-Splash zeigt das App-Icon auf `#fafafa` bzw. `#0f0f0f` (`windowSplashScreenBackground`,
   `values(-night)/colors.xml`); `splash.png` ist der Fensterhintergrund dahinter. Am Gerät auf Android < 12 und ≥ 12
-  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die helle Kochmütze. **iOS:** `splash.png` bzw. `splash-dark.png` im Launch-Screen.
+  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die helle Kochmütze.
+  **iOS:** `splash.png` bzw. `splash-dark.png` im Launch-Screen.
 - **Statusleiste:** Die Symbole folgen dem aufgelösten Theme (dunkel → helle Symbole), auch bei „System“ und einem
   Wechsel im OS. Keine Hintergrundfarbe, das Layout bleibt Edge-to-Edge.
 
