@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034,SC2154  # sourced: prog comes from the caller, pages_max_bytes is used there
 # Shared config for scripts/deploy-fe.sh and scripts/build-apk.sh (sourced, not run). The caller sets `prog` first.
 # Values come from the environment or .env.deploy.local (gitignored, see .env.deploy.example); the environment wins,
 # like Vite's own env handling. Passwords and the keystore never go into that file: environment only.
