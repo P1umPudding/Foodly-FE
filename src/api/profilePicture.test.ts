@@ -1,6 +1,7 @@
 // The profile picture (#576): the chosen square, 512 × 512, re-encoded as WEBP (JPEG where the canvas can't).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PROFILE_PICTURE_EDGE, renderProfilePicture } from './profilePicture'
+import { decode } from './shrinkImage'
 
 const MB = 1024 * 1024
 let encoded: { width: number; height: number; type: string; drawn: unknown[] }[]
@@ -35,8 +36,12 @@ afterEach(() => vi.unstubAllGlobals())
 const photo = { width: 4032, height: 3024, close: vi.fn() } as unknown as ImageBitmap
 const original = new Blob([new Uint8Array(9 * MB)], { type: 'image/jpeg' })
 
-it('draws the chosen square into 512 × 512 and encodes it as WEBP, small enough for the 8 MB limit', async () => {
-  const result = await renderProfilePicture(photo, { x: 500, y: 0, size: 3024 })
+// The canvas is faked, so this checks the chain (decode, then render) and the 512 px output, not real JPEG compression.
+it('turns a photo of more than 8 MB into a 512 × 512 WEBP that fits the limit', async () => {
+  vi.stubGlobal('createImageBitmap', (file: Blob) => Promise.resolve(file === original ? photo : null))
+  const decoded = await decode(original)
+  expect(decoded).toBe(photo)
+  const result = await renderProfilePicture(decoded!, { x: 500, y: 0, size: 3024 })
   expect(PROFILE_PICTURE_EDGE).toBe(512)
   expect(encoded).toEqual([
     { width: 512, height: 512, type: 'image/webp', drawn: [photo, 500, 0, 3024, 3024, 0, 0, 512, 512] },

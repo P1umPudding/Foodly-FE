@@ -12,7 +12,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
-import { ImagePlus, Loader2, Trash2 } from 'lucide-react'
+import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -97,6 +97,17 @@ export function ProfileEditDialog({
       newPhoto.bitmap.close()
     }
   }, [newPhoto])
+  // The caller keeps the closed dialog mounted until the next opening; the photo (up to ~50 MB decoded) need not stay.
+  // A photo still decoding when the dialog closed, or when another one was chosen, is dropped.
+  const choosing = useRef(0)
+  const showing = useRef(false)
+  useEffect(() => {
+    showing.current = open
+    if (!open) setPicture({ kind: 'keep' })
+    return () => {
+      showing.current = false
+    }
+  }, [open])
 
   const onCrop = useCallback((next: SquareCrop) => (crop.current = next), [])
 
@@ -113,7 +124,12 @@ export function ProfileEditDialog({
 
   const choose = async (file: Blob) => {
     setPhotoError(false)
+    const mine = ++choosing.current
     const bitmap = await decodeImage(file)
+    if (mine !== choosing.current || !showing.current) {
+      bitmap?.close()
+      return
+    }
     if (!bitmap) {
       setPhotoError(true)
       return
@@ -162,7 +178,8 @@ export function ProfileEditDialog({
         setMe(() => user)
       }
       step = 'picture'
-      if (picture.kind === 'new' && crop.current) {
+      if (picture.kind === 'new') {
+        if (!crop.current) throw new Error('no crop yet')
         const profilePicture = await foodly.setProfilePicture(await renderProfilePicture(picture.bitmap, crop.current))
         setMe((current) => ({ ...current, profilePicture }))
       } else if (picture.kind === 'remove' && me.profilePicture) {
@@ -183,7 +200,6 @@ export function ProfileEditDialog({
   }
 
   const shownPicture = picture.kind === 'keep' ? me.profilePicture : null
-  const hasPicture = picture.kind === 'new' || shownPicture !== null
   const { initial } = profileName({ name: trimmed })
 
   const pickButton = isNative() ? (
@@ -253,7 +269,7 @@ export function ProfileEditDialog({
       <div role="group" aria-labelledby={pictureLabelId} className="flex flex-col gap-2">
         <Label id={pictureLabelId}>Profilbild</Label>
         {picture.kind === 'new' ? (
-          <AvatarCropper src={picture.src} size={picture.size} disabled={pending} onChange={onCrop} />
+          <AvatarCropper key={picture.src} src={picture.src} size={picture.size} disabled={pending} onChange={onCrop} />
         ) : (
           <Avatar aria-hidden className="size-20 self-center">
             <AvatarImage src={shownPicture ? userImageSrc(shownPicture) : undefined} alt="" />
@@ -262,18 +278,33 @@ export function ProfileEditDialog({
         )}
         <div className="flex flex-wrap justify-center gap-2">
           {pickButton}
-          {hasPicture && (
+          {/* A new photo is only dropped again; the current picture stays until „Bild entfernen“ in its own view. */}
+          {picture.kind === 'new' ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               className="touch:h-10"
               disabled={pending}
-              onClick={() => setPicture(me.profilePicture ? { kind: 'remove' } : { kind: 'keep' })}
+              onClick={() => setPicture({ kind: 'keep' })}
             >
-              <Trash2 aria-hidden />
-              Bild entfernen
+              <X aria-hidden />
+              Auswahl verwerfen
             </Button>
+          ) : (
+            shownPicture && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="touch:h-10"
+                disabled={pending}
+                onClick={() => setPicture({ kind: 'remove' })}
+              >
+                <Trash2 aria-hidden />
+                Bild entfernen
+              </Button>
+            )
           )}
         </div>
         {photoError && (

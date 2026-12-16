@@ -816,14 +816,17 @@ async function shareRecipe(id: RecipeId, list: 'editors' | 'viewers', userIds: U
   return members
 }
 
+// One after another: a name and a picture saved together would otherwise each read the old copy, and the later write
+// would drop the other change.
+let meCacheWrites: Promise<unknown> = Promise.resolve()
 function cacheMe(change: (me: User) => User): void {
   const userId = currentUserId()
   if (userId === null || !offlineEnabled()) return
-  inBackground(
-    readCatalog<User>(userId, 'me')
-      .then((me) => me && writeCatalog(userId, 'me', change(me)))
-      .catch(ignore),
-  )
+  meCacheWrites = meCacheWrites
+    .then(() => readCatalog<User>(userId, 'me'))
+    .then((me) => me && writeCatalog(userId, 'me', change(me)))
+    .catch(ignore)
+  inBackground(meCacheWrites)
 }
 
 // The backend answers 422 beyond 100 ids or a 2 KB query (100 ids of up to 19 digits stay just under).

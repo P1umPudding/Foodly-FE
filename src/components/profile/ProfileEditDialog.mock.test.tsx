@@ -188,13 +188,88 @@ it(
 )
 
 it(
+  'after a partial failure the retry only sends what is still open',
+  async () => {
+    await renderPage()
+    const update = vi.spyOn(api.foodly, 'updateMe')
+    const upload = vi.spyOn(api.foodly, 'setProfilePicture').mockRejectedValueOnce(new Error('boom'))
+    const dialog = await openDialog()
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Kim' } })
+    fireEvent.change(dialog.getByLabelText('Foto wählen'), {
+      target: { files: [new File([new Uint8Array(9)], 'a.jpg')] },
+    })
+    await dialog.findByRole('group', { name: /Bildausschnitt/ })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await dialog.findByText('Speichern hat nicht geklappt. Bitte versuch es noch einmal.')
+    // The name went through and shows already (behind the modal, hence hidden).
+    screen.getByRole('heading', { level: 2, name: 'Kim', hidden: true })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 })
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(upload).toHaveBeenCalledTimes(2)
+  },
+  SLOW,
+)
+
+it(
+  'a second photo gets its own centred cut; „Auswahl verwerfen“ keeps the current picture',
+  async () => {
+    mocks.mockData.users[0] = { ...mocks.mockData.users[0], profilePicture: 'old' }
+    await renderPage()
+    const sizes = [
+      { width: 4000, height: 3000 },
+      { width: 800, height: 600 },
+    ]
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ ...sizes.shift(), close: () => {} }))
+    const draw = vi.spyOn(await import('../../api/profilePicture'), 'renderProfilePicture')
+    const remove = vi.spyOn(api.foodly, 'deleteProfilePicture')
+    const dialog = await openDialog()
+    const pick = () =>
+      fireEvent.change(dialog.getByLabelText('Foto wählen'), {
+        target: { files: [new File([new Uint8Array(9)], 'a.jpg')] },
+      })
+    pick()
+    const cropWindow = await dialog.findByRole('group', { name: /Bildausschnitt/ })
+    fireEvent.keyDown(cropWindow, { key: 'ArrowRight' })
+    fireEvent.click(dialog.getByRole('button', { name: 'Auswahl verwerfen' }))
+    dialog.getByRole('button', { name: 'Bild entfernen' })
+    pick()
+    await dialog.findByRole('group', { name: /Bildausschnitt/ })
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 })
+    expect(draw.mock.calls[0][1]).toEqual({ x: 100, y: 0, size: 600 })
+    expect(remove).not.toHaveBeenCalled()
+  },
+  SLOW,
+)
+
+it(
+  'opens as a bottom sheet on the phone and saves there too',
+  async () => {
+    const { setViewport } = await import('../../test/viewport')
+    setViewport(390)
+    try {
+      await renderPage()
+      const dialog = await openDialog()
+      fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Kim' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 })
+      screen.getByRole('heading', { level: 2, name: 'Kim' })
+    } finally {
+      setViewport(1024)
+    }
+  },
+  SLOW,
+)
+
+it(
   'offline, the button is disabled with a hint and opens nothing',
   async () => {
     network.offline = true
     await renderPage()
     const button = screen.getByRole('button', { name: 'Bearbeiten' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
-    expect(description(button)).toBe('Offline nicht möglich')
+    expect(description(button)).toBe('Bearbeiten ist offline nicht möglich.')
     fireEvent.click(button)
     await act(() => new Promise((r) => setTimeout(r, 0)))
     expect(screen.queryByRole('dialog')).toBeNull()

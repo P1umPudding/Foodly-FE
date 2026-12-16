@@ -1,7 +1,7 @@
-// „Profil & Einstellungen“ (mockup `#/profile`): who is signed in (name and picture editable, #576), the theme, the offline settings, the way to the
-// categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4: owned ones only, from the
-// search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the app are left out:
-// Timer-Ton, wake-lock (#245).
+// „Profil & Einstellungen“ (mockup `#/profile`): who is signed in (name and picture editable, #576), the theme, the
+// offline settings, the way to the categories and the glossary, and Abmelden. The head counts the own recipes (B19, F4:
+// owned ones only, from the search's `total`) and the groups (B5, #481). Mockup entries with nothing behind them in the
+// app are left out: Timer-Ton, wake-lock (#245).
 import { Link } from 'react-router'
 import { useId, useRef, useState } from 'react'
 import {
@@ -141,7 +141,7 @@ function EditProfile({ me }: { me: User }) {
       </TriggerButton>
       {offline && (
         <p id={offlineHintId} className="max-w-40 text-right text-xs text-muted-foreground">
-          Offline nicht möglich
+          Bearbeiten ist offline nicht möglich.
         </p>
       )}
       {dialog && (

@@ -23,6 +23,7 @@ export function AvatarCropper({
   disabled?: boolean
   onChange: (crop: SquareCrop) => void
 }) {
+  // The caller keys the cropper per photo, so `size` never changes under a view.
   const [view, setView] = useState<CropView>(() => centredView(size))
   const windowRef = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())

@@ -1,6 +1,6 @@
-// The native camera for „Rezept aus Foto“ (#359), the QR scan of the URL import (#405) and the profile picture (#576): one prompt, camera or photo
-// library. Only the native shell calls it; the web build uses a file input (and the live camera for QR codes) and never
-// loads the plugin.
+// The native camera for „Rezept aus Foto“ (#359), the QR scan of the URL import (#405) and the profile picture (#576):
+// one prompt, camera or photo library. Only the native shell calls it; the web build uses a file input (and the live
+// camera for QR codes) and never loads the plugin.
 // getPhoto is deprecated in favour of takePhoto/chooseFromGallery, but it is the one call that offers both sources and
 // hands back the image itself (DataUrl) instead of a native file URI that would need another read.
 let plugin: Promise<typeof import('@capacitor/camera')> | null = null
