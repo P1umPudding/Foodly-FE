@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-16T22:00:00Z",
+  "newEntries": [
+    { "name": "Tahin", "plural": null, "category": "saucen_wuerzmittel", "aliases": ["Tahini", "Sesampaste"] }
+  ],
+  "newAliases": [{ "ingredient": "Zwiebel", "alias": "Haushaltszwiebel" }],
+  "links": [
+    { "key": "tahini, hell", "ingredient": "Tahin", "displayName": "Tahini", "suffix": "hell" },
+    { "key": "haushaltszwiebeln", "ingredient": "Zwiebel", "displayName": "Haushaltszwiebel", "suffix": null }
+  ],
+  "ignored": ["salz und pfeffer"]
+}
