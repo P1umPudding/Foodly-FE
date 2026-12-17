@@ -22,6 +22,8 @@ export function useRowDialogs<Kind extends string, Target, Id>(idOf: (target: Ta
       if (el) triggers.current.set(id, el)
       else triggers.current.delete(id)
     },
+    // Focus a row's ⋯ (or `fallback`) after an action moved or removed the row the focus was on.
+    focus: (id: Id) => (triggers.current.get(id) ?? fallback.current)?.focus(),
     restoreFocus: (e: Event) => {
       e.preventDefault()
       const trigger = dialog ? triggers.current.get(idOf(dialog.target)) : undefined

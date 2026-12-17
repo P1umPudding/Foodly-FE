@@ -1,7 +1,7 @@
-// The ⋯ menu of a free-text group (#708): Übernehmen, Zuordnen zu …, Neuer Eintrag, Ignorieren. A sure suggestion is
-// taken straight away; an unsure one and „Zuordnen“ ask about the synonym first, a „Neu“ suggestion opens the entry
-// dialog. Everything lands in the local draft, nothing goes to the server.
-import { Check, EyeOff, Link2, Plus } from 'lucide-react'
+// The ⋯ menu of a free-text group (#708): Übernehmen, Zuordnen zu …, Neuer Eintrag, Ignorieren (and Verschieben,
+// #709). A sure suggestion is taken straight away; an unsure one and „Zuordnen“ ask about the synonym first, a „Neu“
+// suggestion opens the entry dialog. Everything lands in the local draft, nothing goes to the server.
+import { Check, EyeOff, Link2, MoveRight, Plus } from 'lucide-react'
 import type { IngredientGroup } from '../../../admin/ingredientGrouping'
 import { AdminRowMenu, type AdminMenuItem } from '../AdminRowMenu'
 
@@ -10,6 +10,7 @@ export type GroupAction =
   | { kind: 'assign'; initialName: string | null; saveAliasDefault: boolean }
   | { kind: 'new' }
   | { kind: 'ignore' }
+  | { kind: 'move' }
 
 // What „Übernehmen“ does for this group's suggestion.
 export function takeAction(group: IngredientGroup): GroupAction {
@@ -39,6 +40,10 @@ export function GroupActions({
     },
     { label: 'Neuer Eintrag', icon: Plus, onSelect: () => onAction({ kind: 'new' }) },
     { label: 'Ignorieren', icon: EyeOff, onSelect: () => onAction({ kind: 'ignore' }), immediate: true },
+    // A group of one spelling doesn't open, so its spelling's „Verschieben“ (#709) sits here.
+    ...(group.members.length === 1
+      ? [{ label: 'Verschieben …', icon: MoveRight, onSelect: () => onAction({ kind: 'move' }) }]
+      : []),
   ]
   return <AdminRowMenu label={group.lead.text} items={items} disabled={false} triggerRef={triggerRef} />
 }

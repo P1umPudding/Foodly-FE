@@ -22,9 +22,12 @@ export function AdminRowMenu({
   disabled,
   disabledHintId,
   triggerRef,
+  ariaLabel,
 }: {
   // Names the row: „Aktionen für <label>“.
   label: string
+  // Replaces that name, e.g. for a row inside a row (a spelling of a group, #709).
+  ariaLabel?: string
   items: AdminMenuItem[]
   // Offline: the entries stay visible but can't be chosen.
   disabled: boolean
@@ -45,7 +48,7 @@ export function AdminRowMenu({
               variant="ghost"
               size="iconSm"
               className="shrink-0 touch:size-10"
-              aria-label={`Aktionen für „${label}“`}
+              aria-label={ariaLabel ?? `Aktionen für „${label}“`}
             >
               <MoreHorizontal aria-hidden className="size-4" />
             </TriggerButton>

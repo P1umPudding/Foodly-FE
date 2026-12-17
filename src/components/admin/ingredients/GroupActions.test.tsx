@@ -276,3 +276,83 @@ describe('Freitexte actions', () => {
     expect(within(dialog).queryByText('Wähle eine Kategorie.')).toBeNull()
   })
 })
+
+describe('Auftrennen and Verschieben (#709)', () => {
+  const cells = async (lead: string) =>
+    [...(await groupRow(lead))!.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)
+  const memberMenu = async (lead: string, member: string, item: string) => {
+    await groupRow(lead)
+    fireEvent.click(screen.getByRole('button', { name: `Schreibweisen von „${lead}“` }))
+    fireEvent.pointerDown(screen.getByRole('button', { name: `Aktionen für die Schreibweise „${member}“` }), {
+      button: 0,
+      ctrlKey: false,
+    })
+    fireEvent.click(await screen.findByRole('menuitem', { name: item }))
+  }
+  const moveTo = async (search: string, lead: string) => {
+    const dialog = await screen.findByRole('dialog', { name: 'Verschieben' })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Gruppe' }), { target: { value: search } })
+    fireEvent.click(within(dialog).getByRole('option', { name: new RegExp(`^${lead}`) }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verschieben' }))
+  }
+
+  it('„Auftrennen“ makes a group of its own; „Übernehmen“ there links only its key', async () => {
+    view()
+    expect(await cells('Zwiebeln')).toEqual(['29', 'bis zu 26'])
+    await memberMenu('Zwiebeln', 'Zwiebel', 'Auftrennen')
+    expect(toast).toHaveBeenCalledWith('„Zwiebel“ ist jetzt eine eigene Gruppe.')
+    expect(await cells('Zwiebeln')).toEqual(['26', 'bis zu 23'])
+    expect(await cells('Zwiebel')).toEqual(['3', '3'])
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aktionen für „Zwiebel“' })),
+    )
+
+    await choose('Zwiebel', 'Übernehmen')
+    expect(stored().links.map((l) => l.key)).toEqual(['zwiebel'])
+  })
+
+  it('„Verschieben“ changes both groups and their sums, also for a group of one spelling', async () => {
+    view()
+    await memberMenu('Zwiebeln', 'Zwibeln', 'Verschieben …')
+    await moveTo('haushalt', 'Haushaltszwiebeln')
+    expect(toast).toHaveBeenCalledWith('„Zwibeln“ nach „Haushaltszwiebeln“ verschoben.')
+    expect(await cells('Zwiebeln')).toEqual(['27', 'bis zu 24'])
+    expect(await cells('Haushaltszwiebeln')).toEqual(['5', 'bis zu 4'])
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aktionen für „Haushaltszwiebeln“' })),
+    )
+
+    await choose('Lauchzwiebeln', 'Verschieben …')
+    await moveTo('zwiebeln', 'Zwiebeln')
+    expect(await groupRow('Lauchzwiebeln')).toBeUndefined()
+    expect(await cells('Zwiebeln')).toEqual(['29', 'bis zu 26'])
+  })
+
+  it('a move needs a group from the list; its own group is not offered', async () => {
+    view()
+    await memberMenu('Zwiebeln', 'Zwibeln', 'Verschieben …')
+    const dialog = await screen.findByRole('dialog', { name: 'Verschieben' })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Gruppe' }), { target: { value: 'zwiebeln' } })
+    expect(within(dialog).queryByRole('option', { name: /^Zwiebeln ·/ })).toBeNull()
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Gruppe' }), { target: { value: 'gibt es nicht' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verschieben' }))
+    expect(within(dialog).getByText('Wähle eine Gruppe aus der Liste.')).toBeTruthy()
+  })
+
+  it('after a reload split spellings are together again, linked keys stay done, the group is partly done', async () => {
+    const { unmount } = view()
+    await memberMenu('Zwiebeln', 'Zwiebel', 'Auftrennen')
+    await choose('Zwiebel', 'Übernehmen')
+    unmount()
+
+    view()
+    const row = (await groupRow('Zwiebeln'))!
+    expect(await cells('Zwiebeln')).toEqual(['29', 'bis zu 26'])
+    expect(within(row).getByText('teilweise')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Schreibweisen von „Zwiebeln“' }))
+    const members = within(screen.getByRole('list', { name: 'Schreibweisen' })).getAllByRole('listitem')
+    expect(members.filter((m) => m.textContent?.includes('in Liste')).map((m) => m.textContent)).toEqual([
+      expect.stringMatching(/^Zwiebel ·/),
+    ])
+  })
+})

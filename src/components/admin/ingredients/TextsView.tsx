@@ -2,19 +2,25 @@
 // (`groupIngredientTexts`), each with its catalog suggestion. Sortable, with the top 20 as bars; no category filter,
 // free texts have none.
 import { useId, useMemo, useRef, useState } from 'react'
-import { Carrot, ListChecks } from 'lucide-react'
+import { Carrot, ListChecks, MoveRight, Split } from 'lucide-react'
 import { Label, toast } from '@postxl/ui-components'
 import { addEntry, ignore, linkMembers, loadDraft, saveDraft, type CatalogDraftV1 } from '../../../admin/catalogDraft'
-import { groupIngredientTexts, type IngredientGroup } from '../../../admin/ingredientGrouping'
+import {
+  groupIngredientTexts,
+  type IngredientGroup,
+  type IngredientGroupMember,
+} from '../../../admin/ingredientGrouping'
 import { userErrorText } from '../../../lib/errorMessage'
 import { GroupRowsSkeleton } from '../../group/GroupRows'
 import { EmptyState, ErrorState } from '../../StateCard'
 import { AnalysisTable, type Header } from './AnalysisTable'
 import { byText, sortRows, useAnalysisSort, type SortColumn } from './analysisSort'
 import { TouchSwitch } from '../../TouchSwitch'
+import { AdminRowMenu } from '../AdminRowMenu'
 import { useRowDialogs } from '../useRowDialogs'
 import { AssignDialog } from './AssignDialog'
 import { GroupActions, type GroupAction } from './GroupActions'
+import { MoveDialog } from './MoveDialog'
 import { NewEntryDialog } from './NewEntryDialog'
 import { TextGroupListItem, TextGroupTableRow, groupDone, type Done } from './TextGroupRow'
 import { UsageBars } from './UsageBars'
@@ -42,14 +48,28 @@ const HEADERS: Header<IngredientGroup>[] = [
 export const byLead = (a: IngredientGroup, b: IngredientGroup) =>
   byText(a.lead.text, b.lead.text) || byText(a.key, b.key)
 
-type DialogTarget = { group: IngredientGroup; initialName: string | null; saveAliasDefault: boolean }
+type DialogTarget = {
+  group: IngredientGroup
+  // „Verschieben“ of one spelling (from its own ⋯, or the group's when it is the only one)
+  member?: IngredientGroupMember
+  initialName: string | null
+  saveAliasDefault: boolean
+}
+
+const memberTrigger = (m: IngredientGroupMember) => `m:${m.key}`
 
 export function TextsView() {
   const state = useAnalysisData('texts')
   const sort = useAnalysisSort(TEXT_COLUMNS)
   const texts = state.status === 'ready' ? state.data : null
   const catalog = state.status === 'ready' ? state.catalog : null
-  const groups = useMemo(() => (texts && catalog ? groupIngredientTexts(texts, catalog) : []), [texts, catalog])
+  // Auftrennen and Verschieben (#709) hold only for the running view: a reload groups anew.
+  const [placement, setPlacement] = useState<ReadonlyMap<string, string>>(new Map())
+  const splits = useRef(0)
+  const groups = useMemo(
+    () => (texts && catalog ? groupIngredientTexts(texts, catalog, placement) : []),
+    [texts, catalog, placement],
+  )
   // The change list's draft (#702): stored on every action, so it outlives a reload.
   const [draft, setDraft] = useState(loadDraft)
   const hideDoneRef = useRef<HTMLButtonElement>(null)
@@ -65,12 +85,22 @@ export function TextsView() {
     if (hideDone && open.length === 0) setTimeout(() => hideDoneRef.current?.focus())
   }
   const [hideDone, setHideDone] = useState(true)
-  const dialogs = useRowDialogs<'assign' | 'new', DialogTarget, string>((t) => t.group.key)
+  const dialogs = useRowDialogs<'assign' | 'new' | 'move', DialogTarget, string>((t) =>
+    t.member && t.group.members.length > 1 ? memberTrigger(t.member) : t.group.bucket,
+  )
   const { dialog } = dialogs
   dialogs.fallback.current = hideDoneRef.current
   // „Stattdessen zuordnen“ swaps the dialogs; the leaving one must not send the focus back to the row first.
   const swapping = useRef(false)
+  // After „Verschieben“ the spelling's ⋯ is gone: the focus goes to the ⋯ of the group it joined.
+  const movedTo = useRef<string | null>(null)
   const restoreFocus = (e: Event) => {
+    if (movedTo.current !== null) {
+      e.preventDefault()
+      dialogs.focus(movedTo.current)
+      movedTo.current = null
+      return
+    }
     if (swapping.current) {
       swapping.current = false
       e.preventDefault()
@@ -82,6 +112,18 @@ export function TextsView() {
 
   const doneOf = (key: string): Done =>
     draft.links.some((l) => l.key === key) ? 'linked' : draft.ignored.includes(key) ? 'ignored' : null
+
+  const place = (member: IngredientGroupMember, bucket: string) =>
+    setPlacement((p) => new Map(p).set(member.key, bucket))
+
+  const split = (member: IngredientGroupMember) => {
+    // A bucket of its own each time: splitting a spelling out of a group it was split into before must still work.
+    const bucket = `s:${member.key}:${++splits.current}`
+    place(member, bucket)
+    toast(`„${member.text}“ ist jetzt eine eigene Gruppe.`)
+    // Its ⋯ in the opened group is gone; the new group's ⋯ takes the focus (or the switch, when the group is hidden).
+    setTimeout(() => dialogs.focus(bucket))
+  }
 
   const act = (group: IngredientGroup, action: GroupAction) => {
     if (!catalog) return
@@ -98,6 +140,9 @@ export function TextsView() {
         return
       case 'new':
         dialogs.open('new', { group, initialName: null, saveAliasDefault: false })
+        return
+      case 'move':
+        dialogs.open('move', { group, member: group.lead, initialName: null, saveAliasDefault: false })
         return
       case 'ignore':
         change(
@@ -128,11 +173,32 @@ export function TextsView() {
     )
   if (groups.length === 0) return <EmptyState icon={Carrot} title="Keine Freitext-Zutaten – alles ist verknüpft." />
 
-  const visible = hideDone ? groups.filter((g) => groupDone(g, doneOf) === null) : groups
+  const visible = hideDone
+    ? groups.filter((g) => {
+        const done = groupDone(g, doneOf)
+        return done === null || done === 'partial'
+      })
+    : groups
   const rows = sortRows(visible, sort.column, sort.dir, byLead)
   const byLines = sort.column.key === 'lines'
   const menu = (g: IngredientGroup) => (
-    <GroupActions group={g} onAction={(a) => act(g, a)} triggerRef={dialogs.triggerRef(g.key)} />
+    <GroupActions group={g} onAction={(a) => act(g, a)} triggerRef={dialogs.triggerRef(g.bucket)} />
+  )
+  const memberMenu = (g: IngredientGroup) => (m: IngredientGroupMember) => (
+    <AdminRowMenu
+      label={m.text}
+      ariaLabel={`Aktionen für die Schreibweise „${m.text}“`}
+      disabled={false}
+      triggerRef={dialogs.triggerRef(memberTrigger(m))}
+      items={[
+        { label: 'Auftrennen', icon: Split, onSelect: () => split(m), immediate: true },
+        {
+          label: 'Verschieben …',
+          icon: MoveRight,
+          onSelect: () => dialogs.open('move', { group: g, member: m, initialName: null, saveAliasDefault: false }),
+        },
+      ]}
+    />
   )
   return (
     <div className="flex flex-col gap-3">
@@ -160,10 +226,22 @@ export function TextsView() {
             headers={HEADERS}
             sort={sort}
             desktopRows={rows.map((g) => (
-              <TextGroupTableRow key={g.key} group={g} doneOf={doneOf} actions={menu(g)} />
+              <TextGroupTableRow
+                key={g.bucket}
+                group={g}
+                doneOf={doneOf}
+                actions={menu(g)}
+                memberActions={memberMenu(g)}
+              />
             ))}
             phoneRows={rows.map((g) => (
-              <TextGroupListItem key={g.key} group={g} doneOf={doneOf} actions={menu(g)} />
+              <TextGroupListItem
+                key={g.bucket}
+                group={g}
+                doneOf={doneOf}
+                actions={menu(g)}
+                memberActions={memberMenu(g)}
+              />
             ))}
           />
         </>
@@ -185,6 +263,24 @@ export function TextsView() {
               (d) => linkMembers(d, dialog.target.group.members, name, { saveAlias, catalog }),
               `„${dialog.target.group.lead.text}“ → ${name} in der Änderungsliste.`,
             )
+            dialogs.close()
+          }}
+        />
+      )}
+      {dialog?.kind === 'move' && dialog.target.member && (
+        <MoveDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={dialogs.close}
+          onCloseAutoFocus={restoreFocus}
+          member={dialog.target.member}
+          groups={groups.filter((g) => g.bucket !== dialog.target.group.bucket)}
+          onMove={(target) => {
+            const member = dialog.target.member
+            if (!member) return
+            place(member, target.bucket)
+            toast(`„${member.text}“ nach „${target.lead.text}“ verschoben.`)
+            movedTo.current = target.bucket
             dialogs.close()
           }}
         />
