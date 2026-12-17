@@ -1,7 +1,7 @@
 // „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plan in the FE. The week is a 7 × 3
 // grid on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
 // URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
@@ -86,11 +86,21 @@ export function Planner() {
   const openPlan = (date: Date, meal: Meal) =>
     openDialog({ preset: { date, meal, plan: plan === 'all' ? 'me' : plan } })
   const openEdit = (entry: MealPlanEntry) => openDialog({ entry })
+  // Radix returns focus to the entry's button, which the reload then removes after a delete or a move out of the cell:
+  // focus would fall to the page, so it goes to the shown period instead.
+  const periodRef = useRef<HTMLElement>(null)
+  const refocus = useRef(false)
   const closeDialog = (message?: () => void) => {
     setDialog(null)
+    refocus.current = true
     reload()
     message?.()
   }
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    if (!document.activeElement || document.activeElement === document.body) periodRef.current?.focus()
+  }, [entries.data])
 
   const shown = entries.data ? filterEntries(entries.data, plan) : []
   const days = groupByDayAndMeal(shown, range.from, range.to)
@@ -114,7 +124,13 @@ export function Planner() {
         <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
         <DemoHint feature="mealPlan" />
 
-        <section aria-label={view === 'month' ? 'Monat' : 'Woche'} aria-busy={loading}>
+        <section
+          ref={periodRef}
+          tabIndex={-1}
+          aria-label={view === 'month' ? 'Monat' : 'Woche'}
+          aria-busy={loading}
+          className="outline-none"
+        >
           {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
           {entries.status === 'error' && (
             <ErrorState

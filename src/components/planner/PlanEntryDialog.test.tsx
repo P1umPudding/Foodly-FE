@@ -309,6 +309,23 @@ describe('PlanEntryDialog editing an entry', () => {
     await waitFor(() => expect(onGone).toHaveBeenCalledTimes(2))
   })
 
+  it('keeps the dialog open on another error and clears it on a change', async () => {
+    vi.spyOn(foodly.mealPlan, 'update').mockRejectedValue(new ApiError('Boom', 500, 'INTERNAL', true))
+    const { onGone, onSaved } = renderEdit(recipeEntry)
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
+    fireEvent.click(save())
+    await screen.findByRole('alert')
+    expect(onGone).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Weniger Portionen' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('puts a mouse straight into a free text’s field', () => {
+    renderEdit(textEntry)
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Freitext' }))
+  })
+
   it('keeps a recipe it can no longer see as „Kein Zugriff“, without a link', () => {
     renderEdit({ ...recipeEntry, recipe: { id: 3, name: null, mainImage: null } })
     within(screen.getByRole('group', { name: 'Rezept' })).getByText('Kein Zugriff')

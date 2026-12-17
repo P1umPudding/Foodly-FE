@@ -58,6 +58,29 @@ it('moves an entry from Wednesday lunch to the end of Friday dinner', { timeout:
   const texts = [...friday.querySelectorAll('span.truncate')].map((s) => s.textContent)
   expect(texts).toEqual(['Pizza', 'Reste'])
   expect(within(await cell('Mi 16.12., Mittag')).queryByText('Reste')).toBeNull()
+  // Still in the shown week: no toast.
+  expect(screen.queryByText(/^Verschoben/)).toBeNull()
+})
+
+it('says where an entry went when it leaves the shown week', { timeout: 10_000 }, async () => {
+  await renderPlanner()
+  const dialog = await editReste()
+  fireEvent.click(dialog.getByRole('button', { name: 'Tag: Mi 16.12.' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mi 23\.12\./ }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+  await screen.findByText('Verschoben: Mi 23.12., Mittag')
+  await waitFor(async () => expect(within(await cell('Mi 16.12., Mittag')).queryByText('Reste')).toBeNull())
+  // Its „⋯“ is gone with it: focus waits on the week, not on the page.
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Woche' })))
+})
+
+it('opens an entry with a tap on the phone', { timeout: 10_000 }, async () => {
+  setViewport(390)
+  await renderPlanner()
+  fireEvent.click(await screen.findByRole('button', { name: 'Reste bearbeiten' }, { timeout: 3000 }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' }))
+  expect((dialog.getByRole('textbox', { name: 'Freitext' }) as HTMLInputElement).value).toBe('Reste')
 })
 
 it('deletes an entry after asking and says so', { timeout: 10_000 }, async () => {
@@ -70,6 +93,7 @@ it('deletes an entry after asking and says so', { timeout: 10_000 }, async () =>
   await screen.findByText('Eintrag gelöscht')
   expect(screen.queryByRole('dialog')).toBeNull()
   await waitFor(async () => expect(within(await cell('Mi 16.12., Mittag')).queryByText('Reste')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Woche' })))
 })
 
 it('reports an entry removed in the meantime and reloads', { timeout: 10_000 }, async () => {

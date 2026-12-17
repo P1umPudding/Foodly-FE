@@ -169,7 +169,7 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
     recipe,
     setRecipe,
     servings,
-    setServings,
+    setServings: changed(setServings),
     text,
     setText: changed(setText),
     date,
@@ -213,7 +213,7 @@ export function PlanEntryDialog({
 } & PlanEntryTarget) {
   const isDesktop = useIsDesktop()
   const coarse = useCoarsePointer()
-  const searchRef = useRef<HTMLInputElement>(null)
+  const firstFieldRef = useRef<HTMLInputElement>(null)
   const gone = onGone ?? onClose
   const draft = usePlanEntryDraft(target, onSaved, gone)
   const title = target.entry ? EDIT_TITLE : TITLE
@@ -224,14 +224,17 @@ export function PlanEntryDialog({
     if (!next && !draft.pending) onClose()
   }
 
-  // A mouse goes straight into the search; touch focuses the container so the keyboard stays shut (#639).
+  // A mouse goes straight into the search (editing a free text: into the text); touch focuses the container so the
+  // keyboard stays shut (#639).
   const onOpenAutoFocus = (e: Event) => {
     e.preventDefault()
-    if (!coarse && searchRef.current) searchRef.current.focus()
+    if (!coarse && firstFieldRef.current) firstFieldRef.current.focus()
     else (e.target as HTMLElement | null)?.focus()
   }
 
-  const fields = <PlanEntryFields draft={draft} groups={groups} searchRef={searchRef} inlineCalendar={!isDesktop} />
+  const fields = (
+    <PlanEntryFields draft={draft} groups={groups} firstFieldRef={firstFieldRef} inlineCalendar={!isDesktop} />
+  )
 
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
   const cancel = (Close: typeof DialogClose | typeof SheetClose): ReactNode => (
@@ -304,12 +307,12 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function PlanEntryFields({
   draft,
   groups,
-  searchRef,
+  firstFieldRef,
   inlineCalendar,
 }: {
   draft: Draft
   groups: Group[]
-  searchRef: RefObject<HTMLInputElement>
+  firstFieldRef: RefObject<HTMLInputElement>
   inlineCalendar: boolean
 }) {
   const textId = useId()
@@ -322,6 +325,7 @@ function PlanEntryFields({
       </Label>
       <Input
         id={textId}
+        ref={entry ? firstFieldRef : undefined}
         value={draft.text}
         onChange={(e) => draft.setText(e.target.value)}
         maxLength={TEXT_MAX}
@@ -361,7 +365,7 @@ function PlanEntryFields({
           />
 
           {draft.kind === 'recipe' ? (
-            <RecipePicker group={group} value={draft.recipe} onChange={draft.setRecipe} searchRef={searchRef} />
+            <RecipePicker group={group} value={draft.recipe} onChange={draft.setRecipe} searchRef={firstFieldRef} />
           ) : (
             textField
           )}

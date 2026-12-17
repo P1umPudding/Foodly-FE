@@ -92,7 +92,9 @@ export function DeleteEntryButton({
           </Alert>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Abbrechen</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending} className="touch:h-10">
+            Abbrechen
+          </AlertDialogCancel>
           {/* A plain Button, not AlertDialogAction: a failed delete has to keep the dialog open for the error.
               aria-disabled instead of disabled keeps focus on the button while pending or offline. */}
           <Button
@@ -100,7 +102,7 @@ export function DeleteEntryButton({
             onClick={() => void onConfirm()}
             aria-disabled={pending || offline}
             aria-describedby={offline ? offlineHintId : undefined}
-            className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="gap-1.5 touch:h-10 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {pending && <Spinner className="size-4" />}
             Löschen

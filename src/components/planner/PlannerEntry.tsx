@@ -6,13 +6,14 @@ import { Link } from 'react-router'
 import { cn } from '@postxl/ui-components'
 import { Ellipsis } from 'lucide-react'
 import type { MealPlanEntry } from '../../api/protocol'
-import { useCategories } from '../../catalog/CatalogProvider'
+import { useCategories, useTags } from '../../catalog/CatalogProvider'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { categoryColorVars, firstCategory } from '../../lib/categoryColor'
 import { TagText } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
+import { entryText } from './EntryDot'
 import { GroupMark } from './GroupMark'
 
 export function PlannerEntry({
@@ -27,6 +28,7 @@ export function PlannerEntry({
   onEdit: () => void
 }) {
   const categories = useCategories().list
+  const tags = useTags().byId
   const desktop = useIsDesktop()
   const tapToEdit = !desktop
   // A tooltip never opens on touch, so a touch tablet's grid names the group as text too (design.md §7).
@@ -36,8 +38,9 @@ export function PlannerEntry({
   const group = entry.groupId === null ? null : <GroupMark name={groupName} asText={groupAsText} />
   const textClass = cn('min-w-0 truncate', variant === 'cell' ? 'text-sm' : 'text-base')
 
-  const title = recipe === null ? (entry.text ?? '') : (recipe.name ?? 'Kein Zugriff')
-  const editLabel = `${title}${entry.groupId === null ? '' : ` (${groupName ?? 'Gruppe'})`} bearbeiten`
+  // The group as the row shows it („Gruppe WG“), so the name holds the visible text (voice control).
+  const groupText = entry.groupId === null ? '' : `, ${groupName === undefined ? 'Gruppe' : `Gruppe ${groupName}`}`
+  const editLabel = `${entryText(entry, tags)}${groupText} bearbeiten`
 
   let main
   if (recipe === null) main = <span className={textClass}>{entry.text}</span>
@@ -71,16 +74,17 @@ export function PlannerEntry({
     )
   }
 
+  // Spans, not divs: on the phone this sits inside a button, which takes phrasing content only.
   const body = groupAsText ? (
-    <div className="flex min-w-0 flex-col">
+    <span className="flex min-w-0 flex-col">
       {main}
       {group}
-    </div>
+    </span>
   ) : (
-    <div className="flex min-w-0 items-center gap-1">
+    <span className="flex min-w-0 items-center gap-1">
       {main}
       {group}
-    </div>
+    </span>
   )
 
   if (tapToEdit) {

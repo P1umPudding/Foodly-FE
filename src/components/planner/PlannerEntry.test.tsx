@@ -124,7 +124,7 @@ describe('PlannerEntry', () => {
     setViewport(1200)
     const { unmount } = wrap(<PlannerEntry entry={pancakes} groupName="WG" variant="cell" onEdit={onEdit} />)
     screen.getByRole('link', { name: 'Pfannkuchen' })
-    fireEvent.click(screen.getByRole('button', { name: 'Pfannkuchen (WG) bearbeiten' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pfannkuchen, Gruppe WG bearbeiten' }))
     expect(onEdit).toHaveBeenCalledTimes(1)
     unmount()
 
@@ -132,7 +132,7 @@ describe('PlannerEntry', () => {
     wrap(<PlannerEntry entry={pancakes} groupName="WG" variant="row" onEdit={onEdit} />)
     // No link nested in the button: the dialog has „Rezept öffnen“.
     expect(screen.queryByRole('link')).toBeNull()
-    const row = screen.getByRole('button', { name: 'Pfannkuchen (WG) bearbeiten' })
+    const row = screen.getByRole('button', { name: 'Pfannkuchen, Gruppe WG bearbeiten' })
     within(row).getByText('Gruppe WG')
     fireEvent.click(row)
     expect(onEdit).toHaveBeenCalledTimes(2)
