@@ -127,7 +127,7 @@ function WeekMenu({
       >
         {/* aria-disabled, not disabled: a disabled entry is skipped by the keyboard, so its hint would never be read. */}
         <DropdownMenuItem
-          className="gap-2 aria-disabled:opacity-50"
+          className="gap-2 aria-disabled:opacity-50 touch:min-h-10"
           aria-disabled={offline || undefined}
           aria-describedby={offline ? offlineHintId : undefined}
           onSelect={() => {

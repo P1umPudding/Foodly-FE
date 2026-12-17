@@ -418,14 +418,33 @@ describe('Planner · Woche kopieren', () => {
     vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [week[2]], skipped: 0 })
     const success = vi.spyOn(toast, 'success')
     renderPage('/planner?plan=4')
+    const menuTrigger = await screen.findByRole('button', { name: 'Weitere Aktionen' })
     fireEvent.click(await openMenu())
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Kopieren' }))
     await waitFor(() => expect(success).toHaveBeenCalled())
     const [text, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
     expect(text).toBe('1 Eintrag kopiert')
+    // Focus ends on ⋯. (The browser drops focus from ⋯ while the reload disables it, jsdom doesn't; Planner refocuses.)
+    await waitFor(() => expect(document.activeElement).toBe(menuTrigger))
     expect(options.action.label).toBe('Ansehen')
     act(() => options.action.onClick())
     expect(search()).toBe('?view=week&date=2026-12-21&plan=4')
+  })
+
+  it('„Ansehen“ shows the copied plan when the filter is on another one', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [week[0]], skipped: 0 })
+    const success = vi.spyOn(toast, 'success')
+    renderPage('/planner?plan=4')
+    fireEvent.click(await openMenu())
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('radio', { name: 'Ich' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Kopieren' }))
+    await waitFor(() => expect(success).toHaveBeenCalled())
+    const [, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
+    act(() => options.action.onClick())
+    expect(search()).toBe('?view=week&date=2026-12-21&plan=me')
   })
 
   it('closes when the shown week changes underneath it (Back)', async () => {

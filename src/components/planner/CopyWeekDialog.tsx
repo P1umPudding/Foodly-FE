@@ -50,7 +50,8 @@ export function CopyWeekDialog({
 }: {
   open: boolean
   onClose: () => void
-  onCopied: (result: MealPlanCopyResult, targetFrom: Date) => void
+  /** `plan` is the plan copied (it may differ from the page's filter). */
+  onCopied: (result: MealPlanCopyResult, targetFrom: Date, plan: PlanTarget) => void
   /** Monday of the shown week. */
   weekStart: Date
   /** The shown week's entries of every plan; the dialog picks the chosen plan's. */
@@ -92,7 +93,7 @@ export function CopyWeekDialog({
         to: localISODate(weekEnd),
         targetFrom: localISODate(targetFrom),
       })
-      onCopied(result, targetFrom)
+      onCopied(result, targetFrom, plan)
     } catch (err) {
       setError(errorMessage(err, 'Kopieren fehlgeschlagen'))
     } finally {

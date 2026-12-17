@@ -65,7 +65,7 @@ describe('CopyWeekDialog', () => {
     expect(screen.getByRole('radio', { name: 'Nächste Woche' }).getAttribute('aria-checked')).toBe('true')
     screen.getByText('Mo 21.12. – So 27.12.')
     fireEvent.click(copyButton())
-    await waitFor(() => expect(onCopied).toHaveBeenCalledWith(result, new Date(2026, 11, 21)))
+    await waitFor(() => expect(onCopied).toHaveBeenCalledWith(result, new Date(2026, 11, 21), 'me'))
     expect(copy).toHaveBeenCalledWith({ from: '2026-12-14', to: '2026-12-20', targetFrom: '2026-12-21' })
   })
 
