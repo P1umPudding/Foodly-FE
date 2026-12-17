@@ -88,8 +88,9 @@ There's no server code and no secrets in the repo.
   - `protocol.ts` — wire types, 1:1 with the backend. `adapters.ts` — shape
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived
     values as pure functions. `tags.ts` — free tags (#568): the backend's name normalisation (trim, collapse spaces,
-    no leading `#`, ≤ 40 characters) and case-insensitive lookup; a save creates unknown tags, there is no tag write
-    of its own. `assets.ts` — image/icon URLs; tag icons load as cached blobs
+    no leading `#`, ≤ 40 characters), case-insensitive lookup and the canonical spelling of a new tag
+    (`canonicalTagName`, #714); a save creates unknown tags, there is no tag write of its own. `foodly.searchTags`
+    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663): its REST calls (`mealPlanRest`) and the plan rules

@@ -1,9 +1,10 @@
 // The tag suggestions shared by the TagPicker and the text fields' tag insertion (#569): one ordering, one rule for
 // when a typed name offers „hinzufügen“, one rule for taking a typed name.
-import { TAG_MAX_LENGTH, findTag, normalizeTagName, tagKey, tagLength } from '../../api/tags'
+import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength } from '../../api/tags'
 import type { Tag, TagId } from '../../api/protocol'
 
-export type TagOption = { kind: 'tag'; id: TagId } | { kind: 'create'; name: TagId }
+// `tag`: a server hit (#700) the local catalog doesn't know, with its icon and numbers.
+export type TagOption = { kind: 'tag'; id: TagId; tag?: Tag } | { kind: 'create'; name: TagId }
 
 export const SUGGESTED_TAGS = 8
 
@@ -15,11 +16,18 @@ type Filter = {
   excluded?: (id: TagId) => boolean
   // Text fields: only names that make a valid token.
   tokenOnly?: boolean
+  // The server's hits for the query (all tags of all users, #700), mixed in after the local ones.
+  found?: Tag[]
 }
 
 // Empty query: the most used tags (the catalog's server order). Otherwise every tag containing the text
-// (case-insensitive), the exact match on top, then „„X“ hinzufügen“ when the normalised text is a new, valid name.
-export function tagOptions(list: Tag[], query: string, { excluded = () => false, tokenOnly = false }: Filter = {}) {
+// (case-insensitive), the exact match on top, then the server's hits the catalog doesn't have (appended, so the list
+// doesn't jump when they arrive), then „„X“ hinzufügen“ when the text is a new, valid name, in its canonical spelling.
+export function tagOptions(
+  list: Tag[],
+  query: string,
+  { excluded = () => false, tokenOnly = false, found = [] }: Filter = {},
+) {
   const usable = (id: TagId) => !excluded(id) && (!tokenOnly || tokenizable(id))
   const typed = normalizeTagName(query)
   if (typed === '')
@@ -28,28 +36,38 @@ export function tagOptions(list: Tag[], query: string, { excluded = () => false,
       .slice(0, SUGGESTED_TAGS)
       .map((t): TagOption => ({ kind: 'tag', id: t.id }))
   const key = tagKey(typed)
-  const creatable = !findTag(list, typed) && usable(typed) && tagLength(typed) <= TAG_MAX_LENGTH
+  const local = list
+    .filter((t) => usable(t.id) && tagKey(t.id).includes(key))
+    // A stable sort: the exact match on top, the rest in usage order.
+    .sort((a, b) => Number(tagKey(b.id) === key) - Number(tagKey(a.id) === key))
+  const remote = found.filter(
+    (t, i) => usable(t.id) && tagKey(t.id).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
+  )
+  const name = canonicalTagName(typed)
+  const creatable = !findTag(list, typed) && !findTag(found, typed) && usable(name) && tagLength(name) <= TAG_MAX_LENGTH
   return [
-    ...list
-      .filter((t) => usable(t.id) && tagKey(t.id).includes(key))
-      // A stable sort: the exact match on top, the rest in usage order.
-      .sort((a, b) => Number(tagKey(b.id) === key) - Number(tagKey(a.id) === key))
-      .map((t): TagOption => ({ kind: 'tag', id: t.id })),
-    ...(creatable ? [{ kind: 'create' as const, name: typed }] : []),
+    ...local.map((t): TagOption => ({ kind: 'tag', id: t.id })),
+    ...remote.map((t): TagOption => ({ kind: 'tag', id: t.id, tag: t })),
+    ...(creatable ? [{ kind: 'create' as const, name }] : []),
   ]
 }
 
-// A typed name as a tag for a text token: the existing one (case-insensitively, its spelling wins) or a new one added
-// to the catalog. null: nothing to take (empty, too long, or no valid token).
+// A typed name as a tag for a text token: the existing one (case-insensitively, its spelling wins), locally or among
+// the server's hits, or a new one in its canonical spelling (#714); both join the catalog. `created`: new to the
+// catalog. null: nothing to take (empty, too long, or no valid token).
 export function takeTagName(
   list: Tag[],
   raw: string,
-  add: (name: TagId) => Tag,
+  add: (tag: TagId | Tag) => Tag,
+  found: Tag[] = [],
 ): { id: TagId; created: boolean } | null {
   const name = normalizeTagName(raw)
   if (name === '') return null
   const existing = findTag(list, name)
   if (existing) return tokenizable(existing.id) ? { id: existing.id, created: false } : null
-  if (tagLength(name) > TAG_MAX_LENGTH || !tokenizable(name)) return null
-  return { id: add(name).id, created: true }
+  const remote = findTag(found, name)
+  if (remote) return tokenizable(remote.id) ? { id: add(remote).id, created: true } : null
+  const canonical = canonicalTagName(name)
+  if (tagLength(canonical) > TAG_MAX_LENGTH || !tokenizable(canonical)) return null
+  return { id: add(canonical).id, created: true }
 }

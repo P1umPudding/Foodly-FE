@@ -4,16 +4,19 @@ import { X } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { TagIcon } from '../TagText'
 import { CatalogLoadError } from '../CatalogLoadError'
-import { TAG_MAX_LENGTH, findTag, normalizeTagName, sameTag, tagLength } from '../../api/tags'
+import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, sameTag, tagLength } from '../../api/tags'
 import { tagOptions, type TagOption } from './tagOptions'
+import { useTagSearch } from './useTagSearch'
 import { TagOptionList } from './TagOptionList'
 import { similarTag } from '../../lib/similarTag'
 import type { Tag, TagId } from '../../api/protocol'
 
 // One field with the chosen tags as chips and an input "Tag hinzufügen" (mockup `.tags-input`); the suggestions open
 // right below it (a combobox, no popover with a search field of its own): on focus the most used tags, while typing
-// the matching ones. Tags are free (#568): the backend creates an unknown tag when the recipe is saved, so Enter or a
-// comma takes the typed text, an existing tag (case-insensitively) or a new one, which joins the catalog at once.
+// the matching ones, local at once and the server's hits over all tags (#700) mixed in after them. Tags are free (#568):
+// the backend creates an unknown tag when the recipe is saved, so Enter or a comma takes the typed text, an existing
+// tag (case-insensitively, local or a server hit) or a new one in its canonical spelling (#714), which joins the catalog
+// at once.
 // Enter takes the highlighted option instead once one was picked with the arrow keys or the mouse.
 // The list is rendered inline (no portal) and the keyboard stays on the input, which drives it via aria-activedescendant.
 export function TagPicker({
@@ -42,12 +45,16 @@ export function TagPicker({
   const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
 
   const typed = normalizeTagName(query)
-  const tooLong = typed !== '' && !findTag(list, typed) && tagLength(typed) > TAG_MAX_LENGTH
-  const options = tagOptions(list, query, { excluded: chosen })
+  const found = useTagSearch(query)
+  const known = (name: string) => findTag(list, name) ?? findTag(found, name)
+  const tooLong = typed !== '' && !known(typed) && tagLength(canonicalTagName(typed)) > TAG_MAX_LENGTH
+  const options = tagOptions(list, query, { excluded: chosen, found })
   const activeIndex = Math.min(active, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
 
-  const choose = (id: TagId) => {
+  const choose = (option: TagOption & { kind: 'tag' }) => {
+    // A server hit joins the catalog with its icon and numbers.
+    const id = option.tag ? addToCatalog(option.tag).id : option.id
     onChange([...value, id])
     setHint(null)
   }
@@ -56,14 +63,18 @@ export function TagPicker({
   const takeText = (raw: string, current: TagId[]): { ok: boolean; tags: TagId[] } => {
     const name = normalizeTagName(raw)
     if (name === '') return { ok: true, tags: current }
-    const existing = findTag(list, name)
+    const local = findTag(list, name)
+    const existing = local ?? findTag(found, name)
     if (existing) {
       setHint(null)
-      return { ok: true, tags: current.some((v) => sameTag(v, existing.id)) ? current : [...current, existing.id] }
+      if (current.some((v) => sameTag(v, existing.id))) return { ok: true, tags: current }
+      // A server hit joins the catalog with its icon and numbers.
+      return { ok: true, tags: [...current, local ? local.id : addToCatalog(existing).id] }
     }
     if (current.some((v) => sameTag(v, name))) return { ok: true, tags: current }
-    if (tagLength(name) > TAG_MAX_LENGTH) return { ok: false, tags: current }
-    const tag = addToCatalog(name)
+    const canonical = canonicalTagName(name)
+    if (tagLength(canonical) > TAG_MAX_LENGTH) return { ok: false, tags: current }
+    const tag = addToCatalog(canonical)
     const similar = similarTag(
       tag.id,
       list.map((t) => t.id).filter((id) => !current.some((v) => sameTag(v, id))),
@@ -80,7 +91,7 @@ export function TagPicker({
 
   const pick = (option: TagOption) => {
     if (option.kind === 'tag') {
-      choose(option.id)
+      choose(option)
       setQuery('')
       setActive(-1)
     } else {
