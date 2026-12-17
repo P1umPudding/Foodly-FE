@@ -815,6 +815,47 @@ describe('Lightbox zoom (#614)', () => {
     expect(scale()).toBe(2.5)
   })
 
+  it("a double click or double tap on a button is the button's, not a zoom toggle", () => {
+    setup()
+    const zoomIn = screen.getByRole('button', { name: 'Vergrößern' })
+    fireEvent.pointerDown(zoomIn, { pointerId: 1, pointerType: 'mouse', isPrimary: true })
+    fireEvent.click(zoomIn)
+    fireEvent.click(zoomIn)
+    fireEvent.doubleClick(zoomIn)
+    expect(scale()).toBe(2)
+    const next = screen.getByRole('button', { name: 'Nächstes Bild' })
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(next, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 380, clientY: 300 })
+      fireEvent.pointerUp(next, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 380, clientY: 300 })
+    }
+    expect(scale()).toBe(2)
+  })
+
+  it('announces a pinch once it ends, not while the fingers move', () => {
+    setup()
+    const p = (id: number, x: number) => ({
+      pointerId: id,
+      pointerType: 'touch',
+      isPrimary: id === 1,
+      clientX: x,
+      clientY: 300,
+    })
+    fireEvent.pointerDown(stage(), p(1, 150))
+    fireEvent.pointerDown(stage(), p(2, 250))
+    fireEvent.pointerMove(stage(), p(2, 300))
+    fireEvent.pointerMove(stage(), p(2, 350))
+    expect(announced()).toBe('')
+    fireEvent.pointerUp(stage(), p(2, 350))
+    expect(announced()).toBe('200 %')
+  })
+
+  it('leaves Ctrl/Cmd with +, − and 0 to the browser', () => {
+    setup()
+    fireEvent.keyDown(window, { key: '+', ctrlKey: true })
+    fireEvent.keyDown(window, { key: '+', metaKey: true })
+    expect(scale()).toBe(1)
+  })
+
   it('Esc first resets the zoom, then closes', () => {
     const { onClose } = setup()
     key('+')

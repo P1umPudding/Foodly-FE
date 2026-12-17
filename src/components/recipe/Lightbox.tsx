@@ -110,15 +110,23 @@ export function Lightbox({
   const [shown, setShown] = useState(index)
   const calm = reducedMotion()
   // Zoom of the shown image (#614); `animate`: a jump (double tap, +/−, reset) that eases, unlike pinch, pan and wheel.
-  const [zoom, setZoomState] = useState<{ z: Zoom; animate: boolean; said: boolean }>({
+  // `spoken`: the zoom the live region announces, set only once a change settles (a jump, the end of a pinch, the
+  // wheel coming to rest), so a pinch doesn't queue dozens of announcements.
+  const [zoom, setZoomState] = useState<{ z: Zoom; animate: boolean; spoken: string }>({
     z: NO_ZOOM,
     animate: false,
-    said: false,
+    spoken: '',
   })
   const setZoom = useCallback(
-    (z: Zoom, animate = false) => setZoomState((prev) => ({ z, animate, said: prev.said || z.scale !== prev.z.scale })),
+    (z: Zoom, animate = false) =>
+      setZoomState((prev) => ({ z, animate, spoken: animate ? zoomLabel(z.scale) : prev.spoken })),
     [],
   )
+  const announceZoom = useCallback(() => setZoomState((prev) => ({ ...prev, spoken: zoomLabel(prev.z.scale) })), [])
+  const wheelRest = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    return () => window.clearTimeout(wheelRest.current)
+  }, [])
   const zoomRef = useRef(zoom.z)
   zoomRef.current = zoom.z
   const clipRef = useRef<HTMLDivElement>(null)
@@ -222,6 +230,8 @@ export function Lightbox({
         else onClose()
       } else if (e.key === 'ArrowLeft') go(-1)
       else if (e.key === 'ArrowRight') go(1)
+      // With Ctrl/Cmd these zoom the browser page: leave them to it.
+      else if (e.ctrlKey || e.metaKey || e.altKey) return
       else if (e.key === '+' || e.key === '=') zoomStep(1)
       else if (e.key === '-') zoomStep(-1)
       else if (e.key === '0') setZoom(NO_ZOOM, true)
@@ -283,6 +293,8 @@ export function Lightbox({
     lastPointerType.current = e.pointerType
     const z = zoomRef.current
     if (e.pointerType === 'mouse' && !isZoomed(z)) return
+    // A new gesture: drop entries whose pointerup got lost (released outside the stage).
+    if (e.isPrimary) pointers.current.clear()
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     // A second finger turns the gesture into a pinch: never a swipe.
     if (!e.isPrimary) {
@@ -363,6 +375,7 @@ export function Lightbox({
       if (pointers.current.size < 2) {
         pinch.current = null
         setZoom(settlePinch(zoomRef.current))
+        announceZoom()
       }
       gesture.current = null
       return
@@ -385,7 +398,7 @@ export function Lightbox({
   // Touch and pen: a second tap close in time and place toggles the zoom there. A single tap does nothing on the
   // image, so it needn't wait. The mouse uses dblclick.
   const noteTap = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse') return
+    if (e.pointerType === 'mouse' || onControl(e)) return
     const prev = lastTap.current
     const t = now()
     if (prev && t - prev.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < DOUBLE_TAP_PX) {
@@ -395,12 +408,16 @@ export function Lightbox({
     } else lastTap.current = { t, x: e.clientX, y: e.clientY }
   }
   const onDoubleClick = (e: React.MouseEvent) => {
-    if (lastPointerType.current !== 'mouse') return
+    if (lastPointerType.current !== 'mouse' || onControl(e)) return
     e.stopPropagation()
     toggleZoomAt(fromCentre(e.clientX, e.clientY))
   }
   const onWheel = (e: React.WheelEvent) => {
-    zoomTo(zoomRef.current.scale * Math.exp(-e.deltaY * WHEEL_ZOOM), fromCentre(e.clientX, e.clientY), false)
+    // Firefox may count in lines (deltaMode 1); about 16 px each.
+    const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+    zoomTo(zoomRef.current.scale * Math.exp(-delta * WHEEL_ZOOM), fromCentre(e.clientX, e.clientY), false)
+    window.clearTimeout(wheelRest.current)
+    wheelRest.current = window.setTimeout(announceZoom, 400)
   }
   const onPointerCancel = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId)
@@ -578,7 +595,7 @@ export function Lightbox({
           ))}
         </div>
         <span aria-live="polite" className="sr-only">
-          {zoom.said ? zoomLabel(zoom.z.scale) : ''}
+          {zoom.spoken}
         </span>
       </div>
 
@@ -660,3 +677,6 @@ const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y +
 const zoomTransform = (z: Zoom): React.CSSProperties => ({
   transform: `translate(${z.x}px, ${z.y}px) scale(${z.scale})`,
 })
+
+// Double clicks and taps on the arrows and the zoom buttons belong to them, not to the zoom.
+const onControl = (e: React.SyntheticEvent) => e.target instanceof Element && e.target.closest('button') !== null

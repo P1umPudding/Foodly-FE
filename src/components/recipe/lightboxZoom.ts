@@ -52,5 +52,5 @@ export function atEdge(z: Zoom, side: 'left' | 'right', image: Box, stage: Box):
   return side === 'left' ? z.x >= max - 0.5 : z.x <= -max + 0.5
 }
 
-// Announced as „250 %“; in steps of 10 % so a pinch doesn't announce every frame.
+// Announced as „250 %“, rounded to 10 % (a pinch or the wheel ends anywhere).
 export const zoomLabel = (scale: number) => `${Math.round(scale * 10) * 10} %`
