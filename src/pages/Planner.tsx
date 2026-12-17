@@ -5,8 +5,11 @@ import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
+import type { Meal } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
+import { Button, toast } from '@postxl/ui-components'
 import { DemoHint } from '../components/DemoHint'
+import { PlanEntryDialog, type PlanEntryPreset } from '../components/planner/PlanEntryDialog'
 import { DayMeals } from '../components/planner/DayMeals'
 import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanFilter } from '../components/planner/PlanFilter'
@@ -32,7 +35,7 @@ import {
   toISORange,
   weekRange,
 } from '../planner/dates'
-import { groupByDayAndMeal } from '../planner/grouping'
+import { groupByDayAndMeal, MEAL_LABELS } from '../planner/grouping'
 import { usePlanEntries, useOnReturn } from '../planner/usePlanEntries'
 import { effectivePlan, filterEntries, parsePlannerState, plannerSearch, type PlannerState } from '../planner/urlState'
 
@@ -76,6 +79,12 @@ export function Planner() {
     go({ date: view === 'month' ? stepMonth(state.date, by, todayDate) : addDays(state.date, 7 * by) })
   const select = (date: Date) => go({ date }, sameMonth(date, state.date))
 
+  // „Einplanen“ (#667): keyed per opening, so each open starts from its preset. The plan comes from the filter
+  // („Alle“ plans for oneself).
+  const [planning, setPlanning] = useState<{ key: number; preset: PlanEntryPreset } | null>(null)
+  const openPlan = (date: Date, meal: Meal) =>
+    setPlanning((p) => ({ key: (p?.key ?? 0) + 1, preset: { date, meal, plan: plan === 'all' ? 'me' : plan } }))
+
   const shown = entries.data ? filterEntries(entries.data, plan) : []
   const days = groupByDayAndMeal(shown, range.from, range.to)
   const selected = localISODate(state.date)
@@ -109,10 +118,18 @@ export function Planner() {
           )}
           {/* The month keeps its grid when empty: it is the way to pick a day and to step through months. */}
           {ready && view === 'week' && shown.length === 0 && (
-            <EmptyState icon={CalendarDays} title="Noch nichts geplant" />
+            <EmptyState
+              icon={CalendarDays}
+              title="Noch nichts geplant"
+              action={
+                <Button size="sm" className="touch:h-10" onClick={() => openPlan(todayDate, 'dinner')}>
+                  Rezept einplanen
+                </Button>
+              }
+            />
           )}
           {ready && view === 'week' && shown.length > 0 && (
-            <WeekView days={days} today={today} groups={groups.data ?? []} />
+            <WeekView days={days} today={today} groups={groups.data ?? []} onAdd={openPlan} />
           )}
           {ready && view === 'month' && (
             <div className="flex flex-col gap-4">
@@ -138,13 +155,37 @@ export function Planner() {
                       </>
                     )}
                   </h3>
-                  <DayMeals day={selectedDay} groups={groups.data ?? []} />
+                  <DayMeals
+                    day={selectedDay}
+                    groups={groups.data ?? []}
+                    onAdd={(meal) => openPlan(selectedDay.date, meal)}
+                  />
                 </section>
               )}
             </div>
           )}
         </section>
       </div>
+      {planning && (
+        <PlanEntryDialog
+          key={planning.key}
+          open
+          preset={planning.preset}
+          groups={groups.data ?? []}
+          onClose={() => setPlanning(null)}
+          onSaved={(entry) => {
+            setPlanning(null)
+            reload()
+            // Planned for another period or plan than the one shown: say so, or it looks like nothing happened.
+            const { from, to } = toISORange(range)
+            const shownHere = entry.date >= from && entry.date <= to && filterEntries([entry], plan).length > 0
+            if (!shownHere) {
+              const day = parseISODate(entry.date)
+              toast.success(`Eingeplant: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
+            }
+          }}
+        />
+      )}
     </Page>
   )
 }
