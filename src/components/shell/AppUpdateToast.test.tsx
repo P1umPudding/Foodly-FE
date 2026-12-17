@@ -27,7 +27,12 @@ function renderAt() {
 
 describe('AppUpdateToast', () => {
   it('announces a new app version with a way to the profile', async () => {
-    m.autoCheck.mockResolvedValue({ status: 'available', versionName: 'x', apkUrl: 'https://x/app/foodly.apk' })
+    m.autoCheck.mockResolvedValue({
+      status: 'available',
+      versionName: 'x',
+      apkUrl: 'https://x/app/foodly.apk',
+      installedVersionName: null,
+    })
     renderAt()
     await vi.waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
     const [title, options] = m.toast.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
@@ -45,7 +50,7 @@ describe('AppUpdateToast', () => {
     act(() => link.click())
     await screen.findByText('Profil')
     expect(m.autoCheck).toHaveBeenCalledTimes(1)
-    resolve({ status: 'available', versionName: 'x', apkUrl: 'https://x/app/foodly.apk' })
+    resolve({ status: 'available', versionName: 'x', apkUrl: 'https://x/app/foodly.apk', installedVersionName: null })
     await vi.waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
   })
 

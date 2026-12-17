@@ -66,7 +66,8 @@ describe('Abmelden', () => {
 
     expect(screen.getByTestId('location').textContent).toBe('login /login')
     expect(storedSession()).toBeNull()
-    const [url, init] = fetchSpy.mock.calls[0]
+    // The profile's foot also asks /health for the server version (#736).
+    const [url, init] = fetchSpy.mock.calls.find(([u]) => !String(u).endsWith('/health'))!
     expect(String(url)).toMatch(/\/auth\/logout$/)
     expect(init?.method).toBe('POST')
     expect(init?.body).toBe(JSON.stringify({ refreshToken: 'r1' }))

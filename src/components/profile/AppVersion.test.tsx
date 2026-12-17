@@ -51,10 +51,10 @@ describe('versionLines', () => {
 })
 
 describe('AppVersion', () => {
-  it('shows the release version and the build in the browser', () => {
+  it('shows the release version large and the build small below it in the browser', () => {
     render(<AppVersion />)
-    screen.getByText(`Version ${__FOODLY_RELEASE__}`)
-    screen.getByText(`Build ${__FOODLY_VERSION__.replace('-', ' · ')}`)
+    expect(screen.getByText(`Version ${__FOODLY_RELEASE__}`).className).toContain('text-sm')
+    expect(screen.getByText(`Build ${__FOODLY_VERSION__.replace('-', ' · ')}`).className).toContain('text-xs')
     expect(m.getInfo).not.toHaveBeenCalled()
   })
 
@@ -71,17 +71,16 @@ describe('AppVersion', () => {
     await screen.findByText('Server 0.4.0')
   })
 
-  it('leaves the server line out when the server has no version or fails', async () => {
-    const server = vi.spyOn(foodly, 'serverVersion').mockResolvedValueOnce(null)
-    const { unmount } = render(<AppVersion />)
-    await vi.waitFor(() => expect(server).toHaveBeenCalled())
-    await Promise.resolve()
-    expect(screen.queryByText(/^Server /)).toBeNull()
-    unmount()
-    server.mockRejectedValueOnce(new Error('offline'))
+  // The app shell's line shows once the shell answered; by then the server request has long settled.
+  it.each([
+    ['has no version', () => Promise.resolve(null)],
+    ['fails', () => Promise.reject(new Error('offline'))],
+  ])('leaves the server line out when the server %s', async (_, answer) => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' })
+    m.getInfo.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({ version: '0.4.0' }), 20)))
+    vi.spyOn(foodly, 'serverVersion').mockImplementation(answer)
     render(<AppVersion />)
-    await vi.waitFor(() => expect(server).toHaveBeenCalledTimes(2))
-    await Promise.resolve()
+    await screen.findByText('App-Hülle 0.4.0')
     expect(screen.queryByText(/^Server /)).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })

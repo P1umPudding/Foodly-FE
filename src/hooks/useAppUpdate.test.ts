@@ -25,6 +25,7 @@ const AVAILABLE = {
   status: 'available',
   versionName: '2026.12.16-def5678',
   apkUrl: 'https://foodly.example/app/foodly.apk',
+  installedVersionName: null,
 } as const
 
 beforeEach(() => {

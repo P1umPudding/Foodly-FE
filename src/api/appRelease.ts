@@ -84,14 +84,14 @@ export function parseLatestApp(data: unknown): LatestApp {
   return { versionName, versionCode, minShellVersion: isVersion(minShellVersion) ? minShellVersion : versionCode }
 }
 
-// Offline is a state, not a failure: the profile shows a hint. A failed request while the device reports a connection
-// (a server error, a challenge without CORS headers, a timeout) stays an error.
 export interface InstalledApp {
   /** versionCode of the installed APK. */
   build: number
   versionName: string | null
 }
 
+// Offline is a state, not a failure: the profile shows a hint. A failed request while the device reports a connection
+// (a server error, a challenge without CORS headers, a timeout) stays an error.
 export async function checkAppUpdate(
   installed: InstalledApp,
   urls: ReleaseUrls,
