@@ -94,14 +94,15 @@ export function MoveDialog({
           suggestions={hits.map((g) => ({
             id: g.bucket,
             // The numbers tell groups with the same lead apart.
+            // One span: the option is a flex row, which would drop the space between two.
             label: (
-              <>
+              <span>
                 {g.lead.text}{' '}
                 <span className="text-muted-foreground">
                   · {g.members.length > 1 && `${g.members.length} Schreibweisen, `}
                   {countText(g.lines, 'Zeile', 'Zeilen')}
                 </span>
-              </>
+              </span>
             ),
           }))}
           onSelect={(bucket) => {
