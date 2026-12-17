@@ -100,6 +100,11 @@ async function menuItem() {
 
 async function planAndSee(create: ReturnType<typeof vi.spyOn>) {
   const dialog = within(await screen.findByRole('dialog', { name: 'Einplanen' }))
+  // The recipe is fixed: shown by name, no search, no link back to the page it came from.
+  within(dialog.getByRole('group', { name: 'Rezept' })).getByText('Linsensuppe')
+  expect(dialog.queryByRole('textbox', { name: 'Rezept suchen' })).toBeNull()
+  expect(dialog.queryByRole('link', { name: 'Rezept öffnen' })).toBeNull()
+  expect(foodly.searchRecipes).not.toHaveBeenCalled()
   expect(dialog.getByRole('radio', { name: 'Abend' }).getAttribute('aria-checked')).toBe('true')
   expect(dialog.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
   fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
@@ -160,7 +165,36 @@ describe('RecipeDetail · Einplanen', () => {
     const item = await menuItem()
     expect(item.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')).toBeTruthy()
+    expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Einplanen ist offline nicht möglich.',
+    )
     fireEvent.click(item)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('returns focus to the header button, or to ⋯ when opened from the menu', async () => {
+    await renderDetail(VIEWER)
+    const button = screen.getByRole('button', { name: 'Einplanen' })
+    button.focus()
+    fireEvent.click(button)
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(button))
+
+    setViewport(390)
+    fireEvent.click(await menuItem())
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Weitere Aktionen' })))
+  })
+
+  it('keeps the recipe when the plan switches to a group', async () => {
+    await renderDetail(VIEWER)
+    vi.mocked(foodly.listGroups).mockResolvedValue([{ id: 4, name: 'WG', owner: 1, members: [2] }])
+    fireEvent.click(screen.getByRole('button', { name: 'Einplanen' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(await dialog.findByRole('radio', { name: 'WG' }))
+    within(dialog.getByRole('group', { name: 'Rezept' })).getByText('Linsensuppe')
+    expect((dialog.getByRole('button', { name: 'Einplanen' }) as HTMLButtonElement).disabled).toBe(false)
   })
 })

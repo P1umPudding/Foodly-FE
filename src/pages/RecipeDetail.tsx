@@ -117,7 +117,10 @@ export function RecipeDetail() {
   const planOfflineHintId = useId()
   // „Einplanen“ (#669) needs the server too (mealPlan.create).
   const [planOpen, setPlanOpen] = useState(false)
+  // Opened from the ⋯ menu, its item is gone when the dialog closes: focus goes back to ⋯ (like Löschen).
+  const planFromMenu = useRef(false)
   const onPlan = () => {
+    planFromMenu.current = false
     if (!offline) setPlanOpen(true)
   }
   // The copy starts as a draft in the editor (#542); nothing is created before its Anlegen.
@@ -177,10 +180,10 @@ export function RecipeDetail() {
         <>
           <HeaderCrumbName name={plainName} />
           <HeaderActions>
-            {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie erstellen“
-                sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Link teilen · Einplanen · Kopie
-                erstellen · Bearbeiten (redesign README, #513, #669). The owner gets „Link teilen“ inside the Teilen dialog instead, so only non-owners
-                (who have no Teilen) see it here (#653). */}
+            {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
+                erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Link teilen ·
+                Einplanen · Kopie erstellen · Bearbeiten (redesign README, #513, #669). The owner gets „Link teilen“
+                inside the Teilen dialog instead, so only non-owners (who have no Teilen) see it here (#653). */}
             {owner && (
               <ShareRecipeButton
                 recipe={recipe}
@@ -344,6 +347,7 @@ export function RecipeDetail() {
                       onSelect={() => {
                         if (offline) return
                         openingDialog.current = true
+                        planFromMenu.current = true
                         setPlanOpen(true)
                       }}
                     >
@@ -420,7 +424,15 @@ export function RecipeDetail() {
           )}
           {planOpen && (
             <Suspense fallback={null}>
-              <PlanRecipeDialog recipe={recipe} onClose={() => setPlanOpen(false)} />
+              <PlanRecipeDialog
+                recipe={recipe}
+                onClose={() => setPlanOpen(false)}
+                onCloseAutoFocus={(e) => {
+                  if (!planFromMenu.current) return
+                  e.preventDefault()
+                  actionsTrigger.current?.focus()
+                }}
+              />
             </Suspense>
           )}
           {offline && menuActions.includes('leave') && (

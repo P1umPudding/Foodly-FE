@@ -1,5 +1,5 @@
-// „Einplanen“ from the recipe detail (#669, spec P7): the planner's dialog, preset with this recipe, today, Abend and
-// „Ich“. After saving, a toast names the day and meal and leads to that week („Ansehen“).
+// „Einplanen“ from the recipe detail (#669, spec P7): the planner's dialog, preset with this recipe (fixed), today,
+// Abend and „Ich“. After saving, a toast names the day and meal and leads to that week („Ansehen“).
 import { useNavigate } from 'react-router'
 import { toast } from '@postxl/ui-components'
 import { foodly } from '../../api'
@@ -10,7 +10,15 @@ import { formatDayLabel, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
 import { PlanEntryDialog } from '../planner/PlanEntryDialog'
 
-export function PlanRecipeDialog({ recipe, onClose }: { recipe: Recipe; onClose: () => void }) {
+export function PlanRecipeDialog({
+  recipe,
+  onClose,
+  onCloseAutoFocus,
+}: {
+  recipe: Recipe
+  onClose: () => void
+  onCloseAutoFocus?: (e: Event) => void
+}) {
   const navigate = useNavigate()
   const userId = useCurrentUserId()
   // Failed groups count as none: planning for oneself still works.
@@ -24,6 +32,7 @@ export function PlanRecipeDialog({ recipe, onClose }: { recipe: Recipe; onClose:
       preset={preset}
       groups={groups.data ?? []}
       onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
       onSaved={(entry) => {
         onClose()
         const day = parseISODate(entry.date)
