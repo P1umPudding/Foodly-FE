@@ -96,6 +96,8 @@ There's no server code and no secrets in the repo.
     (order, positions, moving, copying) the mock and the REST stub share; `mealPlanStub.ts` is the stub until
     Backend #658 (ADR 0003, `'mealPlan'`). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
+  - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602) and `isAdminOnly` (403
+    `ADMIN_ONLY`); `me.isAdmin` comes from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
@@ -150,7 +152,8 @@ There's no server code and no secrets in the repo.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
-  `useRecipeSearch` (cursor-paginated recipe search, infinite scroll),
+  `useRecipeSearch` (cursor-paginated recipe search, infinite scroll), `usePagedList` (the same
+  for any cursor-paged list, e.g. the admin lists),
   `useWakeLock`, `useCoarsePointer` (touch device, same query as the `touch:`
   variant), `useVisualViewportInset` (on-screen keyboard height as
   `--vv-inset`, for `BottomSheet`), `useRubberBand` (touch: only the page content springs at the page's ends,
@@ -159,7 +162,7 @@ There's no server code and no secrets in the repo.
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
   (app shell and navigation);
-  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `NotFound`,
+  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
   `RequireAuth`, see `docs/architecture.md` §5).
 - `src/styles/theme.css` holds the design-token VALUES (direction "Ruhig":

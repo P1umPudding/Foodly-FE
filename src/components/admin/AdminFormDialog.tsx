@@ -111,7 +111,7 @@ export function AdminFormDialog({
           onCloseAutoFocus={onCloseAutoFocus}
           className="sm:max-w-md"
         >
-          <form onSubmit={submit} className="flex min-h-0 flex-col gap-4">
+          <form noValidate onSubmit={submit} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription className="sr-only">{description}</DialogDescription>
@@ -133,7 +133,7 @@ export function AdminFormDialog({
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form noValidate onSubmit={submit} className="flex flex-col gap-4">
           {body}
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>

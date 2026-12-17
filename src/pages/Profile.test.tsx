@@ -5,8 +5,9 @@ import { foodly } from '../api'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import { Profile } from './Profile'
 
+const catalog = vi.hoisted(() => ({ isAdmin: false }))
 vi.mock('../catalog/CatalogProvider', () => ({
-  useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
+  useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null, isAdmin: catalog.isAdmin }),
 }))
 
 type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'mealPlan' | 'admin'>
@@ -24,6 +25,7 @@ function renderProfile() {
 }
 
 afterEach(() => {
+  catalog.isAdmin = false
   vi.restoreAllMocks()
   localStorage.clear()
   document.documentElement.classList.remove('dark')
@@ -126,6 +128,13 @@ describe('Profile', () => {
     renderProfile()
     expect(screen.getByRole('link', { name: 'Kategorien' }).getAttribute('href')).toBe('/categories')
     expect(screen.getByRole('link', { name: 'Abkürzungen & Mengen' }).getAttribute('href')).toBe('/glossary')
+    expect(screen.queryByRole('link', { name: 'Verwaltung' })).toBeNull()
+  })
+
+  it('links to „Verwaltung“ only for an admin (#603)', () => {
+    catalog.isAdmin = true
+    renderProfile()
+    expect(screen.getByRole('link', { name: 'Verwaltung' }).getAttribute('href')).toBe('/admin')
   })
 
   it('has Abmelden beside Bearbeiten in the head, not in the account card (#685)', () => {
