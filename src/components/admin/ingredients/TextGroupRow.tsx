@@ -1,6 +1,7 @@
 // One group of „Freitexte“ (#707): the lead spelling with its numbers and the catalog suggestion; a group of several
-// spellings opens to show them. A spelling with an amount is never linked automatically, and says so.
-import { useId, useState } from 'react'
+// spellings opens to show them. A spelling with an amount is never linked automatically, and says so. Done is per
+// spelling (#708): a group counts as done once all its spellings are linked or ignored.
+import { useId, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Badge, Button, cn } from '@postxl/ui-components'
 import type { IngredientGroup, IngredientGroupMember, IngredientSuggestion } from '../../../admin/ingredientGrouping'
@@ -65,10 +66,35 @@ function ExpandButton({
 
 const Hint = () => <span className="block text-xs text-muted-foreground">{AMOUNT_HINT}</span>
 
-export function TextGroupTableRow({ group }: { group: IngredientGroup }) {
+// Per key: linked (in the change list), ignored, or open.
+export type Done = 'linked' | 'ignored' | null
+
+export function groupDone(group: IngredientGroup, doneOf: (key: string) => Done): Done {
+  const states = group.members.map((m) => doneOf(m.key))
+  if (states.some((d) => d === null)) return null
+  return states.every((d) => d === 'ignored') ? 'ignored' : 'linked'
+}
+
+const DONE_LABEL: Record<NonNullable<Done>, string> = { linked: 'in Liste', ignored: 'ignoriert' }
+
+function DoneBadge({ done, className }: { done: Done; className?: string }) {
+  if (done === null) return null
+  return (
+    <Badge variant="secondary" className={cn('font-normal', className)}>
+      {DONE_LABEL[done]}
+    </Badge>
+  )
+}
+
+type RowProps = { group: IngredientGroup; doneOf: (key: string) => Done; actions: ReactNode }
+
+export function TextGroupTableRow({ group, doneOf, actions }: RowProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const several = group.members.length > 1
+  const done = groupDone(group, doneOf)
+  // Done rows step back; the menu stays as it was, a group can be linked anew.
+  const dim = done !== null && 'opacity-60'
   return (
     <>
       <tr className="border-t border-divider">
@@ -84,7 +110,7 @@ export function TextGroupTableRow({ group }: { group: IngredientGroup }) {
             ) : (
               <span aria-hidden className="size-7 shrink-0" />
             )}
-            <div className="min-w-0">
+            <div className={cn('min-w-0', dim)}>
               <span className="font-medium">{group.lead.text}</span>
               {several && (
                 <span className="block text-xs text-muted-foreground">{group.members.length} Schreibweisen</span>
@@ -93,17 +119,23 @@ export function TextGroupTableRow({ group }: { group: IngredientGroup }) {
             </div>
           </div>
         </td>
-        <td className="px-2 py-1.5 text-right tabular-nums">{num(group.lines)}</td>
-        <td className="px-2 py-1.5 text-right tabular-nums">{recipesText(group)}</td>
-        <td className="px-2 py-1.5 text-muted-foreground">{unitText(group.topUnit)}</td>
+        <td className={cn('px-2 py-1.5 text-right tabular-nums', dim)}>{num(group.lines)}</td>
+        <td className={cn('px-2 py-1.5 text-right tabular-nums', dim)}>{recipesText(group)}</td>
+        <td className={cn('px-2 py-1.5 text-muted-foreground', dim)}>{unitText(group.topUnit)}</td>
         <td className="px-2 py-1.5">
-          <SuggestionChip suggestion={group.suggestion} />
+          <span className="flex flex-wrap items-center gap-1">
+            <span className={cn(dim)}>
+              <SuggestionChip suggestion={group.suggestion} />
+            </span>
+            <DoneBadge done={done} />
+          </span>
         </td>
+        <td className="py-1.5 pr-1 text-right">{actions}</td>
       </tr>
       {several && open && (
         <tr id={id}>
-          <td colSpan={5} className="px-2 pb-2">
-            <MemberList members={group.members} className="ml-8" />
+          <td colSpan={6} className="px-2 pb-2">
+            <MemberList members={group.members} doneOf={doneOf} className="ml-8" />
           </td>
         </tr>
       )}
@@ -111,24 +143,30 @@ export function TextGroupTableRow({ group }: { group: IngredientGroup }) {
   )
 }
 
-export function TextGroupListItem({ group }: { group: IngredientGroup }) {
+export function TextGroupListItem({ group, doneOf, actions }: RowProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const several = group.members.length > 1
+  const done = groupDone(group, doneOf)
   return (
     <li className={cn(ROW_DIVIDER, 'flex flex-col gap-1 px-3 py-2.5')}>
-      <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex items-start gap-1">
+        <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', done !== null && 'opacity-60')}>
           <span className="font-medium">{group.lead.text}</span>
           <span className="text-sm text-muted-foreground">
             {countText(group.lines, 'Zeile', 'Zeilen')} · {recipesText(group)}{' '}
             {group.recipesUpTo === 1 ? 'Rezept' : 'Rezepte'} · Einheit: {unitText(group.topUnit)}
           </span>
           {!several && group.lead.hasAmount && <Hint />}
-          <span>
+          <span className="flex flex-wrap items-center gap-1">
             <SuggestionChip suggestion={group.suggestion} />
           </span>
         </div>
+        {done !== null && (
+          <span className="pt-0.5">
+            <DoneBadge done={done} />
+          </span>
+        )}
         {several && (
           <ExpandButton
             open={open}
@@ -137,17 +175,26 @@ export function TextGroupListItem({ group }: { group: IngredientGroup }) {
             label={`${group.members.length} Schreibweisen von „${group.lead.text}“`}
           />
         )}
+        {actions}
       </div>
       {several && open && (
         <div id={id}>
-          <MemberList members={group.members} />
+          <MemberList members={group.members} doneOf={doneOf} />
         </div>
       )}
     </li>
   )
 }
 
-function MemberList({ members, className }: { members: readonly IngredientGroupMember[]; className?: string }) {
+function MemberList({
+  members,
+  doneOf,
+  className,
+}: {
+  members: readonly IngredientGroupMember[]
+  doneOf: (key: string) => Done
+  className?: string
+}) {
   return (
     <ul aria-label="Schreibweisen" className={cn('flex flex-col gap-1 border-l border-divider pl-3', className)}>
       {members.map((m) => (
@@ -157,6 +204,7 @@ function MemberList({ members, className }: { members: readonly IngredientGroupM
             {' '}
             · {countText(m.lines, 'Zeile', 'Zeilen')} · {countText(m.recipes, 'Rezept', 'Rezepte')}
           </span>
+          <DoneBadge done={doneOf(m.key)} className="ml-1.5" />
           {m.hasAmount && <Hint />}
         </li>
       ))}

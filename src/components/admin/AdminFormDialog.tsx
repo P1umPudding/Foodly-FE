@@ -31,6 +31,7 @@ export function AdminFormDialog({
   onSubmit,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  local = false,
   children,
 }: {
   open: boolean
@@ -45,10 +46,12 @@ export function AdminFormDialog({
   onSubmit: () => void
   onOpenAutoFocus?: (e: Event) => void
   onCloseAutoFocus?: (e: Event) => void
+  // Changes only this device's data (the catalog draft, #708): works offline too.
+  local?: boolean
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
-  const offline = useOffline()
+  const offline = useOffline() && !local
   const offlineHintId = useId()
   const blocked = pending || offline
 

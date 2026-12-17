@@ -102,6 +102,41 @@ function isDraft(v: unknown): v is CatalogDraftV1 {
 
 // --- Edits
 
+// What linking a group to `ingredientName` does about a synonym, for the dialogs to show before the click:
+// `known` (already a spelling, `displayName` = its catalog alias or null), `inDraft` (stored before), `conflict`
+// (another entry has the spelling; nothing is stored) or `new` (stored only with `saveAlias`). Null when the target is
+// unknown or the group empty.
+export type AliasPreview =
+  | { state: 'known'; alias: string; displayName: string | null }
+  | { state: 'inDraft'; alias: string }
+  | { state: 'conflict'; alias: string; conflictWith: string }
+  | { state: 'new'; alias: string }
+
+const leadOf = (members: readonly Member[]) =>
+  [...members].sort((a, b) => b.lines - a.lines || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0))[0]
+
+const targetOf = (draft: CatalogDraftV1, ingredientName: string, catalog: readonly CatalogEntry[]) =>
+  catalog.find((e) => same(e.name, ingredientName)) ?? draft.newEntries.find((e) => same(e.name, ingredientName))
+
+export function aliasPreview(
+  draft: CatalogDraftV1,
+  members: readonly Member[],
+  ingredientName: string,
+  catalog: readonly CatalogEntry[],
+): AliasPreview | null {
+  const lead = leadOf(members)
+  const target = targetOf(draft, ingredientName, catalog)
+  if (!lead || !target) return null
+  const alias = singular(lead.core, target)
+  if (catalogForms(target).some((form) => same(form, alias)))
+    return { state: 'known', alias, displayName: target.aliases?.find((a) => same(a, alias)) ?? null }
+  const stored = draft.newAliases.find((a) => same(a.ingredient, target.name) && same(a.alias, alias))
+  if (stored) return { state: 'inDraft', alias: stored.alias }
+  const conflict = alias === '' ? null : validateName(alias, catalog, draft)
+  if (conflict) return { state: 'conflict', alias, conflictWith: conflict.conflictWith }
+  return { state: 'new', alias }
+}
+
 // Link a group's members to an entry (existing or new). A member with a leftover amount gets no link: its amount would
 // be lost (spec, „Keine Verknüpfung bei Mengenresten“). Every link carries the lead spelling's Zusatz.
 // Synonym rule (spec, „Synonyme“): is the lead's core already a spelling of the target, no new alias; the link shows an
@@ -115,21 +150,18 @@ export function linkMembers(
   ingredientName: string,
   { saveAlias, catalog }: { saveAlias: boolean; catalog: readonly CatalogEntry[] },
 ): CatalogDraftV1 {
-  const lead = [...members].sort((a, b) => b.lines - a.lines || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0))[0]
-  if (!lead) return draft
-  const target =
-    catalog.find((e) => same(e.name, ingredientName)) ?? draft.newEntries.find((e) => same(e.name, ingredientName))
-  if (!target) return draft
+  const lead = leadOf(members)
+  const target = targetOf(draft, ingredientName, catalog)
+  const preview = aliasPreview(draft, members, ingredientName, catalog)
+  if (!lead || !target || !preview) return draft
   const name = target.name
-  const core = singular(lead.core, target)
 
   let next = draft
   let displayName: string | null = null
-  const known = catalogForms(target).find((form) => same(form, core))
-  const draftAlias = draft.newAliases.find((a) => same(a.ingredient, name) && same(a.alias, core))
-  if (known) displayName = target.aliases?.find((alias) => same(alias, core)) ?? null
-  else if (draftAlias) displayName = draftAlias.alias
-  else if (saveAlias && core !== '' && validateName(core, catalog, draft) === null) {
+  if (preview.state === 'known') displayName = preview.displayName
+  else if (preview.state === 'inDraft') displayName = preview.alias
+  else if (preview.state === 'new' && saveAlias && preview.alias !== '') {
+    const core = preview.alias
     displayName = core
     const entry = draft.newEntries.find((e) => same(e.name, name))
     next = entry
