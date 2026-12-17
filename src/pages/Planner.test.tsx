@@ -14,6 +14,12 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
 }))
 
+const network = vi.hoisted(() => ({ offline: false }))
+vi.mock('../hooks/useOffline', async (original) => ({
+  ...(await original<typeof import('../hooks/useOffline')>()),
+  useOffline: () => network.offline,
+}))
+
 const wg: Group = { id: 4, name: 'WG', owner: 1, members: [2] }
 const family: Group = { id: 5, name: 'Familie', owner: 2, members: [1] }
 
@@ -75,6 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  network.offline = false
 })
 
 describe('Planner', () => {
@@ -373,5 +380,63 @@ describe('Planner', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(list).toHaveBeenCalledTimes(1)
+  })
+})
+
+// „Woche kopieren …“ (#670): the dialog itself has its own tests (CopyWeekDialog, Planner.copy.mock).
+describe('Planner · Woche kopieren', () => {
+  // Radix opens the menu on keyDown, not on click.
+  const openMenu = async () => {
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    return within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Woche kopieren …' })
+  }
+
+  it('sits under the week head’s ⋯, not in the month', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    renderPage('/planner?view=month&date=2026-12-16')
+    await screen.findByTestId('month-grid')
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Woche' }))
+    const menuTrigger = await screen.findByRole('button', { name: 'Weitere Aktionen' })
+    fireEvent.click(await openMenu())
+    const dialog = within(await screen.findByRole('dialog', { name: 'Woche kopieren' }))
+    // „Alle“ copies the own plan by default.
+    expect(dialog.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Its menu entry is gone: focus goes back to ⋯.
+    await waitFor(() => expect(document.activeElement).toBe(menuTrigger))
+  })
+
+  it('reports the copy and „Ansehen“ goes to the target week', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [week[2]], skipped: 0 })
+    const success = vi.spyOn(toast, 'success')
+    renderPage('/planner?plan=4')
+    fireEvent.click(await openMenu())
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Kopieren' }))
+    await waitFor(() => expect(success).toHaveBeenCalled())
+    const [text, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
+    expect(text).toBe('1 Eintrag kopiert')
+    expect(options.action.label).toBe('Ansehen')
+    act(() => options.action.onClick())
+    expect(search()).toBe('?view=week&date=2026-12-21&plan=4')
+  })
+
+  it('is disabled offline, with the hint', async () => {
+    network.offline = true
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    renderPage()
+    const item = await openMenu()
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Kopieren ist offline nicht möglich.',
+    )
+    fireEvent.click(item)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
