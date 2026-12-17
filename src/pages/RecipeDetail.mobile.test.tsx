@@ -106,6 +106,17 @@ describe('RecipeDetail on phones (#301)', () => {
     expect(classesOf(toggles.parentElement!)).toContain('phone:flex-nowrap')
   })
 
+  // #719: the row never widens the page; a long size text truncates beside „Kochen“ (the head grid's column is
+  // minmax(0, 1fr), RecipeDetail.head.test.tsx).
+  it('truncates a long size text and keeps „Kochen“ whole', async () => {
+    await renderDetail({ ...OWNER, sizeNumber: null, sizeText: '26 cm Springform für einen sehr hohen Kuchen' })
+    const text = screen.getByText(/26 cm Springform/).closest('.truncate')!
+    expect(classesOf(text)).toEqual(expect.arrayContaining(['truncate', 'min-w-0', 'phone:max-w-none']))
+    const stepper = screen.getByRole('button', { name: 'Weniger' }).parentElement!
+    expect(classesOf(stepper)).toEqual(expect.arrayContaining(['min-w-0', 'phone:flex-1', 'phone:basis-0']))
+    expect(classesOf(screen.getByRole('link', { name: /Kochen/ }))).toContain('shrink-0')
+  })
+
   it.each([
     ['owner', OWNER],
     ['editor', EDITOR],
@@ -279,6 +290,17 @@ describe('RecipeDetail on phones (#301)', () => {
 })
 
 describe('RecipeDetail on desktop (#301: unchanged)', () => {
+  // #719: the row never widens the page; a long size text truncates beside „Kochen“ (the head grid's column is
+  // minmax(0, 1fr), RecipeDetail.head.test.tsx).
+  it('truncates a long size text and keeps „Kochen“ whole', async () => {
+    await renderDetail({ ...OWNER, sizeNumber: null, sizeText: '26 cm Springform für einen sehr hohen Kuchen' })
+    const text = screen.getByText(/26 cm Springform/).closest('.truncate')!
+    expect(classesOf(text)).toEqual(expect.arrayContaining(['truncate', 'min-w-0', 'phone:max-w-none']))
+    const stepper = screen.getByRole('button', { name: 'Weniger' }).parentElement!
+    expect(classesOf(stepper)).toEqual(expect.arrayContaining(['min-w-0', 'phone:flex-1', 'phone:basis-0']))
+    expect(classesOf(screen.getByRole('link', { name: /Kochen/ }))).toContain('shrink-0')
+  })
+
   it.each([
     ['owner', OWNER],
     ['editor', EDITOR],

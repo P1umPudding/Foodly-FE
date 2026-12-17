@@ -107,8 +107,8 @@ describe('RecipeDetail head layout', () => {
     await heading()
 
     const classes = classesOf(header())
-    expect(classes).toEqual(expect.arrayContaining(['grid', 'min-[1100px]:grid-cols-2']))
-    expect(classes.some((c) => c.startsWith('grid-cols-'))).toBe(false)
+    // grid-cols-1 (minmax(0, 1fr)), not an implicit auto column: a long size text can't widen the page (#719).
+    expect(classes).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'min-[1100px]:grid-cols-2']))
 
     fireEvent.click(screen.getByRole('button', { name: 'Foto groß ansehen' }))
     const dialog = await screen.findByRole('dialog')
