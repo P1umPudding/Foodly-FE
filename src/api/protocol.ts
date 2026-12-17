@@ -357,7 +357,7 @@ export type AdminIngredientText = {
   lines: number
   // distinct recipes among those lines
   recipes: number
-  // the three most used units by lines; `null` is "no unit"
+  // the three most used units by lines, normalised like `normalizeUnit`; `null` is "no unit"
   units: { unit: string | null; lines: number }[]
 }
 

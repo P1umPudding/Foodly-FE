@@ -176,12 +176,12 @@ describe('Admin ingredients', () => {
     await rows('Personen')
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Zutaten' }), { button: 0 })
-    expect(await screen.findByText('1 Freitexte geladen.')).toBeTruthy()
+    expect(await screen.findByText('Freitexte: 1')).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients')
     expect(screen.getByRole('radio', { name: 'Freitexte' }).getAttribute('aria-checked')).toBe('true')
 
     fireEvent.click(screen.getByRole('radio', { name: 'Gemappt' }))
-    expect(await screen.findByText('1 Zutaten geladen.')).toBeTruthy()
+    expect(await screen.findByText('Verknüpfte Zutaten: 1')).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients&view=mapped')
     expect(textsSpy).toHaveBeenCalledTimes(1)
     expect(usageSpy).toHaveBeenCalledTimes(1)

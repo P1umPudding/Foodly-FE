@@ -1,6 +1,7 @@
 // The mock's admin routes follow Backend #602 (#603): user 1 is the admin, lists page by 20, the rules answer 422/409.
 import { describe, expect, it } from 'vitest'
 import { CURRENT_USER_ID, mockRequest } from './index'
+import { normalizeUnit } from '../glossary/units'
 import type {
   AdminGroup,
   AdminIngredientText,
@@ -77,6 +78,8 @@ describe('mock admin', () => {
     expect(sqlKey(' Salz und  Pfeffer ')).toBe('salz und pfeffer')
     expect(new Set(texts.map((t) => t.key)).size).toBe(texts.length)
     expect(texts.every((t) => t.units.length <= 3 && t.recipes <= t.lines)).toBe(true)
+    // Units come normalised like normalizeUnit (spec, „Wire-Typen“).
+    for (const { unit } of texts.flatMap((t) => t.units)) if (unit !== null) expect(unit).toBe(normalizeUnit(unit))
   })
 
   it('serves the use of catalog entries the mock catalog has', async () => {

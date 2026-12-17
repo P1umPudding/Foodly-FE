@@ -81,7 +81,7 @@ function ViewContent({ view }: { view: IngredientsView }) {
         <EmptyState
           icon={Hourglass}
           title="Kommt bald"
-          description={view === 'texts' ? `${data.length} Freitexte geladen.` : `${data.length} Zutaten geladen.`}
+          description={`${view === 'texts' ? 'Freitexte' : 'Verknüpfte Zutaten'}: ${data.length}`}
         />
       )}
     </div>

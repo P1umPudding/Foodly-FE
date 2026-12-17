@@ -6,7 +6,7 @@
     "recipes": 11,
     "units": [
       {
-        "unit": "Stück",
+        "unit": "stück",
         "lines": 9
       },
       {
@@ -22,7 +22,7 @@
     "recipes": 6,
     "units": [
       {
-        "unit": "Stück",
+        "unit": "stück",
         "lines": 6
       }
     ]
@@ -46,7 +46,7 @@
     "recipes": 2,
     "units": [
       {
-        "unit": "Stück",
+        "unit": "stück",
         "lines": 2
       }
     ]
@@ -70,7 +70,7 @@
     "recipes": 2,
     "units": [
       {
-        "unit": "Stück",
+        "unit": "stück",
         "lines": 3
       }
     ]
@@ -82,7 +82,7 @@
     "recipes": 5,
     "units": [
       {
-        "unit": "Zehe",
+        "unit": "zehe",
         "lines": 5
       }
     ]
@@ -106,7 +106,7 @@
     "recipes": 1,
     "units": [
       {
-        "unit": "Zehe",
+        "unit": "zehe",
         "lines": 1
       }
     ]
@@ -130,7 +130,7 @@
     "recipes": 4,
     "units": [
       {
-        "unit": "EL",
+        "unit": "el",
         "lines": 3
       },
       {
@@ -146,7 +146,7 @@
     "recipes": 3,
     "units": [
       {
-        "unit": "EL",
+        "unit": "el",
         "lines": 4
       }
     ]
@@ -158,7 +158,7 @@
     "recipes": 2,
     "units": [
       {
-        "unit": "EL",
+        "unit": "el",
         "lines": 2
       }
     ]
@@ -174,7 +174,7 @@
         "lines": 4
       },
       {
-        "unit": "Dose",
+        "unit": "dose",
         "lines": 2
       }
     ]
@@ -186,7 +186,7 @@
     "recipes": 3,
     "units": [
       {
-        "unit": "Dose",
+        "unit": "dose",
         "lines": 3
       }
     ]
@@ -210,11 +210,11 @@
     "recipes": 5,
     "units": [
       {
-        "unit": "EL",
+        "unit": "el",
         "lines": 3
       },
       {
-        "unit": "Bund",
+        "unit": "bund",
         "lines": 2
       }
     ]
@@ -226,7 +226,7 @@
     "recipes": 4,
     "units": [
       {
-        "unit": "Bund",
+        "unit": "bund",
         "lines": 4
       }
     ]
@@ -262,7 +262,7 @@
     "recipes": 2,
     "units": [
       {
-        "unit": "Stück",
+        "unit": "stück",
         "lines": 2
       }
     ]
