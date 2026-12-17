@@ -1,6 +1,6 @@
 # Changelog
 
-Release-Ablauf und Versionsschema: `docs/decisions/0008-releases.md`, `docs/deployment.md` Abschnitt 6.
+Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
 ## 0.5.0 — 17.12.2026
 
