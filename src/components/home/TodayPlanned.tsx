@@ -113,7 +113,7 @@ function TodayCard({ entry, groupName }: { entry: MealPlanEntry; groupName: stri
               aria-hidden
               className="absolute inset-x-0 bottom-0 line-clamp-2 bg-linear-to-t from-black/70 to-transparent px-4 pt-8 pb-3 text-lg font-bold tracking-[-0.015em] break-words text-white phone:hidden"
             >
-              {name}
+              <TagText value={name} size="lg" />
             </span>
           </>
         ) : (
