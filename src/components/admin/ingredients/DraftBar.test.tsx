@@ -45,12 +45,18 @@ const view = () =>
 // hidden: the bar is aria-hidden behind an open dialog, and its counts still change there.
 const bar = () => screen.findByRole('region', { name: 'Änderungsliste', hidden: true })
 
+// jsdom has neither; defined once so the download test can spy on them.
+URL.createObjectURL ??= () => ''
+URL.revokeObjectURL ??= () => {}
+
 beforeEach(() => {
   setViewport(1200)
   vi.spyOn(foodly.admin, 'ingredientTexts').mockResolvedValue(texts)
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.mocked(toast).mockClear()
+  vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
   vi.restoreAllMocks()
   localStorage.clear()
@@ -82,7 +88,7 @@ describe('Änderungsliste', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Änderungsliste' })
     expect(within(dialog).getByText(/Katalog-Änderungsliste umsetzen/)).toBeTruthy()
     const items = (name: string) =>
-      within(within(dialog).getByRole('region', { name }))
+      within(within(dialog).getByRole('list', { name: new RegExp(`^${name}`) }))
         .getAllByRole('listitem')
         .map((li) => li.textContent)
     expect(items('Neue Einträge')).toEqual(['Tahin · Gewürze'])
@@ -106,13 +112,13 @@ describe('Änderungsliste', () => {
   it('„Kopieren“ writes the JSON, „Herunterladen“ saves it with the date', async () => {
     seed(DRAFT)
     const writeText = vi.fn(() => Promise.resolve())
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     let blob: Blob | null = null
-    URL.createObjectURL = vi.fn((b: Blob) => {
-      blob = b
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blob = b as Blob
       return 'blob:draft'
     })
-    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     let anchor: HTMLAnchorElement | null = null
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       anchor = this
@@ -128,6 +134,57 @@ describe('Änderungsliste', () => {
     expect(anchor!.href).toBe('blob:draft')
     expect(await blob!.text()).toBe(toJson(DRAFT))
     expect(downloadName(new Date(2026, 11, 7))).toBe('foodly-katalog-aenderungen-2026-12-07.json')
+  })
+
+  it('says so when copying fails', async () => {
+    seed(DRAFT)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('denied')) } })
+    view()
+    fireEvent.click(within(await bar()).getByRole('button', { name: 'Kopieren' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Kopieren hat nicht geklappt', {
+        description: '„Herunterladen“ geht immer.',
+      }),
+    )
+  })
+
+  it('offers no download in the app shell, whose web view runs none', async () => {
+    seed(DRAFT)
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' })
+    view()
+    expect(within(await bar()).queryByRole('button', { name: 'Herunterladen' })).toBeNull()
+    expect(within(await bar()).getByRole('button', { name: 'Kopieren' })).toBeTruthy()
+  })
+
+  it('emptied in „Ansehen“, the focus goes to the switch when the dialog closes', async () => {
+    seed({ ...emptyDraft(), ignored: ['salz und pfeffer'] })
+    view()
+    fireEvent.click(within(await bar()).getByRole('button', { name: 'Ansehen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Änderungsliste' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '„Salz und Pfeffer“ entfernen' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Schließen' })))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Erledigte ausblenden' })),
+    )
+  })
+
+  it('stays when every text is linked, and „Verwerfen“ leaves the focus on the empty state', async () => {
+    vi.spyOn(foodly.admin, 'ingredientTexts').mockResolvedValue([])
+    seed(DRAFT)
+    view()
+    // The links and the ignored text are gone with their keys; the new entry and synonyms wait for „Verwerfen“.
+    expect((await bar()).textContent).toContain('1 neuer Eintrag, 2 Synonyme, 0 Zeilen')
+    fireEvent.click(within(await bar()).getByRole('button', { name: 'Verwerfen' }))
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Änderungsliste verwerfen?' })).getByRole('button', {
+        name: 'Verwerfen',
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Änderungsliste' })).toBeNull())
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toContain('Keine Freitext-Zutaten – alles ist verknüpft.'),
+    )
   })
 
   it('„Verwerfen“ empties the list after confirming, and the bar goes', async () => {

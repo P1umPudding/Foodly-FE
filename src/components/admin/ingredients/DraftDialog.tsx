@@ -1,11 +1,12 @@
 // „Ansehen“ of the change list (#710, spec „Screens und Zustände“): the draft in plain words, grouped like the JSON,
 // every point removable. Removing goes through `removeItem`, which takes along what depends on it (an entry's
 // synonyms and links).
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { X } from 'lucide-react'
-import { Button } from '@postxl/ui-components'
+import { Button, cn } from '@postxl/ui-components'
 import { removeItem, type CatalogDraftV1, type DraftItem } from '../../../admin/catalogDraft'
 import { INGREDIENT_CATEGORY_LABELS } from '../../../admin/ingredientCategories'
+import { useIsDesktop } from '../../../hooks/useIsDesktop'
 import { AdminFormDialog } from '../AdminFormDialog'
 
 type Point = { id: string; item: DraftItem; text: string }
@@ -16,11 +17,12 @@ export const DRAFT_HELP =
 export function draftSections(
   draft: CatalogDraftV1,
   texts: readonly { key: string; text: string }[],
-): { title: string; points: Point[] }[] {
+): { key: DraftItem['kind']; title: string; points: Point[] }[] {
   const textOf = new Map(texts.map((t) => [t.key, t.text]))
   const shown = (key: string) => `„${textOf.get(key) ?? key}“`
   return [
     {
+      key: 'entry',
       title: 'Neue Einträge',
       points: draft.newEntries.map((e) => ({
         id: `entry:${e.name}`,
@@ -32,6 +34,7 @@ export function draftSections(
     },
     {
       // A new entry's synonyms count here too, as in the bar.
+      key: 'alias',
       title: 'Neue Synonyme',
       points: [
         ...draft.newEntries.flatMap((e) => e.aliases.map((alias) => ({ ingredient: e.name, alias }))),
@@ -43,6 +46,7 @@ export function draftSections(
       })),
     },
     {
+      key: 'link',
       title: 'Verknüpfungen',
       points: draft.links.map((l) => ({
         id: `link:${l.key}`,
@@ -51,6 +55,7 @@ export function draftSections(
       })),
     },
     {
+      key: 'ignored',
       title: 'Ignoriert',
       points: draft.ignored.map((key) => ({ id: `ignored:${key}`, item: { kind: 'ignored', key }, text: shown(key) })),
     },
@@ -60,12 +65,14 @@ export function draftSections(
 export function DraftDialog({
   open,
   onClose,
+  onCloseAutoFocus,
   draft,
   texts,
   onChange,
 }: {
   open: boolean
   onClose: () => void
+  onCloseAutoFocus: (e: Event) => void
   draft: CatalogDraftV1
   texts: readonly { key: string; text: string }[]
   onChange: (next: CatalogDraftV1) => void
@@ -73,6 +80,8 @@ export function DraftDialog({
   const sections = draftSections(draft, texts)
   const points = sections.flatMap((s) => s.points)
   const list = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const isDesktop = useIsDesktop()
 
   const remove = (point: Point) => {
     // The focus goes on to the next point (or the one before); the removed one's button is gone.
@@ -94,6 +103,7 @@ export function DraftDialog({
     <AdminFormDialog
       open={open}
       onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
       title="Änderungsliste"
       description="Die Punkte der Änderungsliste, jeder lässt sich entfernen."
       submitLabel={null}
@@ -102,17 +112,18 @@ export function DraftDialog({
       local
       onSubmit={() => {}}
     >
-      <div ref={list} className="flex flex-col gap-4">
+      {/* The desktop dialog doesn't scroll by itself (the phone sheet does): a long list scrolls here. */}
+      <div ref={list} className={cn('flex flex-col gap-4', isDesktop && 'max-h-[60dvh] overflow-y-auto pr-1')}>
         <p className="text-sm text-muted-foreground">{DRAFT_HELP}</p>
         {points.length === 0 && <p className="text-sm">Die Liste ist leer.</p>}
         {sections
           .filter((s) => s.points.length > 0)
           .map((s) => (
-            <section key={s.title} aria-label={s.title} className="flex flex-col gap-1">
-              <h3 className="text-sm font-medium">
+            <div key={s.key} className="flex flex-col gap-1">
+              <h3 id={`${id}-${s.key}`} className="text-sm font-medium">
                 {s.title} ({s.points.length})
               </h3>
-              <ul className="flex flex-col">
+              <ul aria-labelledby={`${id}-${s.key}`} className="flex flex-col">
                 {s.points.map((p) => (
                   <li key={p.id} className="flex items-center gap-2 text-sm">
                     <span className="min-w-0 flex-1 break-words">{p.text}</span>
@@ -130,7 +141,7 @@ export function DraftDialog({
                   </li>
                 ))}
               </ul>
-            </section>
+            </div>
           ))}
       </div>
     </AdminFormDialog>

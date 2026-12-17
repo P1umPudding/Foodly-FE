@@ -103,6 +103,7 @@ export function TextsView() {
     )
   }, [texts])
   const hideDoneRef = useRef<HTMLButtonElement>(null)
+  const emptyRef = useRef<HTMLDivElement>(null)
   // After an action: say what happened (the row may vanish, „Erledigte ausblenden“), and give the focus a place when
   // the row's ⋯ is gone.
   const change = (group: IngredientGroup, edit: (d: CatalogDraftV1) => CatalogDraftV1, done: string) => {
@@ -212,14 +213,22 @@ export function TextsView() {
       />
     )
   const bar = (
-    <DraftBar draft={draft} texts={texts ?? []} onChange={store} onDiscarded={() => hideDoneRef.current?.focus()} />
+    <DraftBar
+      draft={draft}
+      texts={texts ?? []}
+      onChange={store}
+      onDiscarded={() => (hideDoneRef.current ?? emptyRef.current)?.focus()}
+    />
   )
   // The bar stays when nothing is left to do: after a deploy the draft still waits for „Verwerfen“ (spec, Flow C).
   if (groups.length === 0)
     return (
       <div className="flex flex-col gap-3">
         {bar}
-        <EmptyState icon={Carrot} title="Keine Freitext-Zutaten – alles ist verknüpft." />
+        {/* Focusable for after „Verwerfen“, when the bar was the last thing to focus here. */}
+        <div ref={emptyRef} tabIndex={-1} className="outline-none">
+          <EmptyState icon={Carrot} title="Keine Freitext-Zutaten – alles ist verknüpft." />
+        </div>
       </div>
     )
 
