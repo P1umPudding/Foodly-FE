@@ -7,14 +7,54 @@ import { setViewport } from '../../test/viewport'
 const classesOf = (el: HTMLElement) => el.className.split(/\s+/)
 
 describe('RecipeHero', () => {
-  it('is a 4:3 button that opens the lightbox', () => {
+  it('opens the lightbox on click', () => {
     const onOpen = vi.fn()
     render(<RecipeHero image={ref(1)} alt="Rezept" onOpen={onOpen} />)
 
-    const hero = screen.getByRole('button', { name: 'Foto groß ansehen' })
-    expect(classesOf(hero)).toContain('aspect-[4/3]')
-    fireEvent.click(hero)
+    fireEvent.click(screen.getByRole('button', { name: 'Foto groß ansehen' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('never crops: natural aspect ratio, at most 3/4 of the slot width high, backdrop only on the image', () => {
+    render(<RecipeHero image={ref(1)} alt="Rezept" onOpen={() => {}} className="max-w-[640px]" />)
+
+    const img = screen.getByRole('img', { name: 'Rezept' })
+    expect(classesOf(img)).toEqual(
+      expect.arrayContaining(['max-w-full', 'max-h-[75cqw]', 'w-auto', 'h-auto', 'rounded-lg', 'bg-foreground/5']),
+    )
+    expect(classesOf(img)).not.toContain('object-cover')
+
+    const button = screen.getByRole('button', { name: 'Foto groß ansehen' })
+    expect(classesOf(button)).toEqual(expect.arrayContaining(['w-fit', 'mx-auto']))
+    const slot = button.parentElement!
+    expect(classesOf(slot)).toEqual(expect.arrayContaining(['@container', 'max-w-[640px]']))
+    for (const el of [button, slot]) {
+      expect(classesOf(el)).not.toContain('aspect-[4/3]')
+      expect(classesOf(el)).not.toContain('bg-foreground/5')
+    }
+  })
+
+  it('shows the 4:3 placeholder until the image has loaded, then the image', () => {
+    render(<RecipeHero image={ref(1)} alt="Rezept" onOpen={() => {}} />)
+
+    const img = screen.getByRole('img', { name: 'Rezept' })
+    const placeholder = screen.getByTestId('hero-placeholder')
+    expect(classesOf(placeholder)).toContain('aspect-[4/3]')
+    expect(img.hasAttribute('data-loaded')).toBe(false)
+    expect(classesOf(img)).toEqual(expect.arrayContaining(['absolute', 'opacity-0']))
+
+    fireEvent.load(img)
+    expect(screen.queryByTestId('hero-placeholder')).toBeNull()
+    expect(img.hasAttribute('data-loaded')).toBe(true)
+    expect(classesOf(img)).toEqual(expect.arrayContaining(['data-loaded:static', 'data-loaded:opacity-100']))
+  })
+
+  it('shows the 4:3 fallback, not the placeholder, when the image fails', () => {
+    render(<RecipeHero image={ref(1)} alt="Rezept" onOpen={() => {}} />)
+
+    fireEvent.error(screen.getByRole('img', { name: 'Rezept' }))
+    expect(screen.queryByTestId('hero-placeholder')).toBeNull()
+    expect(classesOf(screen.getByTestId('image-fallback'))).toContain('aspect-[4/3]')
   })
 })
 
