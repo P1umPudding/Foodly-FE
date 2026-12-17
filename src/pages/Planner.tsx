@@ -1,15 +1,21 @@
 // „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plan in the FE. The week is a 7 × 3
 // grid on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
 // URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
-import type { Meal, MealPlanEntry } from '../api/protocol'
+import type { Meal, MealPlanCopyResult, MealPlanEntry } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { Button, toast } from '@postxl/ui-components'
 import { DemoHint } from '../components/DemoHint'
-import { ENTRY_GONE, PlanEntryDialog, type PlanEntryTarget } from '../components/planner/PlanEntryDialog'
+import {
+  ENTRY_GONE,
+  PlanEntryDialog,
+  type PlanEntryTarget,
+  type PlanTarget,
+} from '../components/planner/PlanEntryDialog'
+import { CopyWeekDialog } from '../components/planner/CopyWeekDialog'
 import { DayMeals } from '../components/planner/DayMeals'
 import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanFilter } from '../components/planner/PlanFilter'
@@ -20,6 +26,7 @@ import { WeekGrid } from '../components/planner/WeekGrid'
 import { WeekList } from '../components/planner/WeekList'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { useIsDesktop } from '../hooks/useIsDesktop'
+import { useOffline } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
 import { userErrorText } from '../lib/errorMessage'
 import {
@@ -87,20 +94,57 @@ export function Planner() {
     openDialog({ preset: { date, meal, plan: plan === 'all' ? 'me' : plan } })
   const openEdit = (entry: MealPlanEntry) => openDialog({ entry })
   // Radix returns focus to the entry's button, which the reload then removes after a delete or a move out of the cell:
-  // focus would fall to the page, so it goes to the shown period instead.
+  // focus would fall to the page, so it goes to the shown period instead. After a copy it is the week's ⋯, which the
+  // reload disables for a moment.
   const periodRef = useRef<HTMLElement>(null)
-  const refocus = useRef(false)
+  const refocus = useRef<RefObject<HTMLElement | null> | null>(null)
   const closeDialog = (message?: () => void) => {
     setDialog(null)
-    refocus.current = true
+    refocus.current = periodRef
     reload()
     message?.()
   }
   useEffect(() => {
-    if (!refocus.current) return
-    refocus.current = false
-    if (!document.activeElement || document.activeElement === document.body) periodRef.current?.focus()
+    const target = refocus.current
+    if (!target || !entries.data) return
+    refocus.current = null
+    if (!document.activeElement || document.activeElement === document.body) target.current?.focus()
   }, [entries.data])
+
+  // „Woche kopieren …“ (#670) from the week head's ⋯; the menu's trigger takes focus back when the dialog closes.
+  const offline = useOffline()
+  const weekMenuRef = useRef<HTMLButtonElement>(null)
+  // The week as it was when the dialog opened; Back or any other change of the shown period closes the dialog.
+  const [copying, setCopying] = useState<{ key: number; weekStart: Date; entries: MealPlanEntry[] } | null>(null)
+  const shownPeriod = `${view}/${localISODate(range.from)}`
+  useEffect(() => {
+    setCopying(null)
+  }, [shownPeriod])
+  const openCopy = () => {
+    if (entries.data) {
+      const data = entries.data
+      setCopying((c) => ({ key: (c?.key ?? 0) + 1, weekStart: range.from, entries: data }))
+    }
+  }
+  const onCopied = ({ data, skipped }: MealPlanCopyResult, targetFrom: Date, copiedPlan: PlanTarget) => {
+    setCopying(null)
+    refocus.current = weekMenuRef
+    reload()
+    const copied = data.length === 1 ? '1 Eintrag kopiert' : `${data.length} Einträge kopiert`
+    const skippedText = skipped > 0 ? `, ${skipped} übersprungen (für die Gruppe nicht sichtbar)` : ''
+    toast.success(`${copied}${skippedText}`, {
+      // The toast outlives this render: the target week is built from the URL as it is when „Ansehen“ is tapped.
+      // A filter on another plan would hide the copies, so it switches to the copied plan („Alle“ shows them anyway).
+      action: {
+        label: 'Ansehen',
+        onClick: () =>
+          setParams((p) => {
+            const s = parsePlannerState(p, todayDate)
+            return plannerSearch({ ...s, view: 'week', date: targetFrom, plan: s.plan === 'all' ? 'all' : copiedPlan })
+          }),
+      },
+    })
+  }
 
   const shown = entries.data ? filterEntries(entries.data, plan) : []
   const days = groupByDayAndMeal(shown, range.from, range.to)
@@ -120,6 +164,10 @@ export function Planner() {
           onToday={() => go({ date: todayDate }, view === 'month' && sameMonth(todayDate, state.date))}
           onPrevious={() => step(-1)}
           onNext={() => step(1)}
+          // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
+          weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
+          offline={offline}
+          menuRef={weekMenuRef}
         />
         <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
         <DemoHint feature="mealPlan" />
@@ -210,6 +258,19 @@ export function Planner() {
           }
           onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}
           onGone={() => closeDialog(() => toast.error(ENTRY_GONE))}
+        />
+      )}
+      {copying && (
+        <CopyWeekDialog
+          key={copying.key}
+          open
+          weekStart={copying.weekStart}
+          entries={copying.entries}
+          groups={groups.data ?? []}
+          plan={plan === 'all' ? 'me' : plan}
+          returnFocusTo={weekMenuRef}
+          onClose={() => setCopying(null)}
+          onCopied={onCopied}
         />
       )}
     </Page>
