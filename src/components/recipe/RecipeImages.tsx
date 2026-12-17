@@ -10,8 +10,8 @@ const BACKDROP = 'bg-foreground/5 dark:bg-muted'
 
 // The detail head's main image, never cropped: its own aspect ratio, at most its natural size, at most 3/4 of the
 // slot's width high (a 4:3 landscape fills the slot), centred. The backdrop sits on the <img>, so a transparent PNG
-// shows it exactly in the image's size. Until it has loaded, the slot keeps the 4:3 skeleton; `cqw` sizes it (and the
-// fallback) by the slot, since a percentage inside the fit-content button would resolve against nothing.
+// shows it exactly in the image's size. Until it has loaded, the slot keeps the 4:3 skeleton. Skeleton and fallback
+// are sized in `cqw`: a percentage inside the fit-content button would be cyclic.
 // Opens the lightbox at the first image.
 export function RecipeHero({
   image,

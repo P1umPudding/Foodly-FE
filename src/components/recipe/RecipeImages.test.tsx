@@ -49,6 +49,17 @@ describe('RecipeHero', () => {
     expect(classesOf(img)).toEqual(expect.arrayContaining(['data-loaded:static', 'data-loaded:opacity-100']))
   })
 
+  it('shows an image from the browser cache right away, without the placeholder', () => {
+    const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    const natural = vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(481)
+    render(<RecipeHero image={ref(1)} alt="Rezept" onOpen={() => {}} />)
+
+    expect(screen.queryByTestId('hero-placeholder')).toBeNull()
+    expect(screen.getByRole('img', { name: 'Rezept' }).hasAttribute('data-loaded')).toBe(true)
+    complete.mockRestore()
+    natural.mockRestore()
+  })
+
   it('shows the 4:3 fallback, not the placeholder, when the image fails', () => {
     render(<RecipeHero image={ref(1)} alt="Rezept" onOpen={() => {}} />)
 

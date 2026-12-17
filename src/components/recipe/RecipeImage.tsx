@@ -1,4 +1,4 @@
-import { forwardRef, useState, type ReactNode } from 'react'
+import { forwardRef, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ImageOff } from 'lucide-react'
 import { cn } from '@postxl/ui-components'
 import type { ImageRef } from '../../api/protocol'
@@ -27,12 +27,26 @@ export const RecipeImage = forwardRef<
   // Per src, so a switch to another image shows the placeholder again until that one has loaded.
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
   const loaded = loadedSrc === src
+  // An image already in the browser cache is complete before paint, so it shows without a skeleton frame or fade.
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  useLayoutEffect(() => {
+    const img = imgRef.current
+    if (img?.complete && img.naturalWidth > 0) setLoadedSrc(src)
+  }, [src])
+  const setRefs = useCallback(
+    (img: HTMLImageElement | null) => {
+      imgRef.current = img
+      if (typeof ref === 'function') ref(img)
+      else if (ref) ref.current = img
+    },
+    [ref],
+  )
 
   if (!failed) {
     return (
       <>
         <img
-          ref={ref}
+          ref={setRefs}
           src={src}
           alt={alt}
           data-loaded={loaded || undefined}
