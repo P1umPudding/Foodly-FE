@@ -73,8 +73,18 @@ const PREPARATION = new RegExp(
 )
 
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim()
-const tidy = (s: string) => collapse(s).replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '')
+// Brackets left without their partner („Zwiebel rot)“) go with the punctuation at the ends.
+const tidy = (s: string) =>
+  collapse(s.replace(/[()]/g, (b, i: number, all: string) => (pairedBracket(all, i) ? b : ' '))).replace(
+    /^[\s,.;:-]+|[\s,.;:-]+$/g,
+    '',
+  )
 const length = (s: string) => [...s].length
+
+// Whether the bracket at `index` has its partner: a „(“ a later „)“, a „)“ an earlier „(“.
+function pairedBracket(s: string, index: number): boolean {
+  return s[index] === '(' ? s.indexOf(')', index) > index : s.lastIndexOf('(', index) >= 0
+}
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 // The distance and trigram thresholds of the spec: ≤ 2 edits from 5 characters on, ≤ 1 below, or trigrams ≥ 0.5.
@@ -228,7 +238,8 @@ export function groupIngredientTexts(
     return { member, match: p.match, coreKey: p.core.toLowerCase(), units: t.units }
   })
 
-  // Union-find over the sorted members: the same core, the same catalog entry, or (both without one) similar cores.
+  // Union-find over the sorted members: the same core, or the same catalog entry. An empty core (only a Zusatz or
+  // an amount) stays on its own.
   const parent = parsed.map((_, i) => i)
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
   const union = (i: number, j: number) => {
@@ -239,12 +250,23 @@ export function groupIngredientTexts(
     for (let j = i + 1; j < parsed.length; j++) {
       const a = parsed[i]
       const b = parsed[j]
-      if (a.coreKey === b.coreKey) union(i, j)
-      else if (a.match && b.match) {
-        if (a.match.id === b.match.id) union(i, j)
-      } else if (!a.match && !b.match && a.coreKey !== '' && b.coreKey !== '' && similar(a.coreKey, b.coreKey))
-        union(i, j)
+      if (a.coreKey !== '' && a.coreKey === b.coreKey) union(i, j)
+      else if (a.match && b.match && a.match.id === b.match.id) union(i, j)
     }
+  }
+  // Cores without a catalog entry join the first similar anchor, the most used core first, instead of every similar
+  // pair: pairwise merging chains unrelated words („Lachs“ ~ „Lauch“ ~ „Rauch“ ~ „Bauch“) into one group.
+  const unmatched = new Map<string, { lines: number; first: number }>()
+  parsed.forEach((p, i) => {
+    if (p.match || p.coreKey === '') return
+    const seen = unmatched.get(p.coreKey)
+    unmatched.set(p.coreKey, { lines: (seen?.lines ?? 0) + p.member.lines, first: seen?.first ?? i })
+  })
+  const anchors: { core: string; first: number }[] = []
+  for (const [core, { first }] of [...unmatched].sort(([a, x], [b, y]) => y.lines - x.lines || byText(a, b))) {
+    const anchor = anchors.find((candidate) => similar(candidate.core, core))
+    if (anchor) union(anchor.first, first)
+    else anchors.push({ core, first })
   }
 
   const byRoot = new Map<number, typeof parsed>()

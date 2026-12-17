@@ -127,6 +127,21 @@ describe('groupIngredientTexts: groups', () => {
     expect(g.suggestion).toEqual({ kind: 'new', name: 'Kichererbse', plural: 'Kichererbsen' })
   })
 
+  it('does not chain unrelated words through similar neighbours', () => {
+    const groups = group(text('Lachs', 4), text('Lauch', 3), text('Rauch', 2), text('Bauch', 1))
+    // Each joins the first similar anchor, the most used first: Lachs takes Lauch; Rauch (not near Lachs) and Bauch
+    // start or join their own.
+    expect(groups.map((g) => g.members.map((m) => m.text))).toEqual([
+      ['Lachs', 'Lauch'],
+      ['Rauch', 'Bauch'],
+    ])
+  })
+
+  it('keeps texts without a core apart and drops a stray bracket', () => {
+    expect(group(text('500 g'), text('(optional)'))).toHaveLength(2)
+    expect(only(text('Zwiebel rot)'))).toMatchObject({ core: 'Zwiebel', suffix: 'rot' })
+  })
+
   it('orders groups by recipes, then lines; ties alphabetically by lead', () => {
     const groups = group(text('Tahini', 2, 1), text('Zwiebeln', 1, 3), text('Agavendicksaft', 2, 1))
     expect(groups.map((g) => g.lead.text)).toEqual(['Zwiebeln', 'Agavendicksaft', 'Tahini'])
