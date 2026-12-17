@@ -1,7 +1,7 @@
 // The phone week (spec, designer 16.12.): one section per day with a sticky day head, the three meals below. Opening
 // a week that contains today scrolls to today.
 import { useEffect, useRef } from 'react'
-import type { Group, Meal } from '../../api/protocol'
+import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
 import type { PlanDay } from '../../planner/grouping'
 import { DayMeals } from './DayMeals'
@@ -11,11 +11,13 @@ export function WeekList({
   today,
   groups,
   onAdd,
+  onEdit,
 }: {
   days: PlanDay[]
   today: string
   groups: Group[]
   onAdd: (date: Date, meal: Meal) => void
+  onEdit: (entry: MealPlanEntry) => void
 }) {
   const todayRef = useRef<HTMLElement>(null)
   const weekKey = days[0]?.iso
@@ -45,7 +47,7 @@ export function WeekList({
               {formatDayLabel(day.date)}
               {isToday && <span className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">Heute</span>}
             </h3>
-            <DayMeals day={day} groups={groups} onAdd={(meal) => onAdd(day.date, meal)} />
+            <DayMeals day={day} groups={groups} onAdd={(meal) => onAdd(day.date, meal)} onEdit={onEdit} />
           </section>
         )
       })}

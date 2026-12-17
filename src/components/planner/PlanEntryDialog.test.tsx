@@ -212,3 +212,106 @@ describe('PlanEntryDialog', () => {
     expect(screen.getByText('Do 17.12.', { selector: 'span' })).toBeTruthy()
   })
 })
+
+// „Eintrag bearbeiten“ (#668): the same dialog with an entry.
+describe('PlanEntryDialog editing an entry', () => {
+  const recipeEntry: MealPlanEntry = {
+    ...saved,
+    id: 7,
+    groupId: 4,
+    servings: 4,
+    recipe: { id: 3, name: 'Pfannkuchen', mainImage: null },
+  }
+  const textEntry: MealPlanEntry = { ...saved, id: 8, text: 'Essen gehen' }
+
+  function renderEdit(entry: MealPlanEntry) {
+    const handlers = { onSaved: vi.fn(), onClose: vi.fn(), onDeleted: vi.fn(), onGone: vi.fn() }
+    render(
+      <MemoryRouter useTransitions={false}>
+        <TooltipProvider>
+          <PlanEntryDialog open entry={entry} groups={[wg]} {...handlers} />
+        </TooltipProvider>
+      </MemoryRouter>,
+    )
+    return handlers
+  }
+  const save = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement
+
+  it('shows plan and recipe read-only, links the recipe and saves changed servings only', async () => {
+    const search = vi.spyOn(foodly, 'searchRecipes')
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue({ ...recipeEntry, servings: 5 })
+    const { onSaved } = renderEdit(recipeEntry)
+    within(screen.getByRole('dialog')).getByRole('heading', { name: 'Eintrag bearbeiten' })
+    expect(search).not.toHaveBeenCalled()
+    expect(screen.queryByRole('radio', { name: 'Freitext' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Rezept suchen' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Ich' })).toBeNull()
+    within(screen.getByRole('group', { name: 'Plan' })).getByText('WG')
+    within(screen.getByRole('group', { name: 'Rezept' })).getByText('Pfannkuchen')
+    expect(screen.getByRole('link', { name: 'Rezept öffnen' }).getAttribute('href')).toBe('/recipes/3')
+    // Nothing changed yet: nothing to save.
+    expect(save().disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
+    fireEvent.click(save())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(update).toHaveBeenCalledWith(7, { servings: 5 })
+  })
+
+  it('moves an entry to another day and meal', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(recipeEntry)
+    renderEdit(recipeEntry)
+    fireEvent.click(screen.getByRole('button', { name: 'Tag: Mi 16.12.' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Fr 18\.12\./ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Abend' }))
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledWith(7, { date: '2026-12-18', meal: 'dinner' }))
+  })
+
+  it('changes a free text, never to an empty one', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(textEntry)
+    renderEdit(textEntry)
+    const input = screen.getByRole('textbox', { name: 'Freitext' })
+    expect((input as HTMLInputElement).value).toBe('Essen gehen')
+    expect(screen.queryByRole('link', { name: 'Rezept öffnen' })).toBeNull()
+    within(screen.getByRole('group', { name: 'Plan' })).getByText('Ich')
+    fireEvent.change(input, { target: { value: '  ' } })
+    expect(save().disabled).toBe(true)
+    fireEvent.change(input, { target: { value: 'Pizza bestellen ' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledWith(8, { text: 'Pizza bestellen' }))
+  })
+
+  it('deletes after asking', async () => {
+    const remove = vi.spyOn(foodly.mealPlan, 'remove').mockResolvedValue(undefined)
+    const { onDeleted } = renderEdit(textEntry)
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    const confirm = within(await screen.findByRole('alertdialog', { name: 'Eintrag löschen?' }))
+    expect(remove).not.toHaveBeenCalled()
+    fireEvent.click(confirm.getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+    expect(remove).toHaveBeenCalledWith(8)
+  })
+
+  it('reports an entry the server no longer knows, on save and on delete', async () => {
+    const gone = new ApiError('Not found', 404, 'NOT_FOUND', true)
+    vi.spyOn(foodly.mealPlan, 'update').mockRejectedValue(gone)
+    vi.spyOn(foodly.mealPlan, 'remove').mockRejectedValue(gone)
+    const { onGone, onSaved } = renderEdit(textEntry)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Pizza' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(onGone).toHaveBeenCalledTimes(1))
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(onGone).toHaveBeenCalledTimes(2))
+  })
+
+  it('keeps a recipe it can no longer see as „Kein Zugriff“, without a link', () => {
+    renderEdit({ ...recipeEntry, recipe: { id: 3, name: null, mainImage: null } })
+    within(screen.getByRole('group', { name: 'Rezept' })).getByText('Kein Zugriff')
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+})

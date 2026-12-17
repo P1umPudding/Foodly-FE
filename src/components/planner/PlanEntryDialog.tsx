@@ -1,6 +1,7 @@
 // „Einplanen“ (#667, spec Phase 10): a recipe or a free text for one day, meal and plan, in a Dialog on the desktop and
 // a bottom sheet on the phone (the CategoryEditDialog pattern). Callers key it per opening and pass the preset
-// (day, meal, plan; P7 also the recipe), so every open starts fresh.
+// (day, meal, plan; P7 also the recipe), so every open starts fresh. With an `entry` it is „Eintrag bearbeiten“ (#668):
+// plan and recipe are read-only, servings, text, day and meal change (a move lands at the end), and it deletes.
 import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import {
   Alert,
@@ -24,25 +25,39 @@ import {
   Spinner,
 } from '@postxl/ui-components'
 import { CalendarDays, Minus, Plus } from 'lucide-react'
+import { Link } from 'react-router'
 import { ApiError, foodly } from '../../api'
 import { MEALS } from '../../api/mealPlan'
-import type { Group, GroupId, Meal, MealPlanEntry, MealPlanEntryInput, Recipe } from '../../api/protocol'
+import type {
+  Group,
+  GroupId,
+  Meal,
+  MealPlanEntry,
+  MealPlanEntryInput,
+  MealPlanEntryPatch,
+  Recipe,
+} from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { stepServings } from '../../cook/size'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
-import { formatDayLabel, formatRangeTitle, localISODate, WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
+import { formatDayLabel, formatRangeTitle, localISODate, parseISODate, WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
 import { BottomSheet } from '../BottomSheet'
+import { TagText } from '../TagText'
 import { Segment } from '../list/Segment'
 import { TriggerButton } from '../TriggerButton'
+import { DeleteEntryButton } from './DeleteEntryButton'
 import { PlanFilter } from './PlanFilter'
 import { RecipePicker } from './RecipePicker'
 
 const TITLE = 'Einplanen'
 const DESCRIPTION = 'Rezept oder Freitext für einen Tag und eine Mahlzeit einplanen'
+const EDIT_TITLE = 'Eintrag bearbeiten'
+const EDIT_DESCRIPTION = 'Portionen, Text, Tag oder Mahlzeit ändern oder den Eintrag löschen'
+export const ENTRY_GONE = 'Eintrag wurde inzwischen entfernt'
 export const TEXT_MAX = 120
 export const NOT_VISIBLE_TO_GROUP = 'Nicht alle in der Gruppe sehen dieses Rezept. Teile es zuerst mit der Gruppe.'
 
@@ -51,14 +66,25 @@ export type PlanEntryPreset = { date: Date; meal: Meal; plan: PlanTarget; recipe
 
 type Kind = 'recipe' | 'text'
 
-function usePlanEntryDraft(preset: PlanEntryPreset, onSaved: (entry: MealPlanEntry) => void) {
-  const [kind, setKind] = useState<Kind>('recipe')
-  const [recipe, setRecipeState] = useState<Recipe | null>(preset.recipe ?? null)
-  const [servings, setServings] = useState<number | null>(portionsOf(preset.recipe ?? null))
-  const [text, setText] = useState('')
-  const [date, setDate] = useState(preset.date)
-  const [meal, setMeal] = useState(preset.meal)
-  const [plan, setPlan] = useState<PlanTarget>(preset.plan)
+// The dialog opens either to plan (a preset) or to edit one entry.
+export type PlanEntryTarget =
+  | { preset: PlanEntryPreset; entry?: undefined }
+  | { entry: MealPlanEntry; preset?: undefined }
+
+function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEntry) => void, onGone: () => void) {
+  const { entry } = target
+  const start = entry
+    ? { date: parseISODate(entry.date) ?? new Date(), meal: entry.meal, plan: entry.groupId ?? ('me' as const) }
+    : target.preset
+  const [kind, setKind] = useState<Kind>(entry && entry.recipe === null ? 'text' : 'recipe')
+  const [recipe, setRecipeState] = useState<Recipe | null>(target.preset?.recipe ?? null)
+  const [servings, setServings] = useState<number | null>(
+    entry ? entry.servings : portionsOf(target.preset.recipe ?? null),
+  )
+  const [text, setText] = useState(entry?.text ?? '')
+  const [date, setDate] = useState(start.date)
+  const [meal, setMeal] = useState(start.meal)
+  const [plan, setPlan] = useState<PlanTarget>(start.plan)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -87,29 +113,49 @@ function usePlanEntryDraft(preset: PlanEntryPreset, onSaved: (entry: MealPlanEnt
     setError(null)
   }
 
-  const canSave = kind === 'recipe' ? recipe !== null : trimmed.length > 0 && trimmed.length <= TEXT_MAX
+  const textValid = trimmed.length > 0 && trimmed.length <= TEXT_MAX
+  // An edit sends only what changed; with nothing changed there is nothing to save.
+  const patch: MealPlanEntryPatch = {}
+  if (entry) {
+    const iso = localISODate(date)
+    if (iso !== entry.date) patch.date = iso
+    if (meal !== entry.meal) patch.meal = meal
+    if (entry.recipe === null && trimmed !== entry.text) patch.text = trimmed
+    if (entry.recipe !== null && servings !== entry.servings) patch.servings = servings
+  }
+  const canSave = entry
+    ? Object.keys(patch).length > 0 && (entry.recipe !== null || textValid)
+    : kind === 'recipe'
+      ? recipe !== null
+      : textValid
+
+  const save = (): Promise<MealPlanEntry> => {
+    if (entry) return foodly.mealPlan.update(entry.id, patch)
+    const where = { date: localISODate(date), meal, ...(plan === 'me' ? {} : { groupId: plan }) }
+    // Without a portion count the recipe has no servings to scale, so the entry stores none (null).
+    const input: MealPlanEntryInput =
+      kind === 'recipe' && recipe
+        ? { ...where, recipeId: recipe.id, servings: hasPortions(recipe.sizeNumber) ? servings : null }
+        : { ...where, text: trimmed }
+    return foodly.mealPlan.create(input)
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!canSave || inFlight.current || offline) return
-    const target = { date: localISODate(date), meal, ...(plan === 'me' ? {} : { groupId: plan }) }
-    // Without a portion count the recipe has no servings to scale, so the entry stores none (null).
-    const input: MealPlanEntryInput =
-      kind === 'recipe' && recipe
-        ? { ...target, recipeId: recipe.id, servings: hasPortions(recipe.sizeNumber) ? servings : null }
-        : { ...target, text: trimmed }
     inFlight.current = true
     setPending(true)
     setError(null)
     try {
-      const entry = await foodly.mealPlan.create(input)
-      onSaved(entry)
+      onSaved(await save())
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.code === 'RECIPE_NOT_VISIBLE_TO_GROUP'
-          ? NOT_VISIBLE_TO_GROUP
-          : errorMessage(err, 'Einplanen fehlgeschlagen'),
-      )
+      if (entry && err instanceof ApiError && err.status === 404) onGone()
+      else
+        setError(
+          err instanceof ApiError && err.code === 'RECIPE_NOT_VISIBLE_TO_GROUP'
+            ? NOT_VISIBLE_TO_GROUP
+            : errorMessage(err, entry ? 'Speichern fehlgeschlagen' : 'Einplanen fehlgeschlagen'),
+        )
     } finally {
       inFlight.current = false
       setPending(false)
@@ -117,6 +163,7 @@ function usePlanEntryDraft(preset: PlanEntryPreset, onSaved: (entry: MealPlanEnt
   }
 
   return {
+    entry,
     kind,
     setKind: changed(setKind),
     recipe,
@@ -150,19 +197,27 @@ export function PlanEntryDialog({
   open,
   onClose,
   onSaved,
+  onDeleted,
+  onGone,
   groups,
-  preset,
+  ...target
 }: {
   open: boolean
   onClose: () => void
   onSaved: (entry: MealPlanEntry) => void
+  /** Edit only: the entry was deleted. */
+  onDeleted?: () => void
+  /** Edit only: the server no longer knows the entry (404 on save or delete). */
+  onGone?: () => void
   groups: Group[]
-  preset: PlanEntryPreset
-}) {
+} & PlanEntryTarget) {
   const isDesktop = useIsDesktop()
   const coarse = useCoarsePointer()
   const searchRef = useRef<HTMLInputElement>(null)
-  const draft = usePlanEntryDraft(preset, onSaved)
+  const gone = onGone ?? onClose
+  const draft = usePlanEntryDraft(target, onSaved, gone)
+  const title = target.entry ? EDIT_TITLE : TITLE
+  const description = target.entry ? EDIT_DESCRIPTION : DESCRIPTION
 
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
@@ -185,6 +240,16 @@ export function PlanEntryDialog({
     </Button>
   )
   const save = <PlanSaveButton draft={draft} />
+  // Delete sits apart from „Abbrechen“/„Speichern“, at the start of the row.
+  const remove = target.entry && (
+    <DeleteEntryButton
+      entry={target.entry}
+      disabled={draft.pending}
+      onDeleted={onDeleted ?? onClose}
+      onGone={gone}
+      className="mr-auto"
+    />
+  )
 
   if (isDesktop) {
     return (
@@ -193,11 +258,12 @@ export function PlanEntryDialog({
         <DialogContent showCloseButton={false} onOpenAutoFocus={onOpenAutoFocus} className="sm:max-w-lg">
           <form onSubmit={(e) => void draft.submit(e)} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>{TITLE}</DialogTitle>
-              <DialogDescription className="sr-only">{DESCRIPTION}</DialogDescription>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription className="sr-only">{description}</DialogDescription>
             </DialogHeader>
             {fields}
             <DialogFooter>
+              {remove}
               {cancel(DialogClose)}
               {save}
             </DialogFooter>
@@ -209,10 +275,11 @@ export function PlanEntryDialog({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheet title={TITLE} description={DESCRIPTION} onOpenAutoFocus={onOpenAutoFocus}>
+      <BottomSheet title={title} description={description} onOpenAutoFocus={onOpenAutoFocus}>
         <form onSubmit={(e) => void draft.submit(e)} className="flex flex-col gap-4">
           {fields}
           <div className="flex justify-end gap-2">
+            {remove}
             {cancel(SheetClose)}
             {save}
           </div>
@@ -247,39 +314,58 @@ function PlanEntryFields({
 }) {
   const textId = useId()
   const group = draft.plan === 'me' ? undefined : draft.plan
+  const { entry } = draft
+  const textField = (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={textId} className="text-xs font-normal text-muted-foreground">
+        Freitext
+      </Label>
+      <Input
+        id={textId}
+        value={draft.text}
+        onChange={(e) => draft.setText(e.target.value)}
+        maxLength={TEXT_MAX}
+        autoComplete="off"
+        placeholder="z. B. Essen gehen"
+        className="touch:h-10"
+      />
+    </div>
+  )
+  // Edit: an entry's recipe stays (spec: Rezept tauschen is a non-goal), its servings may change.
+  const servingsBase = entry ? entry.servings : (draft.recipe?.sizeNumber ?? null)
+  const showServings = entry ? entry.recipe !== null : draft.recipe !== null
 
   return (
     <div className="flex min-h-0 flex-col gap-4">
-      <Segment
-        aria-label="Art"
-        value={draft.kind}
-        onChange={draft.setKind}
-        withLabels
-        full
-        itemClassName="h-8 touch:h-10"
-        options={[
-          { value: 'recipe', label: 'Rezept' },
-          { value: 'text', label: 'Freitext' },
-        ]}
-      />
-
-      {draft.kind === 'recipe' ? (
-        <RecipePicker group={group} value={draft.recipe} onChange={draft.setRecipe} searchRef={searchRef} />
+      {entry ? (
+        entry.recipe === null ? (
+          textField
+        ) : (
+          <Field label="Rezept">
+            <EntryRecipe recipe={entry.recipe} />
+          </Field>
+        )
       ) : (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={textId} className="text-xs font-normal text-muted-foreground">
-            Freitext
-          </Label>
-          <Input
-            id={textId}
-            value={draft.text}
-            onChange={(e) => draft.setText(e.target.value)}
-            maxLength={TEXT_MAX}
-            autoComplete="off"
-            placeholder="z. B. Essen gehen"
-            className="touch:h-10"
+        <>
+          <Segment
+            aria-label="Art"
+            value={draft.kind}
+            onChange={draft.setKind}
+            withLabels
+            full
+            itemClassName="h-8 touch:h-10"
+            options={[
+              { value: 'recipe', label: 'Rezept' },
+              { value: 'text', label: 'Freitext' },
+            ]}
           />
-        </div>
+
+          {draft.kind === 'recipe' ? (
+            <RecipePicker group={group} value={draft.recipe} onChange={draft.setRecipe} searchRef={searchRef} />
+          ) : (
+            textField
+          )}
+        </>
       )}
 
       <Field label="Tag">
@@ -299,27 +385,29 @@ function PlanEntryFields({
       </Field>
 
       <Field label="Plan">
-        <PlanFilter
-          value={draft.plan}
-          groups={groups}
-          withAll={false}
-          onChange={(p) => draft.setPlan(p === 'all' ? 'me' : p)}
-        />
+        {entry ? (
+          <span className="text-sm">
+            {entry.groupId === null ? 'Ich' : (groups.find((g) => g.id === entry.groupId)?.name ?? 'Gruppe')}
+          </span>
+        ) : (
+          <PlanFilter
+            value={draft.plan}
+            groups={groups}
+            withAll={false}
+            onChange={(p) => draft.setPlan(p === 'all' ? 'me' : p)}
+          />
+        )}
       </Field>
 
-      {draft.kind === 'recipe' && draft.recipe && draft.servings !== null && (
+      {draft.kind === 'recipe' && showServings && draft.servings !== null && (
         <Field label="Portionen">
-          <ServingsStepper
-            value={draft.servings}
-            base={draft.recipe.sizeNumber ?? 1}
-            onChange={(n) => draft.setServings(n)}
-          />
+          <ServingsStepper value={draft.servings} base={servingsBase ?? 1} onChange={(n) => draft.setServings(n)} />
         </Field>
       )}
 
       {draft.offline && (
         <p id={draft.offlineHintId} className="text-sm text-muted-foreground">
-          Einplanen ist offline nicht möglich.
+          {entry ? 'Ändern' : 'Einplanen'} ist offline nicht möglich.
         </p>
       )}
       {draft.error && (
@@ -327,6 +415,21 @@ function PlanEntryFields({
           <AlertDescription>{draft.error}</AlertDescription>
         </Alert>
       )}
+    </div>
+  )
+}
+
+// A recipe the user can no longer see has no name and no link („Kein Zugriff“, spec B-P).
+function EntryRecipe({ recipe }: { recipe: NonNullable<MealPlanEntry['recipe']> }) {
+  if (recipe.name === null) return <span className="text-sm text-muted-foreground">Kein Zugriff</span>
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <span className="min-w-0 text-sm font-medium">
+        <TagText value={recipe.name} />
+      </span>
+      <Button asChild variant="link" size="sm" className="h-auto px-0 touch:min-h-10">
+        <Link to={`/recipes/${recipe.id}`}>Rezept öffnen</Link>
+      </Button>
     </div>
   )
 }
@@ -433,7 +536,7 @@ function PlanSaveButton({ draft }: { draft: Draft }) {
       className="gap-1.5 touch:h-10 aria-disabled:pointer-events-none aria-disabled:opacity-50"
     >
       {draft.pending && <Spinner className="size-4" />}
-      Einplanen
+      {draft.entry ? 'Speichern' : 'Einplanen'}
     </Button>
   )
 }
