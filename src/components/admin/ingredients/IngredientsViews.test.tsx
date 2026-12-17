@@ -12,8 +12,8 @@ import textsData from '../../../mocks/data/adminIngredientTexts.json'
 import usageData from '../../../mocks/data/adminIngredientUsage.json'
 import ingredientsData from '../../../mocks/data/ingredients.json'
 import { setViewport } from '../../../test/viewport'
-import { MappedView, joinUsage, parseCategories } from './MappedView'
-import { TextsView } from './TextsView'
+import { MAPPED_COLUMNS, MappedView, joinUsage, parseCategories, type MappedRow } from './MappedView'
+import { TEXT_COLUMNS, TextsView, byLead } from './TextsView'
 import { AMOUNT_HINT } from './TextGroupRow'
 import { BAR_WIDTHS, barWidth } from './UsageBars'
 import { byText, sortRows } from './analysisSort'
@@ -22,11 +22,11 @@ const catalog = ingredientsData as unknown as Ingredient[]
 const texts = textsData as AdminIngredientText[]
 const usage = usageData as AdminIngredientUsage[]
 
-const state = vi.hoisted(() => ({ status: 'ready' as string }))
+const state = vi.hoisted(() => ({ status: 'ready' as string, retry: vi.fn() }))
 vi.mock('../../../catalog/CatalogProvider', async () => {
   const data = (await import('../../../mocks/data/ingredients.json')).default as unknown as Ingredient[]
   const byId = Object.fromEntries(data.map((i) => [i.id, i]))
-  return { useIngredients: () => ({ byId, status: state.status, retry: () => {} }) }
+  return { useIngredients: () => ({ byId, status: state.status, retry: state.retry }) }
 })
 vi.mock('../../../hooks/useOffline', () => ({ useOffline: () => false }))
 
@@ -58,6 +58,7 @@ const barClasses = () => screen.getAllByTestId('bar').map((b) => b.className.spl
 beforeEach(() => {
   setViewport(1200)
   state.status = 'ready'
+  state.retry.mockClear()
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -120,18 +121,19 @@ describe('Gemappt', () => {
     expect(where()).toBe('?tab=ingredients&sort=name&dir=desc')
     expect(await firstCells('Verknüpfte Zutaten')).toEqual([...names].reverse())
 
-    for (const [label, sort] of [
-      ['Kategorie', 'category'],
-      ['Zeilen', 'lines'],
-      ['Synonyme', 'aliases'],
-      ['Rezepte', 'recipes'],
-    ]) {
-      fireEvent.click(screen.getByRole('button', { name: label }))
-      expect(where()).toContain(sort === 'recipes' ? '?tab=ingredients' : `sort=${sort}`)
-      const header = screen.getByRole('columnheader', { name: label })
-      const first = header.getAttribute('aria-sort')
-      fireEvent.click(screen.getByRole('button', { name: label }))
-      expect(header.getAttribute('aria-sort')).not.toBe(first)
+    const joined = joinUsage(usage, catalog)
+    const byName = (a: MappedRow, b: MappedRow) => byText(a.name, b.name)
+    for (const column of MAPPED_COLUMNS.filter((c) => c.key !== 'name')) {
+      const natural = column.numeric ? 'desc' : 'asc'
+      fireEvent.click(screen.getByRole('button', { name: column.label }))
+      expect(where()).toBe(column.key === 'recipes' ? '?tab=ingredients' : `?tab=ingredients&sort=${column.key}`)
+      expect(await firstCells('Verknüpfte Zutaten')).toEqual(
+        sortRows(joined, column, natural, byName).map((r) => r.name),
+      )
+      fireEvent.click(screen.getByRole('button', { name: column.label }))
+      expect(await firstCells('Verknüpfte Zutaten')).toEqual(
+        sortRows(joined, column, natural === 'asc' ? 'desc' : 'asc', byName).map((r) => r.name),
+      )
     }
   })
 
@@ -252,10 +254,33 @@ describe('Freitexte', () => {
     expect(await screen.findByText('Keine Freitext-Zutaten – alles ist verknüpft.')).toBeTruthy()
   })
 
+  it('sorts every column both ways', async () => {
+    renderView('texts')
+    await bodyRows('Freitext-Gruppen')
+    const groups = groupIngredientTexts(texts, catalog)
+    const leads = async () =>
+      (await bodyRows('Freitext-Gruppen')).map((r) => r.querySelector('td span.font-medium')?.textContent)
+    for (const column of TEXT_COLUMNS) {
+      const natural = column.numeric ? 'desc' : 'asc'
+      for (const dir of [natural, natural === 'asc' ? 'desc' : 'asc'] as const) {
+        fireEvent.click(screen.getByRole('button', { name: column.label }))
+        expect(await leads()).toEqual(sortRows(groups, column, dir, byLead).map((g) => g.lead.text))
+      }
+    }
+  })
+
+  it('shows a catalog failure with a retry through the catalog', async () => {
+    state.status = 'error'
+    renderView('texts')
+    expect(await screen.findByText('Freitexte konnten nicht geladen werden')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Erneut versuchen/ }))
+    expect(state.retry).toHaveBeenCalledTimes(1)
+  })
+
   it('waits for the catalog the suggestions need', async () => {
     state.status = 'loading'
     renderView('texts')
-    expect(await screen.findByTestId('admin-list-skeleton')).toBeTruthy()
+    expect((await screen.findByTestId('admin-list-skeleton')).parentElement?.getAttribute('aria-busy')).toBe('true')
     expect(screen.queryByRole('table')).toBeNull()
   })
 

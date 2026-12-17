@@ -105,7 +105,12 @@ export function MappedView() {
   const rows = sortRows(filtered, sort.column, sort.dir, byName)
   const metric = sort.column.key === 'lines' ? 'lines' : 'recipes'
 
-  if (state.status === 'loading') return <GroupRowsSkeleton rows={4} testId="admin-list-skeleton" />
+  if (state.status === 'loading')
+    return (
+      <div aria-busy>
+        <GroupRowsSkeleton rows={4} testId="admin-list-skeleton" />
+      </div>
+    )
   if (state.status === 'error')
     return (
       <ErrorState

@@ -31,7 +31,8 @@ const HEADERS: Header<IngredientGroup>[] = [
   { key: 'suggestion', label: 'Vorschlag' },
 ]
 
-const byLead = (a: IngredientGroup, b: IngredientGroup) => byText(a.lead.text, b.lead.text) || byText(a.key, b.key)
+export const byLead = (a: IngredientGroup, b: IngredientGroup) =>
+  byText(a.lead.text, b.lead.text) || byText(a.key, b.key)
 
 export function TextsView() {
   const state = useAnalysisData('texts')
@@ -40,7 +41,12 @@ export function TextsView() {
   const catalog = state.status === 'ready' ? state.catalog : null
   const groups = useMemo(() => (texts && catalog ? groupIngredientTexts(texts, catalog) : []), [texts, catalog])
 
-  if (state.status === 'loading') return <GroupRowsSkeleton rows={4} testId="admin-list-skeleton" />
+  if (state.status === 'loading')
+    return (
+      <div aria-busy>
+        <GroupRowsSkeleton rows={4} testId="admin-list-skeleton" />
+      </div>
+    )
   if (state.status === 'error')
     return (
       <ErrorState

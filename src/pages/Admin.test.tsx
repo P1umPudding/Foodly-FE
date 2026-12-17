@@ -7,7 +7,8 @@ import { foodly } from '../api'
 import { ApiError } from '../api/http'
 import type { AdminGroup, AdminInvite, AdminUser } from '../api/protocol'
 import { setViewport } from '../test/viewport'
-import { Admin } from './Admin'
+import { Admin, TAB_PARAMS } from './Admin'
+import { VIEW_PARAMS } from '../components/admin/ingredients/IngredientsTab'
 
 const catalog = vi.hoisted(() => ({ me: { id: 1, name: 'Kolja', profilePicture: null, isAdmin: true } as unknown }))
 const NAMES: Record<number, string> = { 1: 'Kolja', 2: 'Mara', 3: 'Jonas' }
@@ -197,6 +198,24 @@ describe('Admin ingredients', () => {
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Personen' }), { button: 0 })
     expect(screen.getByTestId('where').textContent).toBe('/admin')
+  })
+
+  it('drops the view’s sorting and filter with the view and with the tab', async () => {
+    vi.spyOn(foodly.admin, 'listUsers').mockResolvedValue({ items: [user(1)], cursor: null })
+    vi.spyOn(foodly.admin, 'ingredientTexts').mockResolvedValue(texts)
+    vi.spyOn(foodly.admin, 'ingredientUsage').mockResolvedValue(usage)
+    renderAt('/admin?tab=ingredients&view=mapped&sort=name&dir=desc&cat=obst')
+    await screen.findByRole('button', { name: '1 Kategorie' })
+    fireEvent.click(screen.getByRole('radio', { name: 'Freitexte' }))
+    expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Gemappt' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Zutat' }))
+    expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients&view=mapped&sort=name')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Personen' }), { button: 0 })
+    expect(screen.getByTestId('where').textContent).toBe('/admin')
+    // Admin.tsx can't import VIEW_PARAMS (the tab loads lazily); the two lists must stay the same.
+    expect(TAB_PARAMS).toEqual(VIEW_PARAMS)
   })
 
   it('opens the view named in the URL, as after a reload', async () => {
