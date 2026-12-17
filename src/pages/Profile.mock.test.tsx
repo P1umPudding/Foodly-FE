@@ -10,23 +10,29 @@ vi.mock('../catalog/CatalogProvider', () => ({
 vi.mock('../components/ThemeMenu', () => ({ ThemeSegment: () => null }))
 
 let Profile: typeof import('./Profile').Profile
+let TooltipProvider: typeof import('@postxl/ui-components').TooltipProvider
 
 beforeEach(async () => {
   vi.stubEnv('VITE_MOCK', '1')
   vi.resetModules()
   ;({ Profile } = await import('./Profile'))
+  // Fresh too, so the tooltip finds the provider of its own module instance.
+  ;({ TooltipProvider } = await import('@postxl/ui-components'))
 })
 
 afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('has no Abmelden in mock mode', () => {
+it('has no Abmelden in mock mode, the pen stands alone (#731)', () => {
   render(
     <MemoryRouter useTransitions={false}>
-      <Profile />
+      <TooltipProvider>
+        <Profile />
+      </TooltipProvider>
     </MemoryRouter>,
   )
   screen.getByRole('link', { name: 'Kategorien' })
   expect(screen.queryByRole('button', { name: 'Abmelden' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Bearbeiten' }).parentElement!.children).toHaveLength(1)
 })
