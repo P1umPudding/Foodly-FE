@@ -17,7 +17,7 @@ export function PlannerHeader({
   onToday,
   onPrevious,
   onNext,
-  onCopyWeek,
+  weekMenu,
   offline,
   menuRef,
 }: {
@@ -27,8 +27,8 @@ export function PlannerHeader({
   onToday: () => void
   onPrevious: () => void
   onNext: () => void
-  /** The week view's „Woche kopieren …“; without it there is no ⋯. */
-  onCopyWeek?: () => void
+  /** The week view's ⋯ with „Woche kopieren …“, usable once the week has loaded (the copy needs its entries). */
+  weekMenu?: { onCopyWeek: () => void; ready: boolean }
   offline: boolean
   menuRef: RefObject<HTMLButtonElement>
 }) {
@@ -61,11 +61,11 @@ export function PlannerHeader({
         <StepButton label={next} onClick={onNext}>
           <ChevronRight aria-hidden className="size-4" />
         </StepButton>
-        <h2 className="ml-1 text-lg font-semibold tabular-nums" aria-live="polite">
+        <h2 className="ml-1 min-w-0 text-lg font-semibold tabular-nums" aria-live="polite">
           {title}
         </h2>
         <div className="ml-auto flex items-center gap-2">
-          {onCopyWeek && <WeekMenu onCopyWeek={onCopyWeek} offline={offline} menuRef={menuRef} />}
+          {weekMenu && <WeekMenu {...weekMenu} offline={offline} menuRef={menuRef} />}
           {desktop && segment(false)}
         </div>
       </div>
@@ -76,10 +76,12 @@ export function PlannerHeader({
 
 function WeekMenu({
   onCopyWeek,
+  ready,
   offline,
   menuRef,
 }: {
   onCopyWeek: () => void
+  ready: boolean
   offline: boolean
   menuRef: RefObject<HTMLButtonElement>
 }) {
@@ -97,6 +99,8 @@ function WeekMenu({
               size="iconSm"
               className="touch:size-10"
               aria-label="Weitere Aktionen"
+              // Stays in place while a week loads, so stepping through weeks doesn't make it come and go.
+              disabled={!ready}
             >
               <MoreHorizontal aria-hidden className="size-4" />
             </TriggerButton>

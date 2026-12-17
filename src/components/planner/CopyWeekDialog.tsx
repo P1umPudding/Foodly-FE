@@ -180,13 +180,11 @@ export function CopyWeekDialog({
     </div>
   )
 
-  // aria-disabled while saving or offline keeps focus on the button (see PlanSaveButton); an empty week can't change
-  // under it, so that one is a plain disabled with its reason as the description.
+  // aria-disabled, not disabled: the button stays focusable, so its reason (empty week, offline) is read out.
   const copy = (
     <Button
       type="submit"
-      disabled={!canCopy}
-      aria-disabled={pending || offline || undefined}
+      aria-disabled={!canCopy || pending || offline || undefined}
       aria-describedby={empty ? emptyHintId : offline ? offlineHintId : undefined}
       className="gap-1.5 touch:h-10 aria-disabled:pointer-events-none aria-disabled:opacity-50"
     >

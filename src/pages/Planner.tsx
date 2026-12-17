@@ -107,14 +107,30 @@ export function Planner() {
   // „Woche kopieren …“ (#670) from the week head's ⋯; the menu's trigger takes focus back when the dialog closes.
   const offline = useOffline()
   const weekMenuRef = useRef<HTMLButtonElement>(null)
-  const [copyKey, setCopyKey] = useState<number | null>(null)
+  // The week as it was when the dialog opened; Back or any other change of the shown period closes the dialog.
+  const [copying, setCopying] = useState<{ key: number; weekStart: Date; entries: MealPlanEntry[] } | null>(null)
+  const shownPeriod = `${view}/${localISODate(range.from)}`
+  useEffect(() => {
+    setCopying(null)
+  }, [shownPeriod])
+  const openCopy = () => {
+    if (entries.data) {
+      const data = entries.data
+      setCopying((c) => ({ key: (c?.key ?? 0) + 1, weekStart: range.from, entries: data }))
+    }
+  }
   const onCopied = ({ data, skipped }: MealPlanCopyResult, targetFrom: Date) => {
-    setCopyKey(null)
+    setCopying(null)
     reload()
     const copied = data.length === 1 ? '1 Eintrag kopiert' : `${data.length} Einträge kopiert`
     const skippedText = skipped > 0 ? `, ${skipped} übersprungen (für die Gruppe nicht sichtbar)` : ''
     toast.success(`${copied}${skippedText}`, {
-      action: { label: 'Ansehen', onClick: () => go({ view: 'week', date: targetFrom }) },
+      // The toast outlives this render: the target week is built from the URL as it is when „Ansehen“ is tapped.
+      action: {
+        label: 'Ansehen',
+        onClick: () =>
+          setParams((p) => plannerSearch({ ...parsePlannerState(p, todayDate), view: 'week', date: targetFrom })),
+      },
     })
   }
 
@@ -137,7 +153,7 @@ export function Planner() {
           onPrevious={() => step(-1)}
           onNext={() => step(1)}
           // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
-          onCopyWeek={view === 'week' && ready ? () => setCopyKey((k) => (k ?? 0) + 1) : undefined}
+          weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
           offline={offline}
           menuRef={weekMenuRef}
         />
@@ -232,16 +248,16 @@ export function Planner() {
           onGone={() => closeDialog(() => toast.error(ENTRY_GONE))}
         />
       )}
-      {copyKey !== null && entries.data && (
+      {copying && (
         <CopyWeekDialog
-          key={copyKey}
+          key={copying.key}
           open
-          weekStart={range.from}
-          entries={entries.data}
+          weekStart={copying.weekStart}
+          entries={copying.entries}
           groups={groups.data ?? []}
           plan={plan === 'all' ? 'me' : plan}
           returnFocusTo={weekMenuRef}
-          onClose={() => setCopyKey(null)}
+          onClose={() => setCopying(null)}
           onCopied={onCopied}
         />
       )}

@@ -84,12 +84,15 @@ describe('CopyWeekDialog', () => {
   })
 
   it('disables „Kopieren“ for a plan with nothing in this week, and says why', () => {
+    const copy = vi.spyOn(foodly.mealPlan, 'copy')
     // Something is planned for the WG, nothing for oneself.
     renderDialog([entry(1, 4)], 'me')
-    expect(copyButton().disabled).toBe(true)
+    expect(copyButton().getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(copyButton().getAttribute('aria-describedby') ?? '')?.textContent).toBe(EMPTY_HINT)
+    fireEvent.click(copyButton())
+    expect(copy).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
-    expect(copyButton().disabled).toBe(false)
+    expect(copyButton().hasAttribute('aria-disabled')).toBe(false)
     expect(screen.queryByText(EMPTY_HINT)).toBeNull()
   })
 
@@ -101,5 +104,14 @@ describe('CopyWeekDialog', () => {
     screen.getByText('Kopieren ist offline nicht möglich.')
     fireEvent.click(copyButton())
     expect(copy).not.toHaveBeenCalled()
+  })
+
+  it('keeps the dialog open with the error when the copy fails', async () => {
+    vi.spyOn(foodly.mealPlan, 'copy').mockRejectedValue(new Error('Server kaputt'))
+    const onCopied = renderDialog([entry(1, null)])
+    fireEvent.click(copyButton())
+    await screen.findByRole('alert')
+    expect(onCopied).not.toHaveBeenCalled()
+    screen.getByRole('dialog', { name: 'Woche kopieren' })
   })
 })

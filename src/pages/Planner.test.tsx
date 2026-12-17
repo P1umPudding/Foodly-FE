@@ -387,7 +387,9 @@ describe('Planner', () => {
 describe('Planner · Woche kopieren', () => {
   // Radix opens the menu on keyDown, not on click.
   const openMenu = async () => {
-    fireEvent.keyDown(await screen.findByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    const more = await screen.findByRole('button', { name: 'Weitere Aktionen' })
+    await waitFor(() => expect((more as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.keyDown(more, { key: 'Enter' })
     return within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Woche kopieren …' })
   }
 
@@ -424,6 +426,20 @@ describe('Planner · Woche kopieren', () => {
     expect(options.action.label).toBe('Ansehen')
     act(() => options.action.onClick())
     expect(search()).toBe('?view=week&date=2026-12-21&plan=4')
+  })
+
+  it('closes when the shown week changes underneath it (Back)', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    renderPage('/planner?view=month&date=2026-12-16')
+    await screen.findByTestId('month-grid')
+    fireEvent.click(screen.getByRole('radio', { name: 'Woche' }))
+    fireEvent.click(await openMenu())
+    await screen.findByRole('dialog', { name: 'Woche kopieren' })
+    // The modal dialog hides the rest of the page from the accessibility tree; Back comes from the browser.
+    fireEvent.click(screen.getByText('Browser zurück'))
+    await screen.findByTestId('month-grid')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('is disabled offline, with the hint', async () => {

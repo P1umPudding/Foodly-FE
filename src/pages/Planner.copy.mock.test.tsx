@@ -1,6 +1,6 @@
 // „Woche kopieren …“ (#670) inside the real app in mock mode. Today is a fixed Tuesday, 15.12.2026: the user's own plan
 // has 6 entries in the week 14.–20.12.; next week already holds one, on Mo 21.12., Abend.
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setViewport } from '../test/viewport'
@@ -40,9 +40,10 @@ const cell = (name: string) => screen.findByRole('group', { name }, { timeout: 3
 
 // Radix opens the menu on keyDown, not on click.
 const copyWeek = async () => {
-  fireEvent.keyDown(await screen.findByRole('button', { name: 'Weitere Aktionen' }, { timeout: 3000 }), {
-    key: 'Enter',
-  })
+  const more = await screen.findByRole('button', { name: 'Weitere Aktionen' }, { timeout: 3000 })
+  // ⋯ waits for the week (and a group filter for the groups).
+  await waitFor(() => expect((more as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+  fireEvent.keyDown(more, { key: 'Enter' })
   fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Woche kopieren …' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Woche kopieren' }))
   fireEvent.click(dialog.getByRole('button', { name: 'Kopieren' }))
@@ -64,8 +65,8 @@ it(
     fireEvent.click(screen.getByRole('button', { name: 'Ansehen' }))
     const monday = await cell('Mo 21.12., Abend')
     await within(await cell('Mi 23.12., Mittag')).findByText('Reste')
-    // Mo 21.12., Abend keeps its entry; the copy of Mo 14.12.'s dinner joins it.
-    expect(monday.querySelectorAll('span.truncate').length).toBe(2)
+    // Mo 21.12., Abend keeps its entry; the copy of Mo 14.12.'s dinner (both recipes) joins it.
+    expect(within(monday).getAllByRole('link')).toHaveLength(2)
     within(await cell('Do 24.12., Abend')).getByText('Essen gehen')
   },
 )
