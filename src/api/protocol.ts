@@ -347,3 +347,19 @@ export type AdminInvite = {
   usedAt: string | null
 }
 export type AdminInviteInput = { count: number; note?: string }
+
+// GET /admin/ingredient-texts (Backend #703, FE #529): free-text lines grouped by `key`, the backend's match key
+// (`lower(regexp_replace(btrim(text), '\s+', ' ', 'g'))`). The FE never computes it, it passes it on unchanged.
+export type AdminIngredientText = {
+  key: string
+  // the most frequent spelling within the key
+  text: string
+  lines: number
+  // distinct recipes among those lines
+  recipes: number
+  // the three most used units by lines; `null` is "no unit"
+  units: { unit: string | null; lines: number }[]
+}
+
+// GET /admin/ingredient-usage: only catalog entries with lines > 0.
+export type AdminIngredientUsage = { ingredientId: IngredientId; lines: number; recipes: number }
