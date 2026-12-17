@@ -1,4 +1,4 @@
-# 0008 — Release-Versionen und Release-Ablauf
+# 0009 — Release-Versionen und Release-Ablauf
 
 Status: angenommen (Daniel und Kolja, 2026-12-17). Ergänzt 0007.
 

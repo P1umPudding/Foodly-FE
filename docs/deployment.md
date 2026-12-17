@@ -110,11 +110,11 @@ Nächtlich `pg_dump` plus Bilder-Volume plus `.env.prod`, verschlüsselt mit res
 Einrichtung und **Restore-Probe** stehen in `deploy/BACKUP.md` im Backend-Repo. Ohne erfolgreiche Restore-Probe gilt
 das Backup als nicht vorhanden.
 
-## 6. Release über `production` (Entscheidungen 0007, 0008)
+## 6. Release über `production` (Entscheidungen 0007, 0009)
 
 `main` ist der Entwicklungsstand, `production` ist live.
 
-**Versionen und Ablauf (0008):** Schema `0.MINOR.PATCH`, Quelle FE `package.json`, Backend `Cargo.toml`, Notizen in
+**Versionen und Ablauf (0009):** Schema `0.MINOR.PATCH`, Quelle FE `package.json`, Backend `Cargo.toml`, Notizen in
 `CHANGELOG.md`. Der Lead entscheidet den Zeitpunkt und öffnet die PRs: erst `lead/release-vX.Y.Z` → `main` (Version
 und Changelog), dann `main` → `production` mit Titel „release to prod vX.Y.Z“, Zusammenfassung und Testcheckliste.
 Gemergt wird nur von Kolja oder Daniel, wie unten beschrieben. Immer ganz `main`, keine Cherry-Picks.
@@ -142,7 +142,7 @@ Jeder Deploy legt die signierte Android-App neben das Web-FE: `https://foodly.ko
   `version.json` im Ordner. Das Skript überschreibt `dist/`. Vorher prüft es `android/shell-version` und bricht ab,
   wenn sich die native Hülle seit der letzten Erhöhung geändert hat (`docs/native.md`, Live-Updates).
 - **Version:** `versionCode` = `git rev-list --count HEAD` (wächst mit jedem Merge nach `production`; das Skript bricht
-  bei ≤ 1 ab, also bei einem flachen Klon), `versionName` = `"version"` aus `package.json` (`X.Y.Z`, Entscheidung 0008;
+  bei ≤ 1 ab, also bei einem flachen Klon), `versionName` = `"version"` aus `package.json` (`X.Y.Z`, Entscheidung 0009;
   sonst bricht das Skript ab), daneben als Build-Kennung `build` = `JJJJ.MM.TT-<kurz-sha>` (Commit-Datum, UTC). Gradle bekommt
   beides als `-PfoodlyVersionCode`/`-PfoodlyVersionName`; ohne bleibt es bei 1/„1.0“ (Debug-Builds).
 - **`version.json`:** `{ versionName, build, versionCode, shellVersion, commit, date, sha256, size, bundleVersion, bundleUrl,
