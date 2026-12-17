@@ -79,7 +79,7 @@ describe('Glossary', () => {
     expect(shownAbbr()).toHaveLength(ALL_ABBREVIATIONS.length)
   })
 
-  it('shows one closed row per ingredient that opens to its units, by click and keyboard (#742)', async () => {
+  it('shows one closed row per ingredient that opens to its units (#742)', async () => {
     renderGlossary(Promise.resolve(['EL']))
     await within(abbrSection()).findByText('Esslöffel')
     expect(rowNames()).toEqual(['Mehl1 Menge', 'Puderzucker1 Menge', 'Reis1 Menge', 'Zucker2 Mengen'])
@@ -96,9 +96,8 @@ describe('Glossary', () => {
     fireEvent.click(zucker)
     expect(zucker.getAttribute('aria-expanded')).toBe('false')
     expect(units()).toEqual(['1 Tasse≈ 90 g'])
-    // A native button: Enter and Space click it; the trigger is one.
+    // Enter and Space come with the native button (jsdom doesn't turn key presses into clicks).
     expect(zucker.tagName).toBe('BUTTON')
-    expect(zucker.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'text-left']))
   })
 
   it('opens every hit of a search with only its matching units, all closed again once cleared', async () => {

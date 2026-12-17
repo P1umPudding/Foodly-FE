@@ -156,6 +156,8 @@ function QuantityList({ groups, query }: { groups: QuantityGroup[]; query: strin
           <AccordionTrigger
             className={cn(
               'min-w-0 gap-3.5 rounded-md p-3 text-left text-base font-medium hover:bg-hover hover:no-underline focus-visible:ring-ring',
+              // postxl turns the chevron with a transition; the issue wants no motion under prefers-reduced-motion.
+              'motion-reduce:transition-none motion-reduce:[&>svg]:transition-none',
               FOCUS_RING,
             )}
           >
@@ -167,7 +169,7 @@ function QuantityList({ groups, query }: { groups: QuantityGroup[]; query: strin
           <AccordionContent className="pt-0 pb-2 text-base">
             <dl>
               {group.quantities.map((q) => (
-                <div key={q.unit} className="flex items-baseline gap-3.5 py-1.5 pr-10 pl-6">
+                <div key={`${q.unit} ${q.grams}`} className="flex items-baseline gap-3.5 py-1.5 pr-10 pl-6">
                   <dt className="min-w-0 flex-1 font-semibold wrap-anywhere">1 {q.unit}</dt>
                   <dd className="shrink-0 text-muted-foreground">{formatGrams(q.grams)}</dd>
                 </div>
