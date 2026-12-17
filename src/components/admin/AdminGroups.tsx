@@ -234,6 +234,7 @@ const asPeople = (ids: UserId[]): PickedPerson[] => ids.map((id) => ({ id, role:
 
 function MembersDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: DialogProps) {
   const me = useCurrentUserId()
+  const searchRef = useRef<HTMLInputElement>(null)
   const isDesktop = useIsDesktop()
   const [people, setPeople] = useState(() => asPeople(group.memberIds))
   const [membersError, setMembersError] = useState<string | null>(null)
@@ -259,11 +260,17 @@ function MembersDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: Dial
           (e) => isUnprocessable(e) && (setMembersError('Diese Mitglieder lassen sich nicht speichern.'), true),
         )
       }}
+      // The sheet's first focusable is its ✕; start in the search instead (as GroupEditDialog does with the name).
+      onOpenAutoFocus={(e) => {
+        e.preventDefault()
+        searchRef.current?.focus()
+      }}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <PeoplePicker
         owner={group.ownerId}
         ownerIsMe={group.ownerId === me}
+        searchRef={searchRef}
         people={people}
         onChange={(next) => {
           setPeople(next)
@@ -306,6 +313,12 @@ function OwnerDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: Dialog
           () => foodly.admin.setGroupOwner(group.id, Number(next)),
           (e) => isUnprocessable(e) && (setOwnerError('Neuer Besitzer muss Mitglied sein.'), true),
         )
+      }}
+      onOpenAutoFocus={(e) => {
+        const trigger = document.getElementById(id)
+        if (!trigger) return
+        e.preventDefault()
+        trigger.focus()
       }}
       onCloseAutoFocus={onCloseAutoFocus}
     >
