@@ -106,7 +106,9 @@ There's no server code and no secrets in the repo.
     (#708, `GroupActions`, `AssignDialog`, `NewEntryDialog`) only edits the local draft (`src/admin/catalogDraft.ts`),
     so those dialogs work offline (`AdminFormDialog` `local`). „Auftrennen“ and „Verschieben“ of a spelling (#709,
     `MoveDialog`) only regroup the running view (`groupIngredientTexts`' `placement`, rows keyed by `bucket`); a reload
-    groups anew, a group with only some spellings done shows „teilweise“.
+    groups anew, a group with only some spellings done shows „teilweise“. The sticky bar „Änderungsliste“ (#710,
+    `DraftBar`, `DraftDialog`) shows, copies, downloads and discards the draft; on load `prune` drops points whose key
+    the backend no longer sends.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings

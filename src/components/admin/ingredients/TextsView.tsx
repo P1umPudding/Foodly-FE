@@ -1,10 +1,18 @@
 // „Freitexte“ (#707, spec Flow B, reading part): free-text lines grouped into similar spellings
 // (`groupIngredientTexts`), each with its catalog suggestion. Sortable, with the top 20 as bars; no category filter,
 // free texts have none.
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Carrot, ListChecks, MoveRight, Split } from 'lucide-react'
 import { Label, toast } from '@postxl/ui-components'
-import { addEntry, ignore, linkMembers, loadDraft, saveDraft, type CatalogDraftV1 } from '../../../admin/catalogDraft'
+import {
+  addEntry,
+  ignore,
+  linkMembers,
+  loadDraft,
+  prune,
+  saveDraft,
+  type CatalogDraftV1,
+} from '../../../admin/catalogDraft'
 import {
   groupIngredientTexts,
   type IngredientGroup,
@@ -20,6 +28,7 @@ import { TouchSwitch } from '../../TouchSwitch'
 import { AdminRowMenu } from '../AdminRowMenu'
 import { useRowDialogs } from '../useRowDialogs'
 import { AssignDialog } from './AssignDialog'
+import { DraftBar } from './DraftBar'
 import { GroupActions, type GroupAction } from './GroupActions'
 import { MoveDialog } from './MoveDialog'
 import { NewEntryDialog } from './NewEntryDialog'
@@ -73,13 +82,32 @@ export function TextsView() {
   )
   // The change list's draft (#702): stored on every action, so it outlives a reload.
   const [draft, setDraft] = useState(loadDraft)
+  const store = (next: CatalogDraftV1) => {
+    saveDraft(next)
+    setDraft(next)
+  }
+  // On every load: links and ignored texts whose key the backend no longer sends were done (linked or deleted since).
+  // Idempotent, so a second run (Strict Mode, a retry) removes nothing and says nothing.
+  useEffect(() => {
+    if (!texts) return
+    const { draft: next, removed } = prune(
+      loadDraft(),
+      texts.map((t) => t.key),
+    )
+    if (removed === 0) return
+    store(next)
+    toast(
+      removed === 1
+        ? '1 Punkt war schon erledigt und wurde entfernt.'
+        : `${removed} Punkte waren schon erledigt und wurden entfernt.`,
+    )
+  }, [texts])
   const hideDoneRef = useRef<HTMLButtonElement>(null)
   // After an action: say what happened (the row may vanish, „Erledigte ausblenden“), and give the focus a place when
   // the row's ⋯ is gone.
   const change = (group: IngredientGroup, edit: (d: CatalogDraftV1) => CatalogDraftV1, done: string) => {
     const next = edit(draft)
-    saveDraft(next)
-    setDraft(next)
+    store(next)
     const open = group.members.filter((m) => !next.links.some((l) => l.key === m.key) && !next.ignored.includes(m.key))
     if (open.length === group.members.length) toast('Nichts verknüpft: Jede Schreibweise enthält eine Menge.')
     else toast(done)
@@ -183,7 +211,17 @@ export function TextsView() {
         onRetry={state.retry}
       />
     )
-  if (groups.length === 0) return <EmptyState icon={Carrot} title="Keine Freitext-Zutaten – alles ist verknüpft." />
+  const bar = (
+    <DraftBar draft={draft} texts={texts ?? []} onChange={store} onDiscarded={() => hideDoneRef.current?.focus()} />
+  )
+  // The bar stays when nothing is left to do: after a deploy the draft still waits for „Verwerfen“ (spec, Flow C).
+  if (groups.length === 0)
+    return (
+      <div className="flex flex-col gap-3">
+        {bar}
+        <EmptyState icon={Carrot} title="Keine Freitext-Zutaten – alles ist verknüpft." />
+      </div>
+    )
 
   const visible = hideDone
     ? groups.filter((g) => {
@@ -215,6 +253,7 @@ export function TextsView() {
   )
   return (
     <div className="flex flex-col gap-3">
+      {bar}
       <div className="flex items-center gap-2">
         <TouchSwitch ref={hideDoneRef} id={hideDoneId} checked={hideDone} onCheckedChange={setHideDone} />
         <Label htmlFor={hideDoneId} className="leading-[inherit]">

@@ -27,6 +27,7 @@ export function AdminConfirmDialog({
   failedText,
   onConfirm,
   onCloseAutoFocus,
+  local = false,
 }: {
   open: boolean
   onClose: () => void
@@ -38,12 +39,14 @@ export function AdminConfirmDialog({
   // Resolves once done; the caller closes or hands over to the next dialog.
   onConfirm: () => Promise<void>
   onCloseAutoFocus?: (e: Event) => void
+  // Changes only this device's data (the catalog draft, #710): works offline too.
+  local?: boolean
 }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
-  const offline = useOffline()
+  const offline = useOffline() && !local
   const reportAdminOnly = useReportAdminOnly()
   const offlineHintId = useId()
 
