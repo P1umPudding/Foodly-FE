@@ -182,7 +182,8 @@ export function ProfileEditDialog({
     try {
       if (trimmed !== me.name) {
         const user = await foodly.updateMe({ name: trimmed })
-        setMe(() => user)
+        // PATCH /users/me answers without isAdmin (Backend #602); the loaded one stays.
+        setMe((current) => ({ ...user, isAdmin: current.isAdmin }))
       }
       step = 'picture'
       if (picture.kind === 'new') {

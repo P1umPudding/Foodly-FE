@@ -74,7 +74,7 @@ describe('TagPicker', () => {
     fireEvent.change(input(), { target: { value: 'veg' } })
 
     expect(input().getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Vegetarisch', '„veg“ hinzufügen'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Vegetarisch', '„Veg“ hinzufügen'])
   })
 
   it('shows how many recipes use each tag, none for a new tag or a count of 0 (#641)', () => {
@@ -103,7 +103,7 @@ describe('TagPicker', () => {
     expect(screen.getByRole('option', { name: 'Vegetarisch, in 1 Rezept' })).toBeTruthy()
 
     fireEvent.change(input(), { target: { value: 'neu' } })
-    expect(screen.getByRole('option', { name: '„neu“ hinzufügen' }).textContent).toBe('„neu“ hinzufügen')
+    expect(screen.getByRole('option', { name: '„Neu“ hinzufügen' }).textContent).toBe('„Neu“ hinzufügen')
   })
 
   it('adds a tag with the arrow keys and Enter', () => {
@@ -259,7 +259,7 @@ describe('TagPicker', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Suppe', 'Suppen'])
   })
 
-  it('creates a new tag with Enter on free text and puts it into the catalog', () => {
+  it('creates a new tag with Enter on free text, in its canonical spelling (#714), and puts it into the catalog', () => {
     const onChange = vi.fn()
     render(<Stateful onChange={onChange} />)
 
@@ -267,8 +267,8 @@ describe('TagPicker', () => {
     fireEvent.change(input(), { target: { value: '  Meal   Prep ' } })
     fireEvent.keyDown(input(), { key: 'Enter' })
 
-    expect(onChange).toHaveBeenLastCalledWith(['Meal Prep'])
-    expect(catalog.list.map((t) => t.id)).toContain('Meal Prep')
+    expect(onChange).toHaveBeenLastCalledWith(['Meal prep'])
+    expect(catalog.list.map((t) => t.id)).toContain('Meal prep')
     expect((input() as HTMLInputElement).value).toBe('')
   })
 

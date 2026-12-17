@@ -1,0 +1,82 @@
+// „Verwaltung“ (#603): people, groups and invite codes for the admins (`me.isAdmin`, Backend #602). Everyone else gets
+// NotFound, also when the backend answers 403 ADMIN_ONLY (the role moved since `me` was loaded). The tab is in the URL
+// (`?tab=groups`); people is the default and leaves the parameter out.
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@postxl/ui-components'
+import { isAdminOnly } from '../api/admin'
+import { useMe } from '../catalog/CatalogProvider'
+import { AdminGroups } from '../components/admin/AdminGroups'
+import { AdminInvites } from '../components/admin/AdminInvites'
+import { AdminUsers } from '../components/admin/AdminUsers'
+import { AdminOnlyContext } from '../components/admin/adminOnly'
+import { GroupRowsSkeleton } from '../components/group/GroupRows'
+import { Page } from '../components/shell/Page'
+import { NotFound } from './NotFound'
+
+const TABS = [
+  { value: 'users', label: 'Personen' },
+  { value: 'groups', label: 'Gruppen' },
+  { value: 'invites', label: 'Einladungen' },
+] as const
+type Tab = (typeof TABS)[number]['value']
+
+const isTab = (value: string | null): value is Tab => TABS.some((t) => t.value === value)
+
+export function Admin() {
+  const me = useMe()
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('tab')
+  const tab: Tab = isTab(requested) ? requested : 'users'
+  const [denied, setDenied] = useState(false)
+  const onAdminOnly = (e: unknown) => {
+    if (isAdminOnly(e)) setDenied(true)
+  }
+
+  if (denied || (me !== null && !me.isAdmin)) return <NotFound />
+
+  return (
+    <AdminOnlyContext.Provider value={onAdminOnly}>
+      <Page className="pb-10 phone:pb-24">
+        <h1 className="sr-only">Verwaltung</h1>
+        <div className="max-w-[720px]">
+          {me === null ? (
+            <GroupRowsSkeleton rows={4} testId="admin-skeleton" />
+          ) : (
+            <Tabs
+              value={tab}
+              onValueChange={(value) =>
+                setParams(
+                  (prev) => {
+                    const next = new URLSearchParams(prev)
+                    if (value === 'users') next.delete('tab')
+                    else next.set('tab', value)
+                    return next
+                  },
+                  { replace: true },
+                )
+              }
+            >
+              <TabsList className="mb-4 w-full touch:h-10">
+                {TABS.map((t) => (
+                  <TabsTrigger key={t.value} value={t.value} variant="default">
+                    {t.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <TabsContent value="users">
+                <AdminUsers />
+              </TabsContent>
+              <TabsContent value="groups">
+                <AdminGroups />
+              </TabsContent>
+              <TabsContent value="invites">
+                <AdminInvites />
+              </TabsContent>
+            </Tabs>
+          )}
+        </div>
+      </Page>
+    </AdminOnlyContext.Provider>
+  )
+}

@@ -105,7 +105,8 @@ werden hier nicht wiederholt.
   `loading | ready | error`.
 - Paginierte Reads: `useRecipeSearch` (akkumuliert Seiten, reset bei Query-Wechsel). Schlägt eine Folgeseite
   fehl, bleibt der Cursor (`hasMore`), `loadMoreError` ist gesetzt und das Paging pausiert bis `retryLoadMore`
-  (kein Auto-Retry über den Sentinel).
+  (kein Auto-Retry über den Sentinel). Für andere Cursor-Listen (z. B. die Admin-Listen, #603) gilt dasselbe
+  Muster über `usePagedList(fetchPage, key)`.
 - Schreiben mit Autosave: `useAutosave` (Debounce, single-flight, Koaleszenz).
 - Jede datengetriebene Ansicht rendert **alle drei** Zustände:
   - Laden → Skelette in der Form des Inhalts (postxl `Skeleton`, Redesign §1.7; z. B.

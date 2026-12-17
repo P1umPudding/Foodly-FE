@@ -29,11 +29,12 @@ import type {
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
 import { assertRating, roleOf, sharedWithGroup } from '../api/views'
-import { TAG_MAX_LENGTH, findTag, normalizeTagName, tagLength } from '../api/tags'
+import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength } from '../api/tags'
 import { MY_NOTE_MAX } from '../api/myNotes'
 import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
 import { imageRef, withImageRefs } from './images'
+import { createAdminMock } from './admin'
 import { unitsOf } from '../glossary/units'
 import type { PaginatedRecipes, RecipeSearchQuery } from '../api/protocol'
 import { copiedItems, entryNotFound, inRange, newItem, patchedItem } from '../api/mealPlan'
@@ -69,6 +70,7 @@ export const mockData = {
 }
 
 export const CURRENT_USER_ID = 1
+const adminMock = createAdminMock(mockData, CURRENT_USER_ID)
 // The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
 // never shows it there; it serves tests of the mock contract.
 export const INVALID_INVITE_CODE = 'UNGUELTIG'
@@ -211,7 +213,8 @@ function isMyGroup(group: Group): boolean {
 }
 
 // Free tags, as the backend since v0.3.0 (#567): each entry is normalised and matched case-insensitively (the existing
-// spelling wins, spellings of one tag collapse), an unknown one is created. Empty, or new and over 40 characters: 422.
+// spelling wins, spellings of one tag collapse), an unknown one is created in its canonical spelling (#714). Empty, or
+// new and over 40 characters: 422.
 // Checked before anything is created, so a rejected save leaves the catalog alone.
 function storeTags(entries: TagId[]): TagId[] {
   const out: TagId[] = []
@@ -222,7 +225,7 @@ function storeTags(entries: TagId[]): TagId[] {
     const tag = findTag(mockData.tags, entry) ?? findTag(created, name)
     if (!tag && tagLength(name) > TAG_MAX_LENGTH)
       throw new ApiError(`tag must be at most ${TAG_MAX_LENGTH} characters`, 422, 'UNPROCESSABLE', true)
-    const id = tag?.id ?? name
+    const id = tag?.id ?? canonicalTagName(name)
     if (!tag) created.push({ id, svg: null })
     if (!out.includes(id)) out.push(id)
   }
@@ -230,23 +233,53 @@ function storeTags(entries: TagId[]): TagId[] {
   return out
 }
 
-// GET /tags with each tag's use among the recipes the user can see; `usage` sorts own use first, then all use, then the
-// name. Unlike the backend, unused tags without an icon stay listed: the seed recipes name some only as text tokens
-// ({Portionen}, {Backzeit}), which would otherwise render with their braces.
+// Uses on other people's private recipes, which the mock doesn't hold (its recipes are all visible to the user):
+// the backend finds such a tag in the search but leaves it out of the list (#694).
+const HIDDEN_TAG_USES: Record<TagId, number> = { Pastagericht: 3 }
+
+// The numbers are global, like the backend's since #694: `recipeCount` counts every recipe with the tag, `ownCount` the
+// user's own among them.
+function withCounts(tag: Tag): Tag {
+  const using = mockData.recipes.filter((r) => r.tags.includes(tag.id))
+  return {
+    ...tag,
+    recipeCount: using.length + (HIDDEN_TAG_USES[tag.id] ?? 0),
+    ownCount: using.filter((r) => r.owner === CURRENT_USER_ID).length,
+  }
+}
+
+// GET /tags: the curated tags and those on recipes the user can see, not those only on other people's private recipes
+// (#694); `usage` sorts own use first, then all use, then the name. Unlike the backend, unused tags without an icon stay
+// listed: the seed recipes name some only as text tokens ({Portionen}, {Backzeit}), which would otherwise render with
+// their braces.
 function listTags(sort: 'name' | 'usage'): Tag[] {
-  const visible = mockData.recipes.filter((r) => roleOf(r, CURRENT_USER_ID) !== 'other')
-  const listed = mockData.tags.map((tag) => {
-    const using = visible.filter((r) => r.tags.includes(tag.id))
-    return {
-      ...tag,
-      recipeCount: using.length,
-      ownCount: using.filter((r) => r.owner === CURRENT_USER_ID).length,
-    }
-  })
+  const listed = mockData.tags
+    .filter((tag) => !(tag.id in HIDDEN_TAG_USES) || mockData.recipes.some((r) => r.tags.includes(tag.id)))
+    .map(withCounts)
   const byName = (a: Tag, b: Tag) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   return listed.sort(
-    sort === 'usage' ? (a, b) => b.ownCount - a.ownCount || b.recipeCount - a.recipeCount || byName(a, b) : byName,
+    sort === 'usage'
+      ? (a, b) => (b.ownCount ?? 0) - (a.ownCount ?? 0) || (b.recipeCount ?? 0) - (a.recipeCount ?? 0) || byName(a, b)
+      : byName,
   )
+}
+
+// GET /tags?q=&limit= (#694): all tags of all users, visible or not, that are curated or in use. Names starting with
+// `q` first, then those containing it; within each by `recipeCount` desc, then the name. `limit` 1–50, otherwise 422.
+function searchTags(q: string, limit = 10): Tag[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50)
+    throw new ApiError('limit must be between 1 and 50', 422, 'UNPROCESSABLE', true)
+  const key = tagKey(q)
+  if (key === '') return listTags('name')
+  const rank = (tag: Tag) => (tagKey(tag.id).startsWith(key) ? 0 : 1)
+  return mockData.tags
+    .map(withCounts)
+    .filter((tag) => (tag.svg !== null || (tag.recipeCount ?? 0) > 0) && tagKey(tag.id).includes(key))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) || (b.recipeCount ?? 0) - (a.recipeCount ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+    .slice(0, limit)
 }
 
 // --- Planer (Backend #658, spec B-P). Personal entries in the mock are all the current user's.
@@ -291,6 +324,8 @@ function unplanableRecipe(recipeId: RecipeId, groupId: GroupId | null): ApiError
 export async function mockRequest(type: string, payload?: unknown): Promise<unknown> {
   await delay()
   const id = (payload as { id?: number } | undefined)?.id
+
+  if (type.startsWith('admin.')) return adminMock.handle(type, payload as Record<string, unknown> | undefined)
 
   switch (type) {
     case 'auth.register': {
@@ -369,14 +404,20 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'tags.list':
       return listTags((payload as { sort?: 'name' | 'usage' } | undefined)?.sort ?? 'name')
+    case 'tags.search': {
+      const { q, limit } = payload as { q: string; limit?: number }
+      return searchTags(q, limit)
+    }
     case 'ingredients.list':
       return mockData.ingredients
     case 'users.get': {
       const { ids } = payload as { ids: UserId[] }
       return mockData.users.filter((u) => ids.includes(u.id))
     }
-    case 'me':
-      return mockData.users.find((u) => u.id === CURRENT_USER_ID) ?? null
+    case 'me': {
+      const me = mockData.users.find((u) => u.id === CURRENT_USER_ID)
+      return me ? { ...me, isAdmin: adminMock.isAdmin(me.id) } : null
+    }
     // Like PATCH /users/me and the profile-picture routes (#576): the name is trimmed, 1–60 characters.
     case 'users.updateMe': {
       const { input } = payload as { input: { name: string } }

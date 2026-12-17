@@ -88,14 +88,17 @@ There's no server code and no secrets in the repo.
   - `protocol.ts` — wire types, 1:1 with the backend. `adapters.ts` — shape
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived
     values as pure functions. `tags.ts` — free tags (#568): the backend's name normalisation (trim, collapse spaces,
-    no leading `#`, ≤ 40 characters) and case-insensitive lookup; a save creates unknown tags, there is no tag write
-    of its own. `assets.ts` — image/icon URLs; tag icons load as cached blobs
+    no leading `#`, ≤ 40 characters), case-insensitive lookup and the canonical spelling of a new tag
+    (`canonicalTagName`, #714); a save creates unknown tags, there is no tag write of its own. `foodly.searchTags`
+    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663): its REST calls (`mealPlanRest`) and the plan rules
     (order, positions, moving, copying) the mock and the REST stub share; `mealPlanStub.ts` is the stub until
     Backend #658 (ADR 0003, `'mealPlan'`). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
+  - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602) and `isAdminOnly` (403
+    `ADMIN_ONLY`); `me.isAdmin` comes from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
@@ -150,7 +153,8 @@ There's no server code and no secrets in the repo.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
-  `useRecipeSearch` (cursor-paginated recipe search, infinite scroll),
+  `useRecipeSearch` (cursor-paginated recipe search, infinite scroll), `usePagedList` (the same
+  for any cursor-paged list, e.g. the admin lists),
   `useWakeLock`, `useCoarsePointer` (touch device, same query as the `touch:`
   variant), `useVisualViewportInset` (on-screen keyboard height as
   `--vv-inset`, for `BottomSheet`), `useRubberBand` (touch: only the page content springs at the page's ends,
@@ -159,7 +163,7 @@ There's no server code and no secrets in the repo.
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
   (app shell and navigation);
-  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `NotFound`,
+  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
   `RequireAuth`, see `docs/architecture.md` §5), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
   and out, not lazy so it reads offline; its text is `src/content/privacy.ts`).

@@ -24,7 +24,7 @@ describe('tagOptions', () => {
   })
 
   it('filters case-insensitively, puts the exact match on top and offers a new name last', () => {
-    expect(ids(tagOptions(list, 'VEG'))).toEqual(['Vegetarisch', 'Vegan', '+VEG'])
+    expect(ids(tagOptions(list, 'VEG'))).toEqual(['Vegetarisch', 'Vegan', '+Veg'])
     expect(ids(tagOptions(list, 'vegan'))).toEqual(['Vegan'])
     expect(ids(tagOptions(list, 'Vegan', { excluded: (id) => id === 'Vegan' }))).toEqual([])
     expect(ids(tagOptions(list, 'x'.repeat(41)))).toEqual([])
@@ -36,14 +36,55 @@ describe('tagOptions', () => {
     expect(tokenizable('a{b')).toBe(false)
     expect(tokenizable('Low Carb')).toBe(true)
   })
+
+  it('offers a new name in its canonical spelling (#714)', () => {
+    expect(ids(tagOptions(list, 'LOW CARB'))).toEqual(['+Low carb'])
+    expect(ids(tagOptions(list, '  grill  XXL '))).toEqual(['+Grill xxl'])
+  })
+})
+
+describe('tagOptions with the server hits (#700)', () => {
+  const found: Tag[] = [
+    { id: 'VEGAN', svg: null, recipeCount: 9 },
+    { id: 'Pastagericht', svg: null, recipeCount: 3 },
+    { id: 'Pasta', svg: 'pasta', recipeCount: 12 },
+    { id: 'pasta', svg: null, recipeCount: 1 },
+  ]
+
+  it('appends the hits the catalog lacks after the local ones, without duplicates, with their numbers', () => {
+    const options = tagOptions(list, 'pas', { found })
+    expect(ids(options)).toEqual(['Pastagericht', 'Pasta', '+Pas'])
+    expect(options[1]).toEqual({ kind: 'tag', id: 'Pasta', tag: found[2] })
+    // „VEGAN“ is the catalog's „Vegan“: the local one stays, no second entry.
+    expect(ids(tagOptions(list, 'vega', { found }))).toEqual(['Vegan', '+Vega'])
+  })
+
+  it('offers no new tag when the server knows the name (AC 4)', () => {
+    expect(ids(tagOptions([], 'pasta', { found }))).toEqual(['Pastagericht', 'Pasta'])
+    expect(ids(tagOptions([], 'PASTA', { found, excluded: (id) => id === 'Pasta' }))).toEqual(['Pastagericht'])
+  })
+
+  it('leaves the hits out for an empty query, and hits that make no token in text fields', () => {
+    expect(ids(tagOptions([], '', { found }))).toEqual([])
+    expect(ids(tagOptions([], 'x', { found: [{ id: '{x}', svg: null }], tokenOnly: true }))).toEqual(['+X'])
+  })
 })
 
 describe('takeTagName', () => {
   it('takes an existing tag in its own spelling, else adds a new one', () => {
-    const add = vi.fn((id: string) => ({ id, svg: null }))
+    const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag))
     expect(takeTagName(list, ' #vegan ', add)).toEqual({ id: 'Vegan', created: false })
     expect(takeTagName(list, 'Neu', add)).toEqual({ id: 'Neu', created: true })
     expect(add).toHaveBeenCalledWith('Neu')
+  })
+
+  it('takes a new name in its canonical spelling, a server hit in its own (#700, #714)', () => {
+    const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag))
+    expect(takeTagName(list, 'LOW CARB', add)).toEqual({ id: 'Low carb', created: true })
+    const bbq: Tag = { id: 'BBQ & Grill', svg: 'bbq' }
+    expect(takeTagName(list, 'bbq & grill', add, [bbq])).toEqual({ id: 'BBQ & Grill', created: true })
+    expect(add).toHaveBeenLastCalledWith(bbq)
+    expect(takeTagName(list, 'vegan', add, [{ id: 'VEGAN', svg: null }])).toEqual({ id: 'Vegan', created: false })
   })
 
   it('takes nothing empty, too long or without a valid token', () => {

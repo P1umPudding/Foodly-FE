@@ -8,9 +8,10 @@ import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, isStubbed, setStubUser, takeTempNoteAndComments } from './stubs'
 import { mealPlanRest } from './mealPlan'
+import { adminRest, type AdminPage } from './admin'
 import { mealPlanStub } from './mealPlanStub'
 import { assertRating } from './views'
-import { findTag } from './tags'
+import { findTag, tagKey } from './tags'
 import { ApiError, NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
@@ -79,6 +80,11 @@ import {
 import { toLocalRecipe } from './offline/localRecipe'
 import { errorStatus, isConflictError, isGoneError, isRemovedError, isStaleError } from './offline/conflicts'
 import type {
+  AdminGroup,
+  AdminInvite,
+  AdminInviteInput,
+  AdminUser,
+  AdminUserPatch,
   CategoryInput,
   CategoryOrderInput,
   CategoryRecipesInput,
@@ -850,6 +856,18 @@ export const foodly = {
   // Most used first (own use, then all, #568): the order the tag picker suggests in.
   listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags).then(withQueuedTags),
 
+  // A search over all tags of all users (#694/#700), for the tag picker's suggestions. Without network it asks
+  // nothing and finds nothing: the picker has its local list. The answer is filtered and capped here too, so a backend
+  // that doesn't know `q` yet (it answers with the plain list) can't flood the picker.
+  searchTags: async (q: string, limit = 10): Promise<Tag[]> => {
+    const key = tagKey(q)
+    if (key === '' || isOffline() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return []
+    const found = await (USE_MOCKS
+      ? socket.request<Tag[]>('tags.search', { q, limit })
+      : rest.get<PaginatedResponse<Tag>>(`/tags?q=${encodeURIComponent(q)}&limit=${limit}`).then((r) => r.data))
+    return found.filter((t) => tagKey(t.id).includes(key)).slice(0, limit)
+  },
+
   listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
 
   // Offline: a temp id (negative) until the upload; the upload's idChanged event and resolveId carry the real one.
@@ -923,7 +941,8 @@ export const foodly = {
     const user = USE_MOCKS
       ? await socket.request<User>('users.updateMe', { input })
       : await rest.patch<User>('/users/me', input)
-    cacheMe(() => user)
+    // Only GET /users/me carries isAdmin (Backend #602); the cached one keeps it.
+    cacheMe((me) => ({ ...user, isAdmin: me.isAdmin }))
     return user
   },
   // Not shrunk: the caller hands in the finished 512 px square (profilePicture.ts). Answers the new hash.
@@ -974,6 +993,71 @@ export const foodly = {
   deleteGroup: async (id: GroupId): Promise<void> => {
     requireOnline()
     return USE_MOCKS ? socket.request<void>('groups.delete', { id }) : rest.del(`/groups/${id}`)
+  },
+
+  // The admin page (#603, Backend #602): only for admins (`me.isAdmin`); anyone else gets 403 ADMIN_ONLY. Writes need
+  // the server like every other form.
+  admin: {
+    listUsers: (q: string, page: number): Promise<AdminPage<AdminUser>> =>
+      USE_MOCKS ? socket.request<AdminPage<AdminUser>>('admin.users.list', { q, page }) : adminRest.listUsers(q, page),
+    updateUser: async (id: UserId, patch: AdminUserPatch): Promise<AdminUser> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<AdminUser>('admin.users.update', { id, patch })
+        : adminRest.updateUser(id, patch)
+    },
+    resetPassword: async (id: UserId): Promise<{ temporaryPassword: string }> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<{ temporaryPassword: string }>('admin.users.resetPassword', { id })
+        : adminRest.resetPassword(id)
+    },
+    disableUser: async (id: UserId): Promise<AdminUser> => {
+      requireOnline()
+      return USE_MOCKS ? socket.request<AdminUser>('admin.users.disable', { id }) : adminRest.disableUser(id)
+    },
+    enableUser: async (id: UserId): Promise<AdminUser> => {
+      requireOnline()
+      return USE_MOCKS ? socket.request<AdminUser>('admin.users.enable', { id }) : adminRest.enableUser(id)
+    },
+    listGroups: (q: string, page: number): Promise<AdminPage<AdminGroup>> =>
+      USE_MOCKS
+        ? socket.request<AdminPage<AdminGroup>>('admin.groups.list', { q, page })
+        : adminRest.listGroups(q, page),
+    renameGroup: async (id: GroupId, name: string): Promise<AdminGroup> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<AdminGroup>('admin.groups.rename', { id, name })
+        : adminRest.renameGroup(id, name)
+    },
+    setGroupMembers: async (id: GroupId, userIds: UserId[]): Promise<AdminGroup> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<AdminGroup>('admin.groups.members', { id, userIds })
+        : adminRest.setGroupMembers(id, userIds)
+    },
+    setGroupOwner: async (id: GroupId, userId: UserId): Promise<AdminGroup> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<AdminGroup>('admin.groups.owner', { id, userId })
+        : adminRest.setGroupOwner(id, userId)
+    },
+    deleteGroup: async (id: GroupId): Promise<void> => {
+      requireOnline()
+      return USE_MOCKS ? socket.request<void>('admin.groups.delete', { id }) : adminRest.deleteGroup(id)
+    },
+    listInvites: (): Promise<AdminInvite[]> =>
+      USE_MOCKS ? socket.request<AdminInvite[]>('admin.invites.list') : adminRest.listInvites(),
+    createInvites: async (input: AdminInviteInput): Promise<AdminInvite[]> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<AdminInvite[]>('admin.invites.create', { input })
+        : adminRest.createInvites(input)
+    },
+    deleteInvite: async (code: string): Promise<void> => {
+      requireOnline()
+      return USE_MOCKS ? socket.request<void>('admin.invites.delete', { code }) : adminRest.deleteInvite(code)
+    },
   },
 
   // The planer (#663). REST runs on the stub until Backend #658 serves /meal-plan (ADR 0003); writes need the network

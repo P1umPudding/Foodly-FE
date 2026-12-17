@@ -49,7 +49,7 @@ export const TagOptionList = forwardRef<
           )}
         >
           {option.kind === 'tag' ? (
-            <TagRow tag={byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
+            <TagRow tag={option.tag ?? byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
           ) : (
             <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
           )}
@@ -61,7 +61,7 @@ export const TagOptionList = forwardRef<
 
 const usage = (n: number) => `in ${n} ${n === 1 ? 'Rezept' : 'Rezepten'}`
 
-// The number of recipes with the tag that the user can see (`recipeCount`, #641): what a filter by it would find.
+// The number of recipes with the tag (`recipeCount`, #641), over all users since #694; a server hit brings its own (#700).
 // None for a tag not saved yet or without uses, not even a 0. On touch the tooltip never opens (Tooltip, #519).
 function TagRow({ tag }: { tag: Tag }) {
   const count = tag.recipeCount ?? 0

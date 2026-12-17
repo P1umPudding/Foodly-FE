@@ -62,8 +62,9 @@ export function PeoplePicker({
   searchRef,
   listClassName,
   makeOwner,
+  ownerIsMe = true,
 }: {
-  // Shown first as „Besitzer“; it is always the current user here (only the owner shares or edits a group).
+  // Shown first as „Besitzer“; the current user, except on the admin page (#603), which says so with `ownerIsMe`.
   owner: UserId
   people: PickedPerson[]
   onChange: (people: PickedPerson[]) => void
@@ -78,6 +79,7 @@ export function PeoplePicker({
   listClassName?: string
   // „Zum Besitzer machen“ in the role menu of the rows `eligible` accepts; none, no entry.
   makeOwner?: MakeOwner
+  ownerIsMe?: boolean
 }) {
   const [announcement, setAnnouncement] = useState('')
   const ownSearchRef = useRef<HTMLInputElement>(null)
@@ -157,7 +159,7 @@ export function PeoplePicker({
           </div>
         ) : (
           <ul ref={listRef} className={cn('space-y-0', listClassName)}>
-            <OwnerRow id={owner} />
+            <OwnerRow id={owner} isMe={ownerIsMe} />
             {sorted.map((p) => (
               <PersonRow
                 key={p.id}
@@ -369,13 +371,14 @@ function PersonAvatar({ user }: { user: User | undefined }) {
 
 const ROW = cn('flex min-h-10 items-center gap-2 px-1 py-1', ROW_DIVIDER)
 
-function OwnerRow({ id }: { id: UserId }) {
+function OwnerRow({ id, isMe }: { id: UserId; isMe: boolean }) {
   const { user } = useUserLookup(id)
   return (
     <li className={ROW}>
       <PersonAvatar user={user} />
       <span className="min-w-0 flex-1 truncate text-sm">
-        {user?.name ?? UNKNOWN_NAME} <span className="text-muted-foreground">(du)</span>
+        {user?.name ?? UNKNOWN_NAME}
+        {isMe && <span className="text-muted-foreground"> (du)</span>}
       </span>
       <span className="text-sm text-muted-foreground">Besitzer</span>
     </li>
