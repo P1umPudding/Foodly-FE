@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   DRAFT_STORAGE_KEY,
   addEntry,
+  aliasPreview,
   emptyDraft,
   ignore,
   isDone,
@@ -136,6 +137,33 @@ describe('linkMembers: synonym rule', () => {
   it('changes nothing for a target neither the catalog nor the draft has', () => {
     const d = draft()
     expect(linkMembers(d, [member('x', 'Zwiebeln')], 'Zwiebeln', { saveAlias: true, catalog })).toBe(d)
+  })
+})
+
+describe('aliasPreview', () => {
+  it('says what linking would do about the synonym, as linkMembers does it', () => {
+    const d = draft()
+    expect(aliasPreview(d, [member('a', 'Gemüsezwiebel')], 'Zwiebel', catalog)).toEqual({
+      state: 'known',
+      alias: 'Gemüsezwiebel',
+      displayName: 'Gemüsezwiebel',
+    })
+    expect(aliasPreview(d, [member('a', 'Haushaltszwiebeln')], 'Zwiebel', catalog)).toEqual({
+      state: 'new',
+      alias: 'Haushaltszwiebel',
+    })
+    expect(aliasPreview(d, [member('a', 'Gemüsezwiebel')], 'Frühlingszwiebel', catalog)).toEqual({
+      state: 'conflict',
+      alias: 'Gemüsezwiebel',
+      conflictWith: 'Zwiebel',
+    })
+    const stored = linkMembers(d, [member('a', 'Haushaltszwiebeln')], 'Zwiebel', { saveAlias: true, catalog })
+    expect(aliasPreview(stored, [member('b', 'Haushaltszwiebel')], 'Zwiebel', catalog)).toEqual({
+      state: 'inDraft',
+      alias: 'Haushaltszwiebel',
+    })
+    expect(aliasPreview(d, [member('a', 'x')], 'Unbekannt', catalog)).toBeNull()
+    expect(aliasPreview(d, [], 'Zwiebel', catalog)).toBeNull()
   })
 })
 

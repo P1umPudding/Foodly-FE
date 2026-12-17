@@ -102,7 +102,9 @@ There's no server code and no secrets in the repo.
     from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`. The tab „Zutaten“
     (`components/admin/ingredients/`) is loaded lazily: „Freitexte“ (#707) and „Gemappt“ (#706) share the sortable
     table (`AnalysisTable`, `?sort&dir`, a list with a sort select on the phone) and the top-20 bars (`UsageBars`, widths
-    from a fixed list of literal classes); the category labels are `src/admin/ingredientCategories.ts`.
+    from a fixed list of literal classes); the category labels are `src/admin/ingredientCategories.ts`. The free-text groups' ⋯ menu
+    (#708, `GroupActions`, `AssignDialog`, `NewEntryDialog`) only edits the local draft (`src/admin/catalogDraft.ts`),
+    so those dialogs work offline (`AdminFormDialog` `local`).
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings

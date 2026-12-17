@@ -20,6 +20,7 @@ export function IngredientPicker({
   className,
   field,
   keepListInView,
+  freeText = true,
 }: {
   value: IngredientId | null
   text: string
@@ -29,6 +30,8 @@ export function IngredientPicker({
   // Passed on to the input, e.g. a caption's htmlFor and a hint in the phone sheet.
   field?: { id?: string; describedBy?: string; className?: string }
   keepListInView?: boolean
+  // Without it the list offers catalog entries only (the admin's „Zuordnen“, #708); typed text still reaches onText.
+  freeText?: boolean
 }) {
   const { byId } = useIngredients()
   const [typed, setTyped] = useState<string | null>(null)
@@ -86,7 +89,7 @@ export function IngredientPicker({
       onValueChange={setTyped}
       suggestions={[
         ...matches.map((i) => ({ id: String(i.id), label: i.name })),
-        ...(q !== '' && !exact ? [{ id: FREE_TEXT, label: `„${q}“ als Freitext übernehmen` }] : []),
+        ...(freeText && q !== '' && !exact ? [{ id: FREE_TEXT, label: `„${q}“ als Freitext übernehmen` }] : []),
       ]}
       onSelect={(id) => {
         if (id === FREE_TEXT) return commitText()

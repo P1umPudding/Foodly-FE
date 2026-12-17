@@ -205,12 +205,13 @@ describe('Freitexte', () => {
     const cells = within(rows[0])
       .getAllByRole('cell')
       .map((c) => c.textContent)
-    expect(cells).toEqual(['Zwiebeln5 Schreibweisen', '29', 'bis zu 26', 'stück', 'Vorschlag: → Zwiebel'])
+    expect(cells.slice(0, 5)).toEqual(['Zwiebeln5 Schreibweisen', '29', 'bis zu 26', 'stück', 'Vorschlag: → Zwiebel'])
     const single = rows.find((r) => r.textContent?.startsWith('Salz und'))!
     expect(
       within(single)
         .getAllByRole('cell')
-        .map((c) => c.textContent),
+        .map((c) => c.textContent)
+        .slice(0, 5),
     ).toEqual(['Salz und  Pfeffer', '9', '9', 'ohne', 'Unsicherer Vorschlag: → Salz?'])
     expect(screen.getAllByText('Neuer Eintrag').length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: 'Top 20 nach Rezepten (bis zu)' })).toBeTruthy()

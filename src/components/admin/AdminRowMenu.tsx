@@ -7,7 +7,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 
-export type AdminMenuItem = { label: string; icon: LucideIcon; onSelect: () => void; destructive?: boolean }
+export type AdminMenuItem = {
+  label: string
+  icon: LucideIcon
+  onSelect: () => void
+  destructive?: boolean
+  // Acts at once, no dialog: the menu gives the focus back to the ⋯ as usual.
+  immediate?: boolean
+}
 
 export function AdminRowMenu({
   label,
@@ -54,7 +61,7 @@ export function AdminRowMenu({
           e.preventDefault()
         }}
       >
-        {items.map(({ label: text, icon: Icon, onSelect, destructive }) => (
+        {items.map(({ label: text, icon: Icon, onSelect, destructive, immediate }) => (
           <DropdownMenuItem
             key={text}
             variant={destructive ? 'destructive' : 'default'}
@@ -62,7 +69,7 @@ export function AdminRowMenu({
             disabled={disabled}
             aria-describedby={disabled ? disabledHintId : undefined}
             onSelect={() => {
-              handsOff.current = true
+              handsOff.current = !immediate
               onSelect()
             }}
           >

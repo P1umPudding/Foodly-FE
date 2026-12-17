@@ -8,7 +8,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../Tooltip'
 import { TriggerButton } from '../../TriggerButton'
 import type { SortColumn, SortDir } from './analysisSort'
 
-export type Header<R> = { key: string; label: string; numeric?: boolean; sort?: SortColumn<R>; className?: string }
+export type Header<R> = {
+  key: string
+  label: string
+  numeric?: boolean
+  sort?: SortColumn<R>
+  className?: string
+  // read out only (the menu column)
+  hiddenLabel?: boolean
+}
 
 type Sort<R> = { column: SortColumn<R>; dir: SortDir; setSort: (key: string, dir?: SortDir) => void }
 
@@ -67,6 +75,8 @@ export function AnalysisTable<R>({
                       {h.label}
                       <Icon aria-hidden className={cn('size-3.5', !active && 'opacity-50')} />
                     </Button>
+                  ) : h.hiddenLabel ? (
+                    <span className="sr-only">{h.label}</span>
                   ) : (
                     h.label
                   )}
