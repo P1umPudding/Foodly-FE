@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CategoryTiles } from './CategoryTiles'
 import { HomeSectionsProvider, NothingToShow } from './HomeSections'
 import type { UserCategory } from '../../api/protocol'
+import { setViewport } from '../../test/viewport'
 
 const catalog = vi.hoisted(() => ({
   categories: { list: [] as UserCategory[], status: 'ready', error: null as Error | null, retry: vi.fn() },
@@ -67,21 +68,22 @@ describe('CategoryTiles', () => {
     for (const el of [tile, mark]) expect(el?.className).not.toMatch(/(^|\s|:)border(-|\s|$)/)
   })
 
-  // jsdom has no layout, so pin the #299 cause: the absolute sr-only counts need a relative/sticky ancestor inside the
-  // scroll strip, or its overflow doesn't clip them and they widen the page.
-  it('keeps the screen-reader counts inside the scroll strip', () => {
+  // jsdom has no layout, so pin the #299 cause: the absolute sr-only counts need a relative ancestor inside the grid.
+  it('keeps the screen-reader counts inside the grid, which no longer scrolls sideways (#631)', () => {
     catalog.categories.list = [
       category(1, 'Favoriten', 0, [4]),
       category(2, 'Backen', 1, [1, 2, 3]),
       category(3, 'Brot', 2, []),
     ]
     renderTiles()
-    const strip = screen.getByRole('list')
-    expect(strip.className.split(' ')).toContain('phone:overflow-x-auto')
-    const counts = strip.querySelectorAll('.sr-only')
+    const grid = screen.getByRole('list')
+    const classes = grid.className.split(' ')
+    expect(classes).toContain('phone:grid-cols-2')
+    expect(classes.filter((c) => /overflow-x|flex|-mx-/.test(c))).toEqual([])
+    const counts = grid.querySelectorAll('.sr-only')
     expect(counts).toHaveLength(3)
     for (const count of counts)
-      expect(strip.contains(count.parentElement?.closest('.relative, .sticky') ?? null)).toBe(true)
+      expect(grid.contains(count.parentElement?.closest('.relative, .sticky') ?? null)).toBe(true)
   })
 
   it('links "Verwalten" to the categories page', () => {
@@ -113,5 +115,75 @@ describe('CategoryTiles', () => {
     expect(screen.queryByRole('link')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
     expect(catalog.categories.retry).toHaveBeenCalledOnce()
+  })
+})
+
+// Nine categories, given in reverse so the order must come from `order`.
+const nine = () => Array.from({ length: 9 }, (_, i) => category(100 + i, `Kategorie ${i + 1}`, i, [])).reverse()
+const tileNames = () =>
+  within(screen.getByRole('list'))
+    .queryAllByRole('link')
+    .map((l) => l.querySelector('.truncate')?.textContent)
+
+describe('CategoryTiles on the phone (#631)', () => {
+  beforeEach(() => setViewport(390))
+  afterEach(() => setViewport(1024))
+
+  it.each([4, 6])('shows all %i categories without „+N“', (n) => {
+    catalog.categories.list = nine().slice(9 - n)
+    renderTiles()
+    expect(within(screen.getByRole('list')).getAllByRole('link')).toHaveLength(n)
+    expect(screen.queryByRole('button', { name: /weitere Kategorien/ })).toBeNull()
+  })
+
+  it('folds from 7 on: 5 plus „+2 weitere“', () => {
+    catalog.categories.list = nine().slice(2)
+    renderTiles()
+    expect(tileNames()).toHaveLength(5)
+    screen.getByRole('button', { name: '2 weitere Kategorien anzeigen' })
+  })
+
+  it('shows 5 of 9 plus „+4 weitere“, unfolds all and folds back, moving the focus', async () => {
+    catalog.categories.list = nine()
+    renderTiles()
+    expect(tileNames()).toEqual(['Kategorie 1', 'Kategorie 2', 'Kategorie 3', 'Kategorie 4', 'Kategorie 5'])
+    const more = screen.getByRole('button', { name: '4 weitere Kategorien anzeigen' })
+    expect(more.textContent).toBe('+4 weitere')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(more.closest('ul')).toBe(screen.getByRole('list'))
+    // Neutral, no category colour.
+    expect(more.hasAttribute('data-cat')).toBe(false)
+    expect(more.className).not.toContain('bg-cat')
+
+    fireEvent.click(more)
+    expect(tileNames()).toEqual(Array.from({ length: 9 }, (_, i) => `Kategorie ${i + 1}`))
+    expect(screen.queryByRole('button', { name: /weitere Kategorien/ })).toBeNull()
+    const less = screen.getByRole('button', { name: 'Weniger Kategorien anzeigen' })
+    expect(less.textContent).toBe('Weniger anzeigen')
+    expect(less.getAttribute('aria-expanded')).toBe('true')
+    await waitFor(() => expect(document.activeElement?.querySelector('.truncate')?.textContent).toBe('Kategorie 6'))
+
+    fireEvent.click(less)
+    expect(tileNames()).toHaveLength(5)
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '4 weitere Kategorien anzeigen' })),
+    )
+  })
+
+  it('shows four skeletons in the same 2-column grid', () => {
+    catalog.categories.status = 'loading'
+    renderTiles()
+    const skeletons = screen.getAllByTestId('category-tile-skeleton')
+    expect(skeletons).toHaveLength(4)
+    expect(skeletons[0].parentElement?.className.split(' ')).toContain('phone:grid-cols-2')
+  })
+})
+
+describe('CategoryTiles on the desktop', () => {
+  it('shows all categories, no „+N“', () => {
+    catalog.categories.list = nine()
+    renderTiles()
+    expect(tileNames()).toHaveLength(9)
+    expect(screen.queryByRole('button', { name: /weitere Kategorien/ })).toBeNull()
   })
 })

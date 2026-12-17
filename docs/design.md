@@ -195,7 +195,10 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
 - **Editor:** eine Spalte Inhalt, rechts Bilder, Notizen, Quelle. Zutatenzeile Desktop: Menge · Einheit · Zutat ·
   Zusatz · `⋮`; Handy: lesbare Zeilen, Bearbeiten im Sheet.
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
-  vollständig wirken.
+  vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
+  2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und
+  als 6. Kachel der Button „+N weitere“: neutral (`bg-muted`), keine Kategoriefarbe. Er klappt alle auf, darunter
+  steht rechtsbündig „Weniger anzeigen“. Der Zustand gilt nur im Speicher.
 
 ## 5. Zustände
 
