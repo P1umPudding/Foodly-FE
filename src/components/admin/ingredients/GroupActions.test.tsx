@@ -282,7 +282,8 @@ describe('Auftrennen and Verschieben (#709)', () => {
     [...(await groupRow(lead))!.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)
   const memberMenu = async (lead: string, member: string, item: string) => {
     await groupRow(lead)
-    fireEvent.click(screen.getByRole('button', { name: `Schreibweisen von „${lead}“` }))
+    const expand = screen.getByRole('button', { name: `Schreibweisen von „${lead}“` })
+    if (expand.getAttribute('aria-expanded') !== 'true') fireEvent.click(expand)
     fireEvent.pointerDown(screen.getByRole('button', { name: `Aktionen für die Schreibweise „${member}“` }), {
       button: 0,
       ctrlKey: false,
@@ -337,6 +338,30 @@ describe('Auftrennen and Verschieben (#709)', () => {
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Gruppe' }), { target: { value: 'gibt es nicht' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Verschieben' }))
     expect(within(dialog).getByText('Wähle eine Gruppe aus der Liste.')).toBeTruthy()
+  })
+
+  it('a partly done group acts on its open spellings only; a cancelled move gives the focus back', async () => {
+    view()
+    await memberMenu('Zwiebeln', 'Zwiebel', 'Auftrennen')
+    await choose('Zwiebel', 'Übernehmen')
+    await memberMenu('Zwiebeln', 'Zwibeln', 'Verschieben …')
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Verschieben' })).getByRole('button', { name: 'Abbrechen' }),
+    )
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Aktionen für die Schreibweise „Zwibeln“' }),
+      ),
+    )
+    // Together again, as after a reload: „Ignorieren“ leaves the linked „Zwiebel“ as it is.
+    fireEvent.click(screen.getByRole('switch', { name: 'Erledigte ausblenden' }))
+    await choose('Zwiebel', 'Verschieben …')
+    await moveTo('zwiebeln', 'Zwiebeln')
+    expect(within((await groupRow('Zwiebeln'))!).getByText('teilweise')).toBeTruthy()
+    await choose('Zwiebeln', 'Ignorieren')
+    expect(stored().links.map((l) => l.key)).toEqual(['zwiebel'])
+    expect(stored().ignored).not.toContain('zwiebel')
+    expect(stored().ignored).toContain('zwibeln')
   })
 
   it('after a reload split spellings are together again, linked keys stay done, the group is partly done', async () => {

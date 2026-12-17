@@ -9,6 +9,7 @@ import {
   groupIngredientTexts,
   type IngredientGroup,
   type IngredientGroupMember,
+  type Placement,
 } from '../../../admin/ingredientGrouping'
 import { userErrorText } from '../../../lib/errorMessage'
 import { GroupRowsSkeleton } from '../../group/GroupRows'
@@ -64,7 +65,7 @@ export function TextsView() {
   const texts = state.status === 'ready' ? state.data : null
   const catalog = state.status === 'ready' ? state.catalog : null
   // Auftrennen and Verschieben (#709) hold only for the running view: a reload groups anew.
-  const [placement, setPlacement] = useState<ReadonlyMap<string, string>>(new Map())
+  const [placement, setPlacement] = useState<Placement>(new Map())
   const splits = useRef(0)
   const groups = useMemo(
     () => (texts && catalog ? groupIngredientTexts(texts, catalog, placement) : []),
@@ -120,13 +121,24 @@ export function TextsView() {
     // A bucket of its own each time: splitting a spelling out of a group it was split into before must still work.
     const bucket = `s:${member.key}:${++splits.current}`
     place(member, bucket)
-    toast(`„${member.text}“ ist jetzt eine eigene Gruppe.`)
+    toast(
+      hideDone && doneOf(member.key) !== null
+        ? `„${member.text}“ ist jetzt eine eigene Gruppe, erledigt und ausgeblendet.`
+        : `„${member.text}“ ist jetzt eine eigene Gruppe.`,
+    )
     // Its ⋯ in the opened group is gone; the new group's ⋯ takes the focus (or the switch, when the group is hidden).
     setTimeout(() => dialogs.focus(bucket))
   }
 
-  const act = (group: IngredientGroup, action: GroupAction) => {
+  // A partly done group acts on its open spellings only: what is done stays as decided (after a reload, #709).
+  const openPart = (group: IngredientGroup): IngredientGroup =>
+    groupDone(group, doneOf) === 'partial'
+      ? { ...group, members: group.members.filter((m) => doneOf(m.key) === null) }
+      : group
+
+  const act = (whole: IngredientGroup, action: GroupAction) => {
     if (!catalog) return
+    const group = openPart(whole)
     switch (action.kind) {
       case 'take':
         change(
@@ -191,7 +203,8 @@ export function TextsView() {
       disabled={false}
       triggerRef={dialogs.triggerRef(memberTrigger(m))}
       items={[
-        { label: 'Auftrennen', icon: Split, onSelect: () => split(m), immediate: true },
+        // Not `immediate`: the ⋯ the menu would give the focus back to is gone, `split` places it.
+        { label: 'Auftrennen', icon: Split, onSelect: () => split(m) },
         {
           label: 'Verschieben …',
           icon: MoveRight,

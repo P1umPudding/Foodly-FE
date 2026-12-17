@@ -5,6 +5,7 @@ import type { IngredientGroup, IngredientGroupMember } from '../../../admin/ingr
 import { SuggestInput } from '../../editor/SuggestInput'
 import { AdminField } from '../AdminField'
 import { AdminFormDialog } from '../AdminFormDialog'
+import { countText } from '../format'
 
 // Enough to choose from; a longer list means typing more.
 const MAX_HITS = 20
@@ -92,14 +93,16 @@ export function MoveDialog({
           }}
           suggestions={hits.map((g) => ({
             id: g.bucket,
-            label:
-              g.members.length > 1 ? (
-                <>
-                  {g.lead.text} <span className="text-muted-foreground">· {g.members.length} Schreibweisen</span>
-                </>
-              ) : (
-                g.lead.text
-              ),
+            // The numbers tell groups with the same lead apart.
+            label: (
+              <>
+                {g.lead.text}{' '}
+                <span className="text-muted-foreground">
+                  · {g.members.length > 1 && `${g.members.length} Schreibweisen, `}
+                  {countText(g.lines, 'Zeile', 'Zeilen')}
+                </span>
+              </>
+            ),
           }))}
           onSelect={(bucket) => {
             const g = groups.find((x) => x.bucket === bucket)
@@ -107,6 +110,9 @@ export function MoveDialog({
           }}
         />
       </AdminField>
+      {q !== '' && !picked && hits.length === 0 && (
+        <p className="text-sm text-muted-foreground">Keine Gruppe gefunden.</p>
+      )}
     </AdminFormDialog>
   )
 }
