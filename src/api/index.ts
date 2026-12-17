@@ -929,7 +929,8 @@ export const foodly = {
     const user = USE_MOCKS
       ? await socket.request<User>('users.updateMe', { input })
       : await rest.patch<User>('/users/me', input)
-    cacheMe(() => user)
+    // Only GET /users/me carries isAdmin (Backend #602); the cached one keeps it.
+    cacheMe((me) => ({ ...user, isAdmin: me.isAdmin }))
     return user
   },
   // Not shrunk: the caller hands in the finished 512 px square (profilePicture.ts). Answers the new hash.

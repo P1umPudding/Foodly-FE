@@ -1,6 +1,6 @@
 // The admin routes of the mock backend (#603, like Backend #602). The mock's user 1 (Kolja) is the one admin. Extra
-// people are added the first time an admin list is read, so search and paging have something to work on; they join
-// `mockData.users`, so names resolve everywhere else too.
+// people exist only here, so the admin lists have something to search and page through; the rest of the mock (people
+// search, sharing) never sees them.
 import { ApiError } from '../api/http'
 import { ADMIN_PAGE_SIZE, type AdminPage } from '../api/admin'
 import { groupMemberIds, sharedWithGroup } from '../api/views'
@@ -16,7 +16,7 @@ import type {
   UserId,
 } from '../api/protocol'
 
-type Data = { users: User[]; groups: Group[]; recipes: Recipe[] }
+type Data = { users: User[]; groups: Group[]; recipes: Recipe[]; mealPlan: { groupId: number | null }[] }
 type Account = { email: string; createdAt: string; disabledAt: string | null }
 
 const ADMIN_EMAILS = new Set(['kolja@example.com'])
@@ -51,11 +51,13 @@ export function createAdminMock(data: Data, currentUser: UserId) {
   const accounts = new Map<UserId, Account>()
   let invites: AdminInvite[] = []
   let seeded = false
+  const extras: User[] = []
+  const everyone = () => [...data.users, ...extras]
 
   const account = (id: UserId): Account => {
     let a = accounts.get(id)
     if (!a) {
-      const user = data.users.find((u) => u.id === id)
+      const user = everyone().find((u) => u.id === id)
       if (!user) throw notFound('User')
       a = { email: emailOf(user), createdAt: stamp(id % 60), disabledAt: null }
       accounts.set(id, a)
@@ -68,7 +70,7 @@ export function createAdminMock(data: Data, currentUser: UserId) {
     seeded = true
     const first = Math.max(...data.users.map((u) => u.id)) + 1
     for (let i = 0; i < EXTRA_PEOPLE; i++)
-      data.users.push({ id: first + i, name: `Testperson ${i + 1}`, profilePicture: null })
+      extras.push({ id: first + i, name: `Testperson ${i + 1}`, profilePicture: null })
     invites = [
       { code: 'K7M2QX9PLA', note: 'Familie', createdAt: stamp(2), usedBy: 2, usedAt: stamp(3) },
       { code: 'R4TW8ZB2NE', note: 'Laufgruppe', createdAt: stamp(5), usedBy: null, usedAt: null },
@@ -102,7 +104,7 @@ export function createAdminMock(data: Data, currentUser: UserId) {
   })
 
   const findUser = (id: UserId) => {
-    const user = data.users.find((u) => u.id === id)
+    const user = everyone().find((u) => u.id === id)
     if (!user) throw notFound('User')
     return user
   }
@@ -117,7 +119,9 @@ export function createAdminMock(data: Data, currentUser: UserId) {
     const p = payload ?? {}
     switch (type) {
       case 'admin.users.list': {
-        const all = data.users.map(adminUser).filter((u) => matches(p.q as string, u.name, u.email))
+        const all = everyone()
+          .map(adminUser)
+          .filter((u) => matches(p.q as string, u.name, u.email))
         return page(
           all.sort((a, b) => a.id - b.id),
           p.page as number,
@@ -131,7 +135,7 @@ export function createAdminMock(data: Data, currentUser: UserId) {
         if (patch.email !== undefined) {
           email = patch.email.trim()
           if (!EMAIL.test(email) || email.length > 254) throw unprocessable('email is invalid')
-          const taken = data.users.some(
+          const taken = everyone().some(
             (u) => u.id !== user.id && account(u.id).email.toLowerCase() === email.toLowerCase(),
           )
           if (taken) throw conflict('email is already in use')
@@ -190,9 +194,13 @@ export function createAdminMock(data: Data, currentUser: UserId) {
         group.owner = next
         return adminGroup(group)
       }
-      case 'admin.groups.delete':
-        data.groups.splice(data.groups.indexOf(findGroup(p.id as number)), 1)
+      case 'admin.groups.delete': {
+        const group = findGroup(p.id as number)
+        data.groups.splice(data.groups.indexOf(group), 1)
+        // Like groups.delete: the group's plan goes with it.
+        data.mealPlan = data.mealPlan.filter((e) => e.groupId !== group.id)
         return undefined
+      }
       case 'admin.invites.list':
         return structuredClone(invites)
       case 'admin.invites.create': {

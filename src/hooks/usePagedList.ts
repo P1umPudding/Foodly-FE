@@ -22,7 +22,13 @@ export type PagedList<T> = {
 // The `useRecipeSearch` pattern for any cursor-paged list (docs/architecture.md §4): pages accumulate, a new `key`
 // starts over at page 1, late answers of an older key are dropped, and a failed next page keeps its cursor and pauses
 // paging until retryLoadMore (the sentinel calls loadMore again on every re-subscription, so retrying there would loop).
-export function usePagedList<T>(fetchPage: (page: number) => Promise<Page<T>>, key: string): PagedList<T> {
+export function usePagedList<T>(
+  fetchPage: (page: number) => Promise<Page<T>>,
+  key: string,
+  // A local edit (rename, delete) can move a row across page borders on the server; a row already shown is not
+  // added a second time.
+  idOf: (item: T) => unknown,
+): PagedList<T> {
   const [items, setItems] = useState<T[]>([])
   const [status, setStatus] = useState<Status>('loading')
   const [error, setError] = useState<Error | null>(null)
@@ -35,6 +41,8 @@ export function usePagedList<T>(fetchPage: (page: number) => Promise<Page<T>>, k
   // Read through a ref: the caller passes a new function every render, only `key` restarts the list.
   const fetchRef = useRef(fetchPage)
   fetchRef.current = fetchPage
+  const idOfRef = useRef(idOf)
+  idOfRef.current = idOf
 
   useEffect(() => {
     const mine = ++epoch.current
@@ -73,7 +81,10 @@ export function usePagedList<T>(fetchPage: (page: number) => Promise<Page<T>>, k
       .current(cursor)
       .then((res) => {
         if (mine !== epoch.current) return
-        setItems((prev) => [...prev, ...res.items])
+        setItems((prev) => {
+          const shown = new Set(prev.map(idOfRef.current))
+          return [...prev, ...res.items.filter((item) => !shown.has(idOfRef.current(item)))]
+        })
         setCursor(res.cursor)
       })
       .catch((e: unknown) => {

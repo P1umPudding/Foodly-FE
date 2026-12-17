@@ -9,6 +9,7 @@ import { useMe } from '../catalog/CatalogProvider'
 import { AdminGroups } from '../components/admin/AdminGroups'
 import { AdminInvites } from '../components/admin/AdminInvites'
 import { AdminUsers } from '../components/admin/AdminUsers'
+import { AdminOnlyContext } from '../components/admin/adminOnly'
 import { GroupRowsSkeleton } from '../components/group/GroupRows'
 import { Page } from '../components/shell/Page'
 import { NotFound } from './NotFound'
@@ -35,45 +36,47 @@ export function Admin() {
   if (denied || (me !== null && !me.isAdmin)) return <NotFound />
 
   return (
-    <Page className="pb-10 phone:pb-24">
-      <h1 className="sr-only">Verwaltung</h1>
-      <div className="max-w-[720px]">
-        {me === null ? (
-          <GroupRowsSkeleton rows={4} testId="admin-skeleton" />
-        ) : (
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              setParams(
-                (prev) => {
-                  const next = new URLSearchParams(prev)
-                  if (value === 'users') next.delete('tab')
-                  else next.set('tab', value)
-                  return next
-                },
-                { replace: true },
-              )
-            }
-          >
-            <TabsList className="mb-4 w-full touch:h-10">
-              {TABS.map((t) => (
-                <TabsTrigger key={t.value} value={t.value} variant="default">
-                  {t.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <TabsContent value="users">
-              <AdminUsers onAdminOnly={onAdminOnly} />
-            </TabsContent>
-            <TabsContent value="groups">
-              <AdminGroups onAdminOnly={onAdminOnly} />
-            </TabsContent>
-            <TabsContent value="invites">
-              <AdminInvites onAdminOnly={onAdminOnly} />
-            </TabsContent>
-          </Tabs>
-        )}
-      </div>
-    </Page>
+    <AdminOnlyContext.Provider value={onAdminOnly}>
+      <Page className="pb-10 phone:pb-24">
+        <h1 className="sr-only">Verwaltung</h1>
+        <div className="max-w-[720px]">
+          {me === null ? (
+            <GroupRowsSkeleton rows={4} testId="admin-skeleton" />
+          ) : (
+            <Tabs
+              value={tab}
+              onValueChange={(value) =>
+                setParams(
+                  (prev) => {
+                    const next = new URLSearchParams(prev)
+                    if (value === 'users') next.delete('tab')
+                    else next.set('tab', value)
+                    return next
+                  },
+                  { replace: true },
+                )
+              }
+            >
+              <TabsList className="mb-4 w-full touch:h-10">
+                {TABS.map((t) => (
+                  <TabsTrigger key={t.value} value={t.value} variant="default">
+                    {t.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <TabsContent value="users">
+                <AdminUsers />
+              </TabsContent>
+              <TabsContent value="groups">
+                <AdminGroups />
+              </TabsContent>
+              <TabsContent value="invites">
+                <AdminInvites />
+              </TabsContent>
+            </Tabs>
+          )}
+        </div>
+      </Page>
+    </AdminOnlyContext.Provider>
   )
 }

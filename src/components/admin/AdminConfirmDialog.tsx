@@ -15,6 +15,7 @@ import {
 } from '@postxl/ui-components'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
+import { useReportAdminOnly } from './adminOnly'
 
 export function AdminConfirmDialog({
   open,
@@ -43,6 +44,7 @@ export function AdminConfirmDialog({
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
   const offline = useOffline()
+  const reportAdminOnly = useReportAdminOnly()
   const offlineHintId = useId()
 
   const confirm = async () => {
@@ -53,6 +55,7 @@ export function AdminConfirmDialog({
     try {
       await onConfirm()
     } catch (e) {
+      reportAdminOnly(e)
       setError(errorMessage(e, failedText))
     } finally {
       inFlight.current = false

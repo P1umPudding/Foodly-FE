@@ -1,7 +1,7 @@
 // „Einladungen“ on the admin page (#603): every invite code, open ones first. New codes come out as ready links to the
 // registration (`/register?code=…`, which takes the code from the URL); an unused code can be deleted, a used one
 // can't (the backend answers 409).
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Plus, Ticket, Trash2 } from 'lucide-react'
 import { Card, Input, Textarea, cn } from '@postxl/ui-components'
 import { foodly } from '../../api'
@@ -22,6 +22,7 @@ import { AdminFormDialog } from './AdminFormDialog'
 import { AdminRowMenu } from './AdminRowMenu'
 import { CopyField } from './CopyField'
 import { adminDate } from './format'
+import { useReportAdminOnly } from './adminOnly'
 import { useRowDialogs } from './useRowDialogs'
 
 const COUNT_MAX = 20
@@ -41,7 +42,8 @@ const openFirst = (invites: AdminInvite[]) => [
 
 type Kind = 'delete'
 
-export function AdminInvites({ onAdminOnly }: { onAdminOnly: (e: unknown) => void }) {
+export function AdminInvites() {
+  const onAdminOnly = useReportAdminOnly()
   const offline = useOffline()
   const offlineHintId = useId()
   const { status, data, error, reload } = useRequest(
@@ -168,9 +170,10 @@ export function AdminInvites({ onAdminOnly }: { onAdminOnly: (e: unknown) => voi
           onConfirm={async () => {
             const gone = dialog.target.code
             await foodly.admin.deleteInvite(gone).catch((e: unknown) => {
-              throw e instanceof ApiError && e.status === 409
-                ? new Error('Der Code wurde inzwischen benutzt und bleibt deshalb.')
-                : e
+              if (!(e instanceof ApiError && e.status === 409 && e.code === 'CONFLICT')) throw e
+              // Used in the meantime: the reloaded list shows it as used, without „Löschen“.
+              reload()
+              throw new Error('Der Code wurde inzwischen benutzt und bleibt deshalb.')
             })
             update((list) => list.filter((i) => i.code !== gone))
             dialogs.close()
@@ -216,6 +219,12 @@ function CreateInvitesDialog({
   const [pending, setPending] = useState(false)
   const [created, setCreated] = useState<AdminInvite[] | null>(null)
   const inFlight = useRef(false)
+  // The focused „Erstellen“ goes away with the form; the first „Kopieren“ takes the focus.
+  const linksRef = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (created) linksRef.current?.querySelector('button')?.focus()
+  }, [created])
+  const reportAdminOnly = useReportAdminOnly()
 
   const submit = async () => {
     if (inFlight.current) return
@@ -234,6 +243,7 @@ function CreateInvitesDialog({
       onCreated(invites)
       setCreated(invites)
     } catch (e) {
+      reportAdminOnly(e)
       setError(errorMessage(e, 'Erstellen hat nicht geklappt. Bitte versuch es noch einmal.'))
     } finally {
       inFlight.current = false
@@ -255,7 +265,7 @@ function CreateInvitesDialog({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <p className="text-sm text-muted-foreground">Jeder Link gilt für eine Registrierung.</p>
-        <ul aria-label="Einladungslinks" className="flex flex-col gap-2">
+        <ul ref={linksRef} aria-label="Einladungslinks" className="flex flex-col gap-2">
           {created.map((invite) => (
             <li key={invite.code}>
               <CopyField value={inviteLink(invite.code)} label={`Link ${invite.code}`} />

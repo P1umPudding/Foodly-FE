@@ -21,13 +21,15 @@ import { AdminFormDialog } from './AdminFormDialog'
 import { AdminList, useAdminSearch } from './AdminList'
 import { AdminRowMenu } from './AdminRowMenu'
 import { countText } from './format'
+import { useReportAdminOnly } from './adminOnly'
 import { useRowDialogs } from './useRowDialogs'
 
 type Kind = 'rename' | 'members' | 'owner' | 'delete'
 
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
 
-export function AdminGroups({ onAdminOnly }: { onAdminOnly: (e: unknown) => void }) {
+export function AdminGroups() {
+  const onAdminOnly = useReportAdminOnly()
   const offline = useOffline()
   const offlineHintId = useId()
   const search = useAdminSearch()
@@ -38,6 +40,7 @@ export function AdminGroups({ onAdminOnly }: { onAdminOnly: (e: unknown) => void
         throw e
       }),
     search.q,
+    (g) => g.id,
   )
   const dialogs = useRowDialogs<Kind, AdminGroup, GroupId>((g) => g.id)
   const replace = (saved: AdminGroup) => list.update((items) => items.map((g) => (g.id === saved.id ? saved : g)))
@@ -159,6 +162,7 @@ function useSave(onSaved: (group: AdminGroup) => void, onClose: () => void) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inFlight = useRef(false)
+  const reportAdminOnly = useReportAdminOnly()
   const save = async (run: () => Promise<AdminGroup>, fieldError?: (e: unknown) => boolean) => {
     if (inFlight.current) return
     inFlight.current = true
@@ -168,6 +172,7 @@ function useSave(onSaved: (group: AdminGroup) => void, onClose: () => void) {
       onSaved(await run())
       onClose()
     } catch (e) {
+      reportAdminOnly(e)
       if (!fieldError?.(e)) setError(errorMessage(e, SAVE_FAILED))
     } finally {
       inFlight.current = false

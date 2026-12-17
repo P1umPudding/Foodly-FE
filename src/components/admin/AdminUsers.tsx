@@ -18,6 +18,7 @@ import { AdminList, useAdminSearch } from './AdminList'
 import { AdminRowMenu } from './AdminRowMenu'
 import { CopyField } from './CopyField'
 import { adminDate, countText } from './format'
+import { useReportAdminOnly } from './adminOnly'
 import { useRowDialogs } from './useRowDialogs'
 
 const NAME_MAX = 60
@@ -27,7 +28,8 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Kind = 'edit' | 'reset' | 'password' | 'disable' | 'enable'
 
-export function AdminUsers({ onAdminOnly }: { onAdminOnly: (e: unknown) => void }) {
+export function AdminUsers() {
+  const onAdminOnly = useReportAdminOnly()
   const me = useCurrentUserId()
   const offline = useOffline()
   const offlineHintId = useId()
@@ -39,6 +41,7 @@ export function AdminUsers({ onAdminOnly }: { onAdminOnly: (e: unknown) => void 
         throw e
       }),
     search.q,
+    (u) => u.id,
   )
   const dialogs = useRowDialogs<Kind, AdminUser, UserId>((u) => u.id)
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null)
@@ -216,6 +219,7 @@ function EditUserDialog({
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
+  const reportAdminOnly = useReportAdminOnly()
 
   const submit = async () => {
     if (inFlight.current) return
@@ -238,8 +242,10 @@ function EditUserDialog({
       onSaved(await foodly.admin.updateUser(user.id, patch))
       onClose()
     } catch (e) {
+      reportAdminOnly(e)
       // 409: the address belongs to someone else; 422 means the backend's checks disagree with ours.
-      if (e instanceof ApiError && e.status === 409) setEmailError('Diese E-Mail ist schon vergeben.')
+      if (e instanceof ApiError && e.status === 409 && e.code === 'CONFLICT')
+        setEmailError('Diese E-Mail ist schon vergeben.')
       else if (e instanceof ApiError && e.status === 422 && e.code === 'UNPROCESSABLE')
         setError('Name oder E-Mail ist ungültig.')
       else setError(errorMessage(e, 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'))

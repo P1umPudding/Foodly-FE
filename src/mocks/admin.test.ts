@@ -22,6 +22,11 @@ describe('mock admin', () => {
     expect(hit.items.map((u) => u.name)).toEqual(['Mara'])
   })
 
+  it('keeps its test people out of the rest of the mock', async () => {
+    await call('admin.users.list', { q: '', page: 1 })
+    expect((await call<User[]>('users.search', { q: 'Testperson' })).length).toBe(0)
+  })
+
   it('refuses a taken email (409) and disabling oneself (422)', async () => {
     await expect(
       mockRequest('admin.users.update', { id: 2, patch: { email: 'Jonas@example.com' } }),

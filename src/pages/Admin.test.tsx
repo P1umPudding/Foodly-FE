@@ -124,6 +124,19 @@ describe('Admin access', () => {
   })
 })
 
+describe('Admin access from a dialog', () => {
+  it('shows NotFound when a save meets 403 ADMIN_ONLY', async () => {
+    vi.spyOn(foodly.admin, 'listUsers').mockResolvedValue({ items: [user(2)], cursor: null })
+    vi.spyOn(foodly.admin, 'disableUser').mockRejectedValue(new ApiError('Admins only', 403, 'ADMIN_ONLY', true))
+    renderAt()
+    await rows('Personen')
+    openMenu('Mara')
+    choose('Sperren')
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sperren' }))
+    expect(await screen.findByText('Seite nicht gefunden')).toBeTruthy()
+  })
+})
+
 describe('Admin tabs', () => {
   it('keeps the tab in the URL; people is the default without a parameter', async () => {
     vi.spyOn(foodly.admin, 'listUsers').mockResolvedValue({ items: [user(1)], cursor: null })
@@ -190,6 +203,37 @@ describe('Admin people', () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith('mara', 1))
     await waitFor(async () => expect((await rows('Personen')).map((r) => r.textContent?.slice(0, 4))).toEqual(['Mara']))
     vi.unstubAllGlobals()
+  })
+
+  it('does not show a row twice when a later page brings it again', async () => {
+    vi.stubGlobal('IntersectionObserver', CapturingIO)
+    vi.spyOn(foodly.admin, 'listUsers').mockImplementation((_q, page) =>
+      Promise.resolve(
+        page === 1 ? { items: [user(1), user(2)], cursor: 2 } : { items: [user(2), user(3)], cursor: null },
+      ),
+    )
+    renderAt()
+    await rows('Personen')
+    await act(async () => {
+      intersect?.([{ isIntersecting: true } as IntersectionObserverEntry], null as unknown as IntersectionObserver)
+    })
+    await waitFor(async () =>
+      expect((await rows('Personen')).map((r) => r.textContent?.slice(0, 4))).toEqual(['Kolj', 'Mara', 'Jona']),
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('opens its dialogs as a bottom sheet on the phone', async () => {
+    setViewport(390)
+    vi.spyOn(foodly.admin, 'listUsers').mockResolvedValue({ items: [user(2)], cursor: null })
+    renderAt()
+    await rows('Personen')
+    openMenu('Mara')
+    choose('Bearbeiten')
+    const sheet = await screen.findByRole('dialog', { name: 'Person bearbeiten' })
+    // The sheet's own ✕ „Schließen“ (the desktop dialog has none) and the name focused, not the ✕.
+    expect(within(sheet).getByRole('button', { name: 'Schließen' })).toBeTruthy()
+    expect(document.activeElement).toBe(within(sheet).getByLabelText('Name'))
   })
 
   it('has no „Sperren“ for the own account', async () => {
