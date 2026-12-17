@@ -15,7 +15,7 @@ function Path() {
   return <p data-testid="path">{useLocation().pathname}</p>
 }
 
-function renderAt(path: string) {
+function renderAt(path: string | { pathname: string; state: unknown }) {
   render(
     <MemoryRouter useTransitions={false} initialEntries={[path]}>
       <App />
@@ -49,4 +49,9 @@ it.each([
 it('is not lazy: a static import, no dynamic one (reads offline once the app has loaded)', () => {
   expect(appSource).toMatch(/^import \{ Privacy \} from '\.\/pages\/Privacy'$/m)
   expect(appSource).not.toMatch(/import\(['"]\.\/pages\/Privacy['"]\)/)
+})
+
+it('leads back to the registration it came from', () => {
+  renderAt({ pathname: '/datenschutz', state: { from: '/register' } })
+  expect(screen.getByRole('link', { name: 'Zurück' }).getAttribute('href')).toBe('/register')
 })

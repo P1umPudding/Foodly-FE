@@ -63,11 +63,13 @@ export function AuthLink({
   to,
   state,
   quiet = false,
+  onClick,
   children,
 }: {
   to: string
   state?: unknown
   quiet?: boolean
+  onClick?: () => void
   children: ReactNode
 }) {
   return (
@@ -78,6 +80,7 @@ export function AuthLink({
     <Link
       to={to}
       state={state}
+      onClick={onClick}
       className={cn(
         'underline-offset-4 touch:relative touch:-my-[11px] touch:inline-block touch:py-[11px]',
         quiet

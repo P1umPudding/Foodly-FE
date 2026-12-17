@@ -371,28 +371,27 @@ describe('Register and the Datenschutz page (#623)', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
-  it('keeps name and e-mail for the way there and back, never the password', () => {
+  it('keeps name and e-mail for the way to the Datenschutz page and back, once, never the password', () => {
     const { unmount } = renderAuthRoutes('/register', { register: <Register /> })
     fill('Kim', 'kim@example.com', 'password123')
+    fireEvent.click(screen.getByRole('link', { name: 'Datenschutzhinweise' }))
+    expect(sessionStorage.getItem('foodly.register.draft')).not.toContain('password123')
     unmount()
-    renderAuthRoutes('/register', { register: <Register /> })
+    const back = renderAuthRoutes('/register', { register: <Register /> })
     expect(field('Name').value).toBe('Kim')
     expect(field('E-Mail').value).toBe('kim@example.com')
     expect(field('Passwort').value).toBe('')
-    expect(sessionStorage.getItem('foodly.register.draft')).not.toContain('password123')
+    // Taken: a later visit in this tab starts empty.
+    expect(sessionStorage.getItem('foodly.register.draft')).toBeNull()
+    back.unmount()
+    renderAuthRoutes('/register', { register: <Register /> })
+    expect(field('Name').value).toBe('')
   })
 
-  it('forgets them after signing up', async () => {
-    vi.spyOn(foodly, 'me').mockResolvedValue(user)
-    vi.spyOn(foodly, 'listTags').mockResolvedValue([])
-    vi.spyOn(foodly, 'getUsers').mockResolvedValue([])
-    vi.spyOn(foodly, 'listIngredients').mockResolvedValue([])
-    vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
-    reply(() => jsonResponse(201, { user, accessToken: jwt(900), refreshToken: 'r1' }))
-    renderAuthRoutes('/register', { register: <Register /> })
+  it('stores nothing when the page is left another way', () => {
+    const { unmount } = renderAuthRoutes('/register', { register: <Register /> })
     fill('Kim', 'kim@example.com', 'password123')
-    await submit()
-    expect(await screen.findByTestId('location')).toBeTruthy()
+    unmount()
     expect(sessionStorage.getItem('foodly.register.draft')).toBeNull()
   })
 })

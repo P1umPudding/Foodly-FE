@@ -98,10 +98,11 @@ export const privacy: {
       blocks: [
         {
           paragraph: [
-            'Du kannst jederzeit Auskunft über deine Daten verlangen, sie korrigieren oder dein Konto samt Inhalten löschen lassen. Nach dem Löschen verschwinden die Daten spätestens mit dem Ablauf der Backups (höchstens 6 Monate).',
+            'Du kannst jederzeit Auskunft über deine Daten verlangen, sie korrigieren oder dein Konto samt Inhalten löschen lassen. Nach dem Löschen verschwinden die Daten spätestens mit dem Ablauf der Backups (höchstens 6 Monate). Kontakt: Kolja Kempe – ',
+            { email: 'kolja.kempe@web.de' },
+            '.',
           ],
         },
-        { paragraph: ['Kontakt: Kolja Kempe – ', { email: 'kolja.kempe@web.de' }, '.'] },
       ],
     },
   ],
