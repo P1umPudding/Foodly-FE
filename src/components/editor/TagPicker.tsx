@@ -47,7 +47,7 @@ export function TagPicker({
   const typed = normalizeTagName(query)
   const found = useTagSearch(query)
   const known = (name: string) => findTag(list, name) ?? findTag(found, name)
-  const tooLong = typed !== '' && !known(typed) && tagLength(typed) > TAG_MAX_LENGTH
+  const tooLong = typed !== '' && !known(typed) && tagLength(canonicalTagName(typed)) > TAG_MAX_LENGTH
   const options = tagOptions(list, query, { excluded: chosen, found })
   const activeIndex = Math.min(active, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
