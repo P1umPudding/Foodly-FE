@@ -456,7 +456,7 @@ describe('Lightbox slide and drag (#613)', () => {
     vi.useRealTimers()
   })
 
-  function setup(start = 0, list = images) {
+  function setup(start = 0, list = images, strict = false) {
     clock = 0
     vi.spyOn(performance, 'now').mockImplementation(() => clock)
     const onIndexChange = vi.fn()
@@ -474,7 +474,15 @@ describe('Lightbox slide and drag (#613)', () => {
         />
       )
     }
-    render(<Harness />)
+    render(
+      strict ? (
+        <StrictMode>
+          <Harness />
+        </StrictMode>
+      ) : (
+        <Harness />
+      ),
+    )
     return { onIndexChange }
   }
   const down = (x = 500, y = 300) =>
@@ -584,6 +592,22 @@ describe('Lightbox slide and drag (#613)', () => {
         .getAllByRole('img')
         .map((i) => i.getAttribute('alt')),
     ).toEqual(['Bild 1'])
+  })
+
+  it('keeps the direction under StrictMode (renders twice): wrapping still slides like „weiter“', () => {
+    setup(3, images, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
+    expect(panelImages()).toEqual(['4', '1'])
+    expect(track().style.transform).toBe('translateX(-100%)')
+  })
+
+  it('keeps the image already on screen when a drag pages (no rebuilt <img>)', () => {
+    setup(0)
+    down(800)
+    move(500, 300, 900)
+    const next = track().children[2].querySelector('img')
+    up(500, 300, 1000)
+    expect(track().children[1].querySelector('img')).toBe(next)
   })
 
   it('ends a slide even without transitionend', () => {

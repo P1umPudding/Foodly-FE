@@ -54,13 +54,15 @@ export function Lightbox({
   onClose: () => void
 }) {
   const n = images.length
-  // Which way the next index change slides: set by arrows, keys and swipes, so wrapping from the last image to the
-  // first still runs like „weiter“. A thumbnail leaves it unset and slides by index.
-  const nextDir = useRef<{ dir: 1 | -1; dx: number } | null>(null)
+  // Which way the change to `to` slides: set by arrows, keys and swipes, so wrapping from the last image to the first
+  // still runs like „weiter“. A thumbnail sets none and slides by index. State, not a ref: the render reads it, and
+  // StrictMode renders twice.
+  const [hint, setHint] = useState<{ to: number; dir: 1 | -1; dx: number } | null>(null)
   const go = useCallback(
     (delta: 1 | -1, dx = 0) => {
-      nextDir.current = { dir: delta, dx }
-      onIndexChange((index + delta + n) % n)
+      const to = (index + delta + n) % n
+      setHint({ to, dir: delta, dx })
+      onIndexChange(to)
     },
     [index, n, onIndexChange],
   )
@@ -78,14 +80,14 @@ export function Lightbox({
   // A new index (from any source) starts the slide from the image shown so far, during render, so no frame shows the
   // new image unanimated.
   if (index !== shown) {
-    const hint = nextDir.current
-    nextDir.current = null
+    const dir = hint?.to === index ? hint : null
+    setHint(null)
     setShown(index)
     setDrag(null)
     setSlide(
       calm || shown >= n
         ? null
-        : { from: shown, to: index, dir: hint?.dir ?? (index > shown ? 1 : -1), dx: hint?.dx ?? 0, phase: 'start' },
+        : { from: shown, to: index, dir: dir?.dir ?? (index > shown ? 1 : -1), dx: dir?.dx ?? 0, phase: 'start' },
     )
   }
 
@@ -335,24 +337,30 @@ export function Lightbox({
               (slide?.phase === 'run' || drag?.back) && 'transition-transform duration-250 ease-out',
             )}
           >
-            {panels(slide, drag, index, n).map(({ key, i, current }) => (
-              <div key={key} className="grid size-full shrink-0 place-items-center" aria-hidden={!current || undefined}>
-                {/* Max sizes only (as in the mockup): the <img> box stays the visible image, so a click beside it
+            {panels(slide, drag, index, n)
+              .filter(({ i }) => i < n)
+              .map(({ key, i, current }) => (
+                <div
+                  key={key}
+                  className="grid size-full shrink-0 place-items-center"
+                  aria-hidden={!current || undefined}
+                >
+                  {/* Max sizes only (as in the mockup): the <img> box stays the visible image, so a click beside it
                   reaches the stage and closes. 140 px = top bar 56 + thumbnail strip 84, plus the safe-area insets the
                   backdrop pads. Reduced motion: the new image fades in (≤ 150 ms) instead of sliding. */}
-                <RecipeImage
-                  key={images[i].id}
-                  image={images[i]}
-                  alt={current ? imageName(images[i]) : ''}
-                  onClick={stop}
-                  className={cn(
-                    'max-h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-full cursor-default rounded-md object-contain phone:rounded-none',
-                    calm && 'animate-lightbox-fade',
-                  )}
-                  fallbackClassName="h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl cursor-default rounded-md bg-white/10 text-white/40 phone:max-w-none phone:rounded-none"
-                />
-              </div>
-            ))}
+                  <RecipeImage
+                    key={images[i].id}
+                    image={images[i]}
+                    alt={current ? imageName(images[i]) : ''}
+                    onClick={stop}
+                    className={cn(
+                      'max-h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-full cursor-default rounded-md object-contain phone:rounded-none',
+                      calm && 'animate-lightbox-fade',
+                    )}
+                    fallbackClassName="h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl cursor-default rounded-md bg-white/10 text-white/40 phone:max-w-none phone:rounded-none"
+                  />
+                </div>
+              ))}
           </div>
         </div>
         {n > 1 && (
@@ -411,20 +419,24 @@ export function Lightbox({
 
 type Panel = { key: string; i: number; current: boolean }
 
-// The images on the track, left to right. At rest and while dragging the shown one keeps the key `current`, so its
-// <img> isn't rebuilt when a drag starts.
+// The images on the track, left to right. Keyed by image, so an image already on screen keeps its <img> when a drag
+// or a slide starts or ends (no blank frame while a large photo decodes); with a new image the reduced-motion fade
+// runs on mount.
 function panels(slide: Slide | null, drag: Drag | null, index: number, n: number): Panel[] {
   if (slide) {
-    const old = { key: `from-${slide.from}`, i: slide.from, current: false }
-    const next = { key: 'current', i: slide.to, current: true }
+    const old = { key: `img-${slide.from}`, i: slide.from, current: false }
+    const next = { key: `img-${slide.to}`, i: slide.to, current: true }
     return slide.dir === 1 ? [old, next] : [next, old]
   }
-  const current = { key: 'current', i: index, current: true }
+  const current = { key: `img-${index}`, i: index, current: true }
   if (!drag || n < 2) return [current]
+  const prev = (index - 1 + n) % n
+  const next = (index + 1) % n
   return [
-    { key: 'prev', i: (index - 1 + n) % n, current: false },
+    { key: `img-${prev}`, i: prev, current: false },
     current,
-    { key: 'next', i: (index + 1) % n, current: false },
+    // With two images both neighbours are the other one.
+    { key: next === prev ? `img-${next}-right` : `img-${next}`, i: next, current: false },
   ]
 }
 
