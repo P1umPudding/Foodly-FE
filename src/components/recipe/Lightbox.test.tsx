@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Lightbox } from './Lightbox'
 import { ref } from '../../test/images'
 
@@ -331,7 +331,7 @@ describe('Lightbox layout', () => {
 
 describe('Lightbox swipe', () => {
   const images = [ref(1), ref(2), ref(3)]
-  const stageOf = () => screen.getByAltText(/^Bild \d$/).parentElement!
+  const stageOf = () => screen.getByAltText(/^Bild \d$/).closest<HTMLElement>('.touch-none')!
   const swipe = (dx: number, dy = 0, pointerType = 'touch') => {
     const stage = stageOf()
     fireEvent.pointerDown(stage, { pointerId: 1, pointerType, isPrimary: true, clientX: 200, clientY: 300 })
@@ -359,7 +359,7 @@ describe('Lightbox swipe', () => {
   })
 
   it.each([
-    ['too short', 30, 0, 'touch'],
+    ['too short', 20, 0, 'touch'],
     ['mostly vertical', 60, 90, 'touch'],
     ['a mouse drag', -80, 0, 'mouse'],
   ])('ignores %s', (_name, dx, dy, pointerType) => {
@@ -435,5 +435,192 @@ describe('Lightbox swipe', () => {
     fireEvent.pointerDown(stageOf(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 0 })
     swipe(-80)
     expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(1)
+  })
+})
+
+describe('Lightbox slide and drag (#613)', () => {
+  const images = [ref(1), ref(2), ref(3), ref(4)]
+  const track = () => screen.getByTestId('lightbox-track')
+  const panelImages = () =>
+    [...track().children].map(
+      (p) =>
+        p
+          .querySelector('img')
+          ?.getAttribute('src')
+          ?.match(/(\d+)\D*$/)?.[1],
+    )
+  const stage = () => track().closest<HTMLElement>('.touch-none')!
+  let clock = 0
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  function setup(start = 0, list = images) {
+    clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const onIndexChange = vi.fn()
+    function Harness() {
+      const [index, setIndex] = useState(start)
+      return (
+        <Lightbox
+          images={list}
+          index={index}
+          onIndexChange={(i) => {
+            onIndexChange(i)
+            setIndex(i)
+          }}
+          onClose={() => {}}
+        />
+      )
+    }
+    render(<Harness />)
+    return { onIndexChange }
+  }
+  const down = (x = 500, y = 300) =>
+    fireEvent.pointerDown(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
+  const move = (x: number, y = 300, at = clock) => {
+    clock = at
+    fireEvent.pointerMove(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
+  }
+  const up = (x: number, y = 300, at = clock) => {
+    clock = at
+    fireEvent.pointerUp(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
+  }
+  const settle = () => act(() => fireEvent.transitionEnd(track()))
+
+  it('rests with the shown image alone and no transform', () => {
+    setup(1)
+    expect(track().children).toHaveLength(1)
+    expect(track().style.transform).toBe('')
+  })
+
+  it('the image follows the finger, its neighbours already beside it', () => {
+    setup(0)
+    down()
+    move(450, 300, 100)
+    // Wrapping: left of the first image is the last one.
+    expect(panelImages()).toHaveLength(3)
+    expect(track().style.transform).toBe('translateX(calc(-100% + -50px))')
+    expect(track().className).not.toContain('transition-transform')
+  })
+
+  it('pages on a slow drag over 20 % of the width and slides on from where the finger let go', () => {
+    const { onIndexChange } = setup(0)
+    // jsdom has no layout: the stage counts as the window's 1024 px, so 20 % is 205 px.
+    down(800)
+    move(700, 300, 400)
+    move(560, 300, 900)
+    up(560, 300, 1000)
+    expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(1)
+    expect(track().children).toHaveLength(2)
+    expect(track().className).toContain('transition-transform')
+    expect(track().style.transform).toBe('translateX(-100%)')
+    settle()
+    expect(track().children).toHaveLength(1)
+    expect(track().style.transform).toBe('')
+  })
+
+  it('springs back after a short slow drag, without paging', () => {
+    const { onIndexChange } = setup(0)
+    down(800)
+    move(700, 300, 500)
+    up(700, 300, 1000)
+    expect(onIndexChange).not.toHaveBeenCalled()
+    expect(track().className).toContain('transition-transform')
+    expect(track().style.transform).toBe('translateX(calc(-100% + 0px))')
+    settle()
+    expect(track().children).toHaveLength(1)
+  })
+
+  it('pages on a short fast swipe', () => {
+    const { onIndexChange } = setup(1)
+    down(500)
+    move(530, 300, 20)
+    up(560, 300, 50)
+    expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(0)
+  })
+
+  it('a vertical gesture neither drags nor pages', () => {
+    const { onIndexChange } = setup(0)
+    down(500, 300)
+    move(505, 360, 100)
+    up(400, 400, 200)
+    expect(onIndexChange).not.toHaveBeenCalled()
+    expect(track().children).toHaveLength(1)
+  })
+
+  it('with one image the drag gives way a little and never pages (rubber band)', () => {
+    const { onIndexChange } = setup(0, [ref(1)])
+    down(500)
+    move(600, 300, 500)
+    expect(track().style.transform).toBe('translateX(calc(0% + 30px))')
+    up(800, 300, 600)
+    expect(onIndexChange).not.toHaveBeenCalled()
+  })
+
+  it('arrows, keys and thumbnails slide; wrapping from the last image runs like „weiter“', () => {
+    setup(3)
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    // [old 4, new 1], sliding left.
+    expect(panelImages()).toEqual(['4', '1'])
+    expect(track().style.transform).toBe('translateX(-100%)')
+    settle()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
+    expect(panelImages()).toEqual(['1', '2'])
+    settle()
+
+    // A thumbnail further back slides the other way: [new 1, old 2], to 0.
+    fireEvent.click(screen.getByRole('button', { name: 'Bild 1' }))
+    expect(panelImages()).toEqual(['1', '2'])
+    expect(track().style.transform).toBe('translateX(0%)')
+    // Only the shown image has a name; the old one is hidden from screen readers.
+    expect(
+      within(track())
+        .getAllByRole('img')
+        .map((i) => i.getAttribute('alt')),
+    ).toEqual(['Bild 1'])
+  })
+
+  it('ends a slide even without transitionend', () => {
+    vi.useFakeTimers()
+    setup(0)
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(track().children).toHaveLength(2)
+    act(() => vi.advanceTimersByTime(400))
+    expect(track().children).toHaveLength(1)
+  })
+
+  describe('with reduced motion', () => {
+    const reduce = () => {
+      const real = window.matchMedia
+      vi.spyOn(window, 'matchMedia').mockImplementation((q) =>
+        q === '(prefers-reduced-motion: reduce)'
+          ? ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+          : real(q),
+      )
+    }
+
+    it('cross-fades instead of sliding', () => {
+      reduce()
+      setup(0)
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      expect(track().children).toHaveLength(1)
+      expect(track().style.transform).toBe('')
+      expect(track().className).not.toContain('transition-transform')
+      expect(screen.getByAltText('Bild 2').className).toContain('animate-lightbox-fade')
+    })
+
+    it('still drags, and snaps back without motion', () => {
+      reduce()
+      setup(0)
+      down(800)
+      move(700, 300, 500)
+      expect(track().style.transform).toBe('translateX(calc(-100% + -100px))')
+      up(700, 300, 1000)
+      expect(track().style.transform).toBe('')
+      expect(track().className).not.toContain('transition-transform')
+    })
   })
 })

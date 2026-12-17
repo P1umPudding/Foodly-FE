@@ -326,7 +326,8 @@ restating its name and signature. Don't do that.
   keyboard inset `--vv-inset` and `--vv-height` on `BottomSheet`, values that change while the
   keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged; `ImageManager`'s tiles take dnd-kit's
   per-frame `transform`/`transition` while they are sorted, and its drag card the size of the slot under the finger, #643; `useRubberBand` moves the shell's `<main>` by
-  `transform` while a finger pulls past the page's end on touch, #628.) Tailwind covers almost every
+  `transform` while a finger pulls past the page's end on touch, #628; the `Lightbox` moves its image track by `transform`
+  while a finger drags it and while it slides to the next image, #613.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

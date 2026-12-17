@@ -159,6 +159,16 @@
   }
 }
 
+/* Lightbox with reduced motion (#613): the new image fades in instead of sliding. */
+@theme {
+  --animate-lightbox-fade: lightbox-fade 150ms ease-out;
+  @keyframes lightbox-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 /* Duration wheels (timer form, #387): the new value slides in from the side it came from, then sits. */
 @theme {
   --animate-wheel-from-below: wheel-from-below 120ms ease-out;
