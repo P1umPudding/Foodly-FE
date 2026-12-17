@@ -69,6 +69,8 @@ beforeEach(() => {
   // "Zuletzt bearbeitet" loads on mount; without recipes it hides itself.
   vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+  // "Heute geplant" (#671) loads on mount too; an empty day hides it.
+  vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -129,6 +131,28 @@ describe('Home', () => {
     expect(mainColumn().contains(region)).toBe(true)
     expect(screen.queryByRole('heading', { name: 'Zuletzt erstellt' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Zuletzt angesehen' })).toBeNull()
+  })
+
+  it('puts "Heute geplant" above "Zuletzt bearbeitet" in the main column (#671)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [sharedRecipe(5)], cursor: null })
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([
+      {
+        id: 1,
+        groupId: null,
+        date: '2026-11-12',
+        meal: 'lunch',
+        position: 0,
+        servings: null,
+        text: 'Reste',
+        createdBy: 1,
+        recipe: null,
+      },
+    ])
+    renderHome()
+    const today = await screen.findByRole('region', { name: 'Heute geplant' })
+    const recent = await screen.findByRole('region', { name: 'Zuletzt bearbeitet' })
+    expect(mainColumn().contains(today)).toBe(true)
+    expect(today.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   describe('Geteilt mit dir', () => {

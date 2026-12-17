@@ -11,7 +11,7 @@ import { localISODate } from '../../planner/dates'
 import { MEAL_LABELS, groupByDayAndMeal } from '../../planner/grouping'
 import { useOnReturn, usePlanEntries } from '../../planner/usePlanEntries'
 import { GroupMark } from '../planner/GroupMark'
-import { TileSkeleton } from '../list/ListSkeleton'
+import { Skeleton } from '../Skeleton'
 import { TagText } from '../TagText'
 import { useRecipeImageSrc } from '../recipe/useRecipeImageSrc'
 import { useImageFailed } from '../recipe/failedImages'
@@ -39,7 +39,9 @@ export function TodayPlanned() {
   // A failed load hides the section like an empty day.
   const state = plan.status === 'loading' ? 'loading' : entries.length === 0 ? 'empty' : 'ready'
   const day = new Date(`${today}T00:00`)
-  const meals = groupByDayAndMeal(entries, day, day)[0].meals.filter((m) => m.entries.length > 0)
+  const items = groupByDayAndMeal(entries, day, day)[0].meals.flatMap(({ meal, entries: ofMeal }) =>
+    [...ofMeal].sort((a, b) => a.position - b.position).map((entry) => ({ meal, entry })),
+  )
   const groupName = (id: number) => groups.data?.find((g) => g.id === id)?.name
 
   return (
@@ -49,35 +51,32 @@ export function TodayPlanned() {
       state={state}
       onRetry={plan.reload}
       skeleton={
+        // One row of cards in the card's own shape (no title line below on the desktop).
         <div className={CARD_GRID}>
           {Array.from({ length: 2 }, (_, i) => (
-            <TileSkeleton key={i} />
+            <Skeleton
+              key={i}
+              data-testid="today-skeleton"
+              className="aspect-[16/9] w-full rounded-lg phone:aspect-[4/3]"
+            />
           ))}
         </div>
       }
     >
-      <div className="flex flex-col gap-5">
-        {meals.map(({ meal, entries: ofMeal }) => {
-          const cards = ofMeal.filter((e) => e.recipe?.name != null)
-          const lines = ofMeal.filter((e) => e.recipe?.name == null)
+      {/* One grid for the whole day: recipes as cards with their meal on them (mockup `today-c`), free text and
+          recipes without access as a full-width line, all in meal and then `position` order. */}
+      <div className={CARD_GRID}>
+        {items.map(({ meal, entry: e }) => {
+          const label = MEAL_LABELS[meal]
+          const group = e.groupId === null ? undefined : groupName(e.groupId)
+          if (e.recipe?.name != null) return <TodayCard key={e.id} entry={e} meal={label} groupName={group} />
           return (
-            <div key={meal} className="flex flex-col gap-2">
-              <h3 className="text-xs text-muted-foreground">{MEAL_LABELS[meal]}</h3>
-              {cards.length > 0 && (
-                <div className={CARD_GRID}>
-                  {cards.map((e) => (
-                    <TodayCard key={e.id} entry={e} groupName={e.groupId === null ? undefined : groupName(e.groupId)} />
-                  ))}
-                </div>
-              )}
-              {lines.map((e) => (
-                <p key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-2 break-words">
-                  {/* A recipe the user may not open (shared to the group, not to them) is no link, as in the planner. */}
-                  {e.recipe ? <span className="text-muted-foreground">Kein Zugriff</span> : <span>{e.text}</span>}
-                  {e.groupId !== null && <GroupMark name={groupName(e.groupId)} asText />}
-                </p>
-              ))}
-            </div>
+            <p key={e.id} className="col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-2 break-words">
+              <span className="text-xs text-muted-foreground">{label}</span>
+              {/* A recipe the user may not open (shared to the group, not to them) is no link, as in the planner. */}
+              {e.recipe ? <span className="text-muted-foreground">Kein Zugriff</span> : <span>{e.text}</span>}
+              {e.groupId !== null && <GroupMark name={group} asText />}
+            </p>
           )
         })}
       </div>
@@ -85,9 +84,9 @@ export function TodayPlanned() {
   )
 }
 
-// A planned recipe: its main image (or the quiet typographic placeholder, as RecipeTile) and its name. The entry carries
+// A planned recipe: its main image (or the quiet typographic placeholder, as RecipeTile), its meal and its name. The entry carries
 // only id, name and image, so no time or rating as on the other tiles.
-function TodayCard({ entry, groupName }: { entry: MealPlanEntry; groupName: string | undefined }) {
+function TodayCard({ entry, meal, groupName }: { entry: MealPlanEntry; meal: string; groupName: string | undefined }) {
   const recipe = entry.recipe!
   const src = useRecipeImageSrc(recipe.mainImage)
   const { failed, onError } = useImageFailed(src)
@@ -111,13 +110,18 @@ function TodayCard({ entry, groupName }: { entry: MealPlanEntry; groupName: stri
             {/* Desktop: the name on the photo, over a dark fade so it reads on any picture. */}
             <span
               aria-hidden
-              className="absolute inset-x-0 bottom-0 line-clamp-2 bg-linear-to-t from-black/70 to-transparent px-4 pt-8 pb-3 text-lg font-bold tracking-[-0.015em] break-words text-white phone:hidden"
+              className="absolute inset-x-0 bottom-0 flex flex-col bg-linear-to-t from-black/70 to-transparent px-4 pt-8 pb-3 phone:hidden"
             >
-              <TagText value={name} size="lg" />
+              {/* Muted on the photo: white with less opacity, the muted token would not read on the dark fade. */}
+              <span className="text-xs text-white/75">{meal}</span>
+              <span className="line-clamp-2 text-lg font-bold tracking-[-0.015em] break-words text-white">
+                <TagText value={name} size="lg" />
+              </span>
             </span>
           </>
         ) : (
-          <div className="flex h-full items-end p-4 transition-colors group-hover:bg-foreground/5">
+          <div className="flex h-full flex-col justify-end gap-1 p-4 transition-colors group-hover:bg-foreground/5">
+            <span className="text-xs text-muted-foreground">{meal}</span>
             <span
               data-testid="today-type-name"
               className="line-clamp-3 break-words hyphens-auto text-[22px] leading-[1.15] font-[750] tracking-[-0.02em] text-muted-foreground phone:text-[17px]"
@@ -130,11 +134,14 @@ function TodayCard({ entry, groupName }: { entry: MealPlanEntry; groupName: stri
       <div className="flex min-w-0 flex-col gap-0.5">
         {photo !== null && (
           // Below the photo on the phone; on the desktop for screen readers only (the overlay is aria-hidden).
-          <span
-            className={`line-clamp-2 break-words hyphens-auto font-bold tracking-[-0.015em] ${TILE_TITLE_TEXT} sr-only phone:not-sr-only`}
-          >
-            <TagText value={name} size="lg" />
-          </span>
+          <>
+            <span className="text-xs text-muted-foreground sr-only phone:not-sr-only">{meal}</span>
+            <span
+              className={`line-clamp-2 break-words hyphens-auto font-bold tracking-[-0.015em] ${TILE_TITLE_TEXT} sr-only phone:not-sr-only`}
+            >
+              <TagText value={name} size="lg" />
+            </span>
+          </>
         )}
         {entry.groupId !== null && <GroupMark name={groupName} asText />}
       </div>
