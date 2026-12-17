@@ -204,14 +204,14 @@ describe('Planner', () => {
     expect(within(today).getAllByTestId('planner-dot')).toHaveLength(2)
     expect(within(today).queryByText('Reste')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }))
-    within(screen.getByRole('region', { name: 'Mo 14.12.' })).getByRole('link', { name: 'Pfannkuchen' })
+    within(screen.getByRole('region', { name: 'Mo 14.12.' })).getByRole('button', { name: 'Pfannkuchen bearbeiten' })
   })
 
   it('filters by plan in the FE and keeps the filter in the URL', async () => {
     const list = vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage()
-    await screen.findByRole('link', { name: 'Pfannkuchen' })
+    await screen.findByRole('button', { name: 'Pfannkuchen bearbeiten' })
 
     fireEvent.click(await screen.findByRole('radio', { name: 'Ich' }))
     expect(search()).toBe('?view=week&date=2026-12-16&plan=me')
@@ -222,7 +222,7 @@ describe('Planner', () => {
     expect(search()).toBe('?view=week&date=2026-12-16&plan=4')
     screen.getByText('Kein Zugriff')
     expect(screen.queryByText('Reste')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Pfannkuchen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pfannkuchen bearbeiten' })).toBeNull()
 
     fireEvent.click(screen.getByRole('radio', { name: 'Alle' }))
     expect(search()).toBe('?view=week&date=2026-12-16')

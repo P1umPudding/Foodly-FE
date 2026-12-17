@@ -1,15 +1,15 @@
 // „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plan in the FE. The week is a 7 × 3
 // grid on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
-// URL's date) is listed below it. Planning follows with P5.
-import { useCallback, useState } from 'react'
+// URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
-import type { Meal } from '../api/protocol'
+import type { Meal, MealPlanEntry } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { Button, toast } from '@postxl/ui-components'
 import { DemoHint } from '../components/DemoHint'
-import { PlanEntryDialog, type PlanEntryPreset } from '../components/planner/PlanEntryDialog'
+import { ENTRY_GONE, PlanEntryDialog, type PlanEntryTarget } from '../components/planner/PlanEntryDialog'
 import { DayMeals } from '../components/planner/DayMeals'
 import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanFilter } from '../components/planner/PlanFilter'
@@ -79,11 +79,28 @@ export function Planner() {
     go({ date: view === 'month' ? stepMonth(state.date, by, todayDate) : addDays(state.date, 7 * by) })
   const select = (date: Date) => go({ date }, sameMonth(date, state.date))
 
-  // „Einplanen“ (#667): keyed per opening, so each open starts from its preset. The plan comes from the filter
-  // („Alle“ plans for oneself).
-  const [planning, setPlanning] = useState<{ key: number; preset: PlanEntryPreset } | null>(null)
+  // „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668): keyed per opening, so each open starts fresh. A new entry's
+  // plan comes from the filter („Alle“ plans for oneself).
+  const [dialog, setDialog] = useState<{ key: number; target: PlanEntryTarget } | null>(null)
+  const openDialog = (target: PlanEntryTarget) => setDialog((d) => ({ key: (d?.key ?? 0) + 1, target }))
   const openPlan = (date: Date, meal: Meal) =>
-    setPlanning((p) => ({ key: (p?.key ?? 0) + 1, preset: { date, meal, plan: plan === 'all' ? 'me' : plan } }))
+    openDialog({ preset: { date, meal, plan: plan === 'all' ? 'me' : plan } })
+  const openEdit = (entry: MealPlanEntry) => openDialog({ entry })
+  // Radix returns focus to the entry's button, which the reload then removes after a delete or a move out of the cell:
+  // focus would fall to the page, so it goes to the shown period instead.
+  const periodRef = useRef<HTMLElement>(null)
+  const refocus = useRef(false)
+  const closeDialog = (message?: () => void) => {
+    setDialog(null)
+    refocus.current = true
+    reload()
+    message?.()
+  }
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    if (!document.activeElement || document.activeElement === document.body) periodRef.current?.focus()
+  }, [entries.data])
 
   const shown = entries.data ? filterEntries(entries.data, plan) : []
   const days = groupByDayAndMeal(shown, range.from, range.to)
@@ -107,7 +124,13 @@ export function Planner() {
         <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
         <DemoHint feature="mealPlan" />
 
-        <section aria-label={view === 'month' ? 'Monat' : 'Woche'} aria-busy={loading}>
+        <section
+          ref={periodRef}
+          tabIndex={-1}
+          aria-label={view === 'month' ? 'Monat' : 'Woche'}
+          aria-busy={loading}
+          className="outline-none"
+        >
           {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
           {entries.status === 'error' && (
             <ErrorState
@@ -129,7 +152,7 @@ export function Planner() {
             />
           )}
           {ready && view === 'week' && shown.length > 0 && (
-            <WeekView days={days} today={today} groups={groups.data ?? []} onAdd={openPlan} />
+            <WeekView days={days} today={today} groups={groups.data ?? []} onAdd={openPlan} onEdit={openEdit} />
           )}
           {ready && view === 'month' && (
             <div className="flex flex-col gap-4">
@@ -159,6 +182,7 @@ export function Planner() {
                     day={selectedDay}
                     groups={groups.data ?? []}
                     onAdd={(meal) => openPlan(selectedDay.date, meal)}
+                    onEdit={openEdit}
                   />
                 </section>
               )}
@@ -166,24 +190,26 @@ export function Planner() {
           )}
         </section>
       </div>
-      {planning && (
+      {dialog && (
         <PlanEntryDialog
-          key={planning.key}
+          key={dialog.key}
           open
-          preset={planning.preset}
+          {...dialog.target}
           groups={groups.data ?? []}
-          onClose={() => setPlanning(null)}
-          onSaved={(entry) => {
-            setPlanning(null)
-            reload()
-            // Planned for another period or plan than the one shown: say so, or it looks like nothing happened.
-            const { from, to } = toISORange(range)
-            const shownHere = entry.date >= from && entry.date <= to && filterEntries([entry], plan).length > 0
-            if (!shownHere) {
+          onClose={() => setDialog(null)}
+          onSaved={(entry) =>
+            closeDialog(() => {
+              // Planned or moved out of the shown period or plan: say so, or it looks like nothing happened.
+              const { from, to } = toISORange(range)
+              const shownHere = entry.date >= from && entry.date <= to && filterEntries([entry], plan).length > 0
+              if (shownHere) return
               const day = parseISODate(entry.date)
-              toast.success(`Eingeplant: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
-            }
-          }}
+              const verb = dialog.target.entry ? 'Verschoben' : 'Eingeplant'
+              toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
+            })
+          }
+          onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}
+          onGone={() => closeDialog(() => toast.error(ENTRY_GONE))}
         />
       )}
     </Page>

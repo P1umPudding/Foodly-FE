@@ -1,9 +1,10 @@
 // The desktop week (spec, designer 16.12.): 7 days × 3 meals. A cell shows two entries; from three on, „+n weitere“
-// opens the cell to all of them. „+“ plans into the cell (#667): shown on hover or keyboard focus, always on touch.
+// opens the cell to all of them. „+“ plans into the cell (#667): shown on hover or keyboard focus, always on touch;
+// so is each entry's „⋯“ (#668).
 import { useEffect, useRef, useState } from 'react'
 import { Button, cn } from '@postxl/ui-components'
 import { Plus } from 'lucide-react'
-import type { Group, Meal } from '../../api/protocol'
+import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
 import { MEAL_LABELS, type PlanDay } from '../../planner/grouping'
 import { MEALS } from '../../api/mealPlan'
@@ -19,11 +20,13 @@ export function WeekGrid({
   today,
   groups,
   onAdd,
+  onEdit,
 }: {
   days: PlanDay[]
   today: string
   groups: Group[]
   onAdd: (date: Date, meal: Meal) => void
+  onEdit: (entry: MealPlanEntry) => void
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   // „+n weitere“ disappears once its cell is open; focus moves to the cell instead of falling back to the page.
@@ -77,7 +80,13 @@ export function WeekGrid({
                 className={`group/cell flex min-h-16 min-w-0 flex-col gap-1 border-r border-b border-divider p-1.5 focus-visible:ring-ring/50 ${FOCUS_RING}`}
               >
                 {shown.map((e) => (
-                  <PlannerEntry key={e.id} entry={e} groupName={groupName(e.groupId)} variant="cell" />
+                  <PlannerEntry
+                    key={e.id}
+                    entry={e}
+                    groupName={groupName(e.groupId)}
+                    variant="cell"
+                    onEdit={() => onEdit(e)}
+                  />
                 ))}
                 {hidden > 0 && (
                   <Button
