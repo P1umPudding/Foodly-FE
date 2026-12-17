@@ -140,9 +140,9 @@ export function Profile() {
   )
 }
 
-// Name and picture (#576), and from its dialog on to „Passwort ändern“ (#579, #685); a pen only (#731), Abmelden below it. Needs the server:
-// offline the button stays (aria-disabled, so focus can return to it when the dialog closes) with the reason next to
-// it.
+// Name and picture (#576), and from its dialog on to „Passwort ändern“ (#579, #685); a pen only (#731), Abmelden
+// below it. Needs the server: offline the pen stays (aria-disabled, so focus can return to it when the dialog closes)
+// with the reason on its own line below the buttons.
 function EditProfile({ me }: { me: User }) {
   const offline = useOffline()
   const offlineHintId = useId()

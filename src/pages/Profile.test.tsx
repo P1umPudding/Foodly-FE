@@ -170,6 +170,19 @@ describe('Profile', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe('Bearbeiten')
   })
 
+  it('puts the offline reason on its own line below the buttons and keeps the pen focusable (#731)', () => {
+    vi.spyOn(foodly.offline, 'isOffline').mockReturnValue(true)
+    renderProfile()
+    const edit = screen.getByRole('button', { name: 'Bearbeiten' })
+    expect(edit.getAttribute('aria-disabled')).toBe('true')
+    const hint = document.getElementById(edit.getAttribute('aria-describedby')!)!
+    expect(hint.textContent).toBe('Bearbeiten ist offline nicht möglich.')
+    expect(hint.className.split(/\s+/)).toEqual(expect.arrayContaining(['basis-full', 'text-right']))
+    expect(hint.parentElement).toBe(edit.parentElement!.parentElement)
+    fireEvent.click(edit)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('signs out with Abmelden', () => {
     const signOut = vi.spyOn(foodly.auth, 'signOut').mockResolvedValue()
     renderProfile()
