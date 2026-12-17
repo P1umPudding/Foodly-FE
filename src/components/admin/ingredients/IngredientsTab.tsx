@@ -1,20 +1,19 @@
 // „Zutaten“ on the admin page (#529, spec docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md): free-text
 // ingredient lines („Freitexte“) and the use of catalog entries („Gemappt“). The view is in the URL (`?view=mapped`);
-// „Freitexte“ is the default and leaves the parameter out. Loaded lazily, only admins ever open it.
-import { Carrot, Hourglass } from 'lucide-react'
+// „Freitexte“ is the default and leaves the parameter out; `sort`, `dir` and `cat` belong to a view. Loaded lazily, only
+// admins ever open it.
 import { useSearchParams } from 'react-router'
-import { foodly } from '../../../api'
-import { useRequest } from '../../../hooks/useRequest'
-import { userErrorText } from '../../../lib/errorMessage'
-import { GroupRowsSkeleton } from '../../group/GroupRows'
 import { Segment } from '../../list/Segment'
-import { EmptyState, ErrorState } from '../../StateCard'
-import { useReportAdminOnly } from '../adminOnly'
+import { MappedView } from './MappedView'
+import { TextsView } from './TextsView'
 
 const VIEWS = [
   { value: 'texts', label: 'Freitexte' },
   { value: 'mapped', label: 'Gemappt' },
 ] as const
+// The parameters of the views; they go when the view or the admin tab changes.
+export const VIEW_PARAMS = ['view', 'sort', 'dir', 'cat']
+
 export type IngredientsView = (typeof VIEWS)[number]['value']
 
 export const ingredientsView = (value: string | null): IngredientsView => (value === 'mapped' ? 'mapped' : 'texts')
@@ -32,8 +31,9 @@ export function IngredientsTab() {
           setParams(
             (prev) => {
               const out = new URLSearchParams(prev)
-              if (next === 'texts') out.delete('view')
-              else out.set('view', next)
+              // Sorting and filter belong to one view.
+              VIEW_PARAMS.forEach((p) => out.delete(p))
+              if (next === 'mapped') out.set('view', next)
               return out
             },
             { replace: true },
@@ -44,46 +44,7 @@ export function IngredientsTab() {
         itemClassName="h-8 touch:h-10"
         options={[...VIEWS]}
       />
-      {/* Keyed by view: each view loads its own data and starts from loading. */}
-      <ViewContent key={view} view={view} />
-    </div>
-  )
-}
-
-function ViewContent({ view }: { view: IngredientsView }) {
-  const onAdminOnly = useReportAdminOnly()
-  const { status, data, error, reload } = useRequest<unknown[]>(
-    () =>
-      (view === 'texts' ? foodly.admin.ingredientTexts() : foodly.admin.ingredientUsage()).catch((e: unknown) => {
-        onAdminOnly(e)
-        throw e
-      }),
-    [],
-  )
-
-  return (
-    <div aria-busy={status === 'loading'}>
-      {status === 'loading' && <GroupRowsSkeleton rows={4} testId="admin-list-skeleton" />}
-      {status === 'error' && (
-        <ErrorState
-          title={view === 'texts' ? 'Freitexte konnten nicht geladen werden' : 'Zutaten konnten nicht geladen werden'}
-          description={userErrorText(error)}
-          onRetry={reload}
-        />
-      )}
-      {status === 'ready' && data?.length === 0 && (
-        <EmptyState
-          icon={Carrot}
-          title={view === 'texts' ? 'Keine Freitext-Zutaten – alles ist verknüpft.' : 'Noch keine verknüpften Zutaten.'}
-        />
-      )}
-      {status === 'ready' && data !== null && data.length > 0 && (
-        <EmptyState
-          icon={Hourglass}
-          title="Kommt bald"
-          description={`${view === 'texts' ? 'Freitexte' : 'Verknüpfte Zutaten'}: ${data.length}`}
-        />
-      )}
+      {view === 'texts' ? <TextsView /> : <MappedView />}
     </div>
   )
 }

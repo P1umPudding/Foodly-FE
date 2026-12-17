@@ -18,7 +18,8 @@ import { NotFound } from './NotFound'
 const IngredientsTab = lazy(() =>
   import('../components/admin/ingredients/IngredientsTab').then((m) => ({ default: m.IngredientsTab })),
 )
-const TAB_PARAMS = ['view']
+// The ingredients tab's own parameters (`VIEW_PARAMS` in IngredientsTab, not imported: that module loads lazily).
+const TAB_PARAMS = ['view', 'sort', 'dir', 'cat']
 
 const TABS = [
   { value: 'users', label: 'Personen' },

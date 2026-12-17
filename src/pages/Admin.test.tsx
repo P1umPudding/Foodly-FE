@@ -19,6 +19,15 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useUsers: (ids: number[]) => ids.map(userOf).filter(Boolean),
   useUserLookup: (id: number) => ({ user: userOf(id), unknown: false }),
   useUsersSettled: (ids: number[]) => ({ users: ids.map(userOf).filter(Boolean), settled: true }),
+  useIngredients: () => catalogIngredients,
+}))
+const catalogIngredients = vi.hoisted(() => ({
+  byId: { 4: { id: 4, name: 'Zwiebel', plural: 'Zwiebeln', aliases: [], category: 'gemuese' } } as Record<
+    number,
+    unknown
+  >,
+  status: 'ready',
+  retry: () => {},
 }))
 vi.mock('../hooks/useOffline', () => ({ useOffline: () => false }))
 
@@ -176,12 +185,12 @@ describe('Admin ingredients', () => {
     await rows('Personen')
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Zutaten' }), { button: 0 })
-    expect(await screen.findByText('Freitexte: 1')).toBeTruthy()
+    expect(await screen.findByRole('table', { name: 'Freitext-Gruppen' })).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients')
     expect(screen.getByRole('radio', { name: 'Freitexte' }).getAttribute('aria-checked')).toBe('true')
 
     fireEvent.click(screen.getByRole('radio', { name: 'Gemappt' }))
-    expect(await screen.findByText('Verknüpfte Zutaten: 1')).toBeTruthy()
+    expect(await screen.findByRole('table', { name: 'Verknüpfte Zutaten' })).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients&view=mapped')
     expect(textsSpy).toHaveBeenCalledTimes(1)
     expect(usageSpy).toHaveBeenCalledTimes(1)
