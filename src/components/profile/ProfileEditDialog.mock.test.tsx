@@ -98,6 +98,7 @@ it(
   'saves a new name: the head and the navigation show it without a reload',
   async () => {
     await renderPage()
+    screen.getByRole('link', { name: 'Verwaltung' })
     const dialog = await openDialog()
     const name = dialog.getByLabelText('Name')
     expect((name as HTMLInputElement).value).toBe('Kolja')
@@ -107,6 +108,8 @@ it(
     screen.getByRole('heading', { level: 2, name: 'Kolja M.' })
     nav().getByRole('link', { name: 'Kolja M. – Profil & Einstellungen' })
     expect(mocks.mockData.users[0].name).toBe('Kolja M.')
+    // PATCH /users/me answers without isAdmin (Backend #602): the admin link stays (#603).
+    screen.getByRole('link', { name: 'Verwaltung' })
   },
   SLOW,
 )

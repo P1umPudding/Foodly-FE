@@ -1,0 +1,143 @@
+// The shell of every admin form (#603): dialog on the desktop, bottom sheet on the phone, like GroupEditDialog. The
+// caller keys it per opening and keeps the form state; this only lays out fields, the save error and the footer.
+import { useId, type FormEvent, type ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Sheet,
+  SheetClose,
+} from '@postxl/ui-components'
+import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useOffline } from '../../hooks/useOffline'
+import { BottomSheet } from '../BottomSheet'
+
+export function AdminFormDialog({
+  open,
+  onClose,
+  title,
+  description,
+  submitLabel,
+  pending,
+  error,
+  onSubmit,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  // Read out with the title only; visible text belongs in the children.
+  description: string
+  // null: no submit, the footer only closes (a result shown once).
+  submitLabel: string | null
+  pending: boolean
+  error: string | null
+  onSubmit: () => void
+  onOpenAutoFocus?: (e: Event) => void
+  onCloseAutoFocus?: (e: Event) => void
+  children: ReactNode
+}) {
+  const isDesktop = useIsDesktop()
+  const offline = useOffline()
+  const offlineHintId = useId()
+  const blocked = pending || offline
+
+  const onOpenChange = (next: boolean) => {
+    // Closing mid-request would leave the save running behind a closed dialog.
+    if (!next && !pending) onClose()
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (submitLabel !== null && !blocked) onSubmit()
+  }
+
+  const body = (
+    <>
+      {children}
+      {submitLabel !== null && offline && (
+        <p id={offlineHintId} className="text-sm text-muted-foreground">
+          Speichern ist offline nicht möglich.
+        </p>
+      )}
+      {error && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+    </>
+  )
+
+  // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
+  const footer = (Close: typeof DialogClose | typeof SheetClose) =>
+    submitLabel === null ? (
+      <Button asChild>
+        <Close>Schließen</Close>
+      </Button>
+    ) : (
+      <>
+        <Button asChild variant="outline">
+          <Close disabled={pending}>Abbrechen</Close>
+        </Button>
+        {/* aria-disabled instead of disabled keeps the focus on the button while saving or offline. */}
+        <Button
+          type="submit"
+          aria-disabled={blocked || undefined}
+          aria-describedby={offline ? offlineHintId : undefined}
+          className="gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
+          {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+          {submitLabel}
+        </Button>
+      </>
+    )
+
+  if (isDesktop) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
+        <DialogContent
+          showCloseButton={false}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
+          className="sm:max-w-md"
+        >
+          <form noValidate onSubmit={submit} className="flex min-h-0 flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription className="sr-only">{description}</DialogDescription>
+            </DialogHeader>
+            {body}
+            <DialogFooter>{footer(DialogClose)}</DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <BottomSheet
+        scroll
+        title={title}
+        description={description}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+          {body}
+          <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
+        </form>
+      </BottomSheet>
+    </Sheet>
+  )
+}

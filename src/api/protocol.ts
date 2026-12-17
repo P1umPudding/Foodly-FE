@@ -179,6 +179,8 @@ export type User = {
   id: UserId
   name: string
   profilePicture: Hash | null
+  // Only GET /users/me sends it (Backend #602): the current email is in the server's ADMIN_EMAILS.
+  isAdmin?: boolean
   // ...
 }
 
@@ -318,3 +320,30 @@ export type MealPlanEntryPatch = { date?: string; meal?: Meal; servings?: number
 export type MealPlanCopyInput = { groupId?: GroupId; from: string; to: string; targetFrom: string }
 // `skipped`: entries whose recipe the group may no longer see (rule 4).
 export type MealPlanCopyResult = { data: MealPlanEntry[]; skipped: number }
+
+// --- Admin (/admin/*, Backend #602, FE #603). Every route answers 403 ADMIN_ONLY to anyone else.
+
+export type AdminUser = {
+  id: UserId
+  name: string
+  email: string
+  createdAt: string
+  disabledAt: string | null
+  recipeCount: number
+  groupCount: number
+  isAdmin: boolean
+}
+export type AdminUserPatch = { name?: string; email?: string }
+
+// `memberIds` without the owner; `recipeCount` = recipes shared with the group.
+export type AdminGroup = { id: GroupId; name: string; ownerId: UserId; memberIds: UserId[]; recipeCount: number }
+
+// `usedBy`/`usedAt` null while unused; `usedBy` also null once that user is gone.
+export type AdminInvite = {
+  code: string
+  note: string | null
+  createdAt: string
+  usedBy: UserId | null
+  usedAt: string | null
+}
+export type AdminInviteInput = { count: number; note?: string }
