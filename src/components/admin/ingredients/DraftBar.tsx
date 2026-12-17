@@ -2,9 +2,8 @@
 // Kopieren, Herunterladen, Verwerfen. Hidden while the draft is empty. The draft never leaves this device on its own.
 import { useState } from 'react'
 import { Copy, Download, Eye, Trash2 } from 'lucide-react'
-import { Button, cn, toast } from '@postxl/ui-components'
+import { Button, toast } from '@postxl/ui-components'
 import { emptyDraft, summary, toJson, type CatalogDraftV1 } from '../../../admin/catalogDraft'
-import { useIsDesktop } from '../../../hooks/useIsDesktop'
 import { isNative } from '../../../native/platform'
 import { localISODate } from '../../../planner/dates'
 import { AdminConfirmDialog } from '../AdminConfirmDialog'
@@ -41,7 +40,6 @@ export function DraftBar({
   onDiscarded: () => void
 }) {
   const [dialog, setDialog] = useState<'view' | 'discard' | null>(null)
-  const isDesktop = useIsDesktop()
   if (isEmptyDraft(draft) && dialog === null) return null
   // The app shell's web view runs no `<a download>` (no download handler); there the list goes by „Kopieren“.
   const canDownload = !isNative()
@@ -76,11 +74,7 @@ export function DraftBar({
       {!isEmptyDraft(draft) && (
         <section
           aria-label="Änderungsliste"
-          // Sticky on the desktop only: on the phone its wrapped buttons would cover too much of the list.
-          className={cn(
-            'flex flex-col gap-2 rounded-lg border bg-background p-3',
-            isDesktop && 'sticky top-(--site-nav-h) z-10',
-          )}
+          className="sticky top-(--site-nav-h) z-10 flex flex-col gap-2 rounded-lg border bg-background p-3"
         >
           <p className="text-sm">
             <span className="font-medium">Änderungsliste:</span> {summaryText(draft, texts)}
