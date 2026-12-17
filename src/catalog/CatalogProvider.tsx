@@ -33,9 +33,9 @@ type TagCatalog = {
   list: Tag[]
   status: CatalogStatus
   retry: () => void
-  // A free tag the editor created: known everywhere at once, before any save. Returns the tag the catalog now holds
-  // under that name (an existing one when it matches case-insensitively).
-  add: (name: TagId) => Tag
+  // A free tag the editor created, or a server hit the list doesn't hold (#700): known everywhere at once, before any
+  // save. Returns the tag the catalog now holds under that name (an existing one when it matches case-insensitively).
+  add: (tag: TagId | Tag) => Tag
   // Drops a tag created on this device again (removed before any save, or swapped for „Meinst du …?“), so a typo
   // doesn't linger in suggestions and filters. Server tags stay.
   forget: (name: TagId) => void
@@ -328,10 +328,10 @@ function useTagCatalog() {
 
   const listRef = useRef(list)
   listRef.current = list
-  const add = useCallback((name: TagId): Tag => {
-    const existing = findTag(listRef.current, name)
+  const add = useCallback((added: TagId | Tag): Tag => {
+    const existing = findTag(listRef.current, typeof added === 'string' ? added : added.id)
     if (existing) return existing
-    const tag: Tag = { id: name, svg: null }
+    const tag: Tag = typeof added === 'string' ? { id: added, svg: null } : added
     listRef.current = [...listRef.current, tag]
     setLocal((tags) => [...tags, tag])
     return tag
@@ -340,6 +340,17 @@ function useTagCatalog() {
     listRef.current = listRef.current.filter((t) => t.id !== name)
     setLocal((tags) => tags.filter((t) => t.id !== name))
   }, [])
+  // After an offline sync the server may know the device's tags under its own spelling (#700): take it, so no local
+  // duplicate stays. Back online likewise, for a tag another device created meanwhile.
+  useEffect(() => {
+    window.addEventListener('online', refresh)
+    const stopSynced = foodly.offline.onSynced(refresh)
+    return () => {
+      window.removeEventListener('online', refresh)
+      stopSynced()
+    }
+  }, [refresh])
+
   const hasLocal = useCallback(
     (ids: readonly TagId[]) => ids.some((id) => findTag(local, id) && !findTag(server ?? [], id)),
     [local, server],

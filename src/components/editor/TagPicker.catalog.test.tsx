@@ -8,6 +8,7 @@ const listTags = vi.fn()
 vi.mock('../../api', () => ({
   foodly: {
     listTags: () => listTags(),
+    searchTags: () => Promise.resolve([]),
     me: () => Promise.resolve({ id: 1, name: 'Kolja', profilePicture: null }),
     listIngredients: () => Promise.resolve([]),
     listCategories: () => Promise.resolve([]),
