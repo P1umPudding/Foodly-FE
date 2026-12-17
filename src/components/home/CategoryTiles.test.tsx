@@ -136,6 +136,13 @@ describe('CategoryTiles on the phone (#631)', () => {
     expect(screen.queryByRole('button', { name: /weitere Kategorien/ })).toBeNull()
   })
 
+  it('folds from 7 on: 5 plus „+2 weitere“', () => {
+    catalog.categories.list = nine().slice(2)
+    renderTiles()
+    expect(tileNames()).toHaveLength(5)
+    screen.getByRole('button', { name: '2 weitere Kategorien anzeigen' })
+  })
+
   it('shows 5 of 9 plus „+4 weitere“, unfolds all and folds back, moving the focus', async () => {
     catalog.categories.list = nine()
     renderTiles()
@@ -144,6 +151,9 @@ describe('CategoryTiles on the phone (#631)', () => {
     expect(more.textContent).toBe('+4 weitere')
     expect(more.getAttribute('aria-expanded')).toBe('false')
     expect(more.closest('ul')).toBe(screen.getByRole('list'))
+    // Neutral, no category colour.
+    expect(more.hasAttribute('data-cat')).toBe(false)
+    expect(more.className).not.toContain('bg-cat')
 
     fireEvent.click(more)
     expect(tileNames()).toEqual(Array.from({ length: 9 }, (_, i) => `Kategorie ${i + 1}`))

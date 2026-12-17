@@ -111,6 +111,7 @@ export function CategoryTiles() {
           <Button
             variant="ghost"
             size="sm"
+            className="touch:h-10"
             aria-expanded
             aria-label="Weniger Kategorien anzeigen"
             onClick={() => toggle(false)}
