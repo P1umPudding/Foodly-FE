@@ -235,7 +235,7 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 
 Jeder Deploy aus `production` baut eine signierte Release-APK gegen das produktive Backend und legt sie unter
 `https://foodly.kolja-kempe.com/app/foodly.apk` ab, dazu `/app/version.json` (Version, Commit, sha256). Gebaut wird mit
-`scripts/build-apk.sh` (JDK 21, Android-SDK), `versionCode` ist die Commit-Anzahl, `versionName` `JJJJ.MM.TT-<kurz-sha>`.
+`scripts/build-apk.sh` (JDK 21, Android-SDK), `versionCode` ist die Commit-Anzahl, `versionName` die Version aus `package.json` (`0.5.0`, #736; Datum + Hash stehen als `build` in `version.json`).
 Alle Releases sind mit demselben Schlüssel (Alias `foodly`, bei Kolja) signiert, sonst lässt Android kein Update zu.
 Debug-Builds (`npm run cap:sync`, Android Studio) bleiben bei `versionCode` 1 und „1.0“. Ablauf, Secrets, lokaler Bau
 und Workflow: [`deployment.md`](deployment.md), Abschnitt 7.
@@ -246,7 +246,8 @@ Im Profil der Android-App steht „App-Update“ mit „Nach Updates suchen“ (
 `${VITE_APP_URL}/app/version.json` (nur HTTPS, `cache: 'no-store'`, `foodly.appUpdate()`) und vergleicht `versionCode`
 mit dem installierten (`App.getInfo().build`, `src/native/appInfo.ts`). Seit den Live-Updates (#563, unten) zählt
 `minShellVersion` statt `versionCode` (fehlt es, wie in einer `version.json` von vorher, gilt `versionCode`): eine
-neue APK braucht es nur, wenn das aktuelle Web-Bundle eine neuere Hülle verlangt. Ist sie größer: „Update auf <versionName>“, das
+neue APK braucht es nur, wenn das aktuelle Web-Bundle eine neuere Hülle verlangt. Ist sie größer: „Update: <installiert> → <neu>“ (beide `versionName` im Format `X.Y.Z` und verschieden, #736;
+sonst „Update auf <versionName>“), das
 `${VITE_APP_URL}/app/foodly.apk` mit `openExternal` im Browser (Custom Tab) öffnet; Android lädt die Datei herunter, der
 Nutzer öffnet und installiert sie. Kein eigener Installer (kein `REQUEST_INSTALL_PACKAGES`, kein FileProvider, kein
 nativer Code). Offline oder bei einem Fehler steht ein Hinweis darunter, kein Dialog.

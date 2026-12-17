@@ -44,12 +44,25 @@ describe('AppUpdate', () => {
       status: 'available',
       versionName: '2026.12.16-def5678',
       apkUrl: 'https://foodly.example/app/foodly.apk',
+      installedVersionName: '2026.12.14-0000001',
     })
     render(<AppUpdate />)
     search()
     fireEvent.click(await screen.findByRole('button', { name: 'Update auf 2026.12.16-def5678' }))
     expect(m.openExternal).toHaveBeenCalledWith('https://foodly.example/app/foodly.apk')
     screen.getByText('Die Datei wird im Browser geladen. Danach öffnen und installieren.')
+  })
+
+  it('names installed and new release version (#736)', async () => {
+    vi.spyOn(foodly, 'appUpdate').mockResolvedValue({
+      status: 'available',
+      versionName: '0.6.0',
+      apkUrl: 'https://foodly.example/app/foodly.apk',
+      installedVersionName: '0.5.0',
+    })
+    render(<AppUpdate />)
+    search()
+    await screen.findByRole('button', { name: 'Update: 0.5.0 → 0.6.0' })
   })
 
   it('shows a hint offline and on failure, no dialog', async () => {

@@ -39,7 +39,8 @@ describe('Profile', () => {
     screen.getByText('K')
   })
 
-  // B19 (F4 = own recipes) and B5: the head counts the own recipes and the groups, and the page asks nothing else.
+  // B19 (F4 = own recipes) and B5: the head counts the own recipes and the groups, and the page asks nothing else but
+  // the server's version for the foot (#736).
   it('shows the recipe and group counts and sends no other request', async () => {
     const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter(
       (k): k is RequestMethod =>
@@ -48,7 +49,8 @@ describe('Profile', () => {
         k !== 'mealPlan' &&
         k !== 'admin' &&
         k !== 'countMyRecipes' &&
-        k !== 'listGroups',
+        k !== 'listGroups' &&
+        k !== 'serverVersion',
     )
     const group = (id: number) => ({ id, name: `G${id}`, owner: 1, members: [] })
     const groups = vi.spyOn(foodly, 'listGroups').mockResolvedValue([group(1), group(2)])
@@ -63,16 +65,19 @@ describe('Profile', () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected')),
     ]
     const count = vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(12)
+    const server = vi.spyOn(foodly, 'serverVersion').mockResolvedValue('0.4.0')
     renderProfile()
     expect((await screen.findByText('12 Rezepte · 2 Gruppen')).className).toContain('tabular-nums')
     expect(count).toHaveBeenCalledTimes(1)
     expect(groups).toHaveBeenCalledTimes(1)
+    expect(server).toHaveBeenCalledTimes(1)
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 
-  it('shows the build version at the foot (#561)', () => {
+  it('shows the release version and the build at the foot (#561, #736)', () => {
     renderProfile()
-    expect(screen.getByText(`Version ${__FOODLY_VERSION__}`).className).toContain('text-muted-foreground')
+    screen.getByText(`Version ${__FOODLY_RELEASE__}`)
+    screen.getByText(`Build ${__FOODLY_VERSION__.replace('-', ' · ')}`)
   })
 
   it.each([

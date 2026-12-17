@@ -1,5 +1,6 @@
 // The Android app next to the web build (#560, docs/deployment.md §7): deploy-fe.sh puts /app/foodly.apk and
 // /app/version.json beside the SPA. Same origin and no bearer, so plain fetch.
+import { isReleaseVersion } from '../buildVersion'
 
 export interface AppRelease {
   versionName: string
@@ -45,7 +46,7 @@ export interface LatestApp {
 
 export type AppUpdate =
   | { status: 'current' }
-  | { status: 'available'; versionName: string; apkUrl: string }
+  | { status: 'available'; versionName: string; apkUrl: string; installedVersionName: string | null }
   | { status: 'offline' }
 
 export interface ReleaseUrls {
@@ -83,10 +84,16 @@ export function parseLatestApp(data: unknown): LatestApp {
   return { versionName, versionCode, minShellVersion: isVersion(minShellVersion) ? minShellVersion : versionCode }
 }
 
+export interface InstalledApp {
+  /** versionCode of the installed APK. */
+  build: number
+  versionName: string | null
+}
+
 // Offline is a state, not a failure: the profile shows a hint. A failed request while the device reports a connection
 // (a server error, a challenge without CORS headers, a timeout) stays an error.
 export async function checkAppUpdate(
-  installedBuild: number,
+  installed: InstalledApp,
   urls: ReleaseUrls,
   loadLatest: () => Promise<unknown>,
 ): Promise<AppUpdate> {
@@ -103,9 +110,30 @@ export async function checkAppUpdate(
   const latest = parseLatestApp(data)
   // Since live updates (#563) a newer web bundle reaches the app without a new APK; the APK is only offered when the
   // current bundle needs a newer shell than the installed one.
-  return latest.minShellVersion > installedBuild
-    ? { status: 'available', versionName: latest.versionName, apkUrl: urls.apkUrl }
+  return latest.minShellVersion > installed.build
+    ? {
+        status: 'available',
+        versionName: latest.versionName,
+        apkUrl: urls.apkUrl,
+        installedVersionName: installed.versionName,
+      }
     : { status: 'current' }
+}
+
+// „Update: 0.5.0 → 0.6.0“ (#736) from installed APK to new one. A version.json or an installed APK from before release
+// versions (versionName `JJJJ.MM.TT-<kurz-sha>`) keeps the old text. „Installed“ is the APK the update replaces, not a
+// newer live-updated bundle inside it.
+export function updateLabel(installed: string | null, latest: string): string {
+  // Equal versions: a shell change within one release (android/shell-version raised without a version bump).
+  return isReleaseVersion(installed) && isReleaseVersion(latest) && installed !== latest
+    ? `Update: ${installed} → ${latest}`
+    : `Update auf ${latest}`
+}
+
+// The server's release version from GET /health (Backend #735); null for a server from before it.
+export function parseServerVersion(health: unknown): string | null {
+  const version = (health as { version?: unknown } | null)?.version
+  return typeof version === 'string' && version.trim() ? version.trim() : null
 }
 
 // Live updates of the web bundle (#563, docs/native.md): build-apk.sh puts the native build's web part beside the APK
