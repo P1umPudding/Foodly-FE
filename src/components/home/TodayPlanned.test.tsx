@@ -8,7 +8,10 @@ import { localISODate } from '../../planner/dates'
 import { HomeSectionsProvider, NothingToShow } from './HomeSections'
 import { TodayPlanned } from './TodayPlanned'
 
-vi.mock('../../catalog/CatalogProvider', () => ({ useCurrentUserId: () => 1 }))
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useCurrentUserId: () => 1,
+  useTags: () => ({ byId: {}, list: [], status: 'ready' }),
+}))
 
 afterEach(() => vi.restoreAllMocks())
 
