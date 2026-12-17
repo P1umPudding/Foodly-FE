@@ -359,3 +359,40 @@ describe('Register', () => {
     expect(link).not.toContain('py-[11px]')
   })
 })
+
+describe('Register and the Datenschutz page (#623)', () => {
+  it('says the Datenschutzhinweise apply, with a link, and asks for no consent', () => {
+    renderAuthRoutes('/register', { register: <Register /> })
+    const link = screen.getByRole('link', { name: 'Datenschutzhinweise' })
+    expect(link.getAttribute('href')).toBe('/datenschutz')
+    expect(link.closest('p')?.textContent).toBe('Mit der Registrierung gelten die Datenschutzhinweise.')
+    // Below the button, inside the form.
+    expect(screen.getByRole('button', { name: 'Konto anlegen' }).nextElementSibling).toBe(link.closest('p'))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('keeps name and e-mail for the way there and back, never the password', () => {
+    const { unmount } = renderAuthRoutes('/register', { register: <Register /> })
+    fill('Kim', 'kim@example.com', 'password123')
+    unmount()
+    renderAuthRoutes('/register', { register: <Register /> })
+    expect(field('Name').value).toBe('Kim')
+    expect(field('E-Mail').value).toBe('kim@example.com')
+    expect(field('Passwort').value).toBe('')
+    expect(sessionStorage.getItem('foodly.register.draft')).not.toContain('password123')
+  })
+
+  it('forgets them after signing up', async () => {
+    vi.spyOn(foodly, 'me').mockResolvedValue(user)
+    vi.spyOn(foodly, 'listTags').mockResolvedValue([])
+    vi.spyOn(foodly, 'getUsers').mockResolvedValue([])
+    vi.spyOn(foodly, 'listIngredients').mockResolvedValue([])
+    vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
+    reply(() => jsonResponse(201, { user, accessToken: jwt(900), refreshToken: 'r1' }))
+    renderAuthRoutes('/register', { register: <Register /> })
+    fill('Kim', 'kim@example.com', 'password123')
+    await submit()
+    expect(await screen.findByTestId('location')).toBeTruthy()
+    expect(sessionStorage.getItem('foodly.register.draft')).toBeNull()
+  })
+})

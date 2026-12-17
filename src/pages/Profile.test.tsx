@@ -120,6 +120,10 @@ describe('Profile', () => {
     renderProfile()
     expect(screen.getByRole('link', { name: 'Kategorien' }).getAttribute('href')).toBe('/categories')
     expect(screen.getByRole('link', { name: 'Abkürzungen & Mengen' }).getAttribute('href')).toBe('/glossary')
+    // #623, right after the glossary.
+    const privacy = screen.getByRole('link', { name: 'Datenschutz' })
+    expect(privacy.getAttribute('href')).toBe('/datenschutz')
+    expect(screen.getByRole('link', { name: 'Abkürzungen & Mengen' }).nextElementSibling).toBe(privacy)
   })
 
   it('has Abmelden beside Bearbeiten in the head, not in the account card (#685)', () => {

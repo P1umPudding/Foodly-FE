@@ -116,6 +116,13 @@ export function Profile() {
               <span className="flex-1">Abkürzungen & Mengen</span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>
+            <Link
+              to="/datenschutz"
+              className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}
+            >
+              <span className="flex-1">Datenschutz</span>
+              <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+            </Link>
           </Card>
         </section>
 

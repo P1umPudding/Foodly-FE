@@ -60,6 +60,27 @@ const storedCode = () => {
     return ''
   }
 }
+// Name and e-mail survive a visit to the Datenschutz page and back (#623), for this tab only; the password never.
+const DRAFT_KEY = 'foodly.register.draft'
+const storedDraft = (): { name: string; email: string } => {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}') as { name?: unknown; email?: unknown }
+    return {
+      name: typeof draft.name === 'string' ? draft.name : '',
+      email: typeof draft.email === 'string' ? draft.email : '',
+    }
+  } catch {
+    return { name: '', email: '' }
+  }
+}
+const storeDraft = (draft: { name: string; email: string } | null) => {
+  try {
+    if (draft === null) sessionStorage.removeItem(DRAFT_KEY)
+    else sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+  } catch {
+    // Blocked storage: the fields are just empty after the way back.
+  }
+}
 const storeCode = (code: string | null) => {
   try {
     if (code === null) sessionStorage.removeItem(CODE_KEY)
@@ -75,8 +96,7 @@ export function Register() {
   const next = params.get('next')
   const [values, setValues] = useState(() => ({
     inviteCode: normalizeCode(params.get('code') ?? storedCode()),
-    name: '',
-    email: '',
+    ...storedDraft(),
     password: '',
     passwordRepeat: '',
   }))
@@ -103,6 +123,10 @@ export function Register() {
     rest.delete('code')
     setParams(rest, { replace: true })
   }, [params, setParams])
+
+  useEffect(() => {
+    storeDraft({ name: values.name, email: values.email })
+  }, [values.name, values.email])
 
   const change = (field: Field) => (value: string) => {
     setValues((v) => ({ ...v, [field]: value }))
@@ -140,6 +164,7 @@ export function Register() {
       // On success RedirectIfSignedIn leaves the page as soon as the session is stored.
       await foodly.auth.signUp(values.name.trim(), email, values.password, normalizeCode(values.inviteCode))
       storeCode(null)
+      storeDraft(null)
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
       const taken = err instanceof ApiError && err.status === 409
@@ -235,6 +260,13 @@ export function Register() {
           {busy && <Spinner className="size-4" />}
           Konto anlegen
         </Button>
+        <p className="text-center text-sm text-muted-foreground">
+          Mit der Registrierung gelten die{' '}
+          <AuthLink to="/datenschutz" state={{ from: '/register' }}>
+            Datenschutzhinweise
+          </AuthLink>
+          .
+        </p>
       </form>
     </AuthCard>
   )

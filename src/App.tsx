@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import { Routes, Route, useLocation, useParams } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { RedirectIfSignedIn, RequireAuth, ShellLayout } from './components/shell/RequireAuth'
+import { Privacy } from './pages/Privacy'
 import { BareLayout } from './components/shell/BareLayout'
 import { Page } from './components/shell/Page'
 import { Skeleton } from './components/Skeleton'
@@ -115,6 +116,8 @@ export default function App() {
           sidebar and profile page need the categories and `me`, which need a session. Below it each route picks its
           frame; both frames share those providers, so timers and toasts survive the way into cook mode. */}
       <Routes>
+        {/* Signed in and out alike, outside both guards; not lazy, so it reads offline (#623). */}
+        <Route path="/datenschutz" element={<Privacy />} />
         <Route element={<RedirectIfSignedIn />}>
           <Route
             path="/login"

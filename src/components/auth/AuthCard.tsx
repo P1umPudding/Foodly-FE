@@ -1,6 +1,7 @@
 // Frame of the sign-in pages: grey page, card in the upper third so the phone keyboard doesn't cover it.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { cn } from '@postxl/ui-components'
 import { PageTitle } from '../PageTitle'
 import { Skeleton } from '../Skeleton'
 import { Brand } from '../shell/BrandMark'
@@ -14,13 +15,25 @@ function AuthFrame({ as: Frame = 'main', children }: { as?: 'main' | 'div'; chil
   )
 }
 
-export function AuthCard({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }) {
+// `legal`: a quiet line below the footer (Login: „Datenschutz“, #623).
+export function AuthCard({
+  title,
+  children,
+  footer,
+  legal,
+}: {
+  title: string
+  children: ReactNode
+  footer: ReactNode
+  legal?: ReactNode
+}) {
   return (
     <AuthFrame>
       <Brand className="mb-4 flex" />
       <PageTitle className="mb-6">{title}</PageTitle>
       {children}
       <p className="mt-6 text-center text-sm text-muted-foreground">{footer}</p>
+      {legal && <p className="mt-3 text-center text-sm">{legal}</p>}
     </AuthFrame>
   )
 }
@@ -44,7 +57,19 @@ export function AuthCardSkeleton() {
   )
 }
 
-export function AuthLink({ to, children }: { to: string; children: ReactNode }) {
+// `quiet`: muted, underlined only on hover or focus, for a secondary link (Login's „Datenschutz“). `state`: handed to
+// the target page (the Datenschutz page's way back, #623).
+export function AuthLink({
+  to,
+  state,
+  quiet = false,
+  children,
+}: {
+  to: string
+  state?: unknown
+  quiet?: boolean
+  children: ReactNode
+}) {
   return (
     // Touch: inline-block so the padding adds to the line height of the text-sm parent (footer, field note: 18 px;
     // 18 + 2 × 11 = 40 px tap area; on a plain inline link it would add to the smaller font box); the negative margins
@@ -52,7 +77,13 @@ export function AuthLink({ to, children }: { to: string; children: ReactNode }) 
     // box, which would otherwise take those taps.
     <Link
       to={to}
-      className="font-medium text-foreground underline underline-offset-4 touch:relative touch:-my-[11px] touch:inline-block touch:py-[11px]"
+      state={state}
+      className={cn(
+        'underline-offset-4 touch:relative touch:-my-[11px] touch:inline-block touch:py-[11px]',
+        quiet
+          ? 'font-normal text-muted-foreground no-underline hover:underline focus-visible:underline'
+          : 'font-medium text-foreground underline',
+      )}
     >
       {children}
     </Link>
