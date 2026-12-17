@@ -87,3 +87,18 @@ it('recognises the 403 ADMIN_ONLY and nothing else', async () => {
   expect(isAdminOnly(adminOnly)).toBe(true)
   expect(isAdminOnly(other)).toBe(false)
 })
+
+it('reads the ingredient analysis from its two routes and unwraps `data`', async () => {
+  const text = { key: 'zwiebeln', text: 'Zwiebeln', lines: 3, recipes: 2, units: [{ unit: null, lines: 3 }] }
+  const usage = { ingredientId: 4, lines: 9, recipes: 7 }
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(jsonResponse(200, { data: [text] }))
+    .mockResolvedValueOnce(jsonResponse(200, { data: [usage] }))
+  await expect(foodly.admin.ingredientTexts()).resolves.toEqual([text])
+  await expect(foodly.admin.ingredientUsage()).resolves.toEqual([usage])
+  expect(callsOf(fetchSpy)).toEqual([
+    ['GET', '/api/v1/admin/ingredient-texts', null],
+    ['GET', '/api/v1/admin/ingredient-usage', null],
+  ])
+})

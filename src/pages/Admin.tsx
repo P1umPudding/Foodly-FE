@@ -1,7 +1,8 @@
-// „Verwaltung“ (#603): people, groups and invite codes for the admins (`me.isAdmin`, Backend #602). Everyone else gets
-// NotFound, also when the backend answers 403 ADMIN_ONLY (the role moved since `me` was loaded). The tab is in the URL
-// (`?tab=groups`); people is the default and leaves the parameter out.
-import { useState } from 'react'
+// „Verwaltung“ (#603): people, groups, invite codes and the ingredient analysis (#529) for the admins (`me.isAdmin`,
+// Backend #602). Everyone else gets NotFound, also when the backend answers 403 ADMIN_ONLY (the role moved since `me`
+// was loaded). The tab is in the URL (`?tab=groups`); people is the default and leaves the parameter out. A tab's own
+// parameters (the ingredients' `view`) go when the tab changes.
+import { lazy, Suspense, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@postxl/ui-components'
 import { isAdminOnly } from '../api/admin'
@@ -14,10 +15,16 @@ import { GroupRowsSkeleton } from '../components/group/GroupRows'
 import { Page } from '../components/shell/Page'
 import { NotFound } from './NotFound'
 
+const IngredientsTab = lazy(() =>
+  import('../components/admin/ingredients/IngredientsTab').then((m) => ({ default: m.IngredientsTab })),
+)
+const TAB_PARAMS = ['view']
+
 const TABS = [
   { value: 'users', label: 'Personen' },
   { value: 'groups', label: 'Gruppen' },
   { value: 'invites', label: 'Einladungen' },
+  { value: 'ingredients', label: 'Zutaten' },
 ] as const
 type Tab = (typeof TABS)[number]['value']
 
@@ -49,6 +56,7 @@ export function Admin() {
                 setParams(
                   (prev) => {
                     const next = new URLSearchParams(prev)
+                    TAB_PARAMS.forEach((p) => next.delete(p))
                     if (value === 'users') next.delete('tab')
                     else next.set('tab', value)
                     return next
@@ -72,6 +80,11 @@ export function Admin() {
               </TabsContent>
               <TabsContent value="invites">
                 <AdminInvites />
+              </TabsContent>
+              <TabsContent value="ingredients">
+                <Suspense fallback={<GroupRowsSkeleton rows={4} testId="admin-list-skeleton" />}>
+                  <IngredientsTab />
+                </Suspense>
               </TabsContent>
             </Tabs>
           )}

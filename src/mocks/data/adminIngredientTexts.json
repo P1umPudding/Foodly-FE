@@ -1,0 +1,286 @@
+[
+  {
+    "key": "zwiebeln",
+    "text": "Zwiebeln",
+    "lines": 14,
+    "recipes": 11,
+    "units": [
+      {
+        "unit": "stück",
+        "lines": 9
+      },
+      {
+        "unit": null,
+        "lines": 5
+      }
+    ]
+  },
+  {
+    "key": "zwiebeln, fein gehackt",
+    "text": "Zwiebeln, fein gehackt",
+    "lines": 6,
+    "recipes": 6,
+    "units": [
+      {
+        "unit": "stück",
+        "lines": 6
+      }
+    ]
+  },
+  {
+    "key": "zwiebel",
+    "text": "Zwiebel",
+    "lines": 3,
+    "recipes": 3,
+    "units": [
+      {
+        "unit": null,
+        "lines": 3
+      }
+    ]
+  },
+  {
+    "key": "zwibeln",
+    "text": "Zwibeln",
+    "lines": 2,
+    "recipes": 2,
+    "units": [
+      {
+        "unit": "stück",
+        "lines": 2
+      }
+    ]
+  },
+  {
+    "key": "2 zwiebeln",
+    "text": "2 Zwiebeln",
+    "lines": 4,
+    "recipes": 4,
+    "units": [
+      {
+        "unit": null,
+        "lines": 4
+      }
+    ]
+  },
+  {
+    "key": "haushaltszwiebeln",
+    "text": "Haushaltszwiebeln",
+    "lines": 3,
+    "recipes": 2,
+    "units": [
+      {
+        "unit": "stück",
+        "lines": 3
+      }
+    ]
+  },
+  {
+    "key": "knoblauch (frisch)",
+    "text": "Knoblauch (frisch)",
+    "lines": 5,
+    "recipes": 5,
+    "units": [
+      {
+        "unit": "zehe",
+        "lines": 5
+      }
+    ]
+  },
+  {
+    "key": "knoblauchzehen, gepresst",
+    "text": "Knoblauchzehen, gepresst",
+    "lines": 7,
+    "recipes": 6,
+    "units": [
+      {
+        "unit": null,
+        "lines": 7
+      }
+    ]
+  },
+  {
+    "key": "knoblauc",
+    "text": "Knoblauc",
+    "lines": 1,
+    "recipes": 1,
+    "units": [
+      {
+        "unit": "zehe",
+        "lines": 1
+      }
+    ]
+  },
+  {
+    "key": "el olivenöl",
+    "text": "EL Olivenöl",
+    "lines": 3,
+    "recipes": 3,
+    "units": [
+      {
+        "unit": null,
+        "lines": 3
+      }
+    ]
+  },
+  {
+    "key": "olivenöl extra vergine",
+    "text": "Olivenöl extra vergine",
+    "lines": 4,
+    "recipes": 4,
+    "units": [
+      {
+        "unit": "el",
+        "lines": 3
+      },
+      {
+        "unit": "ml",
+        "lines": 1
+      }
+    ]
+  },
+  {
+    "key": "tahin",
+    "text": "Tahin",
+    "lines": 4,
+    "recipes": 3,
+    "units": [
+      {
+        "unit": "el",
+        "lines": 4
+      }
+    ]
+  },
+  {
+    "key": "tahina",
+    "text": "Tahina",
+    "lines": 2,
+    "recipes": 2,
+    "units": [
+      {
+        "unit": "el",
+        "lines": 2
+      }
+    ]
+  },
+  {
+    "key": "kichererbsen",
+    "text": "Kichererbsen",
+    "lines": 6,
+    "recipes": 5,
+    "units": [
+      {
+        "unit": "g",
+        "lines": 4
+      },
+      {
+        "unit": "dose",
+        "lines": 2
+      }
+    ]
+  },
+  {
+    "key": "kichererbsen (dose)",
+    "text": "Kichererbsen (Dose)",
+    "lines": 3,
+    "recipes": 3,
+    "units": [
+      {
+        "unit": "dose",
+        "lines": 3
+      }
+    ]
+  },
+  {
+    "key": "salz und pfeffer",
+    "text": "Salz und  Pfeffer",
+    "lines": 9,
+    "recipes": 9,
+    "units": [
+      {
+        "unit": null,
+        "lines": 9
+      }
+    ]
+  },
+  {
+    "key": "petersilie, gehackt",
+    "text": "Petersilie, gehackt",
+    "lines": 5,
+    "recipes": 5,
+    "units": [
+      {
+        "unit": "el",
+        "lines": 3
+      },
+      {
+        "unit": "bund",
+        "lines": 2
+      }
+    ]
+  },
+  {
+    "key": "petersilie",
+    "text": "Petersilie",
+    "lines": 4,
+    "recipes": 4,
+    "units": [
+      {
+        "unit": "bund",
+        "lines": 4
+      }
+    ]
+  },
+  {
+    "key": "rote linsen",
+    "text": "Rote Linsen",
+    "lines": 3,
+    "recipes": 2,
+    "units": [
+      {
+        "unit": "g",
+        "lines": 3
+      }
+    ]
+  },
+  {
+    "key": "prise muskat",
+    "text": "Prise Muskat",
+    "lines": 2,
+    "recipes": 2,
+    "units": [
+      {
+        "unit": null,
+        "lines": 2
+      }
+    ]
+  },
+  {
+    "key": "lauchzwiebeln",
+    "text": "Lauchzwiebeln",
+    "lines": 2,
+    "recipes": 2,
+    "units": [
+      {
+        "unit": "stück",
+        "lines": 2
+      }
+    ]
+  },
+  {
+    "key": "kartoffeln, festkochend",
+    "text": "Kartoffeln, festkochend",
+    "lines": 5,
+    "recipes": 4,
+    "units": [
+      {
+        "unit": "g",
+        "lines": 3
+      },
+      {
+        "unit": "kg",
+        "lines": 2
+      }
+    ]
+  }
+]

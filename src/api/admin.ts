@@ -4,6 +4,8 @@ import { ApiError } from './http'
 import { rest } from './rest'
 import type {
   AdminGroup,
+  AdminIngredientText,
+  AdminIngredientUsage,
   AdminInvite,
   AdminInviteInput,
   AdminUser,
@@ -50,6 +52,12 @@ export const adminRest = {
   createInvites: (input: AdminInviteInput): Promise<AdminInvite[]> =>
     rest.post<{ data: AdminInvite[] }>('/admin/invites', input).then((r) => r.data),
   deleteInvite: (code: string): Promise<void> => rest.del(`/admin/invites/${encodeURIComponent(code)}`),
+
+  // The ingredient analysis (#529, Backend #703): aggregates over all recipes, unpaged.
+  ingredientTexts: (): Promise<AdminIngredientText[]> =>
+    rest.get<{ data: AdminIngredientText[] }>('/admin/ingredient-texts').then((r) => r.data),
+  ingredientUsage: (): Promise<AdminIngredientUsage[]> =>
+    rest.get<{ data: AdminIngredientUsage[] }>('/admin/ingredient-usage').then((r) => r.data),
 }
 
 // The backend's answer to anyone who isn't admin; the page shows NotFound for it, not an error.

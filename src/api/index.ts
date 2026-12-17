@@ -81,6 +81,8 @@ import { toLocalRecipe } from './offline/localRecipe'
 import { errorStatus, isConflictError, isGoneError, isRemovedError, isStaleError } from './offline/conflicts'
 import type {
   AdminGroup,
+  AdminIngredientText,
+  AdminIngredientUsage,
   AdminInvite,
   AdminInviteInput,
   AdminUser,
@@ -1058,6 +1060,11 @@ export const foodly = {
       requireOnline()
       return USE_MOCKS ? socket.request<void>('admin.invites.delete', { code }) : adminRest.deleteInvite(code)
     },
+    // „Zutaten“ (#705): free-text lines by match key, and the use of catalog entries.
+    ingredientTexts: (): Promise<AdminIngredientText[]> =>
+      USE_MOCKS ? socket.request<AdminIngredientText[]>('admin.ingredients.texts') : adminRest.ingredientTexts(),
+    ingredientUsage: (): Promise<AdminIngredientUsage[]> =>
+      USE_MOCKS ? socket.request<AdminIngredientUsage[]>('admin.ingredients.usage') : adminRest.ingredientUsage(),
   },
 
   // The planer (#663). REST runs on the stub until Backend #658 serves /meal-plan (ADR 0003); writes need the network

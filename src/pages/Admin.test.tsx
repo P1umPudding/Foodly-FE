@@ -164,6 +164,56 @@ describe('Admin tabs', () => {
   })
 })
 
+describe('Admin ingredients', () => {
+  const texts = [{ key: 'zwiebeln', text: 'Zwiebeln', lines: 3, recipes: 2, units: [] }]
+  const usage = [{ ingredientId: 4, lines: 9, recipes: 7 }]
+
+  it('opens on „Freitexte“; the tab and the view go into the URL and leave it with the tab', async () => {
+    vi.spyOn(foodly.admin, 'listUsers').mockResolvedValue({ items: [user(1)], cursor: null })
+    const textsSpy = vi.spyOn(foodly.admin, 'ingredientTexts').mockResolvedValue(texts)
+    const usageSpy = vi.spyOn(foodly.admin, 'ingredientUsage').mockResolvedValue(usage)
+    renderAt()
+    await rows('Personen')
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Zutaten' }), { button: 0 })
+    expect(await screen.findByText('Freitexte: 1')).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients')
+    expect(screen.getByRole('radio', { name: 'Freitexte' }).getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Gemappt' }))
+    expect(await screen.findByText('Verknüpfte Zutaten: 1')).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/admin?tab=ingredients&view=mapped')
+    expect(textsSpy).toHaveBeenCalledTimes(1)
+    expect(usageSpy).toHaveBeenCalledTimes(1)
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Personen' }), { button: 0 })
+    expect(screen.getByTestId('where').textContent).toBe('/admin')
+  })
+
+  it('opens the view named in the URL, as after a reload', async () => {
+    const textsSpy = vi.spyOn(foodly.admin, 'ingredientTexts').mockResolvedValue(texts)
+    vi.spyOn(foodly.admin, 'ingredientUsage').mockResolvedValue([])
+    renderAt('/admin?tab=ingredients&view=mapped')
+    expect(await screen.findByText('Noch keine verknüpften Zutaten.')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Zutaten' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Gemappt' }).getAttribute('aria-checked')).toBe('true')
+    expect(textsSpy).not.toHaveBeenCalled()
+  })
+
+  it('shows NotFound when the analysis answers 403 ADMIN_ONLY, another failure with a retry', async () => {
+    vi.spyOn(foodly.admin, 'ingredientTexts')
+      .mockRejectedValueOnce(new ApiError('boom', 500, 'INTERNAL', true))
+      .mockResolvedValue([])
+    vi.spyOn(foodly.admin, 'ingredientUsage').mockRejectedValue(new ApiError('Admins only', 403, 'ADMIN_ONLY', true))
+    renderAt('/admin?tab=ingredients')
+    expect(await screen.findByText('Freitexte konnten nicht geladen werden')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Erneut versuchen/ }))
+    expect(await screen.findByText('Keine Freitext-Zutaten – alles ist verknüpft.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Gemappt' }))
+    expect(await screen.findByText('Seite nicht gefunden')).toBeTruthy()
+  })
+})
+
 describe('Admin people', () => {
   it('shows name, email, since, counts and the disabled hint per row', async () => {
     vi.spyOn(foodly.admin, 'listUsers').mockResolvedValue({
