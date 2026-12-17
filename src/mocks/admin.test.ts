@@ -1,7 +1,15 @@
 // The mock's admin routes follow Backend #602 (#603): user 1 is the admin, lists page by 20, the rules answer 422/409.
 import { describe, expect, it } from 'vitest'
 import { CURRENT_USER_ID, mockRequest } from './index'
-import type { AdminGroup, AdminInvite, AdminUser, User } from '../api/protocol'
+import type {
+  AdminGroup,
+  AdminIngredientText,
+  AdminIngredientUsage,
+  AdminInvite,
+  AdminUser,
+  Ingredient,
+  User,
+} from '../api/protocol'
 import type { AdminPage } from '../api/admin'
 
 const call = <T>(type: string, payload?: unknown) => mockRequest(type, payload) as Promise<T>
@@ -53,5 +61,32 @@ describe('mock admin', () => {
     await expect(mockRequest('admin.invites.delete', { code: used.code })).rejects.toMatchObject({ status: 409 })
     await call('admin.invites.delete', { code: created.code.toLowerCase() })
     expect((await call<AdminInvite[]>('admin.invites.list')).some((i) => i.code === created.code)).toBe(false)
+  })
+
+  // The backend's match key, `lower(regexp_replace(btrim(text), '\s+', ' ', 'g'))`: btrim takes spaces only.
+  const sqlKey = (text: string) =>
+    text
+      .replace(/^ +| +$/g, '')
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+
+  it('serves free texts whose keys follow the backend’s match key, one per key', async () => {
+    const texts = await call<AdminIngredientText[]>('admin.ingredients.texts')
+    expect(texts.length).toBeGreaterThan(15)
+    for (const t of texts) expect(t.key).toBe(sqlKey(t.text))
+    expect(sqlKey(' Salz und  Pfeffer ')).toBe('salz und pfeffer')
+    expect(new Set(texts.map((t) => t.key)).size).toBe(texts.length)
+    expect(texts.every((t) => t.units.length <= 3 && t.recipes <= t.lines)).toBe(true)
+  })
+
+  it('serves the use of catalog entries the mock catalog has', async () => {
+    const usage = await call<AdminIngredientUsage[]>('admin.ingredients.usage')
+    const catalog = await call<Ingredient[]>('ingredients.list')
+    expect(usage.length).toBeGreaterThanOrEqual(30)
+    const ids = new Set(catalog.map((i) => i.id))
+    for (const u of usage) {
+      expect(ids.has(u.ingredientId)).toBe(true)
+      expect(u.lines).toBeGreaterThan(0)
+    }
   })
 })
