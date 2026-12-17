@@ -9,6 +9,7 @@ import { HomeSectionsProvider, NothingToShow } from '../components/home/HomeSect
 import { formatHomeDate, greeting } from '../components/home/greeting'
 import { RecentlyEdited } from '../components/home/RecentlyEdited'
 import { SharedWithYou } from '../components/home/SharedWithYou'
+import { TodayPlanned } from '../components/home/TodayPlanned'
 
 export function Home() {
   const me = useMe()
@@ -29,6 +30,7 @@ export function Home() {
             section stays even without groups (it offers the first one), so the side column is never empty once loaded. */}
         <div className="grid gap-8 not-has-[section]:hidden min-[1100px]:not-has-[>:empty]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:not-has-[>:empty]:gap-x-10">
           <div data-slot="home-main" className="flex min-w-0 flex-col gap-8 empty:hidden">
+            <TodayPlanned />
             <RecentlyEdited />
           </div>
           <div data-slot="home-side" className="flex min-w-0 flex-col gap-8 empty:hidden">
