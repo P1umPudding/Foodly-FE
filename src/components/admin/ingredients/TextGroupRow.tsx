@@ -1,6 +1,7 @@
 // One group of „Freitexte“ (#707): the lead spelling with its numbers and the catalog suggestion; a group of several
 // spellings opens to show them. A spelling with an amount is never linked automatically, and says so. Done is per
-// spelling (#708): a group counts as done once all its spellings are linked or ignored.
+// spelling (#708): a group counts as done once all its spellings are linked or ignored, as partly done while only some
+// are (#709: a reload joins split spellings again, the ones already linked stay done).
 import { useId, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Badge, Button, cn } from '@postxl/ui-components'
@@ -69,15 +70,23 @@ const Hint = () => <span className="block text-xs text-muted-foreground">{AMOUNT
 // Per key: linked (in the change list), ignored, or open.
 export type Done = 'linked' | 'ignored' | null
 
-export function groupDone(group: IngredientGroup, doneOf: (key: string) => Done): Done {
+// Partly done is still open: it stays in the list with „Erledigte ausblenden“.
+export type GroupDone = Done | 'partial'
+
+export function groupDone(group: IngredientGroup, doneOf: (key: string) => Done): GroupDone {
   const states = group.members.map((m) => doneOf(m.key))
-  if (states.some((d) => d === null)) return null
+  if (states.every((d) => d === null)) return null
+  if (states.some((d) => d === null)) return 'partial'
   return states.every((d) => d === 'ignored') ? 'ignored' : 'linked'
 }
 
-const DONE_LABEL: Record<NonNullable<Done>, string> = { linked: 'in Liste', ignored: 'ignoriert' }
+const DONE_LABEL: Record<NonNullable<GroupDone>, string> = {
+  linked: 'in Liste',
+  ignored: 'ignoriert',
+  partial: 'teilweise',
+}
 
-function DoneBadge({ done, className }: { done: Done; className?: string }) {
+function DoneBadge({ done, className }: { done: GroupDone; className?: string }) {
   if (done === null) return null
   return (
     <Badge variant="secondary" className={cn('font-normal', className)}>
@@ -86,15 +95,21 @@ function DoneBadge({ done, className }: { done: Done; className?: string }) {
   )
 }
 
-type RowProps = { group: IngredientGroup; doneOf: (key: string) => Done; actions: ReactNode }
+type RowProps = {
+  group: IngredientGroup
+  doneOf: (key: string) => Done
+  actions: ReactNode
+  // the ⋯ of one spelling in the opened group (Auftrennen, Verschieben, #709)
+  memberActions?: (member: IngredientGroupMember) => ReactNode
+}
 
-export function TextGroupTableRow({ group, doneOf, actions }: RowProps) {
+export function TextGroupTableRow({ group, doneOf, actions, memberActions }: RowProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const several = group.members.length > 1
   const done = groupDone(group, doneOf)
   // Done rows step back; the menu stays as it was, a group can be linked anew.
-  const dim = done !== null && 'opacity-60'
+  const dim = done !== null && done !== 'partial' && 'opacity-60'
   return (
     <>
       <tr className="border-t border-divider">
@@ -135,7 +150,7 @@ export function TextGroupTableRow({ group, doneOf, actions }: RowProps) {
       {several && open && (
         <tr id={id}>
           <td colSpan={6} className="px-2 pb-2">
-            <MemberList members={group.members} doneOf={doneOf} className="ml-8" />
+            <MemberList members={group.members} doneOf={doneOf} actions={memberActions} className="ml-8" />
           </td>
         </tr>
       )}
@@ -143,7 +158,7 @@ export function TextGroupTableRow({ group, doneOf, actions }: RowProps) {
   )
 }
 
-export function TextGroupListItem({ group, doneOf, actions }: RowProps) {
+export function TextGroupListItem({ group, doneOf, actions, memberActions }: RowProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const several = group.members.length > 1
@@ -151,7 +166,9 @@ export function TextGroupListItem({ group, doneOf, actions }: RowProps) {
   return (
     <li className={cn(ROW_DIVIDER, 'flex flex-col gap-1 px-3 py-2.5')}>
       <div className="flex items-start gap-1">
-        <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', done !== null && 'opacity-60')}>
+        <div
+          className={cn('flex min-w-0 flex-1 flex-col gap-0.5', done !== null && done !== 'partial' && 'opacity-60')}
+        >
           <span className="font-medium">{group.lead.text}</span>
           <span className="text-sm text-muted-foreground">
             {countText(group.lines, 'Zeile', 'Zeilen')} · {recipesText(group)}{' '}
@@ -179,7 +196,7 @@ export function TextGroupListItem({ group, doneOf, actions }: RowProps) {
       </div>
       {several && open && (
         <div id={id}>
-          <MemberList members={group.members} doneOf={doneOf} />
+          <MemberList members={group.members} doneOf={doneOf} actions={memberActions} />
         </div>
       )}
     </li>
@@ -189,23 +206,28 @@ export function TextGroupListItem({ group, doneOf, actions }: RowProps) {
 function MemberList({
   members,
   doneOf,
+  actions,
   className,
 }: {
   members: readonly IngredientGroupMember[]
   doneOf: (key: string) => Done
+  actions?: (member: IngredientGroupMember) => ReactNode
   className?: string
 }) {
   return (
     <ul aria-label="Schreibweisen" className={cn('flex flex-col gap-1 border-l border-divider pl-3', className)}>
       {members.map((m) => (
-        <li key={m.key} className="text-sm">
-          <span>{m.text}</span>
-          <span className="text-muted-foreground">
-            {' '}
-            · {countText(m.lines, 'Zeile', 'Zeilen')} · {countText(m.recipes, 'Rezept', 'Rezepte')}
-          </span>
-          <DoneBadge done={doneOf(m.key)} className="ml-1.5" />
-          {m.hasAmount && <Hint />}
+        <li key={m.key} className="flex items-start gap-1 text-sm">
+          <div className="min-w-0 flex-1">
+            <span>{m.text}</span>
+            <span className="text-muted-foreground">
+              {' '}
+              · {countText(m.lines, 'Zeile', 'Zeilen')} · {countText(m.recipes, 'Rezept', 'Rezepte')}
+            </span>
+            <DoneBadge done={doneOf(m.key)} className="ml-1.5" />
+            {m.hasAmount && <Hint />}
+          </div>
+          {actions?.(m)}
         </li>
       ))}
     </ul>

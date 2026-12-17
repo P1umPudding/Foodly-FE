@@ -195,3 +195,49 @@ describe('similarity', () => {
     expect(similar('kicherebsen', 'kichererbsen')).toBe(true)
   })
 })
+
+describe('placement (#709)', () => {
+  const texts = () => [text('Zwiebeln', 5), text('Zwibeln', 2), text('Tahin', 3, 2), text('Tahina', 1)]
+
+  it('without a placement, every group sits in the bucket of its lead', () => {
+    const groups = groupIngredientTexts(texts(), catalog)
+    expect(groups.map((g) => g.bucket)).toEqual(groups.map((g) => `g:${g.key}`))
+  })
+
+  it('splits a spelling into its own group with its own suggestion and moves one into another group', () => {
+    const t = texts()
+    const [zwiebeln, zwibeln, tahin] = t
+    const auto = groupIngredientTexts(t, catalog)
+    const tahinGroup = auto.find((g) => g.lead.key === tahin.key)!
+    expect(auto.find((g) => g.lead.key === zwiebeln.key)!.members).toHaveLength(2)
+
+    const split = groupIngredientTexts(t, catalog, new Map([[zwibeln.key, 's:1']]))
+    const own = split.find((g) => g.bucket === 's:1')!
+    expect(own.members.map((m) => m.key)).toEqual([zwibeln.key])
+    expect(own.suggestion).toEqual({ kind: 'existing', name: 'Zwiebel', certain: false })
+    expect(split.find((g) => g.lead.key === zwiebeln.key)).toMatchObject({ lines: 5, recipesUpTo: 5 })
+
+    const moved = groupIngredientTexts(t, catalog, new Map([[zwibeln.key, tahinGroup.bucket]]))
+    expect(moved.find((g) => g.lead.key === zwiebeln.key)).toMatchObject({ lines: 5, recipesUpTo: 5 })
+    expect(moved.find((g) => g.bucket === tahinGroup.bucket)).toMatchObject({ lines: 6, recipesUpTo: 5 })
+  })
+
+  it('keeps the bucket when the lead leaves, and drops a group nobody is left in', () => {
+    const t = texts()
+    const [zwiebeln, , tahin, tahina] = t
+    const auto = groupIngredientTexts(t, catalog)
+    const zwiebelBucket = auto.find((g) => g.lead.key === zwiebeln.key)!.bucket
+    const tahinBucket = auto.find((g) => g.lead.key === tahin.key)!.bucket
+    const regrouped = groupIngredientTexts(
+      t,
+      catalog,
+      new Map([
+        [zwiebeln.key, 's:1'],
+        [tahin.key, zwiebelBucket],
+        [tahina.key, zwiebelBucket],
+      ]),
+    )
+    expect(regrouped.find((g) => g.bucket === tahinBucket)).toBeUndefined()
+    expect(regrouped.find((g) => g.bucket === zwiebelBucket)!.members).toHaveLength(3)
+  })
+})

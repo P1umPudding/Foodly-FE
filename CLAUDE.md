@@ -104,7 +104,9 @@ There's no server code and no secrets in the repo.
     table (`AnalysisTable`, `?sort&dir`, a list with a sort select on the phone) and the top-20 bars (`UsageBars`, widths
     from a fixed list of literal classes); the category labels are `src/admin/ingredientCategories.ts`. The free-text groups' ⋯ menu
     (#708, `GroupActions`, `AssignDialog`, `NewEntryDialog`) only edits the local draft (`src/admin/catalogDraft.ts`),
-    so those dialogs work offline (`AdminFormDialog` `local`).
+    so those dialogs work offline (`AdminFormDialog` `local`). „Auftrennen“ and „Verschieben“ of a spelling (#709,
+    `MoveDialog`) only regroup the running view (`groupIngredientTexts`' `placement`, rows keyed by `bucket`); a reload
+    groups anew, a group with only some spellings done shows „teilweise“.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings

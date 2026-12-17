@@ -27,6 +27,9 @@ export type IngredientSuggestion =
 export type IngredientGroup = {
   // the lead member's key, stable for one input
   key: string
+  // which group this is across a regrouping (#709): `g:<lead key>` of the automatic group, else the placement's bucket.
+  // Stays when the lead changes, so a row keeps its state.
+  bucket: string
   lead: IngredientGroupMember
   members: IngredientGroupMember[]
   lines: number
@@ -218,9 +221,14 @@ function nearest(core: string, catalog: readonly CatalogEntry[]): Match | null {
   return best && { id: best.id, certain: false }
 }
 
+// The admin's own regrouping for the running view (#709): spelling key → bucket (any string but the `g:` ones of the
+// automatic groups, or one of those). Not stored; a reload groups anew.
+export type Placement = ReadonlyMap<string, string>
+
 export function groupIngredientTexts(
   texts: readonly AdminIngredientText[],
   catalog: readonly CatalogEntry[],
+  placement: Placement = new Map(),
 ): IngredientGroup[] {
   const sorted = [...texts].sort((a, b) => byText(a.key, b.key))
   const parsed = sorted.map((t) => {
@@ -276,15 +284,24 @@ export function groupIngredientTexts(
     const root = find(i)
     byRoot.set(root, [...(byRoot.get(root) ?? []), p])
   })
+  // The automatic group's bucket is its lead's key; a placed spelling goes to its own bucket instead. A bucket nobody
+  // is left in (the group's last spelling moved away) simply has no group.
+  const byBucket = new Map<string, typeof parsed>()
+  for (const part of byRoot.values()) {
+    const auto = `g:${byLines(part.map((p) => p.member))[0].key}`
+    for (const p of part) {
+      const bucket = placement.get(p.member.key) ?? auto
+      byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), p])
+    }
+  }
 
   const nameOf = new Map(catalog.map((entry) => [entry.id, entry.name]))
-  const groups = [...byRoot.values()].map((part): IngredientGroup => {
-    const members = part
-      .map((p) => p.member)
-      .sort((a, b) => b.lines - a.lines || byText(a.text, b.text) || byText(a.key, b.key))
+  const groups = [...byBucket].map(([bucket, part]): IngredientGroup => {
+    const members = byLines(part.map((p) => p.member))
     const lead = members[0]
     return {
       key: lead.key,
+      bucket,
       lead,
       members,
       lines: members.reduce((sum, m) => sum + m.lines, 0),
@@ -295,6 +312,9 @@ export function groupIngredientTexts(
   })
   return groups.sort((a, b) => b.recipesUpTo - a.recipesUpTo || b.lines - a.lines || byText(a.key, b.key))
 }
+
+const byLines = (members: IngredientGroupMember[]) =>
+  [...members].sort((a, b) => b.lines - a.lines || byText(a.text, b.text) || byText(a.key, b.key))
 
 // The unit with the most lines over all members; ties by unit, „no unit“ last (as the backend orders them).
 function topUnit(units: AdminIngredientText['units']): string | null {
