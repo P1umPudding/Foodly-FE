@@ -355,7 +355,7 @@ export function OfflineSettings() {
   )
 }
 
-// The limit block: label, a field to type the limit in MB, the readout, then the slider (children) and the hint for
+// The limit block: label, the one field that shows and takes the limit in MB (#745), then the slider (children) and the hint for
 // an out-of-range value. Invalid input is never saved: the field flashes, then shows the last valid value again; the
 // hint stays until the next edit, a slider move or switching offline mode off (which unmounts it), so it can be read and announced.
 function LimitField({
