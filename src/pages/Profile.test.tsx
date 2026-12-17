@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@postxl/ui-components'
 import { foodly } from '../api'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import { Profile } from './Profile'
@@ -17,9 +18,11 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 function renderProfile() {
   render(
     <ThemeProvider>
-      <MemoryRouter useTransitions={false}>
-        <Profile />
-      </MemoryRouter>
+      <TooltipProvider>
+        <MemoryRouter useTransitions={false}>
+          <Profile />
+        </MemoryRouter>
+      </TooltipProvider>
     </ThemeProvider>,
   )
 }
@@ -146,14 +149,25 @@ describe('Profile', () => {
     expect(screen.getByRole('link', { name: 'Verwaltung' }).getAttribute('href')).toBe('/admin')
   })
 
-  it('has Abmelden beside Bearbeiten in the head, not in the account card (#685)', () => {
+  it('shows the head as a card with a pen button above Abmelden, not in the account card (#685, #731)', async () => {
     renderProfile()
     const signOut = screen.getByRole('button', { name: 'Abmelden' })
     const edit = screen.getByRole('button', { name: 'Bearbeiten' })
-    expect(edit.parentElement).toBe(signOut.parentElement)
-    expect(signOut.className).toContain('text-destructive')
-    expect(signOut.className).toContain('touch:h-10')
+    const column = edit.parentElement!
+    expect(signOut.parentElement).toBe(column)
+    expect(column.firstElementChild).toBe(edit)
+    expect(column.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'items-end', 'gap-2']))
+    // A pen only: the name comes from aria-label and the tooltip, not from visible text.
+    expect(edit.textContent).toBe('')
+    expect(edit.className.split(/\s+/)).toEqual(expect.arrayContaining(['size-8', 'touch:size-10']))
+    expect(signOut.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-destructive', 'h-8', 'touch:h-10']))
+    const head = column.parentElement!
+    expect(head.className.split(/\s+/)).toEqual(expect.arrayContaining(['rounded-xl', 'border', 'p-4', 'mb-5']))
+    expect(within(head).getByRole('heading', { level: 2 })).toBeTruthy()
     expect(within(screen.getByRole('region', { name: 'Konto' })).queryByRole('button')).toBeNull()
+
+    fireEvent.focus(edit)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Bearbeiten')
   })
 
   it('signs out with Abmelden', () => {

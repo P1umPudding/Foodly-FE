@@ -35,6 +35,7 @@ import { InstallApp } from '../components/profile/InstallApp'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
 import { ProfileEditDialog } from '../components/profile/ProfileEditDialog'
 import { ChangePasswordDialog } from '../components/profile/ChangePasswordDialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { TriggerButton } from '../components/TriggerButton'
 import { useOffline, useOfflineQueue } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
@@ -60,8 +61,9 @@ export function Profile() {
     <Page className="pb-10">
       <h1 className="sr-only">Profil & Einstellungen</h1>
       <div className="max-w-[640px]">
-        {/* 22 px: mockup `.avatar.lg` and the profile's `.page-title` size, off the text scale. */}
-        <div className="mb-6 flex items-center gap-4">
+        {/* A card like the sections below (#731). 22 px: mockup `.avatar.lg` and the profile's `.page-title` size, off
+            the text scale. */}
+        <Card className="mb-5 flex items-center gap-4 p-4">
           <Avatar aria-hidden className="size-14">
             {/* Always mounted: Radix keeps „loaded“ when the image unmounts, which would hide the initial after
                 „Bild entfernen“; without a src it reports an error and the fallback shows. */}
@@ -75,7 +77,7 @@ export function Profile() {
             )}
           </div>
           {me && <EditProfile me={me} />}
-        </div>
+        </Card>
 
         <section aria-labelledby="profile-appearance">
           <h2 id="profile-appearance" className={SECTION_HEADING}>
@@ -138,7 +140,7 @@ export function Profile() {
   )
 }
 
-// Name and picture (#576), and from its dialog on to „Passwort ändern“ (#579, #685); Abmelden beside it. Needs the server:
+// Name and picture (#576), and from its dialog on to „Passwort ändern“ (#579, #685); a pen only (#731), Abmelden below it. Needs the server:
 // offline the button stays (aria-disabled, so focus can return to it when the dialog closes) with the reason next to
 // it.
 function EditProfile({ me }: { me: User }) {
@@ -150,21 +152,27 @@ function EditProfile({ me }: { me: User }) {
   // Set while the edit dialog hands over to the password one: its close must not pull the focus to „Bearbeiten“.
   const toPassword = useRef(false)
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1.5">
-      <TriggerButton
-        ref={button}
-        variant="outline"
-        size="sm"
-        className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-        aria-disabled={offline || undefined}
-        aria-describedby={offline ? offlineHintId : undefined}
-        onClick={() => {
-          if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
-        }}
-      >
-        <Pencil aria-hidden className="size-4" />
-        Bearbeiten
-      </TriggerButton>
+    <div className="flex shrink-0 flex-col items-end gap-2">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* size-8: as tall as „Abmelden“ (size sm) below it. */}
+          <TriggerButton
+            ref={button}
+            variant="outline"
+            size="icon"
+            className="size-8 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            aria-label="Bearbeiten"
+            aria-disabled={offline || undefined}
+            aria-describedby={offline ? offlineHintId : undefined}
+            onClick={() => {
+              if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
+            }}
+          >
+            <Pencil aria-hidden className="size-4" />
+          </TriggerButton>
+        </TooltipTrigger>
+        <TooltipContent>Bearbeiten</TooltipContent>
+      </Tooltip>
       {offline && (
         <p id={offlineHintId} className="max-w-40 text-right text-xs text-muted-foreground">
           Bearbeiten ist offline nicht möglich.
@@ -211,7 +219,7 @@ function recipeCountText(count: number): string {
 
 // No confirm, no toast: the guard takes over to /login at once (design spec „Abmelden“). The one exception: offline
 // changes still waiting for upload, which signing out deletes from this device. Sits under „Bearbeiten“ in the head
-// (#685), same size.
+// (#685), as tall as the pen (#731).
 function SignOut() {
   const { pending } = useOfflineQueue()
   const [confirmOpen, setConfirmOpen] = useState(false)
