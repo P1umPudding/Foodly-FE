@@ -63,7 +63,7 @@ export function Profile() {
       <div className="max-w-[640px]">
         {/* A card like the sections below (#731). 22 px: mockup `.avatar.lg` and the profile's `.page-title` size, off
             the text scale. */}
-        <Card className="mb-5 flex items-center gap-4 p-4">
+        <Card className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
           <Avatar aria-hidden className="size-14">
             {/* Always mounted: Radix keeps „loaded“ when the image unmounts, which would hide the initial after
                 „Bild entfernen“; without a src it reports an error and the fallback shows. */}
@@ -152,63 +152,66 @@ function EditProfile({ me }: { me: User }) {
   // Set while the edit dialog hands over to the password one: its close must not pull the focus to „Bearbeiten“.
   const toPassword = useRef(false)
   return (
-    <div className="flex shrink-0 flex-col items-end gap-2">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          {/* size-8: as tall as „Abmelden“ (size sm) below it. */}
-          <TriggerButton
-            ref={button}
-            variant="outline"
-            size="icon"
-            className="size-8 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-            aria-label="Bearbeiten"
-            aria-disabled={offline || undefined}
-            aria-describedby={offline ? offlineHintId : undefined}
-            onClick={() => {
-              if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
+    <>
+      <div className="flex shrink-0 flex-col items-end gap-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* size-8: as tall as „Abmelden“ (size sm) below it. */}
+            <TriggerButton
+              ref={button}
+              variant="outline"
+              size="icon"
+              className="size-8 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              aria-label="Bearbeiten"
+              aria-disabled={offline || undefined}
+              aria-describedby={offline ? offlineHintId : undefined}
+              onClick={() => {
+                if (!offline) setDialog((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
+              }}
+            >
+              <Pencil aria-hidden className="size-4" />
+            </TriggerButton>
+          </TooltipTrigger>
+          <TooltipContent>Bearbeiten</TooltipContent>
+        </Tooltip>
+        {foodly.auth.canSignOut && <SignOut />}
+        {dialog && (
+          <ProfileEditDialog
+            key={dialog.key}
+            open={dialog.open}
+            me={me}
+            onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault()
+              if (toPassword.current) toPassword.current = false
+              else button.current?.focus()
             }}
-          >
-            <Pencil aria-hidden className="size-4" />
-          </TriggerButton>
-        </TooltipTrigger>
-        <TooltipContent>Bearbeiten</TooltipContent>
-      </Tooltip>
+            onChangePassword={() => {
+              toPassword.current = true
+              setDialog((d) => (d ? { ...d, open: false } : d))
+              setPassword((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
+            }}
+          />
+        )}
+        {password && (
+          <ChangePasswordDialog
+            key={password.key}
+            open={password.open}
+            onClose={() => setPassword((d) => (d ? { ...d, open: false } : d))}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault()
+              button.current?.focus()
+            }}
+          />
+        )}
+      </div>
+      {/* Its own line below the buttons: beside them it would squeeze the name to a letter on a 320 px phone. */}
       {offline && (
-        <p id={offlineHintId} className="max-w-40 text-right text-xs text-muted-foreground">
-          Bearbeiten ist offline nicht möglich.
+        <p id={offlineHintId} className="basis-full text-right text-xs text-muted-foreground">
+          <span className="inline-block max-w-40">Bearbeiten ist offline nicht möglich.</span>
         </p>
       )}
-      {foodly.auth.canSignOut && <SignOut />}
-      {dialog && (
-        <ProfileEditDialog
-          key={dialog.key}
-          open={dialog.open}
-          me={me}
-          onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault()
-            if (toPassword.current) toPassword.current = false
-            else button.current?.focus()
-          }}
-          onChangePassword={() => {
-            toPassword.current = true
-            setDialog((d) => (d ? { ...d, open: false } : d))
-            setPassword((d) => ({ open: true, key: (d?.key ?? 0) + 1 }))
-          }}
-        />
-      )}
-      {password && (
-        <ChangePasswordDialog
-          key={password.key}
-          open={password.open}
-          onClose={() => setPassword((d) => (d ? { ...d, open: false } : d))}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault()
-            button.current?.focus()
-          }}
-        />
-      )}
-    </div>
+    </>
   )
 }
 
