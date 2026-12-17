@@ -1,5 +1,6 @@
 import { StrictMode, useState, type ReactNode } from 'react'
 import { act, render, screen } from '@testing-library/react'
+import { TooltipProvider } from '@postxl/ui-components'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import {
   AlertDialog,
@@ -185,8 +186,11 @@ describe('Android back button with an open overlay', () => {
   it('closes the lightbox', async () => {
     function Photos() {
       const [open, setOpen] = useState(true)
+      // The lightbox's zoom buttons carry tooltips (#614); the app has the provider at its root.
       return open ? (
-        <Lightbox images={[ref(1)]} index={0} onIndexChange={() => {}} onClose={() => setOpen(false)} />
+        <TooltipProvider>
+          <Lightbox images={[ref(1)]} index={0} onIndexChange={() => {}} onClose={() => setOpen(false)} />
+        </TooltipProvider>
       ) : null
     }
     await renderAt(['/recipes', '/recipes/1'], <Photos />)
