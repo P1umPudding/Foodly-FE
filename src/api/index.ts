@@ -10,7 +10,7 @@ import { dropTempStubData, isStubbed, setStubUser, takeTempNoteAndComments } fro
 import { mealPlanRest } from './mealPlan'
 import { mealPlanStub } from './mealPlanStub'
 import { assertRating } from './views'
-import { findTag } from './tags'
+import { findTag, tagKey } from './tags'
 import { ApiError, NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
@@ -849,6 +849,18 @@ export const foodly = {
 
   // Most used first (own use, then all, #568): the order the tag picker suggests in.
   listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags).then(withQueuedTags),
+
+  // A search over all tags of all users (#694/#700), for the tag picker's suggestions. Without network it asks
+  // nothing and finds nothing: the picker has its local list. The answer is filtered and capped here too, so a backend
+  // that doesn't know `q` yet (it answers with the plain list) can't flood the picker.
+  searchTags: async (q: string, limit = 10): Promise<Tag[]> => {
+    const key = tagKey(q)
+    if (key === '' || isOffline() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return []
+    const found = await (USE_MOCKS
+      ? socket.request<Tag[]>('tags.search', { q, limit })
+      : rest.get<PaginatedResponse<Tag>>(`/tags?q=${encodeURIComponent(q)}&limit=${limit}`).then((r) => r.data))
+    return found.filter((t) => tagKey(t.id).includes(key)).slice(0, limit)
+  },
 
   listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
 
