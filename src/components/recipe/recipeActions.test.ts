@@ -14,6 +14,7 @@ const expected = (c: (typeof combos)[number]) =>
   [
     !c.isDesktop && 'check',
     !c.isDesktop && c.wakeSupported && 'wake',
+    !c.isDesktop && 'plan',
     !c.isDesktop && 'copy',
     c.offlineEnabled && 'offline',
     c.owner ? 'delete' : 'leave',
