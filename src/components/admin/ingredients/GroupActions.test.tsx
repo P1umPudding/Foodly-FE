@@ -1,7 +1,7 @@
 // The actions of „Freitexte“ (#708) against the mock data and the mock catalog: every one lands in the stored draft.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { TooltipProvider } from '@postxl/ui-components'
+import { TooltipProvider, toast } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../../../api'
 import type { AdminIngredientText, Ingredient } from '../../../api/protocol'
@@ -23,6 +23,10 @@ vi.mock('../../../catalog/CatalogProvider', async () => {
   return { useIngredients: () => ({ byId, status: 'ready', retry: () => {} }) }
 })
 vi.mock('../../../hooks/useOffline', () => ({ useOffline: () => true }))
+vi.mock('@postxl/ui-components', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@postxl/ui-components')>()),
+  toast: vi.fn(),
+}))
 
 const view = () =>
   render(
@@ -58,6 +62,7 @@ beforeEach(() => {
   vi.spyOn(foodly.admin, 'ingredientTexts').mockResolvedValue(texts)
 })
 afterEach(() => {
+  vi.mocked(toast).mockClear()
   vi.restoreAllMocks()
   localStorage.clear()
 })
@@ -193,5 +198,81 @@ describe('Freitexte actions', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Erledigte ausblenden' }))
     const row = (await groupRow('Salz und  Pfeffer'))!
     expect(within(row).getByText('ignoriert')).toBeTruthy()
+  })
+
+  it('says what an action did and moves the focus to the switch when the row goes', async () => {
+    view()
+    await choose('Salz und  Pfeffer', 'Ignorieren')
+    expect(toast).toHaveBeenCalledWith('„Salz und  Pfeffer“ ignoriert.')
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Erledigte ausblenden' })),
+    )
+  })
+
+  it('says so when every spelling has an amount and nothing could be linked', async () => {
+    view()
+    await choose('Prise Muskat', 'Zuordnen zu …')
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Zutat' }), { target: { value: 'Salz' } })
+    fireEvent.click(within(dialog).getByRole('option', { name: 'Salz' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zuordnen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(stored().links).toEqual([])
+    expect(toast).toHaveBeenCalledWith('Nichts verknüpft: Jede Schreibweise enthält eine Menge.')
+  })
+
+  it('closes only the open suggestion list on Escape, offers no free text', async () => {
+    view()
+    await choose('Haushaltszwiebeln', 'Zuordnen zu …')
+    const dialog = await screen.findByRole('dialog')
+    const field = within(dialog).getByRole('combobox', { name: 'Zutat' })
+    fireEvent.change(field, { target: { value: 'Zwieb' } })
+    expect(within(dialog).queryByRole('option', { name: /als Freitext/ })).toBeNull()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBe(dialog)
+  })
+
+  it('links to a new entry of the draft, chosen from the list or typed in any spelling', async () => {
+    view()
+    await choose('Tahin', 'Neuer Eintrag')
+    let dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Kategorie' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Saucen & Würzmittel' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'In die Liste' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await choose('Rote Linsen', 'Zuordnen zu …')
+    dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tahin' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zuordnen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(stored().links.find((l) => l.key === 'rote linsen')?.ingredient).toBe('Tahin')
+
+    await choose('Prise Muskat', 'Zuordnen zu …')
+    dialog = await screen.findByRole('dialog')
+    const field = within(dialog).getByRole('combobox', { name: 'Zutat' })
+    fireEvent.change(field, { target: { value: 'tahina' } })
+    fireEvent.blur(field)
+    expect(within(dialog).getByRole('button', { name: 'Tahin' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('offers „Stattdessen zuordnen“ for a taken plural too; editing a field clears its error', async () => {
+    view()
+    await choose('Kichererbsen', 'Neuer Eintrag')
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Plural (optional)' }), {
+      target: { value: 'Kartoffeln' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'In die Liste' }))
+    expect(within(dialog).getByText('„Kartoffeln“ gibt es schon (Plural von Kartoffel).')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Stattdessen zu Kartoffel zuordnen' })).toBeTruthy()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Plural (optional)' }), {
+      target: { value: 'Kichererbsen' },
+    })
+    expect(within(dialog).queryByText(/gibt es schon/)).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /Stattdessen/ })).toBeNull()
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Kategorie' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Hülsenfrüchte' }))
+    expect(within(dialog).queryByText('Wähle eine Kategorie.')).toBeNull()
   })
 })

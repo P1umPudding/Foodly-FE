@@ -1,9 +1,9 @@
 // „Freitexte“ (#707, spec Flow B, reading part): free-text lines grouped into similar spellings
 // (`groupIngredientTexts`), each with its catalog suggestion. Sortable, with the top 20 as bars; no category filter,
 // free texts have none.
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Carrot, ListChecks } from 'lucide-react'
-import { Label } from '@postxl/ui-components'
+import { Label, toast } from '@postxl/ui-components'
 import { addEntry, ignore, linkMembers, loadDraft, saveDraft, type CatalogDraftV1 } from '../../../admin/catalogDraft'
 import { groupIngredientTexts, type IngredientGroup } from '../../../admin/ingredientGrouping'
 import { userErrorText } from '../../../lib/errorMessage'
@@ -52,14 +52,32 @@ export function TextsView() {
   const groups = useMemo(() => (texts && catalog ? groupIngredientTexts(texts, catalog) : []), [texts, catalog])
   // The change list's draft (#702): stored on every action, so it outlives a reload.
   const [draft, setDraft] = useState(loadDraft)
-  const change = (edit: (d: CatalogDraftV1) => CatalogDraftV1) => {
+  const hideDoneRef = useRef<HTMLButtonElement>(null)
+  // After an action: say what happened (the row may vanish, „Erledigte ausblenden“), and give the focus a place when
+  // the row's ⋯ is gone.
+  const change = (group: IngredientGroup, edit: (d: CatalogDraftV1) => CatalogDraftV1, done: string) => {
     const next = edit(draft)
     saveDraft(next)
     setDraft(next)
+    const open = group.members.filter((m) => !next.links.some((l) => l.key === m.key) && !next.ignored.includes(m.key))
+    if (open.length === group.members.length) toast('Nichts verknüpft: Jede Schreibweise enthält eine Menge.')
+    else toast(done)
+    if (hideDone && open.length === 0) setTimeout(() => hideDoneRef.current?.focus())
   }
   const [hideDone, setHideDone] = useState(true)
   const dialogs = useRowDialogs<'assign' | 'new', DialogTarget, string>((t) => t.group.key)
   const { dialog } = dialogs
+  dialogs.fallback.current = hideDoneRef.current
+  // „Stattdessen zuordnen“ swaps the dialogs; the leaving one must not send the focus back to the row first.
+  const swapping = useRef(false)
+  const restoreFocus = (e: Event) => {
+    if (swapping.current) {
+      swapping.current = false
+      e.preventDefault()
+      return
+    }
+    dialogs.restoreFocus(e)
+  }
   const hideDoneId = useId()
 
   const doneOf = (key: string): Done =>
@@ -69,7 +87,11 @@ export function TextsView() {
     if (!catalog) return
     switch (action.kind) {
       case 'take':
-        change((d) => linkMembers(d, group.members, action.ingredientName, { saveAlias: false, catalog }))
+        change(
+          group,
+          (d) => linkMembers(d, group.members, action.ingredientName, { saveAlias: false, catalog }),
+          `„${group.lead.text}“ → ${action.ingredientName} in der Änderungsliste.`,
+        )
         return
       case 'assign':
         dialogs.open('assign', { group, initialName: action.initialName, saveAliasDefault: action.saveAliasDefault })
@@ -78,11 +100,14 @@ export function TextsView() {
         dialogs.open('new', { group, initialName: null, saveAliasDefault: false })
         return
       case 'ignore':
-        change((d) =>
-          ignore(
-            d,
-            group.members.map((m) => m.key),
-          ),
+        change(
+          group,
+          (d) =>
+            ignore(
+              d,
+              group.members.map((m) => m.key),
+            ),
+          `„${group.lead.text}“ ignoriert.`,
         )
     }
   }
@@ -112,7 +137,7 @@ export function TextsView() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <TouchSwitch id={hideDoneId} checked={hideDone} onCheckedChange={setHideDone} />
+        <TouchSwitch ref={hideDoneRef} id={hideDoneId} checked={hideDone} onCheckedChange={setHideDone} />
         <Label htmlFor={hideDoneId} className="leading-[inherit]">
           Erledigte ausblenden
         </Label>
@@ -148,14 +173,18 @@ export function TextsView() {
           key={dialog.key}
           open={dialog.open}
           onClose={dialogs.close}
-          onCloseAutoFocus={dialogs.restoreFocus}
+          onCloseAutoFocus={restoreFocus}
           group={dialog.target.group}
           draft={draft}
           catalog={catalog}
           initialName={dialog.target.initialName}
           saveAliasDefault={dialog.target.saveAliasDefault}
           onAssign={(name, saveAlias) => {
-            change((d) => linkMembers(d, dialog.target.group.members, name, { saveAlias, catalog }))
+            change(
+              dialog.target.group,
+              (d) => linkMembers(d, dialog.target.group.members, name, { saveAlias, catalog }),
+              `„${dialog.target.group.lead.text}“ → ${name} in der Änderungsliste.`,
+            )
             dialogs.close()
           }}
         />
@@ -165,19 +194,23 @@ export function TextsView() {
           key={dialog.key}
           open={dialog.open}
           onClose={dialogs.close}
-          onCloseAutoFocus={dialogs.restoreFocus}
+          onCloseAutoFocus={restoreFocus}
           group={dialog.target.group}
           draft={draft}
           catalog={catalog}
           onSave={(entry) => {
-            change((d) =>
-              linkMembers(addEntry(d, entry), dialog.target.group.members, entry.name, { saveAlias: false, catalog }),
+            change(
+              dialog.target.group,
+              (d) =>
+                linkMembers(addEntry(d, entry), dialog.target.group.members, entry.name, { saveAlias: false, catalog }),
+              `Neuer Eintrag „${entry.name}“ in der Änderungsliste.`,
             )
             dialogs.close()
           }}
-          onAssignInstead={(name) =>
-            dialogs.open('assign', { group: dialog.target.group, initialName: name, saveAliasDefault: true })
-          }
+          onAssignInstead={(name) => {
+            swapping.current = true
+            dialogs.switchTo('assign', { group: dialog.target.group, initialName: name, saveAliasDefault: true })
+          }}
         />
       )}
     </div>

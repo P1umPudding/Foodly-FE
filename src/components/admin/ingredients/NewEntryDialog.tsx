@@ -60,7 +60,9 @@ export function NewEntryDialog({
   const [aliases, setAliases] = useState(initial.aliases)
   const [alias, setAlias] = useState('')
   const [errors, setErrors] = useState<{ name?: string; plural?: string; category?: string; alias?: string }>({})
-  const [nameConflict, setNameConflict] = useState<NameConflict | null>(null)
+  // The entry a taken spelling belongs to: the group may better go there (spec, „Prüfung beim Eintragen“).
+  const [offer, setOffer] = useState<string | null>(null)
+  const clear = (field: keyof typeof errors) => setErrors((e) => ({ ...e, [field]: undefined }))
 
   const taken = (value: string) => validateName(value, catalog, draft)
   const addAlias = () => {
@@ -68,6 +70,7 @@ export function NewEntryDialog({
     if (value === '') return
     const conflict = taken(value)
     const own = [name, plural, ...aliases].some((v) => v.trim() !== '' && same(v, value))
+    if (conflict) setOffer(conflict.conflictWith)
     if (conflict || own) {
       setErrors((e) => ({
         ...e,
@@ -99,7 +102,7 @@ export function NewEntryDialog({
     const clash = aliases.find((a) => same(a, n) || (p !== '' && same(a, p)))
     if (clash) next.alias = `„${clash}“ ist schon Name oder Plural.`
     setErrors(next)
-    setNameConflict(nc)
+    setOffer(nc?.conflictWith ?? pc?.conflictWith ?? null)
     if (Object.keys(next).length > 0 || category === '') return
     onSave({ name: n, plural: p === '' || same(p, n) ? null : p, category, aliases })
   }
@@ -125,24 +128,14 @@ export function NewEntryDialog({
           value={name}
           onChange={(e) => {
             setName(e.target.value)
-            setNameConflict(null)
+            clear('name')
+            setOffer(null)
           }}
           aria-invalid={errors.name ? true : undefined}
           aria-describedby={err('name')}
           className="touch:h-10"
         />
       </AdminField>
-      {nameConflict && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="self-start touch:h-10"
-          onClick={() => onAssignInstead(nameConflict.conflictWith)}
-        >
-          Stattdessen zu {nameConflict.conflictWith} zuordnen
-        </Button>
-      )}
       <AdminField
         id={`${id}-plural`}
         label="Plural (optional)"
@@ -152,7 +145,11 @@ export function NewEntryDialog({
         <Input
           id={`${id}-plural`}
           value={plural}
-          onChange={(e) => setPlural(e.target.value)}
+          onChange={(e) => {
+            setPlural(e.target.value)
+            clear('plural')
+            setOffer(null)
+          }}
           aria-invalid={errors.plural ? true : undefined}
           aria-describedby={err('plural')}
           className="touch:h-10"
@@ -164,7 +161,13 @@ export function NewEntryDialog({
         error={errors.category ?? null}
         errorId={`${id}-category-error`}
       >
-        <Select value={category} onValueChange={(v) => setCategory(v as IngredientCategory)}>
+        <Select
+          value={category}
+          onValueChange={(v) => {
+            setCategory(v as IngredientCategory)
+            clear('category')
+          }}
+        >
           <SelectTrigger
             id={`${id}-category`}
             className="w-full touch:h-10"
@@ -207,7 +210,10 @@ export function NewEntryDialog({
             id={`${id}-alias`}
             value={alias}
             placeholder="Synonym hinzufügen"
-            onChange={(e) => setAlias(e.target.value)}
+            onChange={(e) => {
+              setAlias(e.target.value)
+              clear('alias')
+            }}
             onKeyDown={onAliasKey}
             aria-invalid={errors.alias ? true : undefined}
             aria-describedby={err('alias')}
@@ -218,6 +224,17 @@ export function NewEntryDialog({
           </Button>
         </div>
       </AdminField>
+      {offer && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start touch:h-10"
+          onClick={() => onAssignInstead(offer)}
+        >
+          Stattdessen zu {offer} zuordnen
+        </Button>
+      )}
     </AdminFormDialog>
   )
 }

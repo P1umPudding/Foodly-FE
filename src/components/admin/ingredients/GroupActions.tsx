@@ -29,15 +29,16 @@ export function GroupActions({
   onAction: (action: GroupAction) => void
   triggerRef: (el: HTMLButtonElement | null) => void
 }) {
+  const take = takeAction(group)
   const items: AdminMenuItem[] = [
-    { label: 'Übernehmen', icon: Check, onSelect: () => onAction(takeAction(group)) },
+    { label: 'Übernehmen', icon: Check, onSelect: () => onAction(take), immediate: take.kind === 'take' },
     {
       label: 'Zuordnen zu …',
       icon: Link2,
       onSelect: () => onAction({ kind: 'assign', initialName: null, saveAliasDefault: true }),
     },
     { label: 'Neuer Eintrag', icon: Plus, onSelect: () => onAction({ kind: 'new' }) },
-    { label: 'Ignorieren', icon: EyeOff, onSelect: () => onAction({ kind: 'ignore' }) },
+    { label: 'Ignorieren', icon: EyeOff, onSelect: () => onAction({ kind: 'ignore' }), immediate: true },
   ]
   return <AdminRowMenu label={group.lead.text} items={items} disabled={false} triggerRef={triggerRef} />
 }
