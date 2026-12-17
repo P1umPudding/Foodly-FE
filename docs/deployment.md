@@ -110,9 +110,16 @@ Nächtlich `pg_dump` plus Bilder-Volume plus `.env.prod`, verschlüsselt mit res
 Einrichtung und **Restore-Probe** stehen in `deploy/BACKUP.md` im Backend-Repo. Ohne erfolgreiche Restore-Probe gilt
 das Backup als nicht vorhanden.
 
-## 6. Release über `production` (Entscheidung 0007)
+## 6. Release über `production` (Entscheidungen 0007, 0008)
 
-`main` ist der Entwicklungsstand, `production` ist live. Einrichtung (Token, Secrets, Branches, Workflow, VM-Timer):
+`main` ist der Entwicklungsstand, `production` ist live.
+
+**Versionen und Ablauf (0008):** Schema `0.MINOR.PATCH`, Quelle FE `package.json`, Backend `Cargo.toml`, Notizen in
+`CHANGELOG.md`. Der Lead entscheidet den Zeitpunkt und öffnet die PRs: erst `lead/release-vX.Y.Z` → `main` (Version
+und Changelog), dann `main` → `production` mit Titel „release to prod vX.Y.Z“, Zusammenfassung und Testcheckliste.
+Gemergt wird nur von Kolja oder Daniel, wie unten beschrieben. Immer ganz `main`, keine Cherry-Picks.
+
+Die Owner mergen so: Einrichtung (Token, Secrets, Branches, Workflow, VM-Timer):
 `docs/superpowers/plans/2026-12-14-production-deploy.md`, Abschnitt „Für Kolja“.
 
 1. **Backend:** im Fork PR `main` → `production` mergen (Merge-Commit). Der Timer auf der VM baut innerhalb von
