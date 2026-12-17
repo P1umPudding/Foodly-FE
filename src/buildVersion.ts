@@ -15,7 +15,7 @@ export function buildVersion(git: RunGit): string {
   }
 }
 
-// Release versions are X.Y.Z from package.json (decision 0008, #736). `0.0.0` is the placeholder from before releases
+// Release versions are X.Y.Z from package.json (decision 0009, #736). `0.0.0` is the placeholder from before releases
 // had versions: the profile then shows only the build.
 export const isReleaseVersion = (version: unknown): version is string =>
   typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)

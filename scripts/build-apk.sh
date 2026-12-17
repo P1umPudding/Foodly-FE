@@ -84,10 +84,10 @@ for c in $(git rev-list --first-parent HEAD); do
 done
 min_shell_version=$(git rev-list --count "$min_shell_commit") || die "git rev-list failed"
 commit_date=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd) || die "git log failed"
-# versionName is the release version from package.json (decision 0008, #736); date and commit stay as the build id.
+# versionName is the release version from package.json (decision 0009, #736); date and commit stay as the build id.
 version_name=$(node -p 'require("./package.json").version ?? ""') || die "could not read the version from package.json"
 [[ $version_name =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-  die "version \"$version_name\" in package.json is not X.Y.Z (docs/decisions/0008-releases.md)"
+  die "version \"$version_name\" in package.json is not X.Y.Z (docs/decisions/0009-releases.md)"
 build_id=$(TZ=UTC0 git log -1 --date=format-local:%Y.%m.%d --format=%cd)-${commit:0:7}
 
 work=$(mktemp -d)
