@@ -94,6 +94,11 @@ export function Login() {
           Noch kein Konto? <AuthLink to={registerTo}>Registrieren</AuthLink>
         </>
       }
+      legal={
+        <AuthLink to="/datenschutz" state={{ from: '/login' }} quiet>
+          Datenschutz
+        </AuthLink>
+      }
     >
       <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         {showHint && (

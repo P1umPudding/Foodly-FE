@@ -1,18 +1,17 @@
 // The app frame: sidebar (desktop) or tab bar + "+" button (phone) around a sticky header and the page.
 // The window stays the scroll container: the list's scroll restore, sticky headers and infinite scroll
 // all rely on window scrolling.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useNavigationType } from 'react-router'
-import { Button, buttonVariants, cn } from '@postxl/ui-components'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
-import { ChevronLeft, Plus } from 'lucide-react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigationType } from 'react-router'
+import { Button, cn } from '@postxl/ui-components'
+import { Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
 import { useIsDesktop, useIsWideDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useRubberBand } from '../../hooks/useRubberBand'
 import { SHELL_NAV_STATE, isCategoryPage, routeTitle } from './nav'
-import { useHasAppHistory } from '../../hooks/useHasAppHistory'
+import { BackLink } from './BackLink'
 import { PageHeaderContext } from './PageHeader'
 import { parentHref, staticOriginLabel, subpageOf, type Origin } from './origin'
 import { useOrigin } from './useOrigin'
@@ -125,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 header carries the wordmark instead of repeating "Start" (plain text: we're already on Start). */}
               {subpage ? (
                 <>
-                  <BackLink pathname={pathname} />
+                  <BackLink to={parentHref(pathname)} />
                   {/* Editor and settings pages have no crumb, only their title (mockup). */}
                   {subpage === 'editor' || subpage === 'settings' ? (
                     <span className="truncate font-semibold">{routeTitle(pathname)}</span>
@@ -189,38 +188,6 @@ function useScrollTopOnPush(pathname: string) {
     lastPath.current = pathname
     if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [pathname, navigationType])
-}
-
-// Back like the browser when an in-app entry lies behind (the list keeps its search, filters and scroll, no entry
-// piles up); otherwise (direct link, reload) the plain link to the parent page applies.
-function BackLink({ pathname }: { pathname: string }) {
-  const navigate = useNavigate()
-  const hasAppHistory = useHasAppHistory()
-  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    if (!hasAppHistory()) return
-    e.preventDefault()
-    void navigate(-1)
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* A Link styled via buttonVariants: the postxl Button would drop the tooltip's ref. */}
-        <Link
-          to={parentHref(pathname)}
-          onClick={onClick}
-          aria-label="Zurück"
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'icon' }),
-            '-ml-2 shrink-0 phone:size-10 touch:size-10',
-          )}
-        >
-          <ChevronLeft className="size-5" />
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent>Zurück</TooltipContent>
-    </Tooltip>
-  )
 }
 
 // "<Origin> / <Name>": the origin muted and a link back to it, the name once the page knows it (loading, not found:
