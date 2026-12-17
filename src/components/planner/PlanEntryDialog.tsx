@@ -106,9 +106,11 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
     setError(null)
   }
   // A group's list only holds the recipes every member sees (filters.group), so a recipe chosen for oneself may not be
-  // plannable there: the choice starts over instead of failing with the 422 on save.
+  // plannable there: the choice starts over instead of failing with the 422 on save. A preset recipe (from the recipe
+  // itself, P7) is the point of the dialog and stays; the 422 explains a group that can't see it.
+  const fixedRecipe = target.preset?.recipe !== undefined
   const choosePlan = (next: PlanTarget) => {
-    if (next !== plan && next !== 'me') setRecipe(null)
+    if (next !== plan && next !== 'me' && !fixedRecipe) setRecipe(null)
     setPlan(next)
     setError(null)
   }
@@ -164,6 +166,7 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
 
   return {
     entry,
+    fixedRecipe,
     kind,
     setKind: changed(setKind),
     recipe,
@@ -200,6 +203,7 @@ export function PlanEntryDialog({
   onDeleted,
   onGone,
   groups,
+  onCloseAutoFocus,
   ...target
 }: {
   open: boolean
@@ -210,6 +214,8 @@ export function PlanEntryDialog({
   /** Edit only: the server no longer knows the entry (404 on save or delete). */
   onGone?: () => void
   groups: Group[]
+  /** Where focus goes on close, when the opener is gone (a menu item). */
+  onCloseAutoFocus?: (e: Event) => void
 } & PlanEntryTarget) {
   const isDesktop = useIsDesktop()
   const coarse = useCoarsePointer()
@@ -230,6 +236,16 @@ export function PlanEntryDialog({
     e.preventDefault()
     if (!coarse && firstFieldRef.current) firstFieldRef.current.focus()
     else (e.target as HTMLElement | null)?.focus()
+  }
+
+  // Radix returns focus only to a DialogTrigger, and this dialog has none (it opens from many places): it goes back to
+  // what had focus when it opened, unless the caller sends it elsewhere.
+  const [opener] = useState(() => document.activeElement)
+  const returnFocus = (e: Event) => {
+    onCloseAutoFocus?.(e)
+    if (e.defaultPrevented) return
+    e.preventDefault()
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
   }
 
   const fields = (
@@ -258,7 +274,12 @@ export function PlanEntryDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
-        <DialogContent showCloseButton={false} onOpenAutoFocus={onOpenAutoFocus} className="sm:max-w-lg">
+        <DialogContent
+          showCloseButton={false}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={returnFocus}
+          className="sm:max-w-lg"
+        >
           <form onSubmit={(e) => void draft.submit(e)} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
@@ -278,7 +299,12 @@ export function PlanEntryDialog({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheet title={title} description={description} onOpenAutoFocus={onOpenAutoFocus}>
+      <BottomSheet
+        title={title}
+        description={description}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={returnFocus}
+      >
         <form onSubmit={(e) => void draft.submit(e)} className="flex flex-col gap-4">
           {fields}
           <div className="flex justify-end gap-2">
@@ -349,6 +375,10 @@ function PlanEntryFields({
             <EntryRecipe recipe={entry.recipe} />
           </Field>
         )
+      ) : draft.fixedRecipe && draft.recipe ? (
+        <Field label="Rezept">
+          <EntryRecipe recipe={draft.recipe} link={false} />
+        </Field>
       ) : (
         <>
           <Segment
@@ -424,16 +454,18 @@ function PlanEntryFields({
 }
 
 // A recipe the user can no longer see has no name and no link („Kein Zugriff“, spec B-P).
-function EntryRecipe({ recipe }: { recipe: NonNullable<MealPlanEntry['recipe']> }) {
+function EntryRecipe({ recipe, link = true }: { recipe: { id: number; name: string | null }; link?: boolean }) {
   if (recipe.name === null) return <span className="text-sm text-muted-foreground">Kein Zugriff</span>
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <span className="min-w-0 text-sm font-medium">
         <TagText value={recipe.name} />
       </span>
-      <Button asChild variant="link" size="sm" className="h-auto px-0 touch:min-h-10">
-        <Link to={`/recipes/${recipe.id}`}>Rezept öffnen</Link>
-      </Button>
+      {link && (
+        <Button asChild variant="link" size="sm" className="h-auto px-0 touch:min-h-10">
+          <Link to={`/recipes/${recipe.id}`}>Rezept öffnen</Link>
+        </Button>
+      )}
     </div>
   )
 }

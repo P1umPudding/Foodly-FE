@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
+  CalendarPlus,
   ChefHat,
   Clock,
   Copy,
@@ -70,6 +71,10 @@ const HEAD_GRID = 'grid items-start gap-5 min-[1100px]:grid-cols-2 min-[1100px]:
 const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 
 // Lazy: they would otherwise push the entry chunk over its limit (vite.config.ts).
+// Loaded on first use: it brings the planner's dialog and calendar (#669).
+const PlanRecipeDialog = lazy(() =>
+  import('../components/recipe/PlanRecipeDialog').then((m) => ({ default: m.PlanRecipeDialog })),
+)
 const MyNote = lazy(() => import('../components/recipe/MyNote').then((m) => ({ default: m.MyNote })))
 const RecipeComments = lazy(() =>
   import('../components/recipe/RecipeComments').then((m) => ({ default: m.RecipeComments })),
@@ -109,6 +114,15 @@ export function RecipeDetail() {
   const offline = useOffline()
   const leaveOfflineHintId = useId()
   const copyOfflineHintId = useId()
+  const planOfflineHintId = useId()
+  // „Einplanen“ (#669) needs the server too (mealPlan.create).
+  const [planOpen, setPlanOpen] = useState(false)
+  // Opened from the ⋯ menu, its item is gone when the dialog closes: focus goes back to ⋯ (like Löschen).
+  const planFromMenu = useRef(false)
+  const onPlan = () => {
+    planFromMenu.current = false
+    if (!offline) setPlanOpen(true)
+  }
   // The copy starts as a draft in the editor (#542); nothing is created before its Anlegen.
   const onCopy = () => {
     if (!offline && recipe) void navigate(`/recipes/new?copyOf=${recipe.id}`)
@@ -166,10 +180,10 @@ export function RecipeDetail() {
         <>
           <HeaderCrumbName name={plainName} />
           <HeaderActions>
-            {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Kopie erstellen“ sits in the ⋯
-                menu there, for every role (#542). Order: Teilen · Link teilen · Kopie erstellen · Bearbeiten (redesign
-                README, #513). The owner gets „Link teilen“ inside the Teilen dialog instead, so only non-owners
-                (who have no Teilen) see it here (#653). */}
+            {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
+                erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Link teilen ·
+                Einplanen · Kopie erstellen · Bearbeiten (redesign README, #513, #669). The owner gets „Link teilen“
+                inside the Teilen dialog instead, so only non-owners (who have no Teilen) see it here (#653). */}
             {owner && (
               <ShareRecipeButton
                 recipe={recipe}
@@ -182,6 +196,22 @@ export function RecipeDetail() {
               />
             )}
             {!owner && <ShareLinkButton recipeId={recipe.id} name={plainName} />}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Einplanen"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? planOfflineHintId : undefined}
+                  onClick={onPlan}
+                  className="phone:hidden aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+                >
+                  <CalendarPlus className="h-4 w-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Einplanen</TooltipContent>
+            </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton
@@ -309,6 +339,22 @@ export function RecipeDetail() {
                       Bildschirm anlassen
                     </ToggleMenuItem>
                   )}
+                  {menuActions.includes('plan') && (
+                    <DropdownMenuItem
+                      className="gap-2 aria-disabled:opacity-50"
+                      aria-disabled={offline || undefined}
+                      aria-describedby={offline ? planOfflineHintId : undefined}
+                      onSelect={() => {
+                        if (offline) return
+                        openingDialog.current = true
+                        planFromMenu.current = true
+                        setPlanOpen(true)
+                      }}
+                    >
+                      <CalendarPlus className="size-4" />
+                      Einplanen
+                    </DropdownMenuItem>
+                  )}
                   {menuActions.includes('copy') && (
                     <DropdownMenuItem
                       className="gap-2 aria-disabled:opacity-50"
@@ -367,9 +413,27 @@ export function RecipeDetail() {
             )}
           </HeaderActions>
           {offline && (
+            <p id={planOfflineHintId} className="mb-4 text-sm text-muted-foreground">
+              Einplanen ist offline nicht möglich.
+            </p>
+          )}
+          {offline && (
             <p id={copyOfflineHintId} className="mb-4 text-sm text-muted-foreground">
               Kopie erstellen ist offline nicht möglich.
             </p>
+          )}
+          {planOpen && (
+            <Suspense fallback={null}>
+              <PlanRecipeDialog
+                recipe={recipe}
+                onClose={() => setPlanOpen(false)}
+                onCloseAutoFocus={(e) => {
+                  if (!planFromMenu.current) return
+                  e.preventDefault()
+                  actionsTrigger.current?.focus()
+                }}
+              />
+            </Suspense>
           )}
           {offline && menuActions.includes('leave') && (
             <p id={leaveOfflineHintId} className="mb-4 text-sm text-muted-foreground">

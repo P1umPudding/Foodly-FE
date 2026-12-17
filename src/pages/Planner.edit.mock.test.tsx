@@ -108,3 +108,13 @@ it('reports an entry removed in the meantime and reloads', { timeout: 10_000 }, 
   expect(screen.queryByRole('dialog')).toBeNull()
   await waitFor(async () => expect(within(await cell('Mi 16.12., Mittag')).queryByText('Reste')).toBeNull())
 })
+
+it('returns focus to the entry’s „⋯“ when the dialog is cancelled', { timeout: 10_000 }, async () => {
+  await renderPlanner()
+  const more = await within(await cell('Mi 16.12., Mittag')).findByRole('button', { name: 'Reste bearbeiten' })
+  more.focus()
+  fireEvent.click(more)
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(more))
+})
