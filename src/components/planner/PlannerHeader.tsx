@@ -34,6 +34,7 @@ export function PlannerHeader({
 }) {
   const desktop = useIsDesktop()
   const [previous, next] = view === 'month' ? ['Voriger Monat', 'Nächster Monat'] : ['Vorige Woche', 'Nächste Woche']
+  const menu = weekMenu && <WeekMenu {...weekMenu} offline={offline} menuRef={menuRef} />
   const segment = (full: boolean) => (
     <Segment
       aria-label="Ansicht"
@@ -64,12 +65,20 @@ export function PlannerHeader({
         <h2 className="ml-1 min-w-0 text-lg font-semibold tabular-nums" aria-live="polite">
           {title}
         </h2>
-        <div className="ml-auto flex items-center gap-2">
-          {weekMenu && <WeekMenu {...weekMenu} offline={offline} menuRef={menuRef} />}
-          {desktop && segment(false)}
-        </div>
+        {desktop && (
+          <div className="ml-auto flex items-center gap-2">
+            {menu}
+            {segment(false)}
+          </div>
+        )}
       </div>
-      {!desktop && segment(true)}
+      {/* On the phone ⋯ sits beside the segment: next to the title it would wrap „28. Dez. – 3. Jan.“ at 360 px. */}
+      {!desktop && (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{segment(true)}</div>
+          {menu}
+        </div>
+      )}
     </div>
   )
 }
