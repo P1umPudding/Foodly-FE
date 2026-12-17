@@ -1,11 +1,14 @@
-// „Planer“ (Phase 10, #664/#665): the week of the URL's date, filtered by plan in the FE: a 7 × 3 grid on the desktop,
-// a list of days with sticky heads on the phone. The month follows with P4, planning with P5.
+// „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plan in the FE. The week is a 7 × 3
+// grid on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
+// URL's date) is listed below it. Planning follows with P5.
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { DemoHint } from '../components/DemoHint'
+import { DayMeals } from '../components/planner/DayMeals'
+import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanFilter } from '../components/planner/PlanFilter'
 import { PlannerHeader } from '../components/planner/PlannerHeader'
 import { Page } from '../components/shell/Page'
@@ -16,7 +19,19 @@ import { EmptyState, ErrorState } from '../components/StateCard'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useRequest } from '../hooks/useRequest'
 import { userErrorText } from '../lib/errorMessage'
-import { addDays, formatRangeTitle, localISODate, parseISODate, toISORange, weekRange } from '../planner/dates'
+import {
+  addDays,
+  daysBetween,
+  formatDayLabel,
+  formatRangeTitle,
+  localISODate,
+  monthGridRange,
+  parseISODate,
+  sameMonth,
+  stepMonth,
+  toISORange,
+  weekRange,
+} from '../planner/dates'
 import { groupByDayAndMeal } from '../planner/grouping'
 import { usePlanEntries, useOnReturn } from '../planner/usePlanEntries'
 import { effectivePlan, filterEntries, parsePlannerState, plannerSearch, type PlannerState } from '../planner/urlState'
@@ -40,8 +55,10 @@ export function Planner() {
   // A group filter waits for the groups, so an unknown id doesn't flash an empty week before it falls back.
   const waitingForGroups = typeof plan === 'number' && groupIds === null
 
-  const week = weekRange(state.date)
-  const entries = usePlanEntries(toISORange(week), userId)
+  const { view } = state
+  // The month loads its whole grid, the neighbouring months' days at its edges included (spec „Daten je Ansicht“).
+  const range = view === 'month' ? monthGridRange(state.date) : weekRange(state.date)
+  const entries = usePlanEntries(toISORange(range), userId)
   const { reload } = entries
   const refresh = useCallback(() => {
     setToday(todayISO())
@@ -49,33 +66,40 @@ export function Planner() {
   }, [reload])
   useOnReturn(refresh)
 
-  // Every step is a history entry, so Back returns to the previous week.
-  // Only the week exists until P4 (#666), so a `view=month` link shows and keeps the week. A step to the same URL
-  // („Heute“ on today's week) replaces, so Back never seems to do nothing.
-  const go = (next: Partial<PlannerState>) => {
-    const search = plannerSearch({ ...state, view: 'week', plan, ...next })
-    setParams(search, { replace: search === `?${params.toString()}` })
+  // Every step is a history entry, so Back returns to the previous period. A step to the same URL („Heute“ on today's
+  // week) replaces, so Back never seems to do nothing; so does picking another day of the shown month.
+  const go = (next: Partial<PlannerState>, replace = false) => {
+    const search = plannerSearch({ ...state, plan, ...next })
+    setParams(search, { replace: replace || search === `?${params.toString()}` })
   }
+  const step = (by: number) =>
+    go({ date: view === 'month' ? stepMonth(state.date, by, todayDate) : addDays(state.date, 7 * by) })
+  const select = (date: Date) => go({ date }, sameMonth(date, state.date))
 
   const shown = entries.data ? filterEntries(entries.data, plan) : []
+  const days = groupByDayAndMeal(shown, range.from, range.to)
+  const selected = localISODate(state.date)
+  const selectedDay = days.find((d) => d.iso === selected)
+  const loading = entries.status === 'loading' || (waitingForGroups && entries.status === 'ready')
+  const ready = entries.status === 'ready' && !waitingForGroups
 
   return (
     <Page className="pb-10 phone:pb-24">
       <h1 className="sr-only">Planer</h1>
       <div className="flex flex-col gap-4">
         <PlannerHeader
-          title={formatRangeTitle('week', state.date)}
-          view="week"
-          onViewChange={(view) => go({ view })}
-          onToday={() => go({ date: todayDate })}
-          onPrevious={() => go({ date: addDays(state.date, -7) })}
-          onNext={() => go({ date: addDays(state.date, 7) })}
+          title={formatRangeTitle(view, state.date)}
+          view={view}
+          onViewChange={(v) => go({ view: v })}
+          onToday={() => go({ date: todayDate }, view === 'month' && sameMonth(todayDate, state.date))}
+          onPrevious={() => step(-1)}
+          onNext={() => step(1)}
         />
         <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
         <DemoHint feature="mealPlan" />
 
-        <section aria-label="Woche" aria-busy={entries.status === 'loading' || waitingForGroups}>
-          {(entries.status === 'loading' || (waitingForGroups && entries.status === 'ready')) && <PlannerSkeleton />}
+        <section aria-label={view === 'month' ? 'Monat' : 'Woche'} aria-busy={loading}>
+          {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
           {entries.status === 'error' && (
             <ErrorState
               title="Plan konnte nicht geladen werden"
@@ -83,11 +107,41 @@ export function Planner() {
               onRetry={reload}
             />
           )}
-          {entries.status === 'ready' && !waitingForGroups && shown.length === 0 && (
+          {/* The month keeps its grid when empty: it is the way to pick a day and to step through months. */}
+          {ready && view === 'week' && shown.length === 0 && (
             <EmptyState icon={CalendarDays} title="Noch nichts geplant" />
           )}
-          {entries.status === 'ready' && !waitingForGroups && shown.length > 0 && (
-            <WeekView days={groupByDayAndMeal(shown, week.from, week.to)} today={today} groups={groups.data ?? []} />
+          {ready && view === 'week' && shown.length > 0 && (
+            <WeekView days={days} today={today} groups={groups.data ?? []} />
+          )}
+          {ready && view === 'month' && (
+            <div className="flex flex-col gap-4">
+              <MonthGrid
+                days={days}
+                month={state.date.getMonth()}
+                title={formatRangeTitle('month', state.date)}
+                today={today}
+                selected={selected}
+                onSelect={select}
+              />
+              {selectedDay && (
+                <section aria-labelledby="planner-selected-day">
+                  <h3 id="planner-selected-day" className="flex items-center gap-2 text-sm font-semibold tabular-nums">
+                    {formatDayLabel(selectedDay.date)}
+                    {/* Its own text, so the region's name reads „Mi 16.12., Heute“ (names are built from trimmed parts). */}
+                    {selected === today && (
+                      <>
+                        <span className="sr-only">, Heute</span>
+                        <span aria-hidden className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">
+                          Heute
+                        </span>
+                      </>
+                    )}
+                  </h3>
+                  <DayMeals day={selectedDay} groups={groups.data ?? []} />
+                </section>
+              )}
+            </div>
           )}
         </section>
       </div>

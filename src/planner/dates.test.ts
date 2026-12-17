@@ -8,6 +8,7 @@ import {
   monthGridRange,
   parseISODate,
   startOfWeek,
+  stepMonth,
   toISORange,
   weekRange,
 } from './dates'
@@ -87,6 +88,19 @@ describe('monthGridRange', () => {
     // June 2026: Monday the 1st, Tuesday the 30th. May 2026 ends on a Sunday.
     expect(toISORange(monthGridRange(day(2026, 6, 10)))).toEqual({ from: '2026-06-01', to: '2026-07-05' })
     expect(toISORange(monthGridRange(day(2026, 5, 10)))).toEqual({ from: '2026-04-27', to: '2026-05-31' })
+  })
+})
+
+describe('stepMonth', () => {
+  const today = day(2026, 12, 16)
+  it('goes to the 1st of the next or previous month, across years', () => {
+    expect(localISODate(stepMonth(day(2027, 1, 31), 1, today))).toBe('2027-02-01')
+    expect(localISODate(stepMonth(day(2026, 12, 16), 1, today))).toBe('2027-01-01')
+    expect(localISODate(stepMonth(day(2027, 1, 20), -2, today))).toBe('2026-11-01')
+  })
+
+  it('lands on today in today’s month', () => {
+    expect(localISODate(stepMonth(day(2027, 1, 5), -1, today))).toBe('2026-12-16')
   })
 })
 

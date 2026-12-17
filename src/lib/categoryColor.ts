@@ -4,6 +4,11 @@
 import type { CSSProperties } from 'react'
 import type { UserCategory } from '../api/protocol'
 
+// The colour of a recipe comes from the user's own categories; the server sends none (planner spec „Daten je Ansicht“).
+export function firstCategory(categories: UserCategory[], recipeId: number): UserCategory | undefined {
+  return categories.find((c) => c.recipes.includes(recipeId))
+}
+
 export type CategoryColorInput = Pick<UserCategory, 'color' | 'colorLight' | 'colorDark'>
 export type CategoryRole = 'dot' | 'soft' | 'ink' | 'line'
 export type Roles = Record<CategoryRole, string>
