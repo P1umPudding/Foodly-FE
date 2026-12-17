@@ -112,7 +112,7 @@ export default defineConfig(({ mode }) => {
     base: buildBase(mode, process.env.SKAILE_PREVIEW_BASE),
     define: {
       ...(forceMock ? { 'import.meta.env.VITE_MOCK': JSON.stringify('1') } : {}),
-      // The release version (decision 0008, #736), shown in the profile above the build.
+      // The release version (decision 0009, #736), shown in the profile above the build.
       __FOODLY_RELEASE__: JSON.stringify(
         (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string })
           .version ?? '',
