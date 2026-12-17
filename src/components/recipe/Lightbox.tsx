@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button, cn } from '@postxl/ui-components'
@@ -7,15 +7,37 @@ import { RecipeImage } from './RecipeImage'
 import type { ImageRef } from '../../api/protocol'
 import { FOCUS_RING } from '../focusRing'
 import { TriggerButton } from '../TriggerButton'
+import { reducedMotion } from '../../lib/reducedMotion'
 
 // Fullscreen image viewer (mockup `lb=<n>`). A click on the empty stage or the top bar closes it; clicks on
 // the image, counter, controls and thumbnail strip don't bubble up. Phone: no arrow buttons, swipe instead.
 // The background is a fixed near-black in both themes, as in the mockup.
+// Changing the image slides (#613): the old one out, the new one in from its side; on touch the image follows the
+// finger with the neighbours beside it. Reduced motion: a short cross-fade instead, dragging snaps without motion.
 
-const SWIPE_MIN_PX = 50
+// The axis is decided after this much movement; a vertical gesture never pages.
+const AXIS_LOCK_PX = 10
+// A release pages when the image moved more than this share of the stage, or the swipe was fast.
+const PAGE_SHARE = 0.2
+const FAST_PX_PER_MS = 0.5
+const FAST_MIN_PX = 30
+const VELOCITY_WINDOW_MS = 100
+// With one image the drag only gives way a little (rubber band).
+const RUBBER_BAND = 0.3
+// Fallback for a transitionend that never comes (tab hidden, jsdom): a bit longer than the 250 ms slide.
+const SLIDE_FALLBACK_MS = 400
+
+type Sample = { t: number; x: number }
+type Gesture = { id: number; x: number; y: number; axis: 'x' | 'y' | null; samples: Sample[] }
+// A slide from `from` to `to`; `dx`: where a drag left the old image (0 for arrows, keys, thumbnails).
+type Slide = { from: number; to: number; dir: 1 | -1; dx: number; phase: 'start' | 'run' }
+// The live drag offset in px; `back`: springing back after a release that didn't page.
+type Drag = { dx: number; back: boolean }
 
 // Only buttons live in the lightbox. No visibility filter: Close is always first and, with arrows, a thumbnail
 // always last, so the phone-hidden arrows are never a wrap target.
+const now = () => performance.now()
+
 const focusables = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'),
 ]
@@ -32,11 +54,60 @@ export function Lightbox({
   onClose: () => void
 }) {
   const n = images.length
-  const go = useCallback((delta: number) => onIndexChange((index + delta + n) % n), [index, n, onIndexChange])
+  // Which way the change to `to` slides: set by arrows, keys and swipes, so wrapping from the last image to the first
+  // still runs like „weiter“. A thumbnail sets none and slides by index. State, not a ref: the render reads it, and
+  // StrictMode renders twice.
+  const [hint, setHint] = useState<{ to: number; dir: 1 | -1; dx: number } | null>(null)
+  const go = useCallback(
+    (delta: 1 | -1, dx = 0) => {
+      const to = (index + delta + n) % n
+      setHint({ to, dir: delta, dx })
+      onIndexChange(to)
+    },
+    [index, n, onIndexChange],
+  )
   const stripRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
-  const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const gesture = useRef<Gesture | null>(null)
   const swiped = useRef(false)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const [slide, setSlide] = useState<Slide | null>(null)
+  const [shown, setShown] = useState(index)
+  const calm = reducedMotion()
+
+  // A new index (from any source) starts the slide from the image shown so far, during render, so no frame shows the
+  // new image unanimated.
+  if (index !== shown) {
+    const dir = hint?.to === index ? hint : null
+    setHint(null)
+    setShown(index)
+    setDrag(null)
+    setSlide(
+      calm || shown >= n
+        ? null
+        : { from: shown, to: index, dir: dir?.dir ?? (index > shown ? 1 : -1), dx: dir?.dx ?? 0, phase: 'start' },
+    )
+  }
+
+  // The start position is painted (forced by the layout read) before the transition to the end position begins.
+  useLayoutEffect(() => {
+    if (slide?.phase !== 'start') return
+    trackRef.current?.getBoundingClientRect()
+    setSlide({ ...slide, phase: 'run' })
+  }, [slide])
+
+  const endMotion = useCallback(() => {
+    setSlide(null)
+    setDrag((d) => (d?.back ? null : d))
+  }, [])
+  const moving = slide?.phase === 'run' || drag?.back === true
+  useEffect(() => {
+    if (!moving) return
+    const done = window.setTimeout(endMotion, SLIDE_FALLBACK_MS)
+    return () => window.clearTimeout(done)
+  }, [moving, endMotion])
 
   // Restoring in the cleanup covers every close path (Esc, Close, backdrop) and an unmount by the caller.
   useEffect(() => {
@@ -126,26 +197,56 @@ export function Lightbox({
   // browsers usually send no click after a swipe and a stale flag would swallow the next tap.
   const onPointerDown = (e: React.PointerEvent) => {
     swiped.current = false
-    if (e.pointerType === 'mouse' || n < 2) return
+    if (e.pointerType === 'mouse') return
     // A second finger turns the gesture into a pinch: never a swipe.
     if (!e.isPrimary) {
-      swipeStart.current = null
+      gesture.current = null
+      setDrag(null)
       return
     }
-    swipeStart.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, samples: [{ t: now(), x: e.clientX }] }
+  }
+  // Locks the axis once the finger moved far enough; a vertical gesture ends here and never pages.
+  const track = (e: React.PointerEvent): number | null => {
+    const g = gesture.current
+    if (!g || g.id !== e.pointerId) return null
+    const dx = e.clientX - g.x
+    const dy = e.clientY - g.y
+    if (g.axis === null && Math.max(Math.abs(dx), Math.abs(dy)) >= AXIS_LOCK_PX) {
+      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      if (g.axis === 'x') stageRef.current?.setPointerCapture?.(e.pointerId)
+    }
+    if (g.axis === 'y') {
+      gesture.current = null
+      setDrag(null)
+      return null
+    }
+    const t = now()
+    g.samples = [...g.samples.filter((p) => t - p.t <= VELOCITY_WINDOW_MS), { t, x: e.clientX }]
+    return g.axis === 'x' ? dx : null
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const dx = track(e)
+    if (dx === null) return
+    setSlide(null)
+    setDrag({ dx: n < 2 ? dx * RUBBER_BAND : dx, back: false })
   }
   const onPointerUp = (e: React.PointerEvent) => {
-    const start = swipeStart.current
-    if (!start || start.id !== e.pointerId) return
-    swipeStart.current = null
-    const dx = e.clientX - start.x
-    const dy = e.clientY - start.y
-    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= Math.abs(dy)) return
+    const dx = track(e)
+    const g = gesture.current
+    gesture.current = null
+    if (dx === null || !g) return
     swiped.current = true
-    go(dx < 0 ? 1 : -1)
+    const width = stageRef.current?.clientWidth || window.innerWidth
+    const first = g.samples[0]
+    const ms = Math.max(1, now() - first.t)
+    const fast = Math.abs(e.clientX - first.x) / ms > FAST_PX_PER_MS && Math.abs(dx) >= FAST_MIN_PX
+    if (n > 1 && (Math.abs(dx) > width * PAGE_SHARE || fast)) go(dx < 0 ? 1 : -1, dx)
+    else setDrag(calm ? null : { dx: 0, back: true })
   }
   const onPointerCancel = () => {
-    swipeStart.current = null
+    gesture.current = null
+    setDrag(null)
   }
   // A click that ends a swipe (e.g. on an arrow or the empty stage) must neither step again nor close.
   // Keyboard clicks (detail 0) never end a swipe, so a stale flag can't swallow Enter on an arrow.
@@ -155,7 +256,6 @@ export function Lightbox({
     e.stopPropagation()
   }
 
-  const image = images[index]
   const stop = (e: React.MouseEvent) => e.stopPropagation()
   // postxl's ghost variant brings its own dark:hover background, which would win over a plain hover: class.
   const ctrl = cn(
@@ -199,7 +299,9 @@ export function Lightbox({
           (pointercancel). Pinch-zoom was already off through the window touchmove lock.
           The strip only lets single-finger drags through, and only horizontally (touch-pan-x). */}
       <div
+        ref={stageRef}
         onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onClickCapture={onClickCapture}
@@ -219,15 +321,48 @@ export function Lightbox({
             <ChevronLeft className="size-5" />
           </Button>
         )}
-        {/* Max sizes only (as in the mockup): the <img> box stays the visible image, so a click beside it
-            reaches the stage and closes. 140 px = top bar 56 + thumbnail strip 84, plus the safe-area insets the backdrop pads. */}
-        <RecipeImage
-          image={image}
-          alt={imageName(image)}
-          onClick={stop}
-          className="max-h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-full cursor-default rounded-md object-contain phone:rounded-none"
-          fallbackClassName="h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl cursor-default rounded-md bg-white/10 text-white/40 phone:max-w-none phone:rounded-none"
-        />
+        {/* The track: the shown image alone at rest; while dragging its neighbours beside it, while sliding the old
+            and the new one. Its transform is the one inline style here (CLAUDE.md): it changes every frame. */}
+        <div className="size-full overflow-hidden">
+          <div
+            ref={trackRef}
+            data-testid="lightbox-track"
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget) endMotion()
+            }}
+            // eslint-disable-next-line react/forbid-dom-props -- per-frame drag and slide offset (CLAUDE.md)
+            style={trackTransform(slide, drag, n)}
+            className={cn(
+              'flex size-full',
+              (slide?.phase === 'run' || drag?.back) && 'transition-transform duration-250 ease-out',
+            )}
+          >
+            {panels(slide, drag, index, n)
+              .filter(({ i }) => i < n)
+              .map(({ key, i, current }) => (
+                <div
+                  key={key}
+                  className="grid size-full shrink-0 place-items-center"
+                  aria-hidden={!current || undefined}
+                >
+                  {/* Max sizes only (as in the mockup): the <img> box stays the visible image, so a click beside it
+                  reaches the stage and closes. 140 px = top bar 56 + thumbnail strip 84, plus the safe-area insets the
+                  backdrop pads. Reduced motion: the new image fades in (≤ 150 ms) instead of sliding. */}
+                  <RecipeImage
+                    key={images[i].id}
+                    image={images[i]}
+                    alt={current ? imageName(images[i]) : ''}
+                    onClick={stop}
+                    className={cn(
+                      'max-h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-full cursor-default rounded-md object-contain phone:rounded-none',
+                      calm && 'animate-lightbox-fade',
+                    )}
+                    fallbackClassName="h-[calc(100dvh-140px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl cursor-default rounded-md bg-white/10 text-white/40 phone:max-w-none phone:rounded-none"
+                  />
+                </div>
+              ))}
+          </div>
+        </div>
         {n > 1 && (
           <Button
             variant="ghost"
@@ -280,4 +415,39 @@ export function Lightbox({
     </div>,
     document.body,
   )
+}
+
+type Panel = { key: string; i: number; current: boolean }
+
+// The images on the track, left to right. Keyed by image, so an image already on screen keeps its <img> when a drag
+// or a slide starts or ends (no blank frame while a large photo decodes); with a new image the reduced-motion fade
+// runs on mount.
+function panels(slide: Slide | null, drag: Drag | null, index: number, n: number): Panel[] {
+  if (slide) {
+    const old = { key: `img-${slide.from}`, i: slide.from, current: false }
+    const next = { key: `img-${slide.to}`, i: slide.to, current: true }
+    return slide.dir === 1 ? [old, next] : [next, old]
+  }
+  const current = { key: `img-${index}`, i: index, current: true }
+  if (!drag || n < 2) return [current]
+  const prev = (index - 1 + n) % n
+  const next = (index + 1) % n
+  return [
+    { key: `img-${prev}`, i: prev, current: false },
+    current,
+    // With two images both neighbours are the other one.
+    { key: next === prev ? `img-${next}-right` : `img-${next}`, i: next, current: false },
+  ]
+}
+
+function trackTransform(slide: Slide | null, drag: Drag | null, n: number): React.CSSProperties | undefined {
+  if (slide) {
+    // dir 1: [old, new], from the old one (moved by the drag) to the new one; dir -1 mirrored.
+    const [from, to] = slide.dir === 1 ? [0, -100] : [-100, 0]
+    return { transform: slide.phase === 'start' ? `translateX(calc(${from}% + ${slide.dx}px))` : `translateX(${to}%)` }
+  }
+  if (!drag) return undefined
+  // With neighbours the shown image is the middle one.
+  const base = n < 2 ? 0 : -100
+  return { transform: `translateX(calc(${base}% + ${drag.dx}px))` }
 }
