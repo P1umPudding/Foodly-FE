@@ -487,7 +487,10 @@ describe('Lightbox slide and drag (#613)', () => {
     clock = at
     fireEvent.pointerUp(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
   }
-  const settle = () => act(() => fireEvent.transitionEnd(track()))
+  const settle = () =>
+    act(() => {
+      fireEvent.transitionEnd(track())
+    })
 
   it('rests with the shown image alone and no transform', () => {
     setup(1)
@@ -588,7 +591,9 @@ describe('Lightbox slide and drag (#613)', () => {
     setup(0)
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(track().children).toHaveLength(2)
-    act(() => vi.advanceTimersByTime(400))
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
     expect(track().children).toHaveLength(1)
   })
 
