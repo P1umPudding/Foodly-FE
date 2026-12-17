@@ -3,6 +3,7 @@
 // REQUEST_INSTALL_PACKAGES, no FileProvider): the user has to confirm the install either way.
 import { Button, Card } from '@postxl/ui-components'
 import { Download, RefreshCw } from 'lucide-react'
+import { updateLabel } from '../../api/appRelease'
 import { canCheckAppUpdate, checkForAppUpdate, useAppUpdate, type AppUpdateState } from '../../hooks/useAppUpdate'
 import { openExternal } from '../../native/openExternal'
 
@@ -34,7 +35,7 @@ export function AppUpdate() {
             <>
               <Button variant="outline" className="touch:h-10" onClick={() => openExternal(update.apkUrl)}>
                 <Download aria-hidden className="size-4" />
-                Update auf {update.versionName}
+                {updateLabel(update.installedVersionName, update.versionName)}
               </Button>
               <p className="text-sm text-muted-foreground">
                 Die Datei wird im Browser geladen. Danach öffnen und installieren.

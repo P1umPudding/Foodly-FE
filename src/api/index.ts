@@ -45,12 +45,13 @@ import {
   checkAppUpdate,
   fetchAppRelease,
   fetchLatestApp,
+  parseServerVersion,
   releaseUrls,
   type AppRelease,
   type AppUpdate,
 } from './appRelease'
 import { appUrl } from '../lib/shareLink'
-import { nativeAppBuild } from '../native/appInfo'
+import { nativeAppBuild, nativeAppVersion } from '../native/appInfo'
 import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
@@ -748,12 +749,16 @@ export const foodly = {
   // Only where canCheckAppUpdate() (src/hooks/useAppUpdate.ts); elsewhere it throws.
   appUpdate: async (): Promise<AppUpdate> => {
     const urls = releaseUrls(appUrl())
-    const installed = await nativeAppBuild()
-    if (!urls || installed === null) throw new Error('Keine Update-Prüfung in dieser Umgebung')
-    return checkAppUpdate(installed, urls, () =>
+    const [build, versionName] = await Promise.all([nativeAppBuild(), nativeAppVersion()])
+    if (!urls || build === null) throw new Error('Keine Update-Prüfung in dieser Umgebung')
+    return checkAppUpdate({ build, versionName }, urls, () =>
       USE_MOCKS ? socket.request<unknown>('app.latest') : fetchLatestApp(urls.versionUrl),
     )
   },
+
+  // The server's release version for the profile (#736): `version` of GET /health, null before Backend #735.
+  serverVersion: (): Promise<string | null> =>
+    (USE_MOCKS ? socket.request<unknown>('health') : rest.get<unknown>('/health')).then(parseServerVersion),
 
   // Own recipes (F4, B19) from the search's `total`; the mock counts its data the same way.
   countMyRecipes: (): Promise<number> =>

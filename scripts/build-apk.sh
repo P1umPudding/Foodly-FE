@@ -84,7 +84,11 @@ for c in $(git rev-list --first-parent HEAD); do
 done
 min_shell_version=$(git rev-list --count "$min_shell_commit") || die "git rev-list failed"
 commit_date=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd) || die "git log failed"
-version_name=$(TZ=UTC0 git log -1 --date=format-local:%Y.%m.%d --format=%cd)-${commit:0:7}
+# versionName is the release version from package.json (decision 0008, #736); date and commit stay as the build id.
+version_name=$(node -p 'require("./package.json").version ?? ""') || die "could not read the version from package.json"
+[[ $version_name =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+  die "version \"$version_name\" in package.json is not X.Y.Z (docs/decisions/0008-releases.md)"
+build_id=$(TZ=UTC0 git log -1 --date=format-local:%Y.%m.%d --format=%cd)-${commit:0:7}
 
 work=$(mktemp -d)
 cleanup() { rm -rf "$work"; }
@@ -93,7 +97,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "==> native build against $FOODLY_API_URL ($version_name, versionCode $version_code, minShellVersion $min_shell_version)"
+echo "==> native build against $FOODLY_API_URL ($version_name, build $build_id, versionCode $version_code, minShellVersion $min_shell_version)"
 # Shell variables beat .env.native(.local), so this is always a REST build. VITE_BUNDLE_VERSION turns live updates on.
 without_secrets env -u SKAILE_PREVIEW_BASE VITE_MOCK= VITE_API_URL="$FOODLY_API_URL" VITE_APP_URL="$FOODLY_APP_URL" \
   VITE_BUNDLE_VERSION="$version_code" npm run build:native
@@ -134,14 +138,14 @@ cp "$work/foodly.apk" "$out/foodly.apk"
 cp "$work/$bundle" "$out/$bundle"
 # shellVersion is the native shell's version; the bundle fields describe the live update (#563, src/api/appRelease.ts).
 node -e '
-  const [versionName, versionCode, commit, date, sha256, size, bundleUrl, bundleSha256, minShellVersion, file] =
+  const [versionName, build, versionCode, commit, date, sha256, size, bundleUrl, bundleSha256, minShellVersion, file] =
     process.argv.slice(1)
   const json = {
-    versionName, versionCode: +versionCode, shellVersion: +versionCode, commit, date, sha256, size: +size,
+    versionName, build, versionCode: +versionCode, shellVersion: +versionCode, commit, date, sha256, size: +size,
     bundleVersion: +versionCode, bundleUrl, bundleSha256, minShellVersion: +minShellVersion,
   }
   require("node:fs").writeFileSync(file, JSON.stringify(json, null, 2) + "\n")
-' "$version_name" "$version_code" "$commit" "$commit_date" "$sha256" "$size" "$FOODLY_APP_URL/app/$bundle" \
+' "$version_name" "$build_id" "$version_code" "$commit" "$commit_date" "$sha256" "$size" "$FOODLY_APP_URL/app/$bundle" \
   "$bundle_sha256" "$min_shell_version" "$out/version.json"
 echo "==> $out/foodly.apk ($size bytes, sha256 $sha256)"
 echo "==> $out/$bundle (sha256 $bundle_sha256, minShellVersion $min_shell_version)"

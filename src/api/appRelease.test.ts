@@ -1,4 +1,6 @@
 import {
+  parseServerVersion,
+  updateLabel,
   APK_URL,
   AppNotReleasedError,
   checkAppUpdate,
@@ -25,6 +27,8 @@ const RELEASE = {
   sha256: '00',
   size: 8_400_000,
 }
+
+const app = (build: number) => ({ build, versionName: null })
 
 describe('fetchAppRelease', () => {
   it('reads version and size from /app/version.json, uncached and without cookies', async () => {
@@ -93,23 +97,24 @@ describe('app update (#562)', () => {
     await expect(fetchLatestApp(URLS.versionUrl)).rejects.toBeInstanceOf(AppNotReleasedError)
   })
 
-  it('offers a newer versionCode with its versionName and the APK URL', async () => {
-    expect(await checkAppUpdate(811, URLS, async () => RELEASE)).toEqual({
+  it('offers a newer versionCode with its versionName, the installed versionName and the APK URL', async () => {
+    expect(await checkAppUpdate({ build: 811, versionName: '0.5.0' }, URLS, async () => RELEASE)).toEqual({
       status: 'available',
       versionName: '2026.12.15-abc1234',
       apkUrl: URLS.apkUrl,
+      installedVersionName: '0.5.0',
     })
   })
 
   it('is current for the same or an older versionCode', async () => {
-    expect(await checkAppUpdate(812, URLS, async () => RELEASE)).toEqual({ status: 'current' })
-    expect(await checkAppUpdate(900, URLS, async () => RELEASE)).toEqual({ status: 'current' })
+    expect(await checkAppUpdate(app(812), URLS, async () => RELEASE)).toEqual({ status: 'current' })
+    expect(await checkAppUpdate(app(900), URLS, async () => RELEASE)).toEqual({ status: 'current' })
   })
 
   it('offers the APK only when the bundle needs a newer shell, once version.json names one (#563)', async () => {
     const live = { ...RELEASE, versionCode: 830, minShellVersion: 812 }
-    expect(await checkAppUpdate(812, URLS, async () => live)).toEqual({ status: 'current' })
-    expect(await checkAppUpdate(811, URLS, async () => live)).toMatchObject({ status: 'available' })
+    expect(await checkAppUpdate(app(812), URLS, async () => live)).toEqual({ status: 'current' })
+    expect(await checkAppUpdate(app(811), URLS, async () => live)).toMatchObject({ status: 'available' })
   })
 
   it('rejects broken version.json', async () => {
@@ -121,22 +126,22 @@ describe('app update (#562)', () => {
       { ...RELEASE, versionCode: '812' },
       { ...RELEASE, versionCode: 1.5 },
     ]) {
-      await expect(checkAppUpdate(1, URLS, async () => data)).rejects.toThrow('unerwarteter Inhalt')
+      await expect(checkAppUpdate(app(1), URLS, async () => data)).rejects.toThrow('unerwarteter Inhalt')
     }
-    await expect(checkAppUpdate(1, URLS, () => Promise.reject(new SyntaxError('Unexpected token')))).rejects.toThrow(
-      SyntaxError,
-    )
+    await expect(
+      checkAppUpdate(app(1), URLS, () => Promise.reject(new SyntaxError('Unexpected token'))),
+    ).rejects.toThrow(SyntaxError)
   })
 
   it('reports offline without asking the server, and when the request fails offline', async () => {
     onLine(false)
     const load = vi.fn(async () => RELEASE)
-    expect(await checkAppUpdate(1, URLS, load)).toEqual({ status: 'offline' })
+    expect(await checkAppUpdate(app(1), URLS, load)).toEqual({ status: 'offline' })
     expect(load).not.toHaveBeenCalled()
 
     const online = onLine(true)
     expect(
-      await checkAppUpdate(1, URLS, () => {
+      await checkAppUpdate(app(1), URLS, () => {
         online.mockReturnValue(false)
         return Promise.reject(new TypeError('Failed to fetch'))
       }),
@@ -144,14 +149,14 @@ describe('app update (#562)', () => {
   })
 
   it('counts a server without an APK as current', async () => {
-    expect(await checkAppUpdate(1, URLS, () => Promise.reject(new AppNotReleasedError()))).toEqual({
+    expect(await checkAppUpdate(app(1), URLS, () => Promise.reject(new AppNotReleasedError()))).toEqual({
       status: 'current',
     })
   })
 
   it('keeps a failed request while online an error', async () => {
     onLine(true)
-    await expect(checkAppUpdate(1, URLS, () => Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow(
+    await expect(checkAppUpdate(app(1), URLS, () => Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow(
       'Failed to fetch',
     )
   })
@@ -200,5 +205,33 @@ describe('live update decision (#563)', () => {
 
   it('never downloads a version again that is queued, was rolled back or had the wrong sha256', () => {
     expect(decideLiveUpdate(bundle, { shell: 812, active: 820, staged: 830 })).toEqual({ action: 'none' })
+  })
+})
+
+describe('updateLabel (#736)', () => {
+  it('shows installed → new for release versions', () => {
+    expect(updateLabel('0.5.0', '0.6.0')).toBe('Update: 0.5.0 → 0.6.0')
+  })
+
+  it('keeps the old text for a version.json or an installed APK from before release versions', () => {
+    expect(updateLabel('0.5.0', '2026.12.16-def5678')).toBe('Update auf 2026.12.16-def5678')
+    expect(updateLabel('2026.12.14-0000001', '0.6.0')).toBe('Update auf 0.6.0')
+    expect(updateLabel(null, '0.6.0')).toBe('Update auf 0.6.0')
+  })
+
+  it('keeps the old text for a new shell within one release', () => {
+    expect(updateLabel('0.5.0', '0.5.0')).toBe('Update auf 0.5.0')
+  })
+})
+
+describe('parseServerVersion (#736)', () => {
+  it('reads version from /health', () => {
+    expect(parseServerVersion({ status: 'ok', commit: 'abc', version: '0.4.0' })).toBe('0.4.0')
+  })
+
+  it('is null for a server without it', () => {
+    for (const health of [{ status: 'ok', commit: 'abc' }, { version: '' }, { version: 4 }, null, 'ok']) {
+      expect(parseServerVersion(health)).toBeNull()
+    }
   })
 })
