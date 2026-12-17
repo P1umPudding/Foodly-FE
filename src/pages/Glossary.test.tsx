@@ -32,7 +32,17 @@ const shownAbbr = () =>
     .queryAllByRole('term')
     .map((t) => t.textContent)
 const onlyMine = () => screen.getByRole('switch', { name: 'Nur aus meinen Rezepten' })
-const quantityRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
+const quantities = () => screen.getByRole('region', { name: 'Mengen' })
+const rows = () =>
+  within(quantities())
+    .queryAllByRole('button')
+    .filter((b) => b.hasAttribute('aria-expanded'))
+const rowNames = () => rows().map((r) => r.textContent)
+const row = (name: string) => rows().find((r) => r.firstElementChild?.textContent === name)!
+const units = () =>
+  within(quantities())
+    .queryAllByRole('term')
+    .map((t) => `${t.textContent}${t.nextElementSibling?.textContent}`)
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -69,26 +79,58 @@ describe('Glossary', () => {
     expect(shownAbbr()).toHaveLength(ALL_ABBREVIATIONS.length)
   })
 
-  it('searches the quantity table by ingredient and unit', async () => {
+  it('shows one closed row per ingredient that opens to its units, by click and keyboard (#742)', async () => {
+    renderGlossary(Promise.resolve(['EL']))
+    await within(abbrSection()).findByText('Esslöffel')
+    expect(rowNames()).toEqual(['Mehl1 Menge', 'Puderzucker1 Menge', 'Reis1 Menge', 'Zucker2 Mengen'])
+    expect(rows().every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true)
+    expect(units()).toEqual([])
+
+    const zucker = row('Zucker')
+    fireEvent.click(zucker)
+    expect(zucker.getAttribute('aria-expanded')).toBe('true')
+    expect(units()).toEqual(['1 EL≈ 12 g', '1 TL≈ 4,3 g'])
+    fireEvent.click(row('Mehl'))
+    expect(units()).toHaveLength(3)
+
+    fireEvent.click(zucker)
+    expect(zucker.getAttribute('aria-expanded')).toBe('false')
+    expect(units()).toEqual(['1 Tasse≈ 90 g'])
+    // A native button: Enter and Space click it; the trigger is one.
+    expect(zucker.tagName).toBe('BUTTON')
+    expect(zucker.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'text-left']))
+  })
+
+  it('opens every hit of a search with only its matching units, all closed again once cleared', async () => {
     renderGlossary(Promise.resolve(['EL']))
     await within(abbrSection()).findByText('Esslöffel')
     const search = screen.getByRole('searchbox', { name: 'Mengen durchsuchen' })
 
     fireEvent.change(search, { target: { value: 'Zucker' } })
-    expect(quantityRows().map((r) => r.textContent)).toEqual([
-      '1 ELPuderzucker≈ 8 g',
-      '1 ELZucker≈ 12 g',
-      '1 TLZucker≈ 4,3 g',
-    ])
+    expect(rowNames()).toEqual(['Puderzucker1 Menge', 'Zucker2 Mengen'])
+    expect(rows().every((r) => r.getAttribute('aria-expanded') === 'true')).toBe(true)
+    expect(units()).toEqual(['1 EL≈ 8 g', '1 EL≈ 12 g', '1 TL≈ 4,3 g'])
 
-    fireEvent.change(search, { target: { value: '1 EL Zucker' } })
-    expect(quantityRows()).toHaveLength(1)
+    fireEvent.change(search, { target: { value: 'el' } })
+    expect(rowNames()).toEqual(['Puderzucker1 Menge', 'Zucker1 Menge'])
+    expect(units()).toEqual(['1 EL≈ 8 g', '1 EL≈ 12 g'])
+
+    // A hit can be closed during the search; a trailing space is the same search and keeps that.
+    fireEvent.click(row('Zucker'))
+    expect(units()).toEqual(['1 EL≈ 8 g'])
+    fireEvent.change(search, { target: { value: 'el ' } })
+    expect(units()).toEqual(['1 EL≈ 8 g'])
 
     fireEvent.change(search, { target: { value: 'tasse' } })
-    expect(quantityRows()).toHaveLength(2)
+    expect(rowNames()).toEqual(['Mehl1 Menge', 'Reis1 Menge'])
+    expect(units()).toEqual(['1 Tasse≈ 90 g', '1 Tasse≈ 140 g'])
+
+    fireEvent.change(search, { target: { value: '  ' } })
+    expect(rows()).toHaveLength(4)
+    expect(units()).toEqual([])
 
     fireEvent.change(search, { target: { value: 'Trüffel' } })
-    expect(screen.queryByRole('table')).toBeNull()
+    expect(rows()).toEqual([])
     expect(screen.getByText('Keine Treffer.')).toBeTruthy()
   })
 

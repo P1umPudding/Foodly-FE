@@ -31,8 +31,10 @@ export function quantitiesOf(catalog: readonly Ingredient[]): Quantity[] {
 }
 
 // Case-insensitive over unit and ingredient, so "zucker", "el" and the row as shown ("1 EL Zucker") all find it.
+export const normalizeQuery = (query: string): string => query.trim().toLowerCase().replace(/^1\s+/, '')
+
 export function searchQuantities(rows: Quantity[], query: string): Quantity[] {
-  const q = query.trim().toLowerCase().replace(/^1\s+/, '')
+  const q = normalizeQuery(query)
   if (q === '') return rows
   const qUnit = unitKey(q)
   return rows.filter((e) => {
@@ -46,3 +48,19 @@ export function searchQuantities(rows: Quantity[], query: string): Quantity[] {
 export function formatGrams(grams: number): string {
   return `≈ ${String(Math.round(grams * 10) / 10).replace('.', ',')} g`
 }
+
+// One expandable row per ingredient (#742). By id, not by name: two catalog entries with the same name stay apart.
+// Order of groups and of each group's units as in `rows` (sorted by name in quantitiesOf).
+export type QuantityGroup = { id: number; ingredient: string; quantities: Quantity[] }
+
+export function groupQuantities(rows: readonly Quantity[]): QuantityGroup[] {
+  const groups = new Map<number, QuantityGroup>()
+  for (const row of rows) {
+    const group = groups.get(row.id)
+    if (group) group.quantities.push(row)
+    else groups.set(row.id, { id: row.id, ingredient: row.ingredient, quantities: [row] })
+  }
+  return [...groups.values()]
+}
+
+export const quantityCount = (n: number): string => (n === 1 ? '1 Menge' : `${n} Mengen`)
