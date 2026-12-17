@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseIngredientLine, parseIngredientList } from './ingredientLine'
+import { matchCatalog, parseIngredientLine, parseIngredientList, stripLeadingAmount } from './ingredientLine'
 
 const catalog = [
   { id: 1, name: 'Hackfleisch (Rind)' },
@@ -99,5 +99,34 @@ describe('parseIngredientList', () => {
       [5, ''],
       [4, 'nach Geschmack'],
     ])
+  })
+})
+
+describe('stripLeadingAmount', () => {
+  it('takes list marker, amount and a known unit off the start', () => {
+    expect(stripLeadingAmount('- ca. 2 EL Zucker, fein')).toEqual({ amount: 'ca. 2', unit: 'EL', rest: 'Zucker, fein' })
+    expect(stripLeadingAmount('3 Zwiebeln')).toEqual({ amount: '3', unit: '', rest: 'Zwiebeln' })
+  })
+
+  it('leaves a line without an amount alone, apart from spacing and a list marker', () => {
+    expect(stripLeadingAmount('  •  Salz  und   Pfeffer ')).toEqual({ amount: '', unit: '', rest: 'Salz und Pfeffer' })
+    expect(stripLeadingAmount('EL Zucker')).toEqual({ amount: '', unit: '', rest: 'EL Zucker' })
+    expect(stripLeadingAmount('Knoblauch 2 Zehen')).toEqual({ amount: '', unit: '', rest: 'Knoblauch 2 Zehen' })
+  })
+})
+
+describe('matchCatalog', () => {
+  it('matches name, plural and alias exactly with an empty text', () => {
+    expect(matchCatalog('zwiebeln', catalog)).toEqual({ ingredient: 8, text: '' })
+    expect(matchCatalog('Hähnchenbrust', catalog)).toEqual({ ingredient: 10, text: '' })
+  })
+
+  it('takes the longest prefix and keeps the rest as text', () => {
+    expect(matchCatalog('Tomaten (gehackt) aus der Dose', catalog)).toEqual({ ingredient: 3, text: 'aus der Dose' })
+    expect(matchCatalog('Zwiebel, rot', catalog)).toEqual({ ingredient: 8, text: 'rot' })
+  })
+
+  it('leaves an unknown text as free text', () => {
+    expect(matchCatalog('Tahini', catalog)).toEqual({ ingredient: null, text: 'Tahini' })
   })
 })

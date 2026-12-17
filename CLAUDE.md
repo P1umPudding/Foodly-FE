@@ -149,6 +149,9 @@ There's no server code and no secrets in the repo.
   `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
   `urlState.ts` (`?view&date&plan`, the plan filter in the FE), `grouping.ts` (days → meals), `usePlanEntries.ts`
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
+  `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
+  ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
+  `src/editor/ingredientLine.ts`).
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
