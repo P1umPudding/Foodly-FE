@@ -152,7 +152,8 @@ There's no server code and no secrets in the repo.
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
-  `src/editor/ingredientLine.ts`).
+  `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
+  `displayName` rule, name checks), kept in `localStorage["foodly.admin.catalogDraft.v1"]` and never sent to our server.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
