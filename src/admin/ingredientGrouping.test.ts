@@ -99,6 +99,20 @@ describe('groupIngredientTexts: one text', () => {
     })
     expect(only(text('- Zwiebeln')).hasAmount).toBe(false)
   })
+
+  it('counts a unit without a number as a leftover amount too', () => {
+    expect(only(text('EL Zucker'))).toMatchObject({ core: 'Zucker', hasAmount: true })
+    expect(only(text('Prise Salz'))).toMatchObject({ core: 'Salz', hasAmount: true })
+    expect(only(text('Bund Petersilie, gehackt'))).toMatchObject({
+      core: 'Petersilie',
+      suffix: 'gehackt',
+      hasAmount: true,
+      suggestion: { kind: 'existing', name: 'Petersilie', certain: true },
+    })
+    // Only a whole known unit: „Gouda“ is not „g“, „Dosenmilch“ not „Dose“.
+    expect(only(text('Gouda')).hasAmount).toBe(false)
+    expect(only(text('Dosenmilch')).hasAmount).toBe(false)
+  })
 })
 
 describe('groupIngredientTexts: groups', () => {

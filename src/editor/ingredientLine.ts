@@ -44,14 +44,21 @@ export function stripLeadingAmount(line: string): { amount: string; unit: string
     const { amountPrefix, amount: number } = splitAmount(head[0])
     amount = joinAmount(amountPrefix, number)
     rest = rest.slice(head[0].length)
-    const token = UNIT.exec(rest)
-    const known = token && UNITS.find((u) => u.toLowerCase() === token[1].toLowerCase())
-    if (token && known) {
-      unit = known
-      rest = rest.slice(token[0].length)
+    const known = leadingUnit(rest)
+    if (known) {
+      unit = known.unit
+      rest = known.rest
     }
   }
   return { amount, unit, rest: collapse(rest).replace(/^[\s,.]+/, '') }
+}
+
+// A known unit at the start of `text` („EL Zucker“ → „EL“, „Zucker“), or null. The parser only looks for one after a
+// number; the admin's free-text grouping (#701) also asks without one, since a unit there would be lost on linking.
+export function leadingUnit(text: string): { unit: string; rest: string } | null {
+  const token = UNIT.exec(text)
+  const known = token && UNITS.find((u) => u.toLowerCase() === token[1].toLowerCase())
+  return token && known ? { unit: known, rest: text.slice(token[0].length) } : null
 }
 
 export function parseIngredientLine(line: string, catalog: readonly CatalogEntry[]): ParsedIngredient {

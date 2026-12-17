@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { matchCatalog, parseIngredientLine, parseIngredientList, stripLeadingAmount } from './ingredientLine'
+import {
+  leadingUnit,
+  matchCatalog,
+  parseIngredientLine,
+  parseIngredientList,
+  stripLeadingAmount,
+} from './ingredientLine'
 
 const catalog = [
   { id: 1, name: 'Hackfleisch (Rind)' },
@@ -128,5 +134,14 @@ describe('matchCatalog', () => {
 
   it('leaves an unknown text as free text', () => {
     expect(matchCatalog('Tahini', catalog)).toEqual({ ingredient: null, text: 'Tahini' })
+  })
+})
+
+describe('leadingUnit', () => {
+  it('finds a whole known unit at the start, in its catalog spelling', () => {
+    expect(leadingUnit('el Zucker')).toEqual({ unit: 'EL', rest: ' Zucker' })
+    expect(leadingUnit('Prise. Salz')).toEqual({ unit: 'Prise', rest: ' Salz' })
+    expect(leadingUnit('Gouda')).toBeNull()
+    expect(leadingUnit('Zucker')).toBeNull()
   })
 })

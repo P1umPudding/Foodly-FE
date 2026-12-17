@@ -1,7 +1,7 @@
 // The admin's free-text analysis (#529, spec docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md,
 // „Gruppierung“): free-text ingredient lines → groups of similar spellings, each with a catalog suggestion.
 // Pure and deterministic: the same texts in any order give the same groups.
-import { matchCatalog, stripLeadingAmount } from '../editor/ingredientLine'
+import { leadingUnit, matchCatalog, stripLeadingAmount } from '../editor/ingredientLine'
 import { catalogForms } from '../glossary/plural'
 import type { AdminIngredientText, Ingredient, IngredientId } from '../api/protocol'
 
@@ -16,7 +16,7 @@ export type IngredientGroupMember = {
   core: string
   // what was cut off (after a comma, in brackets, preparation words, the rest after a catalog prefix), or null
   suffix: string | null
-  // the text starts with an amount: suggested, but never linked automatically (spec, „Mengenresten“)
+  // the text starts with a number or a unit: suggested, but never linked automatically (spec, „Mengenresten“)
   hasAmount: boolean
 }
 
@@ -224,8 +224,10 @@ export function groupIngredientTexts(
 ): IngredientGroup[] {
   const sorted = [...texts].sort((a, b) => byText(a.key, b.key))
   const parsed = sorted.map((t) => {
-    const { amount, rest } = stripLeadingAmount(t.text)
-    const p = parse(rest, catalog)
+    const stripped = stripLeadingAmount(t.text)
+    // A unit without a number („EL Zucker“, „Prise Salz“) counts as well: linking would lose it (#701, Clarifications).
+    const unitOnly = stripped.amount === '' ? leadingUnit(stripped.rest) : null
+    const p = parse(unitOnly ? unitOnly.rest : stripped.rest, catalog)
     const member: IngredientGroupMember = {
       key: t.key,
       text: t.text,
@@ -233,7 +235,7 @@ export function groupIngredientTexts(
       recipes: t.recipes,
       core: p.core,
       suffix: p.suffix,
-      hasAmount: amount !== '',
+      hasAmount: stripped.amount !== '' || unitOnly !== null,
     }
     return { member, match: p.match, coreKey: p.core.toLowerCase(), units: t.units }
   })
