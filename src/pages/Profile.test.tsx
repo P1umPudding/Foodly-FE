@@ -9,7 +9,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null }),
 }))
 
-type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'mealPlan'>
+type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'mealPlan' | 'admin'>
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
@@ -41,7 +41,12 @@ describe('Profile', () => {
   it('shows the recipe and group counts and sends no other request', async () => {
     const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter(
       (k): k is RequestMethod =>
-        k !== 'auth' && k !== 'offline' && k !== 'mealPlan' && k !== 'countMyRecipes' && k !== 'listGroups',
+        k !== 'auth' &&
+        k !== 'offline' &&
+        k !== 'mealPlan' &&
+        k !== 'admin' &&
+        k !== 'countMyRecipes' &&
+        k !== 'listGroups',
     )
     const group = (id: number) => ({ id, name: `G${id}`, owner: 1, members: [] })
     const groups = vi.spyOn(foodly, 'listGroups').mockResolvedValue([group(1), group(2)])
@@ -52,6 +57,7 @@ describe('Profile', () => {
       vi.spyOn(foodly.auth, 'signUp'),
       vi.spyOn(foodly.auth, 'signOut'),
       ...(['list', 'create', 'update', 'remove', 'copy'] as const).map((k) => vi.spyOn(foodly.mealPlan, k)),
+      ...(Object.keys(foodly.admin) as (keyof typeof foodly.admin)[]).map((k) => vi.spyOn(foodly.admin, k)),
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected')),
     ]
     const count = vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(12)
