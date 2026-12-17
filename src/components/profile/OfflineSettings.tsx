@@ -455,7 +455,6 @@ function LimitField({
             MB
           </span>
         </span>
-        <span className="text-muted-foreground tabular-nums">{formatMb(value)}</span>
       </div>
       {children}
       {/* Always mounted so the live region announces; empty:-mt-2 takes back the gap while there is no hint. */}
