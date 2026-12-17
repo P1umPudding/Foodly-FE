@@ -7,14 +7,33 @@ import { TAG_TOKEN } from '../lib/tagTokens'
 import type { Ingredient, IngredientId, Nutrition, NutritionPer100g, Recipe } from '../api/protocol'
 
 export type NutrientKey = keyof Nutrition
-export const NUTRIENT_KEYS: NutrientKey[] = ['kcal', 'fat', 'carbs', 'protein', 'sugar', 'fiber', 'salt']
+export const NUTRIENT_KEYS: NutrientKey[] = [
+  'kcal',
+  'fat',
+  'saturatedFat',
+  'carbs',
+  'protein',
+  'sugar',
+  'fiber',
+  'salt',
+]
 // The table's rows in the order of the EU label. A „davon“ row follows its parent and is indented (NUTRIENT_PARENT);
-// a further sub-nutrient (e.g. saturated fat) needs only a key, an entry here and one in the map.
-export const NUTRIENT_ORDER: NutrientKey[] = ['kcal', 'fat', 'carbs', 'sugar', 'fiber', 'protein', 'salt']
-export const NUTRIENT_PARENT: Partial<Record<NutrientKey, NutrientKey>> = { sugar: 'carbs' }
+// a further sub-nutrient needs only a key, an entry here and one in the map.
+export const NUTRIENT_ORDER: NutrientKey[] = [
+  'kcal',
+  'fat',
+  'saturatedFat',
+  'carbs',
+  'sugar',
+  'fiber',
+  'protein',
+  'salt',
+]
+export const NUTRIENT_PARENT: Partial<Record<NutrientKey, NutrientKey>> = { saturatedFat: 'fat', sugar: 'carbs' }
 export const NUTRIENT_LABELS: Record<NutrientKey, string> = {
   kcal: 'Energie',
   fat: 'Fett',
+  saturatedFat: 'davon gesättigte Fettsäuren',
   carbs: 'Kohlenhydrate',
   protein: 'Eiweiß',
   sugar: 'davon Zucker',
@@ -26,7 +45,7 @@ const REQUIRED: NutrientKey[] = ['kcal', 'fat', 'carbs', 'protein']
 export type Totals = Record<NutrientKey, number>
 
 function zero(): Totals {
-  return { kcal: 0, fat: 0, carbs: 0, protein: 0, sugar: 0, fiber: 0, salt: 0 }
+  return { kcal: 0, fat: 0, saturatedFat: 0, carbs: 0, protein: 0, sugar: 0, fiber: 0, salt: 0 }
 }
 
 function scale(values: Partial<Totals>, factor: number): Partial<Totals> {
@@ -147,6 +166,7 @@ export function formatNutrient(key: NutrientKey, value: number): string {
 
 const SHORT_LABELS: Record<Exclude<NutrientKey, 'kcal'>, string> = {
   fat: 'Fett',
+  saturatedFat: 'ges.',
   carbs: 'Kohlenhydrate',
   protein: 'Eiweiß',
   sugar: 'Zucker',
@@ -158,6 +178,8 @@ const SHORT_LABELS: Record<Exclude<NutrientKey, 'kcal'>, string> = {
 // left out, never shown as 0; the optional ones only above 0, as in the recipe's table. Null when nothing is known.
 export function nutrientLine(per100g: NutritionPer100g, grams = 100): string | null {
   const parts = NUTRIENT_KEYS.flatMap((key) => {
+    // The saturated part is told with its fat: "12 g Fett (davon 5 g ges.)".
+    if (key === 'saturatedFat') return []
     // `== null`: a catalog cached offline before a nutrient existed lacks the field.
     const per100 = per100g[key]
     if (per100 == null) return []
@@ -165,7 +187,11 @@ export function nutrientLine(per100g: NutritionPer100g, grams = 100): string | n
     // Rounded, not raw: "0,006 g Zucker" would read "0 g Zucker".
     if (!REQUIRED.includes(key) && formatNutrient(key, value) === formatNutrient(key, 0)) return []
     const shown = formatNutrient(key, value)
-    return [key === 'kcal' ? shown : `${shown} ${SHORT_LABELS[key]}`]
+    if (key === 'kcal') return [shown]
+    const saturated = key === 'fat' ? per100g.saturatedFat : null
+    const saturatedShown = saturated == null ? null : formatNutrient('saturatedFat', (saturated * grams) / 100)
+    const of = saturatedShown !== null && saturatedShown !== formatNutrient('saturatedFat', 0)
+    return [`${shown} ${SHORT_LABELS[key]}${of ? ` (davon ${saturatedShown} ${SHORT_LABELS.saturatedFat})` : ''}`]
   })
   return parts.length > 0 ? parts.join(' · ') : null
 }

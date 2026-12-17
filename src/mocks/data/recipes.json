@@ -735,6 +735,7 @@
     "nutrition": {
       "kcal": 310,
       "fat": 22,
+      "saturatedFat": 6.6,
       "carbs": 24,
       "protein": 5,
       "sugar": 9,

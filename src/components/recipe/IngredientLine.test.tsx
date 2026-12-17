@@ -13,7 +13,16 @@ vi.mock('../../catalog/CatalogProvider', async () => {
     11: ingredient(11, 'Sahne', {
       densityGPerMl: 1,
       aliases: ['Schlagsahne', 'Rahm', 'Schlagrahm', 'süße Sahne', 'Obers'],
-      nutritionPer100g: { kcal: 300, fat: 30, carbs: 3, sugar: 3, protein: 2.5, fiber: null, salt: 0.1 },
+      nutritionPer100g: {
+        kcal: 300,
+        fat: 30,
+        saturatedFat: 20,
+        carbs: 3,
+        sugar: 3,
+        protein: 2.5,
+        fiber: null,
+        salt: 0.1,
+      },
     }),
   }
   return { useIngredients: () => ({ byId }) }
@@ -195,11 +204,13 @@ describe('IngredientLine — quantity popover (#514)', () => {
     renderQuantity({ ...sahne, amount: '200', unit: 'g' })
     const { popover } = await open(/^200 g/)
     expect(
-      within(popover).getByText('600 kcal · 60 g Fett · 6 g Kohlenhydrate · 5 g Eiweiß · 6 g Zucker · 0,2 g Salz'),
+      within(popover).getByText(
+        '600 kcal · 60 g Fett (davon 40 g ges.) · 6 g Kohlenhydrate · 5 g Eiweiß · 6 g Zucker · 0,2 g Salz',
+      ),
     ).toBeTruthy()
     expect(
       within(popover).getByText(
-        'pro 100 g: 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 2,5 g Eiweiß · 3 g Zucker · 0,1 g Salz',
+        'pro 100 g: 300 kcal · 30 g Fett (davon 20 g ges.) · 3 g Kohlenhydrate · 2,5 g Eiweiß · 3 g Zucker · 0,1 g Salz',
       ),
     ).toBeTruthy()
   })
@@ -214,7 +225,7 @@ describe('IngredientLine — quantity popover (#514)', () => {
   it('doubles the nutrients with the portions', async () => {
     renderQuantity({ ...sahne, amount: '100', unit: 'g' }, { factor: 2 })
     const { popover } = await open(/^200 g/)
-    expect(within(popover).getByText(/^600 kcal · 60 g Fett/)).toBeTruthy()
+    expect(within(popover).getByText(/^600 kcal · 60 g Fett \(davon 40 g ges\.\)/)).toBeTruthy()
   })
 
   it('shows only "pro 100 g" when the grams are unknown', async () => {

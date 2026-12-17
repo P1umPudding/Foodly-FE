@@ -225,12 +225,14 @@ function readNutrition(value: unknown): Nutrition | null {
   const protein = num('proteinContent')
   if (kcal === null || fat === null || carbs === null || protein === null) return null
   const nutrition: Nutrition = { kcal, fat, carbs, protein }
+  const saturatedFat = num('saturatedFatContent')
   const sugar = num('sugarContent')
   const fiber = num('fiberContent')
   // Salt is about 2.5 × sodium. Sodium is usually in mg on German pages ("400 mg"), salt in g.
   const sodium = num('sodiumContent')
   const sodiumGrams = sodium !== null && /mg/i.test(plainText(value.sodiumContent)) ? sodium / 1000 : sodium
   const salt = num('saltContent') ?? (sodiumGrams === null ? null : Math.round(sodiumGrams * 2.5 * 10) / 10)
+  if (saturatedFat !== null) nutrition.saturatedFat = saturatedFat
   if (sugar !== null) nutrition.sugar = sugar
   if (fiber !== null) nutrition.fiber = fiber
   if (salt !== null) nutrition.salt = salt
