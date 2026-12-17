@@ -359,3 +359,39 @@ describe('Register', () => {
     expect(link).not.toContain('py-[11px]')
   })
 })
+
+describe('Register and the Datenschutz page (#623)', () => {
+  it('says the Datenschutzhinweise apply, with a link, and asks for no consent', () => {
+    renderAuthRoutes('/register', { register: <Register /> })
+    const link = screen.getByRole('link', { name: 'Datenschutzhinweise' })
+    expect(link.getAttribute('href')).toBe('/datenschutz')
+    expect(link.closest('p')?.textContent).toBe('Mit der Registrierung gelten die Datenschutzhinweise.')
+    // Below the button, inside the form.
+    expect(screen.getByRole('button', { name: 'Konto anlegen' }).nextElementSibling).toBe(link.closest('p'))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('keeps name and e-mail for the way to the Datenschutz page and back, once, never the password', () => {
+    const { unmount } = renderAuthRoutes('/register', { register: <Register /> })
+    fill('Kim', 'kim@example.com', 'password123')
+    fireEvent.click(screen.getByRole('link', { name: 'Datenschutzhinweise' }))
+    expect(sessionStorage.getItem('foodly.register.draft')).not.toContain('password123')
+    unmount()
+    const back = renderAuthRoutes('/register', { register: <Register /> })
+    expect(field('Name').value).toBe('Kim')
+    expect(field('E-Mail').value).toBe('kim@example.com')
+    expect(field('Passwort').value).toBe('')
+    // Taken: a later visit in this tab starts empty.
+    expect(sessionStorage.getItem('foodly.register.draft')).toBeNull()
+    back.unmount()
+    renderAuthRoutes('/register', { register: <Register /> })
+    expect(field('Name').value).toBe('')
+  })
+
+  it('stores nothing when the page is left another way', () => {
+    const { unmount } = renderAuthRoutes('/register', { register: <Register /> })
+    fill('Kim', 'kim@example.com', 'password123')
+    unmount()
+    expect(sessionStorage.getItem('foodly.register.draft')).toBeNull()
+  })
+})

@@ -90,7 +90,7 @@ export function QuantityPopover({
         {per100 && (
           <div>
             <p className="text-xs font-medium text-muted-foreground">
-              {forAmount ? `Nährwerte für ${label}` : 'Nährwerte'}
+              {forAmount ? `Nährwerte für ${label} (geschätzt)` : 'Nährwerte (geschätzt)'}
             </p>
             {forAmount && <p className="tabular-nums">{forAmount}</p>}
             <p className="text-xs text-muted-foreground tabular-nums">pro 100 g: {per100}</p>

@@ -115,5 +115,7 @@ describe('sendableNutrition', () => {
     expect(sendableNutrition({ kcal: NaN, fat: 0, carbs: 0, protein: 0 })).toBe(false)
     expect(sendableNutrition({ kcal: -1, fat: 0, carbs: 0, protein: 0 })).toBe(false)
     expect(sendableNutrition({ kcal: 1, fat: 0, carbs: 0, protein: 0, sugar: Infinity })).toBe(false)
+    expect(sendableNutrition({ kcal: 1, fat: 0, carbs: 0, protein: 0, saturatedFat: -1 })).toBe(false)
+    expect(sendableNutrition({ kcal: 1, fat: 1, carbs: 0, protein: 0, saturatedFat: 0.5 })).toBe(true)
   })
 })

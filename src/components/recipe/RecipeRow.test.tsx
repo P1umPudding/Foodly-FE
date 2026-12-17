@@ -6,6 +6,12 @@ import type { Recipe, Tag, UserCategory } from '../../api/protocol'
 import { ref } from '../../test/images'
 
 const tags = vi.hoisted(() => ({ byId: {} as Record<string, Tag> }))
+// Tag icons: a URL per tag, or undefined (still loading) / null (failed) to test those states.
+const icons = vi.hoisted(() => ({ state: {} as Record<string, string | null | undefined> }))
+vi.mock('../../hooks/useTagIcon', () => ({
+  useTagIcon: (tag: Tag) => icons.state[tag.id] ?? null,
+  useTagIconState: (tag: Tag) => icons.state[tag.id],
+}))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useTags: () => tags,
@@ -121,29 +127,12 @@ describe('category dots and tags', () => {
     expect(screen.queryByTestId('category-dot')).toBeNull()
   })
 
-  it.each([false, true])('compact=%s hides tags below 1024 px (phones included)', (compact) => {
-    const { container } = renderRow({ ...base, tags: ['vegan'] }, { compact })
-    expect(container.querySelector('.max-lg\\:hidden')).toBeTruthy()
-  })
-
-  it.each([false, true])('compact=%s shows at most two tags as chips', (compact) => {
-    renderRow({ ...base, tags: ['Vegan', 'Scharf', 'Schnell'] }, { compact })
-    expect(screen.getByText('Vegan').parentElement!.className).toContain('bg-tag')
-    expect(screen.getByText('Scharf').parentElement!.className).toContain('bg-tag')
-    expect(screen.queryByText('Schnell')).toBeNull()
-  })
-
   // #219: 40 px on touch, the mouse height stays (jsdom applies no CSS, so check the tokens).
   it('compact row is 34 px with a mouse and at least 40 px on touch', () => {
     renderRow(base, { compact: true })
     const classes = screen.getByRole('link').className.split(/\s+/)
     expect(classes).toEqual(expect.arrayContaining(['min-h-[34px]', 'touch:min-h-10']))
     expect(classes).not.toContain('min-h-10')
-  })
-
-  it('no tags → no empty tag wrapper', () => {
-    const { container } = renderRow(base, { compact: true })
-    expect(container.querySelector('.max-lg\\:hidden')).toBeNull()
   })
 })
 
@@ -221,5 +210,116 @@ describe('flat row with one meta line (mockup V3)', () => {
     const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(follows(tag, access)).toBe(true)
     expect(follows(access, dot)).toBe(true)
+  })
+})
+
+describe('RecipeRow · tags in lists (#686)', () => {
+  const symbol = (id: string): Tag => ({ id, svg: id.toLowerCase() })
+  const text = (id: string): Tag => ({ id, svg: null })
+  beforeEach(() => {
+    tags.byId = Object.fromEntries(
+      [
+        symbol('Vegan'),
+        symbol('Schnell'),
+        symbol('Dessert'),
+        symbol('Scharf'),
+        text('Hauptgericht'),
+        text('Salat'),
+      ].map((t) => [t.id, t]),
+    )
+    icons.state = { Vegan: '/vegan.svg', Schnell: '/schnell.svg', Dessert: '/dessert.svg', Scharf: '/scharf.svg' }
+  })
+  afterEach(() => {
+    tags.byId = {}
+    icons.state = {}
+  })
+  const row = () => screen.getByTestId('recipe-tags-row')
+  const group = () => screen.getByTestId('recipe-tags')
+
+  it('detailed: a line of its own with every tag in order, symbols without visible text', () => {
+    renderRow({ ...base, tags: ['Hauptgericht', 'Vegan', 'Salat', 'Schnell'] })
+    const chips = Array.from(row().children) as HTMLElement[]
+    expect(chips.map((c) => c.getAttribute('aria-label') ?? c.textContent)).toEqual([
+      'Hauptgericht',
+      'Vegan',
+      'Salat',
+      'Schnell',
+    ])
+    const vegan = chips[1]
+    expect(vegan.getAttribute('role')).toBe('img')
+    expect(vegan.textContent).toBe('')
+    expect(vegan.querySelector('img')?.getAttribute('src')).toBe('/vegan.svg')
+    expect(vegan.className).toEqual(expect.stringContaining('h-[18px]'))
+    expect(row().className).toContain('lg:hidden')
+    expect(row().className).toContain('flex-nowrap')
+  })
+
+  it('detailed: no tag line without tags', () => {
+    renderRow(base)
+    expect(screen.queryByTestId('recipe-tags-row')).toBeNull()
+    expect(screen.queryByTestId('recipe-tags')).toBeNull()
+  })
+
+  it('detailed: fades the line out only when it overflows', () => {
+    const widths = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(300)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    renderRow({ ...base, tags: ['Hauptgericht', 'Salat'] })
+    expect(row().className).toContain('mask-image')
+    cleanup()
+    widths.mockReturnValue(200)
+    renderRow({ ...base, tags: ['Hauptgericht', 'Salat'] })
+    expect(row().className).not.toContain('mask-image')
+  })
+
+  it('detailed from 1024 px: the picked tags on the right, no tag line', () => {
+    renderRow({ ...base, tags: ['Vegan', 'Schnell', 'Dessert', 'Scharf', 'Salat'] })
+    expect(group().className).toContain('max-lg:hidden')
+    expect(Array.from(group().querySelectorAll('[role="img"]')).map((e) => e.getAttribute('aria-label'))).toEqual([
+      'Vegan',
+      'Schnell',
+    ])
+    expect(screen.getAllByText('3 weitere Tags')).toHaveLength(1)
+  })
+
+  it('compact: symbols and „+n“, or the first text tag and „+n“; nothing without tags', () => {
+    renderRow({ ...base, tags: ['Salat', 'Vegan', 'Schnell', 'Dessert'] }, { compact: true })
+    expect(Array.from(group().querySelectorAll('[role="img"]')).map((e) => e.getAttribute('aria-label'))).toEqual([
+      'Vegan',
+      'Schnell',
+      'Dessert',
+    ])
+    expect(screen.getByText('1 weitere Tags').parentElement!.textContent).toBe('+11 weitere Tags')
+    expect(screen.queryByTestId('recipe-tags-row')).toBeNull()
+    cleanup()
+
+    renderRow({ ...base, tags: ['Hauptgericht', 'Salat'] }, { compact: true })
+    expect(group().textContent).toBe('Hauptgericht+11 weitere Tags')
+    expect(screen.getByTestId('list-tag-text').parentElement!.className).toContain('max-w-16')
+    cleanup()
+
+    renderRow(base, { compact: true })
+    expect(screen.queryByTestId('recipe-tags')).toBeNull()
+  })
+
+  it('a symbol still loading keeps its empty square; a failed one shows its name', () => {
+    icons.state = { Vegan: undefined, Schnell: null }
+    renderRow({ ...base, tags: ['Vegan', 'Schnell'] })
+    const [loading, failed] = Array.from(row().children) as HTMLElement[]
+    expect(loading.getAttribute('aria-label')).toBe('Vegan')
+    expect(loading.className).toContain('w-[18px]')
+    expect(loading.querySelector('img')).toBeNull()
+    expect(failed.textContent).toBe('Schnell')
+    expect(failed.getAttribute('data-testid')).toBe('list-tag-text')
+  })
+
+  it('the compact name keeps a minimum width and the text chip gives way first', () => {
+    renderRow({ ...base, tags: ['Hauptgericht'] }, { compact: true })
+    const name = screen.getByText('Shared Dish').closest('.min-w-\\[5\\.5rem\\]') as HTMLElement
+    expect(name.parentElement).toBe(screen.getByRole('link'))
+    // The chips are items of the row itself, so only the text chip outweighs the name when shrinking.
+    const textChip = screen.getByTestId('list-tag-text').parentElement!
+    expect(textChip.className).toContain('shrink-[10000]')
+    expect(textChip.className).toContain('min-w-7')
+    expect(screen.getByTestId('recipe-tags').className).toContain('contents')
   })
 })

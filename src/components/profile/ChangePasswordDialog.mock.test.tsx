@@ -1,4 +1,4 @@
-// „Passwort ändern“ (#579) in mock mode: the profile row, the dialog's checks and the mock's 403 for „falsch“.
+// „Passwort ändern“ (#579, #685) in mock mode: the row in the edit dialog, the dialog's checks and the mock's 403 for „falsch“.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -59,7 +59,10 @@ const description = (element: HTMLElement) =>
     .join(' ')
 
 async function openDialog() {
-  fireEvent.click(screen.getByRole('button', { name: 'Passwort ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+  await screen.findByRole('dialog', { name: 'Profil bearbeiten' })
+  fireEvent.click(screen.getByRole('button', { name: 'Passwort ändern…' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Profil bearbeiten' })).toBeNull())
   const dialog = within(await screen.findByRole('dialog', { name: 'Passwort ändern' }))
   return {
     dialog,
@@ -161,15 +164,24 @@ it(
 )
 
 it(
-  'is not available offline',
+  'has no Passwort ändern row in the account card any more (#685)',
   async () => {
-    network.offline = true
     await renderPage()
-    const row = screen.getByRole('button', { name: 'Passwort ändern' })
-    expect(row.getAttribute('aria-disabled')).toBe('true')
-    expect(description(row)).toBe('Passwort ändern ist offline nicht möglich.')
-    fireEvent.click(row)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Passwort ändern' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Passwort ändern…' })).toBeNull()
+  },
+  SLOW,
+)
+
+it(
+  'closes the edit dialog on the way, and the focus returns to „Bearbeiten“ when the password dialog closes (#685)',
+  async () => {
+    await renderPage()
+    const { dialog } = await openDialog()
+    expect(screen.queryByRole('dialog', { name: 'Profil bearbeiten' })).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Bearbeiten' })))
   },
   SLOW,
 )

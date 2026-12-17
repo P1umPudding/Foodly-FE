@@ -4,7 +4,7 @@ import { Clock } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TagText } from '../TagText'
 import { plainTagText } from '../../lib/tagTokens'
-import { TagChips } from './TagChips'
+import { ListTagGroup, ListTagRow } from './ListTags'
 import { RatingMeta } from './Stars'
 import { RoleCollabIndicator } from './RoleCollabIndicator'
 import { CategoryDots } from './CategoryDots'
@@ -68,20 +68,19 @@ export function RecipeRow({
   const ownerName = recipe.owner !== me ? owner?.name : undefined
   const indicator = <RoleCollabIndicator recipe={recipe} />
   const dots = <CategoryDots categories={categories} />
-  // Tags only from 1024 px: two unshrinkable chips (up to ~330 px) would squeeze the name to a few letters on
-  // narrow tablets/windows, and phones hide them anyway (mockup). No wrapper without tags, so no empty flex gap.
-  const tags = recipe.tags.length > 0 && (
-    <div className="shrink-0 max-lg:hidden">
-      <TagChips tags={recipe.tags} max={2} align="end" nowrap />
-    </div>
-  )
+  // Tags in lists (Kolja, 16.12.2026, #686, replaces the designer review's „always the name“ for lists): symbols
+  // instead of names, small chips, on every width. The detailed row shows all of them on a line of their own below
+  // 1024 px and the picked ones on the right from there; the compact row shows the picked ones on every width.
 
   // Compact: one line — name · rating · time, then tags → access → dots pinned right. The name gives up width
   // first (it keeps a tooltip only when actually clipped); the time never truncates. 34 px tall, 40 on touch.
   if (compact) {
     return (
       <Link to={`/recipes/${recipe.id}`} className={`${ROW} min-h-[34px] gap-3 px-3 py-1.5 touch:min-h-10`}>
-        <CompactName name={recipe.name} />
+        {/* The name gives way after the text chip (ListTags.tsx) and keeps at least 5.5rem. */}
+        <span className="flex min-w-[5.5rem] shrink">
+          <CompactName name={recipe.name} />
+        </span>
         {rating !== null && (
           <span className="text-sm text-muted-foreground">
             <RatingMeta value={rating} />
@@ -95,11 +94,11 @@ export function RecipeRow({
             {time}
           </span>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-3">
-          {tags}
-          {indicator}
-          {dots}
-        </span>
+        {/* Pushes the rest to the right edge; -ml-3 takes back its own gap. */}
+        <span aria-hidden className="-ml-3 flex-1" />
+        <ListTagGroup tags={recipe.tags} spread />
+        {indicator}
+        {dots}
       </Link>
     )
   }
@@ -129,9 +128,10 @@ export function RecipeRow({
           {rating !== null && <RatingMeta value={rating} />}
           {ownerName && <span className="min-w-0 truncate">von {ownerName}</span>}
         </div>
+        <ListTagRow tags={recipe.tags} className="lg:hidden" />
       </div>
 
-      {tags}
+      <ListTagGroup tags={recipe.tags} className="max-lg:hidden" />
       {indicator}
       {dots}
     </Link>

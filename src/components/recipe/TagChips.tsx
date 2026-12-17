@@ -2,9 +2,8 @@ import { useTags } from '../../catalog/CatalogProvider'
 import { TagChip } from './TagChip'
 import type { TagId } from '../../api/protocol'
 
-// recipe.tags are bare ids (= names). Every tag reads as a chip with its name (designer review 13.11.: the earlier
-// icon-or-name rule hid names behind icons). `max` caps the list rows at the mockup's two narrower chips.
-// `nowrap`: list rows keep their chips on one line.
+// recipe.tags are bare ids (= names). On the recipe page every tag reads as a chip with its name (designer review
+// 13.11.). The lists show symbols instead since Kolja's decision of 16.12.2026 (#686, ListTags.tsx).
 export function TagChips({
   tags,
   max,

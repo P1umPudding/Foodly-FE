@@ -1,10 +1,43 @@
-// The planner's loading state in the shape of the week: the 7 × 3 grid on the desktop, the list of days on the phone.
-// Also the route's fallback while the page's chunk loads.
+// The planner's loading state in the shape of the view: the week's 7 × 3 grid on the desktop and its list of days on
+// the phone, or the month's grid. Also the route's fallback while the page's chunk loads (the week).
+import { cn } from '@postxl/ui-components'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
+import type { PlannerView } from '../../planner/urlState'
 import { Skeleton } from '../Skeleton'
 
-export function PlannerSkeleton() {
+// `days`: the month grid's 35 or 42 days, so the layout doesn't jump when the entries arrive.
+export function PlannerSkeleton({ view = 'week', days = 35 }: { view?: PlannerView; days?: number }) {
   const desktop = useIsDesktop()
+  if (view === 'month') {
+    return (
+      <div
+        data-testid="planner-skeleton"
+        className={cn('grid grid-cols-7', desktop ? 'border-t border-l border-divider' : 'gap-y-1')}
+      >
+        {WEEKDAYS_FROM_MONDAY.map((weekday) => (
+          <div
+            key={weekday}
+            aria-hidden
+            className={cn(
+              'py-1 text-center text-xs text-muted-foreground',
+              desktop && 'border-r border-b border-divider px-2 text-left',
+            )}
+          >
+            {weekday}
+          </div>
+        ))}
+        {Array.from({ length: days }, (_, i) => (
+          <div
+            key={i}
+            className={desktop ? 'min-h-24 border-r border-b border-divider p-2' : 'flex h-12 justify-center'}
+          >
+            <Skeleton className={desktop ? 'h-4 w-5' : 'mt-2 h-4 w-5'} />
+          </div>
+        ))}
+      </div>
+    )
+  }
   if (desktop) {
     return (
       <div

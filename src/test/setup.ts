@@ -1,3 +1,4 @@
+import { afterAll, vi } from 'vitest'
 import { resetFailedImages } from '../components/recipe/failedImages'
 import { resetCheckedIngredients } from '../cook/checkedIngredients'
 import { createMediaQueryList } from './viewport'
@@ -54,3 +55,8 @@ afterEach(() => resetFailedImages())
 
 // The ticked-ingredients store lives at module level too; each test starts without ticks.
 afterEach(() => resetCheckedIngredients())
+
+// vmThreads runs several test files one after another in the same worker, and they share its process.env. A file that
+// pins the mode with vi.stubEnv('VITE_MOCK', …) and doesn't unstub it would load the next file's src/api in that mode
+// (#682: REST tests got mock image URLs, sign-out tests the always-signed-in mock session). Reset at every file's end.
+afterAll(() => vi.unstubAllEnvs())

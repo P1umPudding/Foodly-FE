@@ -1,17 +1,33 @@
 // The desktop week (spec, designer 16.12.): 7 days × 3 meals. A cell shows two entries; from three on, „+n weitere“
-// opens the cell to all of them.
+// opens the cell to all of them. „+“ plans into the cell (#667): shown on hover or keyboard focus, always on touch;
+// so is each entry's „⋯“ (#668).
 import { useEffect, useRef, useState } from 'react'
 import { Button, cn } from '@postxl/ui-components'
-import type { Group } from '../../api/protocol'
+import { Plus } from 'lucide-react'
+import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
 import { MEAL_LABELS, type PlanDay } from '../../planner/grouping'
 import { MEALS } from '../../api/mealPlan'
 import { FOCUS_RING } from '../focusRing'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
+import { TriggerButton } from '../TriggerButton'
 import { PlannerEntry } from './PlannerEntry'
 
 const VISIBLE = 2
 
-export function WeekGrid({ days, today, groups }: { days: PlanDay[]; today: string; groups: Group[] }) {
+export function WeekGrid({
+  days,
+  today,
+  groups,
+  onAdd,
+  onEdit,
+}: {
+  days: PlanDay[]
+  today: string
+  groups: Group[]
+  onAdd: (date: Date, meal: Meal) => void
+  onEdit: (entry: MealPlanEntry) => void
+}) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   // „+n weitere“ disappears once its cell is open; focus moves to the cell instead of falling back to the page.
   const cells = useRef(new Map<string, HTMLDivElement>())
@@ -61,10 +77,16 @@ export function WeekGrid({ days, today, groups }: { days: PlanDay[]; today: stri
                 role="group"
                 tabIndex={expanded ? -1 : undefined}
                 aria-label={`${formatDayLabel(day.date)}, ${MEAL_LABELS[meal]}`}
-                className={`flex min-h-16 min-w-0 flex-col gap-1 border-r border-b border-divider p-1.5 focus-visible:ring-ring/50 ${FOCUS_RING}`}
+                className={`group/cell flex min-h-16 min-w-0 flex-col gap-1 border-r border-b border-divider p-1.5 focus-visible:ring-ring/50 ${FOCUS_RING}`}
               >
                 {shown.map((e) => (
-                  <PlannerEntry key={e.id} entry={e} groupName={groupName(e.groupId)} variant="cell" />
+                  <PlannerEntry
+                    key={e.id}
+                    entry={e}
+                    groupName={groupName(e.groupId)}
+                    variant="cell"
+                    onEdit={() => onEdit(e)}
+                  />
                 ))}
                 {hidden > 0 && (
                   <Button
@@ -79,11 +101,34 @@ export function WeekGrid({ days, today, groups }: { days: PlanDay[]; today: stri
                     +{hidden} weitere
                   </Button>
                 )}
+                <AddButton
+                  label={`${formatDayLabel(day.date)}, ${MEAL_LABELS[meal]}: einplanen`}
+                  onClick={() => onAdd(day.date, meal)}
+                />
               </div>
             )
           })}
         </div>
       ))}
     </div>
+  )
+}
+
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <TriggerButton
+          variant="ghost"
+          size="iconXs"
+          aria-label={label}
+          onClick={onClick}
+          className="mt-auto self-end text-muted-foreground opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 touch:size-10 touch:opacity-100"
+        >
+          <Plus aria-hidden className="size-4" />
+        </TriggerButton>
+      </TooltipTrigger>
+      <TooltipContent>Einplanen</TooltipContent>
+    </Tooltip>
   )
 }

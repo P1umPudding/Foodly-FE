@@ -3,15 +3,17 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Input, TooltipProvider } from '@postxl/ui-components'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KeyboardBar } from './KeyboardBar'
 import { TagTextField } from './TagTextField'
-import { setOffsets } from './tagFieldDom'
+import { getOffsets, setOffsets } from './tagFieldDom'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
 import { fieldText } from '../../test/tagField'
+import { useTagInsertTarget } from '../../editor/tagInsertTarget'
 import type { Tag } from '../../api/protocol'
 
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
+afterAll(() => vi.unstubAllEnvs())
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => {
     const list: Tag[] = [
@@ -124,6 +126,59 @@ describe('KeyboardBar', () => {
 
     expect(fieldText(field)).toBe('Mit {Vegan}Salat')
     await waitFor(() => expect(document.activeElement).toBe(field))
+  })
+
+  // #687: the focus event tracks the browser's own caret (still where the field was left, before the new token), so the
+  // refocus has to take the caret it wants from before it focuses. Driven through the registered target, as the bar's
+  // panel does when it closes.
+  it.each([
+    ['in the middle', 'Mit Salat', 4, 'Mit {Vegan}Salat', 11],
+    ['at the end', 'Mit ', 4, 'Mit {Vegan}', 11],
+    ['in an empty field', '', 0, '{Vegan}', 7],
+  ])('puts the caret behind the new token (%s)', async (_, initial, at, text, caretAt) => {
+    let target: ReturnType<typeof useTagInsertTarget> = null
+    function Probe() {
+      target = useTagInsertTarget()
+      return null
+    }
+    function Harness() {
+      const [value, setValue] = useState(initial)
+      return (
+        <>
+          <TagTextField aria-label="Schritt" multiline value={value} onValueChange={setValue} />
+          <Probe />
+        </>
+      )
+    }
+    render(
+      <TooltipProvider>
+        <Harness />
+      </TooltipProvider>,
+    )
+    const field = screen.getByRole('textbox', { name: 'Schritt' })
+    act(() => field.focus())
+    setOffsets(field, at, at)
+    fireEvent(document, new Event('selectionchange'))
+    const held = target!
+    expect(held).toBeTruthy()
+
+    // The panel has the focus; a browser's focus() puts the caret back where the field was left.
+    act(() => field.blur())
+    const focus = field.focus.bind(field)
+    field.focus = () => {
+      setOffsets(field, at, at)
+      focus()
+    }
+    act(() => {
+      held.insert('Vegan')
+    })
+    expect(fieldText(field)).toBe(text)
+    act(() => {
+      held.refocus()
+    })
+
+    expect(document.activeElement).toBe(field)
+    expect(getOffsets(field)).toEqual({ start: caretAt, end: caretAt })
   })
 
   it('the panel takes taps (its search gets the focus); closed without a pick, the focus is back in the field', async () => {

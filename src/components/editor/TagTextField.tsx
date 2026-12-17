@@ -43,6 +43,7 @@ import { TriggerButton } from '../TriggerButton'
 import { bringIntoView, scrollParent } from './SuggestInput'
 import { TagOptionList } from './TagOptionList'
 import { takeTagName, tagOptions, type TagOption } from './tagOptions'
+import { useTagSearch } from './useTagSearch'
 import {
   CHIP,
   getOffsets,
@@ -218,7 +219,8 @@ export function TagTextField({
 
   const trigger = caret === null ? null : hashTrigger(value, caret)
   if (dismissed !== null && trigger?.start !== dismissed) setDismissed(null)
-  const options = trigger ? tagOptions(list, trigger.query, { tokenOnly: true }) : []
+  const found = useTagSearch(trigger?.query ?? '', focused)
+  const options = trigger ? tagOptions(list, trigger.query, { tokenOnly: true, found }) : []
   const expanded = trigger !== null && focused && trigger.start !== dismissed && options.length > 0
   const query = trigger?.query ?? ''
   const activeIndex = Math.min(nav && nav.query === query ? nav.index : query === '' ? -1 : 0, options.length - 1)
@@ -352,7 +354,7 @@ export function TagTextField({
 
   // Replaces [start, end) with the tag's token; false: the text makes no tag.
   const insert = (name: string, start: number, end: number): boolean => {
-    const taken = takeTagName(list, name, add)
+    const taken = takeTagName(list, name, add, found)
     if (!taken) return false
     if (taken.created) addRecipeTag(taken.id)
     const token = `{${taken.id}}`
@@ -565,8 +567,9 @@ export function TagTextField({
   const refocus = () => {
     const el = fieldRef.current
     if (!el) return false
-    el.focus()
+    // Read before focusing: the focus event tracks the browser's own caret (where it left the field) over it (#687).
     const { start, end } = selection.current ?? { start: value.length, end: value.length }
+    el.focus()
     setOffsets(el, start, end)
     return true
   }
@@ -833,12 +836,13 @@ export function TagInsertPanel({
   searchRef?: RefObject<HTMLInputElement>
   onTake: (name: string) => void
 }) {
-  const { list } = useTags()
+  const { list, add } = useTags()
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(-1)
 
-  const options = tagOptions(list, query, { tokenOnly: true })
+  const found = useTagSearch(query)
+  const options = tagOptions(list, query, { tokenOnly: true, found })
   const activeIndex = Math.min(active, options.length - 1)
   const optionId = (i: number) => `${listId}-${i}`
 
@@ -854,9 +858,18 @@ export function TagInsertPanel({
       e.preventDefault()
       if (e.nativeEvent.isComposing) return
       const option = activeIndex >= 0 ? options[activeIndex] : null
-      if (option) onTake(option.kind === 'tag' ? option.id : option.name)
-      else onTake(query)
+      if (option) take(option)
+      else {
+        // A server hit for the typed name: its spelling, and it joins the catalog before the field takes it.
+        const hit = !findTag(list, query) && findTag(found, query)
+        onTake(hit ? add(hit).id : query)
+      }
     }
+  }
+
+  const take = (option: TagOption) => {
+    if (option.kind === 'create') return onTake(option.name)
+    onTake(option.tag ? add(option.tag).id : option.id)
   }
 
   return (
@@ -891,7 +904,7 @@ export function TagInsertPanel({
           options={options}
           activeIndex={activeIndex}
           optionId={optionId}
-          onPick={(option) => onTake(option.kind === 'tag' ? option.id : option.name)}
+          onPick={take}
           onHover={setActive}
           className="max-h-64 min-h-0 flex-1 px-2 pt-0 pb-2 phone:max-h-none phone:px-3 phone:pb-4"
         />

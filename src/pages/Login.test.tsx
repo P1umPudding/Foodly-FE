@@ -217,4 +217,12 @@ describe('Login', () => {
       '/register?next=%2Frecipes%2F5',
     )
   })
+
+  it('links quietly to the Datenschutz page below the footer (#623)', () => {
+    renderAuthRoutes('/login', { login: <Login /> })
+    const link = screen.getByRole('link', { name: 'Datenschutz' })
+    expect(link.getAttribute('href')).toBe('/datenschutz')
+    expect(link.className).toContain('text-muted-foreground')
+    expect(link.className).toContain('no-underline')
+  })
 })

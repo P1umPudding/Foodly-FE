@@ -1,5 +1,6 @@
 // „Alle / Ich / <Gruppe>“ under the planner's head. With more than one group the groups move into a menu,
 // „Alle / Ich / Gruppe ▾“, which shows the chosen group's name. The filter works in the FE (urlState.filterEntries).
+// Without „Alle“ (`withAll={false}`) it picks the plan of a new entry („Einplanen“, #667).
 import {
   cn,
   DropdownMenu,
@@ -24,14 +25,16 @@ export function PlanFilter({
   value,
   groups,
   onChange,
+  withAll = true,
 }: {
   value: PlanFilterValue
   groups: Group[]
   onChange: (plan: PlanFilterValue) => void
+  withAll?: boolean
 }) {
   const inMenu = groups.length > 1
   const options: { value: SegmentValue; label: string }[] = [
-    { value: 'all', label: 'Alle' },
+    ...(withAll ? [{ value: 'all' as const, label: 'Alle' }] : []),
     { value: 'me', label: 'Ich' },
     ...(inMenu ? [] : groups.map((g) => ({ value: `group-${g.id}` as const, label: g.name }))),
   ]

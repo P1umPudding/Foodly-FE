@@ -1,13 +1,18 @@
 import { cn } from '@postxl/ui-components'
 import { RecipeImage } from './RecipeImage'
 import { TriggerButton } from '../TriggerButton'
+import { Skeleton } from '../Skeleton'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import type { ImageRef } from '../../api/protocol'
 
 // Images get a muted backdrop so transparent PNGs don't show the page through them.
 const BACKDROP = 'bg-foreground/5 dark:bg-muted'
 
-// The detail head's main image: 4:3, opens the lightbox at the first image.
+// The detail head's main image, never cropped: its own aspect ratio, at most its natural size, at most 3/4 of the
+// slot's width high (a 4:3 landscape fills the slot), centred. The backdrop sits on the <img>, so a transparent PNG
+// shows it exactly in the image's size. Until it has loaded, the slot keeps the 4:3 skeleton. Skeleton and fallback
+// are sized in `cqw`: a percentage inside the fit-content button would be cyclic.
+// Opens the lightbox at the first image.
 export function RecipeHero({
   image,
   alt,
@@ -20,23 +25,26 @@ export function RecipeHero({
   className?: string
 }) {
   return (
-    <TriggerButton
-      variant="bare"
-      onClick={onOpen}
-      aria-label="Foto groß ansehen"
-      className={cn(
-        'block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-lg focus-visible:ring-ring',
-        BACKDROP,
-        className,
-      )}
-    >
-      <RecipeImage
-        image={image}
-        alt={image.name ?? alt}
-        className="h-full w-full object-cover"
-        fallbackClassName="aspect-[4/3] h-full w-full"
-      />
-    </TriggerButton>
+    <div className={cn('@container', className)}>
+      <TriggerButton
+        variant="bare"
+        onClick={onOpen}
+        aria-label="Foto groß ansehen"
+        className="relative mx-auto block w-fit max-w-full cursor-zoom-in rounded-lg focus-visible:ring-ring"
+      >
+        <RecipeImage
+          image={image}
+          alt={image.name ?? alt}
+          className={cn(
+            'absolute top-0 left-0 block h-auto max-h-[75cqw] w-auto max-w-full rounded-lg opacity-0',
+            'data-loaded:static data-loaded:opacity-100 motion-safe:transition-opacity motion-safe:duration-300',
+            BACKDROP,
+          )}
+          placeholder={<Skeleton data-testid="hero-placeholder" className="aspect-[4/3] w-[100cqw] rounded-lg" />}
+          fallbackClassName="aspect-[4/3] w-[100cqw] rounded-lg"
+        />
+      </TriggerButton>
+    </div>
   )
 }
 

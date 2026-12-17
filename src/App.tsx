@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import { Routes, Route, useLocation, useParams } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { RedirectIfSignedIn, RequireAuth, ShellLayout } from './components/shell/RequireAuth'
+import { Privacy } from './pages/Privacy'
 import { BareLayout } from './components/shell/BareLayout'
 import { Page } from './components/shell/Page'
 import { Skeleton } from './components/Skeleton'
@@ -34,6 +35,7 @@ const Groups = lazy(() => import('./pages/Groups').then((m) => ({ default: m.Gro
 const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
 const RecipeFromPhoto = lazy(() => import('./pages/RecipeFromPhoto').then((m) => ({ default: m.RecipeFromPhoto })))
 const Planner = lazy(() => import('./pages/Planner').then((m) => ({ default: m.Planner })))
+const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
 const HOME = { to: '/', label: 'Zur Startseite' }
@@ -115,6 +117,8 @@ export default function App() {
           sidebar and profile page need the categories and `me`, which need a session. Below it each route picks its
           frame; both frames share those providers, so timers and toasts survive the way into cook mode. */}
       <Routes>
+        {/* Signed in and out alike, outside both guards; not lazy, so it reads offline (#623). */}
+        <Route path="/datenschutz" element={<Privacy />} />
         <Route element={<RedirectIfSignedIn />}>
           <Route
             path="/login"
@@ -239,6 +243,23 @@ export default function App() {
                   }
                 >
                   <Glossary />
+                </LazyRoute>
+              }
+            />
+            {/* Admins only (#603): reached from the profile; anyone else sees NotFound there. */}
+            <Route
+              path="/admin"
+              element={
+                <LazyRoute
+                  title="Verwaltung"
+                  exit={HOME}
+                  fallback={
+                    <Page className="pb-10">
+                      <CategoriesSkeleton />
+                    </Page>
+                  }
+                >
+                  <Admin />
                 </LazyRoute>
               }
             />

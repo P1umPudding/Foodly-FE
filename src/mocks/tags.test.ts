@@ -31,9 +31,9 @@ describe('mock free tags (#567)', () => {
   it('creates an unknown tag on save, and the catalog lists it with its use', async () => {
     const created = (await mockRequest('recipes.create', { input: input(['Meal Prep']) })) as Recipe
 
-    expect(created.tags).toEqual(['Meal Prep'])
-    expect((await listTags()).find((t) => t.id === 'Meal Prep')).toEqual({
-      id: 'Meal Prep',
+    expect(created.tags).toEqual(['Meal prep'])
+    expect((await listTags()).find((t) => t.id === 'Meal prep')).toEqual({
+      id: 'Meal prep',
       svg: null,
       recipeCount: 1,
       ownCount: 1,
@@ -49,8 +49,8 @@ describe('mock free tags (#567)', () => {
       input: input(['#Meal Prep', 'Vegan']),
     })) as Recipe
 
-    expect(created.tags).toEqual(['Vegan', 'meal prep'])
-    expect(updated.tags).toEqual(['meal prep', 'Vegan'])
+    expect(created.tags).toEqual(['Vegan', 'Meal prep'])
+    expect(updated.tags).toEqual(['Meal prep', 'Vegan'])
     expect(mockData.tags.filter((t) => t.id.toLowerCase() === 'meal prep')).toHaveLength(1)
   })
 
@@ -77,5 +77,50 @@ describe('mock free tags (#567)', () => {
     // Zzz: two own recipes, Aaa: one.
     expect(ids.indexOf('Zzz')).toBeLessThan(ids.indexOf('Aaa'))
     expect((await listTags()).map((t) => t.id)).toEqual([...ids].sort())
+  })
+})
+
+const searchTags = async (q: string, limit?: number) =>
+  (await mockRequest('tags.search', { q, ...(limit === undefined ? {} : { limit }) })) as Tag[]
+
+describe('mock tag search and global counts (#694, #714)', () => {
+  it('creates a new tag in its canonical spelling', async () => {
+    const created = (await mockRequest('recipes.create', { input: input(['LOW CARB']) })) as Recipe
+    expect(created.tags).toEqual(['Low carb'])
+  })
+
+  it("leaves tags only on other people's private recipes out of the list, with global numbers", async () => {
+    const listed = await listTags()
+    expect(listed.some((t) => t.id === 'Pastagericht')).toBe(false)
+    expect((await searchTags('pastagericht'))[0]).toMatchObject({ id: 'Pastagericht', recipeCount: 3, ownCount: 0 })
+  })
+
+  it('lists such a tag once a visible recipe carries it', async () => {
+    const created = (await mockRequest('recipes.create', { input: input(['pastagericht']) })) as Recipe
+    expect(created.tags).toEqual(['Pastagericht'])
+    expect((await listTags()).find((t) => t.id === 'Pastagericht')).toMatchObject({ recipeCount: 4, ownCount: 1 })
+  })
+
+  it('searches all tags, prefix matches first, capped by limit', async () => {
+    expect((await searchTags('pas')).map((t) => t.id)).toEqual(['Pastagericht'])
+    const hits = await searchTags('isch')
+    expect(hits.length).toBeGreaterThan(1)
+    expect(hits.every((t) => t.id.toLowerCase().includes('isch'))).toBe(true)
+    expect((await searchTags('isch', 2)).map((t) => t.id)).toEqual(hits.slice(0, 2).map((t) => t.id))
+    expect(
+      (await searchTags('veg'))
+        .map((t) => t.id)
+        .slice(0, 2)
+        .sort(),
+    ).toEqual(['Vegan', 'Vegetarisch'])
+    // Schnell starts with „sch“, Italienisch only contains it.
+    const sch = (await searchTags('sch')).map((t) => t.id)
+    expect(sch.indexOf('Schnell')).toBeLessThan(sch.indexOf('Italienisch'))
+  })
+
+  it('finds no unused tag without an icon, and rejects a limit over 50', async () => {
+    expect(await searchTags('Springform')).toEqual([])
+    const error = await searchTags('a', 51).catch((e: unknown) => e)
+    expect((error as ApiError).status).toBe(422)
   })
 })

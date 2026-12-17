@@ -4,6 +4,7 @@
 export type DateRange = { from: Date; to: Date }
 
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+export const WEEKDAYS_FROM_MONDAY = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 const MONTHS = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.']
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -41,6 +42,17 @@ export function monthGridRange(d: Date): DateRange {
   const first = new Date(d.getFullYear(), d.getMonth(), 1)
   const last = new Date(d.getFullYear(), d.getMonth() + 1, 0)
   return { from: startOfWeek(first), to: addDays(startOfWeek(last), 6) }
+}
+
+// ‹ › in the month view: the 1st of the month `months` away, or today when that is the month of today, so the day list
+// below the grid starts on a day that exists in every month.
+export function stepMonth(d: Date, months: number, today: Date): Date {
+  const first = new Date(d.getFullYear(), d.getMonth() + months, 1)
+  return sameMonth(first, today) ? today : first
+}
+
+export function sameMonth(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
 }
 
 export function toISORange({ from, to }: DateRange): { from: string; to: string } {

@@ -374,19 +374,22 @@ describe('RecipeDetail ticks', () => {
 
 describe('RecipeDetail actions', () => {
   // jsdom applies no media queries, so the phone layout is asserted through the `phone:` classes.
-  // On phones „Kopie erstellen“ is in the ⋯ menu for every role (#542, RecipeDetail.clone).
-  it('a viewer gets „Kopie erstellen“ on desktop only and no pencil', async () => {
+  // On phones „Einplanen“ and „Kopie erstellen“ are in the ⋯ menu for every role (#542, #669; RecipeDetail.clone,
+  // RecipeDetail.plan).
+  it('a viewer gets „Einplanen“ and „Kopie erstellen“ on desktop only and no pencil', async () => {
     renderDetail('/recipes/5', { 5: recipe({ owner: 2, viewers: [1] }) })
     await heading()
 
+    expect(classesOf(screen.getByRole('button', { name: 'Einplanen' }))).toContain('phone:hidden')
     expect(classesOf(screen.getByRole('button', { name: 'Kopie erstellen' }))).toContain('phone:hidden')
     expect(screen.queryByRole('link', { name: 'Bearbeiten' })).toBeNull()
   })
 
-  it('an editor gets the pencil on phones, „Kopie erstellen“ only on desktop', async () => {
+  it('an editor gets the pencil on phones, „Einplanen“ and „Kopie erstellen“ only on desktop', async () => {
     renderDetail('/recipes/5', { 5: recipe({ owner: 2, editors: [1] }) })
     await heading()
 
+    expect(classesOf(screen.getByRole('button', { name: 'Einplanen' }))).toContain('phone:hidden')
     expect(classesOf(screen.getByRole('button', { name: 'Kopie erstellen' }))).toContain('phone:hidden')
     const pencil = screen.getByRole('link', { name: 'Bearbeiten' })
     expect(classesOf(pencil)).toContain('phone:size-10')

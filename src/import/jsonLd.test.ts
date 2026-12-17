@@ -59,6 +59,21 @@ describe('extractRecipe', () => {
     expect(recipe.nutrition).toEqual({ kcal: 380, fat: 4, carbs: 55, protein: 22, sugar: 6, fiber: 12, salt: 2 })
   })
 
+  it('takes saturatedFatContent like sugarContent (#619)', () => {
+    const page = `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'Recipe',
+      name: 'Butterkuchen',
+      nutrition: {
+        calories: '420 kcal',
+        fatContent: '20 g',
+        saturatedFatContent: '5 g',
+        carbohydrateContent: '50 g',
+        proteinContent: '6 g',
+      },
+    })}</script>`
+    expect(extractRecipe(page).nutrition).toEqual({ kcal: 420, fat: 20, saturatedFat: 5, carbs: 50, protein: 6 })
+  })
+
   it('finds the Recipe in @graph and keeps HowToSections as sections', () => {
     const recipe = extractRecipe(graph)
     expect(recipe.name).toBe('Marmorkuchen')

@@ -11,6 +11,7 @@ import type { IngredientId } from '../../api/protocol'
 import type { Tag } from '../../api/protocol'
 import { getOffsets, setOffsets } from './tagFieldDom'
 import { fieldText, typeText } from '../../test/tagField'
+import { foodly } from '../../api'
 
 // Mock mode: the icon src is known at once, without a fetch.
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
@@ -29,8 +30,8 @@ vi.mock('../../catalog/CatalogProvider', () => ({
     byId: Object.fromEntries(catalog.list.map((t) => [t.id, t])),
     list: catalog.list,
     status: 'ready',
-    add: (id: string) => {
-      const tag = { id, svg: null }
+    add: (added: string | Tag) => {
+      const tag = typeof added === 'string' ? { id: added, svg: null } : added
       catalog.list = [...catalog.list, tag]
       return tag
     },
@@ -40,6 +41,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
 afterEach(() => {
   resetTagIconCache()
   catalog.list = catalog.seed()
+  vi.restoreAllMocks()
 })
 afterAll(() => vi.unstubAllEnvs())
 
@@ -164,7 +166,7 @@ describe('TagTextField · #', () => {
 
     type(field, 'Dazu #veg')
     const options = within(screen.getByRole('listbox', { name: 'Tag-Vorschläge' })).getAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['Vegan', 'Vegetarisch', '„veg“ hinzufügen'])
+    expect(options.map((o) => o.textContent)).toEqual(['Vegan', 'Vegetarisch', '„Veg“ hinzufügen'])
     expect(field.getAttribute('aria-activedescendant')).toBe(options[0].id)
 
     fireEvent.keyDown(field, { key: 'Enter' })
@@ -218,14 +220,14 @@ describe('TagTextField · #', () => {
     expect(suggestions()).toBeTruthy()
   })
 
-  it('creates an unknown tag on Enter: #neu → {neu}, in the catalog and on the recipe', () => {
+  it('creates an unknown tag on Enter in its canonical spelling (#714): #neu → {Neu}, in the catalog and on the recipe', () => {
     const { field, addRecipeTag } = setup()
     type(field, '#neu')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„neu“ hinzufügen'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„Neu“ hinzufügen'])
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(fieldText(field)).toBe('{neu}')
-    expect(catalog.list.map((t) => t.id)).toContain('neu')
-    expect(addRecipeTag).toHaveBeenCalledWith('neu')
+    expect(fieldText(field)).toBe('{Neu}')
+    expect(catalog.list.map((t) => t.id)).toContain('Neu')
+    expect(addRecipeTag).toHaveBeenCalledWith('Neu')
   })
 
   it('opens nothing for a # inside a word, and a space ends the query without a pick', () => {
@@ -534,5 +536,79 @@ describe('TagTextField in the phone IngredientSheet', () => {
 
     fireEvent.keyDown(zusatz, { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
+  })
+})
+
+describe('a space behind a chip (#687)', () => {
+  // As a browser types it: a text node of its own appears behind the chip, the caret inside it.
+  const typeAtCaret = (field: HTMLElement, data: string) => {
+    const at = getOffsets(field)!.end
+    const el = field
+    const sel = el.ownerDocument.getSelection()!
+    const range = sel.getRangeAt(0)
+    const holder = range.startContainer
+    let node: Text
+    let offset: number
+    if (holder.nodeType === Node.TEXT_NODE) {
+      node = holder as Text
+      offset = range.startOffset
+    } else {
+      node = document.createTextNode('')
+      el.insertBefore(node, el.childNodes[range.startOffset] ?? null)
+      offset = 0
+    }
+    node.insertData(offset, data)
+    sel.setBaseAndExtent(node, offset + data.length, node, offset + data.length)
+    fireEvent.input(field, { inputType: 'insertText', data })
+    return at
+  }
+
+  it('types a space and then more text behind a chip at the end', () => {
+    const { field } = setup('Mit {Vegan}', { multiline: true })
+    caretAt(field, 'Mit {Vegan}'.length)
+    typeAtCaret(field, ' ')
+    expect(fieldText(field)).toBe('Mit {Vegan} ')
+    typeAtCaret(field, 'a')
+    expect(fieldText(field)).toBe('Mit {Vegan} a')
+  })
+
+  it('types a space between a chip and the text behind it', () => {
+    const { field } = setup('{Vegan}und', { multiline: true })
+    caretAt(field, '{Vegan}'.length)
+    typeAtCaret(field, ' ')
+    expect(fieldText(field)).toBe('{Vegan} und')
+  })
+})
+
+describe('TagTextField · server search (#700)', () => {
+  const pasta: Tag = { id: 'Pastagericht', svg: null, recipeCount: 3 }
+
+  it('# suggests a tag only the server knows and takes it in its spelling, onto the recipe', async () => {
+    const search = vi.spyOn(foodly, 'searchTags').mockResolvedValue([pasta])
+    const { field, addRecipeTag } = setup('', { multiline: true })
+    type(field, 'Dazu #pas')
+
+    await screen.findByRole('option', { name: 'Pastagericht, in 3 Rezepten' })
+    expect(search).toHaveBeenLastCalledWith('pas', 10)
+    // The exact name is the server's: no „hinzufügen“ for „pastagericht“.
+    type(field, 'Dazu #pastagericht')
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Pastagericht3, in 3 Rezepten'])
+    fireEvent.keyDown(field, { key: 'Enter' })
+
+    expect(fieldText(field)).toBe('Dazu {Pastagericht}')
+    expect(catalog.list).toContainEqual(pasta)
+    expect(addRecipeTag).toHaveBeenCalledWith('Pastagericht')
+  })
+
+  it('„Tag einfügen“ finds it too', async () => {
+    vi.spyOn(foodly, 'searchTags').mockResolvedValue([pasta])
+    const { field } = setup('')
+    fireEvent.click(screen.getByRole('button', { name: 'Tag einfügen' }))
+    const panel = await screen.findByRole('dialog', { name: 'Tag einfügen' })
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Tag suchen' }), { target: { value: 'pas' } })
+
+    fireEvent.click(await within(panel).findByRole('option', { name: 'Pastagericht, in 3 Rezepten' }))
+    expect(fieldText(field)).toBe('{Pastagericht}')
+    expect(catalog.list).toContainEqual(pasta)
   })
 })

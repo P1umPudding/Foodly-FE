@@ -1,11 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { computeNutrition, formatNutrient, nutrientLine, nutritionView, type CatalogById } from './compute'
+import {
+  computeNutrition,
+  formatNutrient,
+  NUTRIENT_ORDER,
+  NUTRIENT_PARENT,
+  missingCount,
+  nutrientLine,
+  nutritionView,
+  type CatalogById,
+} from './compute'
 import { ingredient } from '../test/ingredients'
 import type { Recipe, RecipeIngredient } from '../api/protocol'
 
-const nutrition = (kcal: number, fat: number, carbs: number, protein: number, salt: number | null = null) => ({
+const nutrition = (
+  kcal: number,
+  fat: number,
+  carbs: number,
+  protein: number,
+  salt: number | null = null,
+  saturatedFat: number | null = null,
+) => ({
   kcal,
   fat,
+  saturatedFat,
   carbs,
   protein,
   salt,
@@ -68,12 +85,20 @@ describe('computeNutrition', () => {
   })
 
   it('lists the lines it left out once, without tag braces (AC3)', () => {
-    expect(computeNutrition(fixture, catalog).missing).toEqual(['Vanillezucker', 'etwas Vegan Liebe'])
+    expect(computeNutrition(fixture, catalog).missing).toEqual({
+      unconvertible: [],
+      freeText: ['etwas Vegan Liebe'],
+      noAmount: [],
+      noValues: ['Vanillezucker'],
+    })
   })
 
   it('leaves out lines whose entry is missing from the catalog, or whose unit has no conversion', () => {
     const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(99, '1', null), line(1, '1', 'Bund')] }] }
-    expect(computeNutrition(recipe, catalog)).toMatchObject({ counted: 0, missing: ['Alt', 'Mehl (Type 405)'] })
+    expect(computeNutrition(recipe, catalog)).toMatchObject({
+      counted: 0,
+      missing: { noValues: ['Alt'], unconvertible: [{ name: 'Mehl (Type 405)', quantity: expect.any(String) }] },
+    })
   })
 
   it('counts a single unknown value as 0 without leaving the line out', () => {
@@ -82,7 +107,61 @@ describe('computeNutrition', () => {
       5: ingredient(5, 'Quark', { pieceWeightG: 100, nutritionPer100g: nutrition(70, 0.2, 4, 12) }),
     }
     const recipe = { sections: [{ ...fixture.sections[0], ingredients: [line(5, '1', null)] }] }
-    expect(computeNutrition(recipe, partial)).toMatchObject({ counted: 1, missing: [], base: { kcal: 70, salt: 0 } })
+    expect(computeNutrition(recipe, partial)).toMatchObject({
+      counted: 1,
+      missing: { unconvertible: [], freeText: [], noAmount: [], noValues: [] },
+      base: { kcal: 70, salt: 0 },
+    })
+  })
+
+  it('sorts the left-out lines by cause, the unconvertible one with its quantity as written (#616)', () => {
+    const cat: CatalogById = {
+      ...catalog,
+      5: ingredient(5, 'Frühlingszwiebel', { nutritionPer100g: nutrition(30, 0, 5, 2) }),
+      6: ingredient(6, 'Pfeffer', { nutritionPer100g: nutrition(250, 3, 40, 10) }),
+    }
+    const recipe = {
+      sections: [
+        {
+          id: 1,
+          name: null,
+          steps: [],
+          ingredients: [
+            line(5, '4', 'Stangen'),
+            line(null, null, null, 'Gemüsebrühe'),
+            line(6, null, null),
+            line(4, '1', 'Päckchen'),
+            line(5, '4', 'Stangen'),
+          ],
+        },
+      ],
+    }
+    const { missing } = computeNutrition(recipe, cat)
+    expect(missing).toEqual({
+      unconvertible: [{ name: 'Frühlingszwiebel', quantity: '4 Stangen' }],
+      freeText: ['Gemüsebrühe'],
+      noAmount: ['Pfeffer'],
+      noValues: ['Vanillezucker'],
+    })
+    expect(missingCount(missing)).toBe(4)
+  })
+
+  it('counts a Stange as a piece: 4 Stangen of an entry with a piece weight, its own Stange weight first (#616)', () => {
+    const stalk = ingredient(5, 'Frühlingszwiebel', { pieceWeightG: 15, nutritionPer100g: nutrition(100, 0, 0, 0) })
+    const own = ingredient(5, 'Frühlingszwiebel', {
+      pieceWeightG: 15,
+      unitWeights: [{ unit: 'Stange', grams: 20 }],
+      nutritionPer100g: nutrition(100, 0, 0, 0),
+    })
+    const leek = ingredient(5, 'Lauch', { nutritionPer100g: nutrition(100, 0, 0, 0) })
+    const recipe = (id: number) => ({
+      sections: [{ id: 1, name: null, steps: [], ingredients: [line(id, '4', 'Stangen')] }],
+    })
+    expect(computeNutrition(recipe(5), { 5: stalk }).base.kcal).toBe(60)
+    expect(computeNutrition(recipe(5), { 5: own }).base.kcal).toBe(80)
+    const unknown = computeNutrition(recipe(5), { 5: leek })
+    expect(unknown.counted).toBe(0)
+    expect(unknown.missing.unconvertible).toEqual([{ name: 'Lauch', quantity: '4 Stangen' }])
   })
 
   it('converts volume through the density', () => {
@@ -126,29 +205,105 @@ describe('formatNutrient', () => {
     expect(formatNutrient('fat', 6.24)).toBe('6,2 g')
   })
 
-  it('marks computed values as approximate', () => {
-    expect(formatNutrient('kcal', 426.6, true)).toBe('≈ 427 kcal')
-    expect(formatNutrient('salt', 0.25, true)).toBe('≈ 0,3 g')
+  it('carries no „≈“ (the estimate is said once beside the values, #617)', () => {
+    expect(formatNutrient('kcal', 426.6)).toBe('427 kcal')
+    expect(formatNutrient('salt', 0.25)).toBe('0,3 g')
+  })
+})
+
+describe('table order (#617)', () => {
+  it('follows the EU label, a „davon“ row right behind its parent', () => {
+    expect(NUTRIENT_ORDER).toEqual(['kcal', 'fat', 'saturatedFat', 'carbs', 'sugar', 'fiber', 'protein', 'salt'])
+    expect(NUTRIENT_PARENT).toEqual({ saturatedFat: 'fat', sugar: 'carbs' })
+    expect(NUTRIENT_ORDER.indexOf('sugar')).toBe(NUTRIENT_ORDER.indexOf('carbs') + 1)
+  })
+
+  it('shows the optional rows in that order', () => {
+    const view = nutritionView(
+      {
+        ...fixture,
+        nutrition: { kcal: 1, fat: 1, saturatedFat: 1, carbs: 1, protein: 1, salt: 1, sugar: 1, fiber: 1 },
+      },
+      1,
+      catalog,
+    )
+    expect(view.keys).toEqual(NUTRIENT_ORDER)
+  })
+})
+
+describe('saturated fat (#619)', () => {
+  const cat: CatalogById = {
+    1: ingredient(1, 'Butter', { nutritionPer100g: nutrition(740, 82, 0.6, 0.7, 0.02, 52) }),
+    2: ingredient(2, 'Mehl', { nutritionPer100g: nutrition(348, 1, 72, 10) }),
+  }
+  const lines = (...parts: [number, string][]) => ({
+    sections: [
+      {
+        id: 1,
+        name: null,
+        steps: [],
+        ingredients: parts.map(([id, amount]) => ({
+          id,
+          ingredient: { id, name: 'x' },
+          text: null,
+          amount,
+          amountPrefix: null,
+          unit: 'g',
+        })),
+      },
+    ],
+  })
+
+  it('sums like fat; an entry without a value counts 0', () => {
+    const { base } = computeNutrition(lines([1, '100'], [2, '200']), cat)
+    expect(base.fat).toBeCloseTo(84)
+    expect(base.saturatedFat).toBeCloseTo(52)
+  })
+
+  it('sits right behind its fat, indented, and shows only with a value', () => {
+    expect(NUTRIENT_PARENT.saturatedFat).toBe('fat')
+    expect(NUTRIENT_ORDER.indexOf('saturatedFat')).toBe(NUTRIENT_ORDER.indexOf('fat') + 1)
+    const withIt = nutritionView({ ...lines([1, '100']), sizeNumber: 1, nutrition: null }, 1, cat)
+    expect(withIt.keys).toContain('saturatedFat')
+    const without = nutritionView({ ...lines([2, '100']), sizeNumber: 1, nutrition: null }, 1, cat)
+    expect(without.keys).not.toContain('saturatedFat')
   })
 })
 
 describe('nutrientLine (#514)', () => {
-  const per100g = { kcal: 300, fat: 30, carbs: 3, sugar: 0, protein: null, fiber: null, salt: 0.1 }
+  const per100g = { kcal: 300, fat: 30, saturatedFat: null, carbs: 3, sugar: 0, protein: null, fiber: null, salt: 0.1 }
 
   it('scales to the grams and leaves unknown values out instead of showing 0', () => {
-    expect(nutrientLine(per100g, 200)).toBe('≈ 600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
+    expect(nutrientLine(per100g, 200)).toBe('600 kcal · 60 g Fett · 6 g Kohlenhydrate · 0,2 g Salz')
   })
 
   it('leaves out an optional value that rounds to 0 for a small amount', () => {
-    expect(nutrientLine(per100g, 10)).toBe('≈ 30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
+    expect(nutrientLine(per100g, 10)).toBe('30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
   })
 
   it('is per 100 g by default', () => {
-    expect(nutrientLine(per100g)).toBe('≈ 300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
+    expect(nutrientLine(per100g)).toBe('300 kcal · 30 g Fett · 3 g Kohlenhydrate · 0,1 g Salz')
+  })
+
+  it('tells the saturated part with its fat, only once it rounds above 0 (#619)', () => {
+    expect(nutrientLine({ ...per100g, saturatedFat: 12 }, 200)).toBe(
+      '600 kcal · 60 g Fett (davon 24 g ges.) · 6 g Kohlenhydrate · 0,2 g Salz',
+    )
+    expect(nutrientLine({ ...per100g, saturatedFat: 0.001 }, 10)).toBe('30 kcal · 3 g Fett · 0,3 g Kohlenhydrate')
+    expect(nutrientLine({ ...per100g, fat: null, saturatedFat: 12 })).toBe('300 kcal · 3 g Kohlenhydrate · 0,1 g Salz')
   })
 
   it('is null when nothing is known', () => {
-    const none = { kcal: null, fat: null, carbs: null, sugar: null, protein: null, fiber: null, salt: null }
+    const none = {
+      kcal: null,
+      fat: null,
+      saturatedFat: null,
+      carbs: null,
+      sugar: null,
+      protein: null,
+      fiber: null,
+      salt: null,
+    }
     expect(nutrientLine(none)).toBeNull()
   })
 })
