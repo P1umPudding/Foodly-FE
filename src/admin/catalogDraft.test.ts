@@ -114,6 +114,29 @@ describe('linkMembers: synonym rule', () => {
     expect(d.newAliases).toEqual([])
     expect(d.links[0]).toMatchObject({ ingredient: 'Tahin', displayName: 'Tahina' })
   })
+
+  it('stores no alias another entry already has; the link shows none', () => {
+    for (const core of ['Gemüsezwiebel', 'Salz']) {
+      const d = linkMembers(draft(), [member('x', core)], 'Frühlingszwiebel', { saveAlias: true, catalog })
+      expect(d.newAliases).toEqual([])
+      expect(d.links).toEqual([{ key: 'x', ingredient: 'Frühlingszwiebel', displayName: null, suffix: null }])
+    }
+  })
+
+  it('reuses an alias already in the draft without storing it twice', () => {
+    let d = linkMembers(draft(), [member('a', 'Haushaltszwiebeln')], 'Zwiebel', { saveAlias: true, catalog })
+    d = linkMembers(d, [member('b', 'Haushaltszwiebel')], 'Zwiebel', { saveAlias: true, catalog })
+    expect(d.newAliases).toEqual([{ ingredient: 'Zwiebel', alias: 'Haushaltszwiebel' }])
+    expect(d.links.map((l) => [l.key, l.displayName])).toEqual([
+      ['a', 'Haushaltszwiebel'],
+      ['b', 'Haushaltszwiebel'],
+    ])
+  })
+
+  it('changes nothing for a target neither the catalog nor the draft has', () => {
+    const d = draft()
+    expect(linkMembers(d, [member('x', 'Zwiebeln')], 'Zwiebeln', { saveAlias: true, catalog })).toBe(d)
+  })
 })
 
 describe('edits', () => {
@@ -133,6 +156,14 @@ describe('edits', () => {
     expect(noAlias.newAliases).toEqual([])
     expect(noAlias.links.find((l) => l.key === 'h')?.displayName).toBeNull()
     expect(removeItem(d, { kind: 'link', key: 't' }).links.map((l) => l.key)).toEqual(['h'])
+  })
+
+  it('removes an alias of a new entry from the entry and the links that showed it', () => {
+    let d = addEntry(draft(), { name: 'Tahin', plural: null, category: 'saucen_wuerzmittel', aliases: [] })
+    d = linkMembers(d, [member('tahina', 'Tahina')], 'Tahin', { saveAlias: true, catalog })
+    d = removeItem(d, { kind: 'alias', ingredient: 'Tahin', alias: 'tahina' })
+    expect(d.newEntries[0].aliases).toEqual([])
+    expect(d.links[0].displayName).toBeNull()
   })
 
   it('replaces an entry of the same name', () => {

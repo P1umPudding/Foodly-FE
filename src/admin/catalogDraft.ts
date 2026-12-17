@@ -1,6 +1,7 @@
 // The draft of the catalog change list (#529, spec docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md,
 // „Änderungsliste (Format, Version 1)“). The admins collect new entries, aliases, links and ignored texts here; a
-// worker turns the JSON into a backend PR. It never goes to our server and lives per device and browser. Every
+// worker turns the JSON into a backend PR. It never goes to our server and lives per device and browser; signing out
+// clears it like every other `foodly.` key (`clearUserStorage`). Every
 // function returns a new draft and leaves its input alone.
 import { catalogForms } from '../glossary/plural'
 import type { Ingredient, IngredientCategory } from '../api/protocol'
@@ -105,7 +106,9 @@ function isDraft(v: unknown): v is CatalogDraftV1 {
 // be lost (spec, „Keine Verknüpfung bei Mengenresten“). Every link carries the lead spelling's Zusatz.
 // Synonym rule (spec, „Synonyme“): is the lead's core already a spelling of the target, no new alias; the link shows an
 // alias in its catalog spelling, a name or plural shows as is (`displayName` null). Otherwise `saveAlias` stores the
-// core (singular) as a new alias and shows it; without it the link gets no `displayName`.
+// core (singular) as a new alias and shows it, unless another entry already has that spelling (`validateName`); then,
+// as without `saveAlias`, the link gets no `displayName`. An unknown `ingredientName` changes nothing: the list only
+// names entries the catalog or the draft has.
 export function linkMembers(
   draft: CatalogDraftV1,
   members: readonly Member[],
@@ -116,16 +119,17 @@ export function linkMembers(
   if (!lead) return draft
   const target =
     catalog.find((e) => same(e.name, ingredientName)) ?? draft.newEntries.find((e) => same(e.name, ingredientName))
-  const name = target?.name ?? ingredientName.trim()
+  if (!target) return draft
+  const name = target.name
   const core = singular(lead.core, target)
 
   let next = draft
   let displayName: string | null = null
-  const known = target && catalogForms(target).find((form) => same(form, core))
+  const known = catalogForms(target).find((form) => same(form, core))
   const draftAlias = draft.newAliases.find((a) => same(a.ingredient, name) && same(a.alias, core))
   if (known) displayName = target.aliases?.find((alias) => same(alias, core)) ?? null
   else if (draftAlias) displayName = draftAlias.alias
-  else if (saveAlias && core !== '') {
+  else if (saveAlias && core !== '' && validateName(core, catalog, draft) === null) {
     displayName = core
     const entry = draft.newEntries.find((e) => same(e.name, name))
     next = entry
@@ -182,7 +186,8 @@ export function ignore(draft: CatalogDraftV1, keys: readonly string[]): CatalogD
 }
 
 // Removing an entry takes its aliases and links along (they'd name something that no longer comes); removing an alias
-// takes it off the links that showed it, as only a stored alias may be a `displayName`.
+// (from `newAliases` or a new entry's `aliases`) takes it off the links that showed it, as only a stored alias may be a
+// `displayName`.
 export function removeItem(draft: CatalogDraftV1, item: DraftItem): CatalogDraftV1 {
   switch (item.kind) {
     case 'entry':
@@ -196,6 +201,9 @@ export function removeItem(draft: CatalogDraftV1, item: DraftItem): CatalogDraft
       return {
         ...draft,
         newAliases: draft.newAliases.filter((a) => !(same(a.ingredient, item.ingredient) && same(a.alias, item.alias))),
+        newEntries: draft.newEntries.map((e) =>
+          same(e.name, item.ingredient) ? { ...e, aliases: e.aliases.filter((a) => !same(a, item.alias)) } : e,
+        ),
         links: draft.links.map((l) =>
           same(l.ingredient, item.ingredient) && l.displayName !== null && same(l.displayName, item.alias)
             ? { ...l, displayName: null }
