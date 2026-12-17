@@ -1,14 +1,23 @@
 // „Abkürzungen & Mengen“ (#350): what EL, Msp. or Pck. stand for and roughly how many grams a spoonful is. The
 // abbreviations are a static list (src/glossary/); the quantities come from the ingredient catalog (#550).
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Card, Input, cn } from '@postxl/ui-components'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Card, Input, cn } from '@postxl/ui-components'
 import { foodly } from '../api'
 import { ROW_DIVIDER } from '../components/rowDivider'
 import { TouchSwitch } from '../components/TouchSwitch'
 import { Page } from '../components/shell/Page'
 import { useRequest } from '../hooks/useRequest'
 import { ALL_ABBREVIATIONS, abbreviationsFor } from '../glossary/units'
-import { formatGrams, quantitiesOf, searchQuantities, type Quantity } from '../glossary/quantities'
+import { FOCUS_RING } from '../components/focusRing'
+import {
+  formatGrams,
+  groupQuantities,
+  normalizeQuery,
+  quantitiesOf,
+  quantityCount,
+  searchQuantities,
+  type QuantityGroup,
+} from '../glossary/quantities'
 import { useIngredients } from '../catalog/CatalogProvider'
 import { ErrorState } from '../components/StateCard'
 
@@ -92,7 +101,7 @@ function Quantities() {
   const catalog = useIngredients()
   const rows = useMemo(() => quantitiesOf(Object.values(catalog.byId)), [catalog.byId])
   const deferredQuery = useDeferredValue(query)
-  const hits = useMemo(() => searchQuantities(rows, deferredQuery), [rows, deferredQuery])
+  const hits = useMemo(() => groupQuantities(searchQuantities(rows, deferredQuery)), [rows, deferredQuery])
 
   let body
   if (catalog.status === 'loading') body = <p className={NOTE}>Lädt …</p>
@@ -100,7 +109,7 @@ function Quantities() {
     body = <ErrorState compact title="Zutaten konnten nicht geladen werden" onRetry={catalog.retry} />
   else if (rows.length === 0) body = <p className={NOTE}>Noch keine Mengenangaben im Zutatenkatalog.</p>
   else if (hits.length === 0) body = <p className={NOTE}>Keine Treffer.</p>
-  else body = <QuantityTable hits={hits} />
+  else body = <QuantityList groups={hits} query={normalizeQuery(deferredQuery)} />
 
   return (
     <section aria-labelledby="glossary-quantities">
@@ -123,27 +132,52 @@ function Quantities() {
   )
 }
 
-function QuantityTable({ hits }: { hits: Quantity[] }) {
+// One row per ingredient that opens to its units (#742). Without a search all rows start closed; a search opens every
+// hit. `toggled` holds the rows the user flipped from that default and starts over whenever the (normalised) search
+// changes, so rows that arrive later, like a catalog still loading while the user types, follow the default too.
+function QuantityList({ groups, query }: { groups: QuantityGroup[]; query: string }) {
+  const [toggled, setToggled] = useState({ query, ids: new Set<string>() })
+  if (toggled.query !== query) setToggled({ query, ids: new Set() })
+  const searching = query !== ''
+  const open = groups.map((g) => String(g.id)).filter((id) => searching !== toggled.ids.has(id))
+  const onChange = (next: string[]) => {
+    const now = new Set(next)
+    setToggled({
+      query,
+      ids: new Set(groups.map((g) => String(g.id)).filter((id) => searching !== now.has(id))),
+    })
+  }
+
   return (
-    <table className="w-full text-left">
-      <thead className="sr-only">
-        <tr>
-          <th scope="col">Menge</th>
-          <th scope="col">Zutat</th>
-          <th scope="col" className="text-right">
-            Gewicht
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {hits.map((q) => (
-          <tr key={`${q.id} ${q.unit}`} className="border-t border-divider">
-            <td className="w-16 p-3 font-semibold">1 {q.unit}</td>
-            <td className="p-3">{q.ingredient}</td>
-            <td className="p-3 text-right text-muted-foreground">{formatGrams(q.grams)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <Accordion type="multiple" value={open} onValueChange={onChange}>
+      {groups.map((group) => (
+        <AccordionItem key={group.id} value={String(group.id)} className="border-b-0 border-t border-divider">
+          {/* Radix wraps the trigger in an h3: one heading per ingredient, as in the WAI-ARIA accordion pattern. */}
+          <AccordionTrigger
+            className={cn(
+              'min-w-0 gap-3.5 rounded-md p-3 text-left text-base font-medium hover:bg-hover hover:no-underline focus-visible:ring-ring',
+              // postxl turns the chevron with a transition; the issue wants no motion under prefers-reduced-motion.
+              'motion-reduce:transition-none motion-reduce:[&>svg]:transition-none',
+              FOCUS_RING,
+            )}
+          >
+            <span className="min-w-0 flex-1 wrap-anywhere">{group.ingredient}</span>
+            <span className="shrink-0 text-sm font-normal text-muted-foreground">
+              {quantityCount(group.quantities.length)}
+            </span>
+          </AccordionTrigger>
+          <AccordionContent className="pt-0 pb-2 text-base">
+            <dl>
+              {group.quantities.map((q) => (
+                <div key={`${q.unit} ${q.grams}`} className="flex items-baseline gap-3.5 py-1.5 pr-10 pl-6">
+                  <dt className="min-w-0 flex-1 font-semibold wrap-anywhere">1 {q.unit}</dt>
+                  <dd className="shrink-0 text-muted-foreground">{formatGrams(q.grams)}</dd>
+                </div>
+              ))}
+            </dl>
+          </AccordionContent>
+        </AccordionItem>
+      ))}
+    </Accordion>
   )
 }
