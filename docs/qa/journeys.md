@@ -39,3 +39,16 @@ Spec: `docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md`. Echte
 2. **Freitexte:** Gruppen mit Vorschlägen, Aufklappen zeigt Schreibweisen, Hinweis bei Texten mit Menge.
 3. **Änderungsliste:** Vorschlag übernehmen, neuen Eintrag anlegen (Feldfehler bei vorhandenem Synonym), Schreibweise abtrennen, Gruppe ignorieren; Leiste zählt mit; Reload behält den Entwurf; Kopieren liefert gültiges JSON; Verwerfen leert.
 4. **Kein Admin:** Profil ohne „Verwaltung“, `/admin?tab=ingredients` → NotFound.
+
+## Tags mit eigenem Symbol (nach #763–#775)
+
+Spec: `docs/superpowers/specs/2026-12-18-tag-symbole-design.md`. Journeys 2–6 gegen REST erst nach Deploy von #763, Journey 8 nach #764.
+
+1. **Anzeige:** Rezept mit Tag „Vegan“ öffnen: Text-Tags und Chips zeigen Namen bzw. Symbol, nirgends „~“ oder eine Ref.
+2. **Anlegen:** Editor: „veg“ → Variante mit Symbol 🌱 anlegen, speichern. Liste (nur Symbol, Tooltip), Detail (Chip mit Namen), Filter (Variante einzeln).
+3. **Einfügen:** Editor: „Tag einfügen“ → „Vegan“ mit Symbol, Modus Wort und Symbol, Anzeige in der Detailseite.
+4. **Symbol ändern:** am Rezept-Tag ein anderes Symbol und „Kein Symbol“ wählen: Die Tags im Text wechseln mit.
+5. **Picker am Handy:** Kategorie-Leiste, Suche „apfel“, Stil-Filter, offline (gecachte Symbole wählbar, sonst Hinweis).
+6. **Offline:** Variante anlegen, wieder online, Sync. Die ID ist unverändert, kein Duplikat.
+7. **Lizenzen:** Profil → „Über / Lizenzen“, auch ohne Login und offline.
+8. **Migration:** Alte Rezepte mit `{Eigene Kreation}` zeigen den Tag. Ein früheres Symbol-Tag (z. B. Portionen) zeigt weiter sein SVG.
