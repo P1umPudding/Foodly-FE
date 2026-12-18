@@ -2,10 +2,14 @@
 // people exist only here, so the admin lists have something to search and page through; the rest of the mock (people
 // search, sharing) never sees them.
 import { ApiError } from '../api/http'
+import ingredientTexts from './data/adminIngredientTexts.json'
+import ingredientUsage from './data/adminIngredientUsage.json'
 import { ADMIN_PAGE_SIZE, type AdminPage } from '../api/admin'
 import { groupMemberIds, sharedWithGroup } from '../api/views'
 import type {
   AdminGroup,
+  AdminIngredientText,
+  AdminIngredientUsage,
   AdminInvite,
   AdminInviteInput,
   AdminUser,
@@ -228,6 +232,10 @@ export function createAdminMock(data: Data, currentUser: UserId) {
         invites = invites.filter((i) => i !== invite)
         return undefined
       }
+      case 'admin.ingredients.texts':
+        return structuredClone(ingredientTexts as AdminIngredientText[])
+      case 'admin.ingredients.usage':
+        return structuredClone(ingredientUsage as AdminIngredientUsage[])
       default:
         throw new Error(`unknown admin request ${type}`)
     }

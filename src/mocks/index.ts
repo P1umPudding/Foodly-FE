@@ -495,8 +495,11 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const cursor = start + PAGE_SIZE < all.length ? page + 1 : null
       return { items, cursor } satisfies PaginatedRecipes
     }
+    // GET /health of a server from after Backend #735.
+    case 'health':
+      return { status: 'ok', commit: 'mock', version: '0.4.0' }
     case 'app.release':
-      return { versionName: '2026.12.15-abc1234', size: 8_400_000 }
+      return { versionName: '0.5.0', size: 8_400_000 }
     // The debug build's versionCode (docs/native.md): a mock app is always up to date.
     case 'app.latest':
       return { versionName: '1.0', versionCode: 1 }

@@ -106,7 +106,7 @@ mkdir -p app/build/outputs/apk/release && printf 'unsigned apk' > app/build/outp
   writeFileSync(join(dir, 'android/shell-version'), '1\n')
   writeFileSync(
     join(dir, 'package.json'),
-    '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.3.1"\n  }\n}\n',
+    '{\n  "version": "0.5.0",\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.3.1"\n  }\n}\n',
   )
   writeFileSync(join(dir, '.gitignore'), 'dist/\nstubs/\nsdk/\ntmp/\nout/\n*.log\nandroid/app/build/\n')
   git('init', '-q', '-b', 'production')
@@ -127,7 +127,7 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     const sha = git('rev-parse', 'HEAD')
     const date = git('log', '-1', '--date=format-local:%Y.%m.%d', '--format=%cd')
     expect(readFileSync(join(dir, 'gradle.log'), 'utf8')).toContain(
-      `assembleRelease -PfoodlyVersionCode=3 -PfoodlyVersionName=${date}-${sha.slice(0, 7)}`,
+      'assembleRelease -PfoodlyVersionCode=3 -PfoodlyVersionName=0.5.0',
     )
     expect(readFileSync(join(dir, 'npx.log'), 'utf8').trim()).toBe('cap sync android')
     const apk = readFileSync(join(dir, 'out/foodly.apk'))
@@ -136,7 +136,8 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
       'assets/index-abc.js',
     )
     expect(JSON.parse(readFileSync(join(dir, 'out/version.json'), 'utf8'))).toEqual({
-      versionName: `${date}-${sha.slice(0, 7)}`,
+      versionName: '0.5.0',
+      build: `${date}-${sha.slice(0, 7)}`,
       versionCode: 3,
       shellVersion: 3,
       commit: sha,
@@ -221,7 +222,10 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     for (const [file, content] of [
       ['android/variables.gradle', 'changed'],
       ['capacitor.config.ts', 'changed'],
-      ['package.json', '{\n  "dependencies": {\n    "@capacitor/app": "8.2.0",\n    "react": "^18.3.1"\n  }\n}\n'],
+      [
+        'package.json',
+        '{\n  "version": "0.5.0",\n  "dependencies": {\n    "@capacitor/app": "8.2.0",\n    "react": "^18.3.1"\n  }\n}\n',
+      ],
     ]) {
       writeFileSync(join(dir, file), content)
       git('add', '-A')
@@ -240,7 +244,7 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
   it('lets web-only changes in package.json through', () => {
     writeFileSync(
       join(dir, 'package.json'),
-      '{\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.4.0"\n  }\n}\n',
+      '{\n  "version": "0.5.0",\n  "dependencies": {\n    "@capacitor/app": "8.1.2",\n    "react": "^18.4.0"\n  }\n}\n',
     )
     git('add', '-A')
     commit('react')
@@ -262,6 +266,19 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     const json = JSON.parse(readFileSync(join(dir, 'out/version.json'), 'utf8'))
     expect(json.minShellVersion).toBe(Number(git('rev-list', '--count', 'HEAD~1')))
     expect(json.minShellVersion).toBeGreaterThan(5)
+  })
+
+  it('refuses a version in package.json that is not X.Y.Z', () => {
+    for (const version of ['0.5', '1.0.0-beta.1', '']) {
+      // Only the version changes: dropping the plugin lines would count as a shell change.
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ ...pkg, version }, null, 2) + '\n')
+      git('add', '-A')
+      commit(`version ${version}`)
+      const result = buildApk()
+      expect(result.status, version).not.toBe(0)
+      expect(result.stderr).toContain(`version "${version}" in package.json is not X.Y.Z`)
+    }
   })
 
   it('refuses a mock bundle', () => {

@@ -110,9 +110,16 @@ Nächtlich `pg_dump` plus Bilder-Volume plus `.env.prod`, verschlüsselt mit res
 Einrichtung und **Restore-Probe** stehen in `deploy/BACKUP.md` im Backend-Repo. Ohne erfolgreiche Restore-Probe gilt
 das Backup als nicht vorhanden.
 
-## 6. Release über `production` (Entscheidung 0007)
+## 6. Release über `production` (Entscheidungen 0007, 0009)
 
-`main` ist der Entwicklungsstand, `production` ist live. Einrichtung (Token, Secrets, Branches, Workflow, VM-Timer):
+`main` ist der Entwicklungsstand, `production` ist live.
+
+**Versionen und Ablauf (0009):** Schema `0.MINOR.PATCH`, Quelle FE `package.json`, Backend `Cargo.toml`, Notizen in
+`CHANGELOG.md`. Der Lead entscheidet den Zeitpunkt und öffnet die PRs: erst `lead/release-vX.Y.Z` → `main` (Version
+und Changelog), dann `main` → `production` mit Titel „release to prod vX.Y.Z“, Zusammenfassung und Testcheckliste.
+Gemergt wird nur von Kolja oder Daniel, wie unten beschrieben. Immer ganz `main`, keine Cherry-Picks.
+
+Die Owner mergen so: Einrichtung (Token, Secrets, Branches, Workflow, VM-Timer):
 `docs/superpowers/plans/2026-12-14-production-deploy.md`, Abschnitt „Für Kolja“.
 
 1. **Backend:** im Fork PR `main` → `production` mergen (Merge-Commit). Der Timer auf der VM baut innerhalb von
@@ -135,9 +142,10 @@ Jeder Deploy legt die signierte Android-App neben das Web-FE: `https://foodly.ko
   `version.json` im Ordner. Das Skript überschreibt `dist/`. Vorher prüft es `android/shell-version` und bricht ab,
   wenn sich die native Hülle seit der letzten Erhöhung geändert hat (`docs/native.md`, Live-Updates).
 - **Version:** `versionCode` = `git rev-list --count HEAD` (wächst mit jedem Merge nach `production`; das Skript bricht
-  bei ≤ 1 ab, also bei einem flachen Klon), `versionName` = `JJJJ.MM.TT-<kurz-sha>` (Commit-Datum, UTC). Gradle bekommt
+  bei ≤ 1 ab, also bei einem flachen Klon), `versionName` = `"version"` aus `package.json` (`X.Y.Z`, Entscheidung 0009;
+  sonst bricht das Skript ab), daneben als Build-Kennung `build` = `JJJJ.MM.TT-<kurz-sha>` (Commit-Datum, UTC). Gradle bekommt
   beides als `-PfoodlyVersionCode`/`-PfoodlyVersionName`; ohne bleibt es bei 1/„1.0“ (Debug-Builds).
-- **`version.json`:** `{ versionName, versionCode, shellVersion, commit, date, sha256, size, bundleVersion, bundleUrl,
+- **`version.json`:** `{ versionName, build, versionCode, shellVersion, commit, date, sha256, size, bundleVersion, bundleUrl,
   bundleSha256, minShellVersion }`. `shellVersion` und `bundleVersion` sind gleich `versionCode`; `date` ist das
   Commit-Datum (ISO, UTC); `minShellVersion` ist die älteste APK, in der das Bundle läuft (#563).
 - **Signierschlüssel:** RSA 4096, Alias `foodly`, nur bei Kolja. **Alle Releases brauchen denselben Schlüssel**, sonst
@@ -155,8 +163,9 @@ Jeder Deploy legt die signierte Android-App neben das Web-FE: `https://foodly.ko
 Größe aus `version.json` (`foodly.appRelease()`, `src/api/appRelease.ts`). Fehlt `/app/` auf dem Server (404 oder die SPA-Seite aus
 `_redirects`), entfällt der Abschnitt, sonst würde der Link `index.html` als APK laden; bei anderen Fehlern (offline,
 Serverfehler) entfällt nur die Größe.
-Unten im Profil steht die Build-Version `JJJJ.MM.TT-<kurz-sha>` (`src/buildVersion.ts`, gleiches Format wie
-`versionName`), in der App zusätzlich deren `versionName`.
+Unten im Profil steht die Release-Version aus `package.json` („Version 0.5.0“, #736), darunter die Build-Kennung
+(„Build JJJJ.MM.TT · <kurz-sha>“, `src/buildVersion.ts`), in der App die `versionName` der APK, wenn sie abweicht
+(„App-Hülle …“), und „Server X.Y.Z“ aus `GET /api/v1/health` → `version`, sobald das Backend sie liefert.
 
 **Einbindung in `deploy-fe.sh`.** Cloudflare Pages ersetzt mit jedem Upload den ganzen Stand, die APK muss also in
 jeden Upload.

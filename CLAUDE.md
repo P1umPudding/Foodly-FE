@@ -97,8 +97,18 @@ There's no server code and no secrets in the repo.
     (order, positions, moving, copying) the mock and the REST stub share; `mealPlanStub.ts` is the stub until
     Backend #658 (ADR 0003, `'mealPlan'`). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
-  - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602) and `isAdminOnly` (403
-    `ADMIN_ONLY`); `me.isAdmin` comes from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`.
+  - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602; the ingredient analysis
+    `ingredientTexts`/`ingredientUsage`, #705, Backend #703) and `isAdminOnly` (403 `ADMIN_ONLY`); `me.isAdmin` comes
+    from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`. The tab „Zutaten“
+    (`components/admin/ingredients/`) is loaded lazily: „Freitexte“ (#707) and „Gemappt“ (#706) share the sortable
+    table (`AnalysisTable`, `?sort&dir`, a list with a sort select on the phone) and the top-20 bars (`UsageBars`, widths
+    from a fixed list of literal classes); the category labels are `src/admin/ingredientCategories.ts`. The free-text groups' ⋯ menu
+    (#708, `GroupActions`, `AssignDialog`, `NewEntryDialog`) only edits the local draft (`src/admin/catalogDraft.ts`),
+    so those dialogs work offline (`AdminFormDialog` `local`). „Auftrennen“ and „Verschieben“ of a spelling (#709,
+    `MoveDialog`) only regroup the running view (`groupIngredientTexts`' `placement`, rows keyed by `bucket`); a reload
+    groups anew, a group with only some spellings done shows „teilweise“. The sticky bar „Änderungsliste“ (#710,
+    `DraftBar`, `DraftDialog`) shows, copies, downloads and discards the draft; on load `prune` drops points whose key
+    the backend no longer sends.
   - `pendingSaves.ts` — editor saves still in flight after unmount; `getRecipe` /
     `searchRecipes` wait for them (max. 10 s) so a GET can't overtake the PUT.
   - `offline/` — device-local offline store (IndexedDB `foodly-offline`) and the offline settings
@@ -150,6 +160,10 @@ There's no server code and no secrets in the repo.
   `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
   `urlState.ts` (`?view&date&plan`, the plan filter in the FE), `grouping.ts` (days → meals), `usePlanEntries.ts`
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
+  `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
+  ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
+  `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
+  `displayName` rule, name checks), kept in `localStorage["foodly.admin.catalogDraft.v1"]` and never sent to our server.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
@@ -331,7 +345,9 @@ restating its name and signature. Don't do that.
   keyboard inset `--vv-inset` and `--vv-height` on `BottomSheet`, values that change while the
   keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged; `ImageManager`'s tiles take dnd-kit's
   per-frame `transform`/`transition` while they are sorted, and its drag card the size of the slot under the finger, #643; `useRubberBand` moves the shell's `<main>` by
-  `transform` while a finger pulls past the page's end on touch, #628.) Tailwind covers almost every
+  `transform` while a finger pulls past the page's end on touch, #628; the `Lightbox` moves its image track by `transform`
+  while a finger drags it and while it slides to the next image, #613, and scales and moves the shown image while it is
+  zoomed, #614.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

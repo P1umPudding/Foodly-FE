@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@postxl/ui-components'
 import { foodly } from '../api'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import { Profile } from './Profile'
@@ -17,9 +18,11 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 function renderProfile() {
   render(
     <ThemeProvider>
-      <MemoryRouter useTransitions={false}>
-        <Profile />
-      </MemoryRouter>
+      <TooltipProvider>
+        <MemoryRouter useTransitions={false}>
+          <Profile />
+        </MemoryRouter>
+      </TooltipProvider>
     </ThemeProvider>,
   )
 }
@@ -39,7 +42,8 @@ describe('Profile', () => {
     screen.getByText('K')
   })
 
-  // B19 (F4 = own recipes) and B5: the head counts the own recipes and the groups, and the page asks nothing else.
+  // B19 (F4 = own recipes) and B5: the head counts the own recipes and the groups, and the page asks nothing else but
+  // the server's version for the foot (#736).
   it('shows the recipe and group counts and sends no other request', async () => {
     const methods = (Object.keys(foodly) as (keyof typeof foodly)[]).filter(
       (k): k is RequestMethod =>
@@ -48,7 +52,8 @@ describe('Profile', () => {
         k !== 'mealPlan' &&
         k !== 'admin' &&
         k !== 'countMyRecipes' &&
-        k !== 'listGroups',
+        k !== 'listGroups' &&
+        k !== 'serverVersion',
     )
     const group = (id: number) => ({ id, name: `G${id}`, owner: 1, members: [] })
     const groups = vi.spyOn(foodly, 'listGroups').mockResolvedValue([group(1), group(2)])
@@ -63,16 +68,19 @@ describe('Profile', () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected')),
     ]
     const count = vi.spyOn(foodly, 'countMyRecipes').mockResolvedValue(12)
+    const server = vi.spyOn(foodly, 'serverVersion').mockResolvedValue('0.4.0')
     renderProfile()
     expect((await screen.findByText('12 Rezepte · 2 Gruppen')).className).toContain('tabular-nums')
     expect(count).toHaveBeenCalledTimes(1)
     expect(groups).toHaveBeenCalledTimes(1)
+    expect(server).toHaveBeenCalledTimes(1)
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
 
-  it('shows the build version at the foot (#561)', () => {
+  it('shows the release version and the build at the foot (#561, #736)', () => {
     renderProfile()
-    expect(screen.getByText(`Version ${__FOODLY_VERSION__}`).className).toContain('text-muted-foreground')
+    screen.getByText(`Version ${__FOODLY_RELEASE__}`)
+    screen.getByText(`Build ${__FOODLY_VERSION__.replace('-', ' · ')}`)
   })
 
   it.each([
@@ -141,14 +149,38 @@ describe('Profile', () => {
     expect(screen.getByRole('link', { name: 'Verwaltung' }).getAttribute('href')).toBe('/admin')
   })
 
-  it('has Abmelden beside Bearbeiten in the head, not in the account card (#685)', () => {
+  it('shows the head as a card with a pen button above Abmelden, not in the account card (#685, #731)', async () => {
     renderProfile()
     const signOut = screen.getByRole('button', { name: 'Abmelden' })
     const edit = screen.getByRole('button', { name: 'Bearbeiten' })
-    expect(edit.parentElement).toBe(signOut.parentElement)
-    expect(signOut.className).toContain('text-destructive')
-    expect(signOut.className).toContain('touch:h-10')
+    const column = edit.parentElement!
+    expect(signOut.parentElement).toBe(column)
+    expect(column.firstElementChild).toBe(edit)
+    expect(column.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'items-end', 'gap-2']))
+    // A pen only: the name comes from aria-label and the tooltip, not from visible text.
+    expect(edit.textContent).toBe('')
+    expect(edit.className.split(/\s+/)).toEqual(expect.arrayContaining(['size-8', 'touch:size-10']))
+    expect(signOut.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-destructive', 'h-8', 'touch:h-10']))
+    const head = column.parentElement!
+    expect(head.className.split(/\s+/)).toEqual(expect.arrayContaining(['rounded-xl', 'border', 'p-4', 'mb-5']))
+    expect(within(head).getByRole('heading', { level: 2 })).toBeTruthy()
     expect(within(screen.getByRole('region', { name: 'Konto' })).queryByRole('button')).toBeNull()
+
+    fireEvent.focus(edit)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Bearbeiten')
+  })
+
+  it('puts the offline reason on its own line below the buttons and keeps the pen focusable (#731)', () => {
+    vi.spyOn(foodly.offline, 'isOffline').mockReturnValue(true)
+    renderProfile()
+    const edit = screen.getByRole('button', { name: 'Bearbeiten' })
+    expect(edit.getAttribute('aria-disabled')).toBe('true')
+    const hint = document.getElementById(edit.getAttribute('aria-describedby')!)!
+    expect(hint.textContent).toBe('Bearbeiten ist offline nicht möglich.')
+    expect(hint.className.split(/\s+/)).toEqual(expect.arrayContaining(['basis-full', 'text-right']))
+    expect(hint.parentElement).toBe(edit.parentElement!.parentElement)
+    fireEvent.click(edit)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('signs out with Abmelden', () => {

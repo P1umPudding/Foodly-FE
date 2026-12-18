@@ -68,14 +68,17 @@ const SLOW = 15_000
 
 async function renderPage() {
   const { CatalogProvider } = catalog
+  const { TooltipProvider } = await import('@postxl/ui-components')
   render(
     <MemoryRouter useTransitions={false}>
-      <CatalogProvider>
-        <nav aria-label="Seitenleiste">
-          <ProfileLink variant="row" />
-        </nav>
-        <Profile />
-      </CatalogProvider>
+      <TooltipProvider>
+        <CatalogProvider>
+          <nav aria-label="Seitenleiste">
+            <ProfileLink variant="row" />
+          </nav>
+          <Profile />
+        </CatalogProvider>
+      </TooltipProvider>
     </MemoryRouter>,
   )
   await screen.findByRole('heading', { level: 2, name: 'Kolja' }, { timeout: 5000 })

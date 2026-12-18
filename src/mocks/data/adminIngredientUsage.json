@@ -1,0 +1,167 @@
+[
+  {
+    "ingredientId": 1,
+    "lines": 18,
+    "recipes": 14
+  },
+  {
+    "ingredientId": 2,
+    "lines": 12,
+    "recipes": 10
+  },
+  {
+    "ingredientId": 3,
+    "lines": 9,
+    "recipes": 8
+  },
+  {
+    "ingredientId": 4,
+    "lines": 31,
+    "recipes": 24
+  },
+  {
+    "ingredientId": 5,
+    "lines": 22,
+    "recipes": 19
+  },
+  {
+    "ingredientId": 6,
+    "lines": 27,
+    "recipes": 22
+  },
+  {
+    "ingredientId": 7,
+    "lines": 8,
+    "recipes": 8
+  },
+  {
+    "ingredientId": 8,
+    "lines": 11,
+    "recipes": 9
+  },
+  {
+    "ingredientId": 9,
+    "lines": 7,
+    "recipes": 6
+  },
+  {
+    "ingredientId": 10,
+    "lines": 15,
+    "recipes": 12
+  },
+  {
+    "ingredientId": 11,
+    "lines": 13,
+    "recipes": 10
+  },
+  {
+    "ingredientId": 12,
+    "lines": 17,
+    "recipes": 13
+  },
+  {
+    "ingredientId": 13,
+    "lines": 16,
+    "recipes": 12
+  },
+  {
+    "ingredientId": 14,
+    "lines": 9,
+    "recipes": 8
+  },
+  {
+    "ingredientId": 15,
+    "lines": 6,
+    "recipes": 6
+  },
+  {
+    "ingredientId": 16,
+    "lines": 3,
+    "recipes": 2
+  },
+  {
+    "ingredientId": 17,
+    "lines": 35,
+    "recipes": 30
+  },
+  {
+    "ingredientId": 18,
+    "lines": 10,
+    "recipes": 8
+  },
+  {
+    "ingredientId": 19,
+    "lines": 8,
+    "recipes": 7
+  },
+  {
+    "ingredientId": 20,
+    "lines": 12,
+    "recipes": 10
+  },
+  {
+    "ingredientId": 21,
+    "lines": 4,
+    "recipes": 4
+  },
+  {
+    "ingredientId": 22,
+    "lines": 5,
+    "recipes": 5
+  },
+  {
+    "ingredientId": 23,
+    "lines": 4,
+    "recipes": 3
+  },
+  {
+    "ingredientId": 26,
+    "lines": 3,
+    "recipes": 3
+  },
+  {
+    "ingredientId": 27,
+    "lines": 9,
+    "recipes": 8
+  },
+  {
+    "ingredientId": 28,
+    "lines": 7,
+    "recipes": 7
+  },
+  {
+    "ingredientId": 29,
+    "lines": 4,
+    "recipes": 4
+  },
+  {
+    "ingredientId": 30,
+    "lines": 6,
+    "recipes": 5
+  },
+  {
+    "ingredientId": 31,
+    "lines": 5,
+    "recipes": 5
+  },
+  {
+    "ingredientId": 33,
+    "lines": 8,
+    "recipes": 7
+  },
+  {
+    "ingredientId": 41,
+    "lines": 7,
+    "recipes": 6
+  },
+  {
+    "ingredientId": 46,
+    "lines": 6,
+    "recipes": 5
+  },
+  {
+    "ingredientId": 52,
+    "lines": 4,
+    "recipes": 4
+  }
+]

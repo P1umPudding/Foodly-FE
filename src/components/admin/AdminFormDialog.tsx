@@ -31,6 +31,8 @@ export function AdminFormDialog({
   onSubmit,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
+  local = false,
   children,
 }: {
   open: boolean
@@ -45,10 +47,13 @@ export function AdminFormDialog({
   onSubmit: () => void
   onOpenAutoFocus?: (e: Event) => void
   onCloseAutoFocus?: (e: Event) => void
+  onEscapeKeyDown?: (e: KeyboardEvent) => void
+  // Changes only this device's data (the catalog draft, #708): works offline too.
+  local?: boolean
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
-  const offline = useOffline()
+  const offline = useOffline() && !local
   const offlineHintId = useId()
   const blocked = pending || offline
 
@@ -109,6 +114,7 @@ export function AdminFormDialog({
           showCloseButton={false}
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
+          onEscapeKeyDown={onEscapeKeyDown}
           className="sm:max-w-md"
         >
           <form noValidate onSubmit={submit} className="flex min-h-0 flex-col gap-4">
@@ -132,6 +138,7 @@ export function AdminFormDialog({
         description={description}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={onEscapeKeyDown}
       >
         <form noValidate onSubmit={submit} className="flex flex-col gap-4">
           {body}

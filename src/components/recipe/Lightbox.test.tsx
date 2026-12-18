@@ -1,8 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react'
+import { TooltipProvider } from '@postxl/ui-components'
 import { StrictMode, useState } from 'react'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Lightbox } from './Lightbox'
 import { ref } from '../../test/images'
+
+// The zoom buttons carry tooltips (#614); the app has the provider at its root.
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
 
 beforeAll(() => {
   // jsdom has no scrollTo; the thumbnail strip scrolls the current tile into view on mount.
@@ -234,12 +238,13 @@ describe('Lightbox focus (#300)', () => {
     expect(document.activeElement).toBe(close)
   })
 
-  it('with a single image, Tab stays on the close button', () => {
+  it('with a single image, Tab stays between the close button and the zoom (#614)', () => {
     render(<Lightbox images={[ref(1)]} index={0} onIndexChange={() => {}} onClose={() => {}} />)
     const close = screen.getByRole('button', { name: 'Schließen' })
-    expect(tab()).toBe(false)
-    expect(document.activeElement).toBe(close)
+    // „Verkleinern“ is disabled at 1×, so „Vergrößern“ is the last control.
     expect(tab(true)).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Vergrößern' }))
+    expect(tab()).toBe(false)
     expect(document.activeElement).toBe(close)
   })
 
@@ -331,7 +336,7 @@ describe('Lightbox layout', () => {
 
 describe('Lightbox swipe', () => {
   const images = [ref(1), ref(2), ref(3)]
-  const stageOf = () => screen.getByAltText(/^Bild \d$/).parentElement!
+  const stageOf = () => screen.getByAltText(/^Bild \d$/).closest<HTMLElement>('.touch-none')!
   const swipe = (dx: number, dy = 0, pointerType = 'touch') => {
     const stage = stageOf()
     fireEvent.pointerDown(stage, { pointerId: 1, pointerType, isPrimary: true, clientX: 200, clientY: 300 })
@@ -359,7 +364,7 @@ describe('Lightbox swipe', () => {
   })
 
   it.each([
-    ['too short', 30, 0, 'touch'],
+    ['too short', 20, 0, 'touch'],
     ['mostly vertical', 60, 90, 'touch'],
     ['a mouse drag', -80, 0, 'mouse'],
   ])('ignores %s', (_name, dx, dy, pointerType) => {
@@ -435,5 +440,442 @@ describe('Lightbox swipe', () => {
     fireEvent.pointerDown(stageOf(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 0 })
     swipe(-80)
     expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(1)
+  })
+})
+
+describe('Lightbox slide and drag (#613)', () => {
+  const images = [ref(1), ref(2), ref(3), ref(4)]
+  const track = () => screen.getByTestId('lightbox-track')
+  const panelImages = () =>
+    [...track().children].map(
+      (p) =>
+        p
+          .querySelector('img')
+          ?.getAttribute('src')
+          ?.match(/(\d+)\D*$/)?.[1],
+    )
+  const stage = () => track().closest<HTMLElement>('.touch-none')!
+  let clock = 0
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  function setup(start = 0, list = images, strict = false) {
+    clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const onIndexChange = vi.fn()
+    function Harness() {
+      const [index, setIndex] = useState(start)
+      return (
+        <Lightbox
+          images={list}
+          index={index}
+          onIndexChange={(i) => {
+            onIndexChange(i)
+            setIndex(i)
+          }}
+          onClose={() => {}}
+        />
+      )
+    }
+    render(
+      strict ? (
+        <StrictMode>
+          <Harness />
+        </StrictMode>
+      ) : (
+        <Harness />
+      ),
+    )
+    return { onIndexChange }
+  }
+  const down = (x = 500, y = 300) =>
+    fireEvent.pointerDown(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
+  const move = (x: number, y = 300, at = clock) => {
+    clock = at
+    fireEvent.pointerMove(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
+  }
+  const up = (x: number, y = 300, at = clock) => {
+    clock = at
+    fireEvent.pointerUp(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })
+  }
+  const settle = () =>
+    act(() => {
+      fireEvent.transitionEnd(track())
+    })
+
+  it('rests with the shown image alone and no transform', () => {
+    setup(1)
+    expect(track().children).toHaveLength(1)
+    expect(track().style.transform).toBe('')
+  })
+
+  it('the image follows the finger, its neighbours already beside it', () => {
+    setup(0)
+    down()
+    move(450, 300, 100)
+    // Wrapping: left of the first image is the last one.
+    expect(panelImages()).toHaveLength(3)
+    expect(track().style.transform).toBe('translateX(calc(-100% + -50px))')
+    expect(track().className).not.toContain('transition-transform')
+  })
+
+  it('pages on a slow drag over 20 % of the width and slides on from where the finger let go', () => {
+    const { onIndexChange } = setup(0)
+    // jsdom has no layout: the stage counts as the window's 1024 px, so 20 % is 205 px.
+    down(800)
+    move(700, 300, 400)
+    move(560, 300, 900)
+    up(560, 300, 1000)
+    expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(1)
+    expect(track().children).toHaveLength(2)
+    expect(track().className).toContain('transition-transform')
+    expect(track().style.transform).toBe('translateX(-100%)')
+    settle()
+    expect(track().children).toHaveLength(1)
+    expect(track().style.transform).toBe('')
+  })
+
+  it('springs back after a short slow drag, without paging', () => {
+    const { onIndexChange } = setup(0)
+    down(800)
+    move(700, 300, 500)
+    up(700, 300, 1000)
+    expect(onIndexChange).not.toHaveBeenCalled()
+    expect(track().className).toContain('transition-transform')
+    expect(track().style.transform).toBe('translateX(calc(-100% + 0px))')
+    settle()
+    expect(track().children).toHaveLength(1)
+  })
+
+  it('pages on a short fast swipe', () => {
+    const { onIndexChange } = setup(1)
+    down(500)
+    move(530, 300, 20)
+    up(560, 300, 50)
+    expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(0)
+  })
+
+  it('a vertical gesture neither drags nor pages', () => {
+    const { onIndexChange } = setup(0)
+    down(500, 300)
+    move(505, 360, 100)
+    up(400, 400, 200)
+    expect(onIndexChange).not.toHaveBeenCalled()
+    expect(track().children).toHaveLength(1)
+  })
+
+  it('with one image the drag gives way a little and never pages (rubber band)', () => {
+    const { onIndexChange } = setup(0, [ref(1)])
+    down(500)
+    move(600, 300, 500)
+    expect(track().style.transform).toBe('translateX(calc(0% + 30px))')
+    up(800, 300, 600)
+    expect(onIndexChange).not.toHaveBeenCalled()
+  })
+
+  it('arrows, keys and thumbnails slide; wrapping from the last image runs like „weiter“', () => {
+    setup(3)
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    // [old 4, new 1], sliding left.
+    expect(panelImages()).toEqual(['4', '1'])
+    expect(track().style.transform).toBe('translateX(-100%)')
+    settle()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
+    expect(panelImages()).toEqual(['1', '2'])
+    settle()
+
+    // A thumbnail further back slides the other way: [new 1, old 2], to 0.
+    fireEvent.click(screen.getByRole('button', { name: 'Bild 1' }))
+    expect(panelImages()).toEqual(['1', '2'])
+    expect(track().style.transform).toBe('translateX(0%)')
+    // Only the shown image has a name; the old one is hidden from screen readers.
+    expect(
+      within(track())
+        .getAllByRole('img')
+        .map((i) => i.getAttribute('alt')),
+    ).toEqual(['Bild 1'])
+  })
+
+  it('keeps the direction under StrictMode (renders twice): wrapping still slides like „weiter“', () => {
+    setup(3, images, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
+    expect(panelImages()).toEqual(['4', '1'])
+    expect(track().style.transform).toBe('translateX(-100%)')
+  })
+
+  it('keeps the image already on screen when a drag pages (no rebuilt <img>)', () => {
+    setup(0)
+    down(800)
+    move(500, 300, 900)
+    const next = track().children[2].querySelector('img')
+    up(500, 300, 1000)
+    expect(track().children[1].querySelector('img')).toBe(next)
+  })
+
+  it('ends a slide even without transitionend', () => {
+    vi.useFakeTimers()
+    setup(0)
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(track().children).toHaveLength(2)
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(track().children).toHaveLength(1)
+  })
+
+  describe('with reduced motion', () => {
+    const reduce = () => {
+      const real = window.matchMedia
+      vi.spyOn(window, 'matchMedia').mockImplementation((q) =>
+        q === '(prefers-reduced-motion: reduce)'
+          ? ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+          : real(q),
+      )
+    }
+
+    it('cross-fades instead of sliding', () => {
+      reduce()
+      setup(0)
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      expect(track().children).toHaveLength(1)
+      expect(track().style.transform).toBe('')
+      expect(track().className).not.toContain('transition-transform')
+      expect(screen.getByAltText('Bild 2').className).toContain('animate-lightbox-fade')
+    })
+
+    it('still drags, and snaps back without motion', () => {
+      reduce()
+      setup(0)
+      down(800)
+      move(700, 300, 500)
+      expect(track().style.transform).toBe('translateX(calc(-100% + -100px))')
+      up(700, 300, 1000)
+      expect(track().style.transform).toBe('')
+      expect(track().className).not.toContain('transition-transform')
+    })
+  })
+})
+
+describe('Lightbox zoom (#614)', () => {
+  const images = [ref(1), ref(2), ref(3)]
+  // jsdom has no layout: a 400 × 600 stage with an image of the same size.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  function setup(start = 0) {
+    const onIndexChange = vi.fn()
+    const onClose = vi.fn()
+    function Harness() {
+      const [index, setIndex] = useState(start)
+      return (
+        <Lightbox
+          images={images}
+          index={index}
+          onIndexChange={(i) => {
+            onIndexChange(i)
+            setIndex(i)
+          }}
+          onClose={onClose}
+        />
+      )
+    }
+    render(<Harness />)
+    return { onIndexChange, onClose }
+  }
+  const zoomBox = () => screen.getByTestId('lightbox-track').querySelector<HTMLElement>('[data-current] > div')!
+  const scale = () => Number(/scale\(([\d.]+)\)/.exec(zoomBox().style.transform)?.[1] ?? 1)
+  const stage = () => screen.getByTestId('lightbox-track').closest<HTMLElement>('.touch-none')!
+  const key = (k: string) => fireEvent.keyDown(window, { key: k })
+  const announced = () => document.querySelector('[aria-live="polite"].sr-only')?.textContent
+
+  it('a double click toggles between 1× and 2.5×, easing', () => {
+    setup()
+    fireEvent.pointerDown(stage(), { pointerId: 1, pointerType: 'mouse', isPrimary: true })
+    fireEvent.doubleClick(screen.getByAltText('Bild 1'))
+    expect(scale()).toBe(2.5)
+    expect(zoomBox().className).toContain('transition-transform')
+    expect(announced()).toBe('250 %')
+    fireEvent.doubleClick(screen.getByAltText('Bild 1'))
+    expect(scale()).toBe(1)
+    expect(announced()).toBe('100 %')
+  })
+
+  it('+ and − step, 0 resets; the buttons are disabled at the limits', () => {
+    setup()
+    const zoomIn = screen.getByRole('button', { name: 'Vergrößern' })
+    const zoomOut = screen.getByRole('button', { name: 'Verkleinern' })
+    expect(zoomOut.hasAttribute('disabled')).toBe(true)
+    key('+')
+    expect(scale()).toBe(1.5)
+    key('+')
+    key('+')
+    expect(scale()).toBe(2.5)
+    key('-')
+    expect(scale()).toBe(2)
+    key('0')
+    expect(scale()).toBe(1)
+    for (let i = 0; i < 6; i++) fireEvent.click(zoomIn)
+    expect(scale()).toBe(4)
+    expect(zoomIn.hasAttribute('disabled')).toBe(true)
+    expect(zoomOut.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('a new image starts at 1×', () => {
+    setup()
+    key('+')
+    expect(scale()).toBe(1.5)
+    key('ArrowRight')
+    expect(scale()).toBe(1)
+  })
+
+  it('zoomed, a horizontal drag moves the image instead of paging; at the edge it pages again', () => {
+    const { onIndexChange } = setup()
+    key('+')
+    key('+')
+    // 2×: 800 px wide on a 400 px stage, so it may move ±200 px.
+    const drag = (from: number, to: number) => {
+      fireEvent.pointerDown(stage(), {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientX: from,
+        clientY: 300,
+      })
+      fireEvent.pointerMove(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: to, clientY: 300 })
+      fireEvent.pointerUp(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: to, clientY: 300 })
+    }
+    drag(300, 0)
+    expect(onIndexChange).not.toHaveBeenCalled()
+    expect(zoomBox().style.transform).toBe('translate(-200px, 0px) scale(2)')
+    // Now at the right edge: pulling further left pages.
+    drag(300, 0)
+    expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('zoomed, the mouse pans, and the click after it does not close', () => {
+    const { onClose } = setup()
+    key('+')
+    key('+')
+    fireEvent.pointerDown(stage(), { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 200, clientY: 300 })
+    fireEvent.pointerMove(stage(), { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 260, clientY: 300 })
+    fireEvent.pointerUp(stage(), { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 260, clientY: 300 })
+    fireEvent.click(stage(), { detail: 1 })
+    expect(zoomBox().style.transform).toBe('translate(60px, 0px) scale(2)')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('the wheel zooms about the pointer', () => {
+    setup()
+    fireEvent.wheel(stage(), { deltaY: -400, clientX: 0, clientY: 0 })
+    expect(scale()).toBeCloseTo(Math.exp(0.8))
+    expect(zoomBox().className).not.toContain('transition-transform')
+  })
+
+  it('a pinch zooms with the fingers', () => {
+    setup()
+    const p = (id: number, x: number, primary = id === 1) => ({
+      pointerId: id,
+      pointerType: 'touch',
+      isPrimary: primary,
+      clientX: x,
+      clientY: 300,
+    })
+    fireEvent.pointerDown(stage(), p(1, 150))
+    fireEvent.pointerDown(stage(), p(2, 250))
+    fireEvent.pointerMove(stage(), p(2, 350))
+    expect(scale()).toBe(2)
+    fireEvent.pointerUp(stage(), p(2, 350))
+    fireEvent.pointerUp(stage(), p(1, 150))
+    expect(scale()).toBe(2)
+  })
+
+  it('a double tap toggles the zoom', () => {
+    setup()
+    const tap = () => {
+      fireEvent.pointerDown(stage(), {
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientX: 200,
+        clientY: 300,
+      })
+      fireEvent.pointerUp(stage(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 300 })
+    }
+    tap()
+    expect(scale()).toBe(1)
+    tap()
+    expect(scale()).toBe(2.5)
+  })
+
+  it("a double click or double tap on a button is the button's, not a zoom toggle", () => {
+    setup()
+    const zoomIn = screen.getByRole('button', { name: 'Vergrößern' })
+    fireEvent.pointerDown(zoomIn, { pointerId: 1, pointerType: 'mouse', isPrimary: true })
+    fireEvent.click(zoomIn)
+    fireEvent.click(zoomIn)
+    fireEvent.doubleClick(zoomIn)
+    expect(scale()).toBe(2)
+    const next = screen.getByRole('button', { name: 'Nächstes Bild' })
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(next, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 380, clientY: 300 })
+      fireEvent.pointerUp(next, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 380, clientY: 300 })
+    }
+    expect(scale()).toBe(2)
+  })
+
+  it('announces a pinch once it ends, not while the fingers move', () => {
+    setup()
+    const p = (id: number, x: number) => ({
+      pointerId: id,
+      pointerType: 'touch',
+      isPrimary: id === 1,
+      clientX: x,
+      clientY: 300,
+    })
+    fireEvent.pointerDown(stage(), p(1, 150))
+    fireEvent.pointerDown(stage(), p(2, 250))
+    fireEvent.pointerMove(stage(), p(2, 300))
+    fireEvent.pointerMove(stage(), p(2, 350))
+    expect(announced()).toBe('')
+    fireEvent.pointerUp(stage(), p(2, 350))
+    expect(announced()).toBe('200 %')
+  })
+
+  it('leaves Ctrl/Cmd with +, − and 0 to the browser', () => {
+    setup()
+    fireEvent.keyDown(window, { key: '+', ctrlKey: true })
+    fireEvent.keyDown(window, { key: '+', metaKey: true })
+    expect(scale()).toBe(1)
+  })
+
+  it('Esc first resets the zoom, then closes', () => {
+    const { onClose } = setup()
+    key('+')
+    key('Escape')
+    expect(scale()).toBe(1)
+    expect(onClose).not.toHaveBeenCalled()
+    key('Escape')
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('with reduced motion, jumps without easing', () => {
+    const real = window.matchMedia
+    vi.spyOn(window, 'matchMedia').mockImplementation((q) =>
+      q === '(prefers-reduced-motion: reduce)'
+        ? ({ matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+        : real(q),
+    )
+    setup()
+    key('+')
+    expect(scale()).toBe(1.5)
+    expect(zoomBox().className).not.toContain('transition-transform')
   })
 })

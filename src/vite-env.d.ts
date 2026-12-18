@@ -19,3 +19,6 @@ interface ImportMeta {
 
 /** Build version, `JJJJ.MM.TT-<kurz-sha>` or `dev` (vite.config.ts, src/buildVersion.ts). */
 declare const __FOODLY_VERSION__: string
+
+/** Release version from package.json, `X.Y.Z` (decision 0009, #736); `0.0.0` or `''` before releases had one. */
+declare const __FOODLY_RELEASE__: string

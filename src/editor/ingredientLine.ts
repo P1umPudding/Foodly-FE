@@ -30,7 +30,9 @@ const isPrefix = (word: string) =>
 
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim()
 
-export function parseIngredientLine(line: string, catalog: readonly CatalogEntry[]): ParsedIngredient {
+// The amount and unit at the start of a line ("- ca. 2 EL Zucker" → "ca. 2", "EL", "Zucker"), with list markers dropped.
+// Both empty when the line doesn't start with an amount; a unit only counts after a number.
+export function stripLeadingAmount(line: string): { amount: string; unit: string; rest: string } {
   let rest = line.trim().replace(LIST_MARKER, '')
   let amount = ''
   let unit = ''
@@ -42,20 +44,35 @@ export function parseIngredientLine(line: string, catalog: readonly CatalogEntry
     const { amountPrefix, amount: number } = splitAmount(head[0])
     amount = joinAmount(amountPrefix, number)
     rest = rest.slice(head[0].length)
-    const token = UNIT.exec(rest)
-    const known = token && UNITS.find((u) => u.toLowerCase() === token[1].toLowerCase())
-    if (token && known) {
-      unit = known
-      rest = rest.slice(token[0].length)
+    const known = leadingUnit(rest)
+    if (known) {
+      unit = known.unit
+      rest = known.rest
     }
   }
+  return { amount, unit, rest: collapse(rest).replace(/^[\s,.]+/, '') }
+}
 
-  return { amount, unit, ...matchCatalog(collapse(rest).replace(/^[\s,.]+/, ''), catalog) }
+// A known unit at the start of `text` („EL Zucker“ → „EL“, „Zucker“), or null. The parser only looks for one after a
+// number; the admin's free-text grouping (#701) also asks without one, since a unit there would be lost on linking.
+export function leadingUnit(text: string): { unit: string; rest: string } | null {
+  const token = UNIT.exec(text)
+  const known = token && UNITS.find((u) => u.toLowerCase() === token[1].toLowerCase())
+  return token && known ? { unit: known, rest: text.slice(token[0].length) } : null
+}
+
+export function parseIngredientLine(line: string, catalog: readonly CatalogEntry[]): ParsedIngredient {
+  const { amount, unit, rest } = stripLeadingAmount(line)
+  return { amount, unit, ...matchCatalog(rest, catalog) }
 }
 
 // A catalog row's `text` is its Zusatz; a free-text row's `text` is its name. An empty rest ("500 g") stays a nameless
 // free-text row: the user sees it and can add the name, otherwise the save drops it like any nameless row.
-function matchCatalog(rest: string, catalog: readonly CatalogEntry[]): Pick<DraftIngredient, 'ingredient' | 'text'> {
+// Also the admin's free-text grouping (#701): an exact hit has an empty `text`, a prefix hit keeps the rest as `text`.
+export function matchCatalog(
+  rest: string,
+  catalog: readonly CatalogEntry[],
+): Pick<DraftIngredient, 'ingredient' | 'text'> {
   const lower = rest.toLowerCase()
   // Name, plural and aliases alike, case-insensitive (#532); the line keeps the id, so it shows the catalog name.
   // catalogForms lists the name first, then the plural, then aliases: a stable sort keeps "Hähnchenbrust" on its own

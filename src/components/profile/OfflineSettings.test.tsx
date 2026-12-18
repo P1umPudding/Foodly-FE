@@ -8,6 +8,7 @@ import { OfflineSettings, formatMb } from './OfflineSettings'
 const KEY = 'foodly.offline.settings'
 const modeSwitch = () => screen.getByRole('switch', { name: 'Offline-Modus' })
 const slider = () => screen.getByRole('slider', { name: 'Speicher-Limit' })
+const field = () => screen.getByRole('textbox', { name: 'Speicher-Limit in MB' }) as HTMLInputElement
 const usage = () => screen.getByTestId('offline-usage')
 const EMPTY = 'Rezepte 0 MB·Bilder 0 MB'
 const enable = () => localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
@@ -165,14 +166,16 @@ describe('OfflineSettings', () => {
     expect(slider().getAttribute('aria-valuemin')).toBe('200')
     expect(slider().getAttribute('aria-valuemax')).toBe('5000')
     expect(slider().getAttribute('aria-valuenow')).toBe('1000')
-    screen.getByText('1 GB')
+    expect(field().value).toBe('1000')
     expect(slider().getAttribute('aria-valuetext')).toBe('1 GB')
+    // One value only (#745): the field, no second readout beside it.
+    expect(screen.queryByText('1 GB')).toBeNull()
     fireEvent.keyDown(slider(), { key: 'End' })
     expect(slider().getAttribute('aria-valuenow')).toBe('5000')
-    screen.getByText('5 GB')
+    expect(field().value).toBe('5000')
     expect(JSON.parse(localStorage.getItem(KEY)!).limitMb).toBe(5000)
     fireEvent.keyDown(slider(), { key: 'Home' })
-    screen.getByText('200 MB')
+    expect(field().value).toBe('200')
     expect(JSON.parse(localStorage.getItem(KEY)!).limitMb).toBe(200)
     await waitFor(() => expect(usage().textContent).toBe(EMPTY))
   })
@@ -212,7 +215,6 @@ describe('OfflineSettings', () => {
 })
 
 describe('Speicher-Limit als Texteingabe', () => {
-  const field = () => screen.getByRole('textbox', { name: 'Speicher-Limit in MB' }) as HTMLInputElement
   const saved = () => JSON.parse(localStorage.getItem(KEY)!).limitMb as number | undefined
   const type = (text: string) => {
     fireEvent.focus(field())
@@ -237,7 +239,7 @@ describe('Speicher-Limit als Texteingabe', () => {
     expect(field().value).toBe('1600')
     expect(slider().getAttribute('aria-valuenow')).toBe('1600')
     expect(saved()).toBe(1600)
-    screen.getByText('1,6 GB')
+    expect(slider().getAttribute('aria-valuetext')).toBe('1,6 GB')
   })
 
   it('takes a typed value on blur, and accepts both ends of the range', async () => {

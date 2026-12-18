@@ -14,3 +14,14 @@ export function buildVersion(git: RunGit): string {
     return 'dev'
   }
 }
+
+// Release versions are X.Y.Z from package.json (decision 0009, #736). `0.0.0` is the placeholder from before releases
+// had versions: the profile then shows only the build.
+export const isReleaseVersion = (version: unknown): version is string =>
+  typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)
+
+export const releaseVersion = (version: string): string | null =>
+  isReleaseVersion(version) && version !== '0.0.0' ? version : null
+
+// `2026.12.17-de461f2` → `Build 2026.12.17 · de461f2`.
+export const buildLabel = (build: string): string => `Build ${build.replace('-', ' · ')}`

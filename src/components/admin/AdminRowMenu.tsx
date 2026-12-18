@@ -7,7 +7,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 
-export type AdminMenuItem = { label: string; icon: LucideIcon; onSelect: () => void; destructive?: boolean }
+export type AdminMenuItem = {
+  label: string
+  icon: LucideIcon
+  onSelect: () => void
+  destructive?: boolean
+  // Acts at once, no dialog: the menu gives the focus back to the ⋯ as usual.
+  immediate?: boolean
+}
 
 export function AdminRowMenu({
   label,
@@ -15,9 +22,12 @@ export function AdminRowMenu({
   disabled,
   disabledHintId,
   triggerRef,
+  ariaLabel,
 }: {
   // Names the row: „Aktionen für <label>“.
   label: string
+  // Replaces that name, e.g. for a row inside a row (a spelling of a group, #709).
+  ariaLabel?: string
   items: AdminMenuItem[]
   // Offline: the entries stay visible but can't be chosen.
   disabled: boolean
@@ -38,7 +48,7 @@ export function AdminRowMenu({
               variant="ghost"
               size="iconSm"
               className="shrink-0 touch:size-10"
-              aria-label={`Aktionen für „${label}“`}
+              aria-label={ariaLabel ?? `Aktionen für „${label}“`}
             >
               <MoreHorizontal aria-hidden className="size-4" />
             </TriggerButton>
@@ -54,7 +64,7 @@ export function AdminRowMenu({
           e.preventDefault()
         }}
       >
-        {items.map(({ label: text, icon: Icon, onSelect, destructive }) => (
+        {items.map(({ label: text, icon: Icon, onSelect, destructive, immediate }) => (
           <DropdownMenuItem
             key={text}
             variant={destructive ? 'destructive' : 'default'}
@@ -62,7 +72,7 @@ export function AdminRowMenu({
             disabled={disabled}
             aria-describedby={disabled ? disabledHintId : undefined}
             onSelect={() => {
-              handsOff.current = true
+              handsOff.current = !immediate
               onSelect()
             }}
           >

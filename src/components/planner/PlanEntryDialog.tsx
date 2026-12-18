@@ -43,12 +43,13 @@ import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
-import { formatDayLabel, formatRangeTitle, localISODate, parseISODate, WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
+import { formatDayLabel, localISODate, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
 import { BottomSheet } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { Segment } from '../list/Segment'
 import { TriggerButton } from '../TriggerButton'
+import { calendarText } from './calendarText'
 import { DeleteEntryButton } from './DeleteEntryButton'
 import { PlanFilter } from './PlanFilter'
 import { RecipePicker } from './RecipePicker'
@@ -318,7 +319,7 @@ export function PlanEntryDialog({
   )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
@@ -468,21 +469,6 @@ function EntryRecipe({ recipe, link = true }: { recipe: { id: number; name: stri
       )}
     </div>
   )
-}
-
-// German captions and labels without a date-fns locale (it is not a dependency of the app).
-const calendarText = {
-  formatters: {
-    formatCaption: (month: Date) => formatRangeTitle('month', month),
-    formatWeekdayName: (day: Date) => WEEKDAYS_FROM_MONDAY[(day.getDay() + 6) % 7],
-  },
-  labels: {
-    labelDayButton: (day: Date, modifiers: { today?: boolean; selected?: boolean }) =>
-      `${formatDayLabel(day)}${modifiers.today ? ', heute' : ''}${modifiers.selected ? ', ausgewählt' : ''}`,
-    labelNext: () => 'Nächster Monat',
-    labelPrevious: () => 'Voriger Monat',
-    labelGrid: (month: Date) => formatRangeTitle('month', month),
-  },
 }
 
 function DayField({ date, onChange, inline }: { date: Date; onChange: (d: Date) => void; inline: boolean }) {
