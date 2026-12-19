@@ -1,6 +1,6 @@
 // The tag suggestions shared by the TagPicker and the text fields' tag insertion (#569): one ordering, one rule for
 // when a typed name offers „hinzufügen“, one rule for taking a typed name.
-import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength } from '../../api/tags'
+import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength, tagName } from '../../api/tags'
 import type { Tag, TagId } from '../../api/protocol'
 
 // `tag`: a server hit (#700) the local catalog doesn't know, with its icon and numbers.
@@ -35,13 +35,15 @@ export function tagOptions(
       .filter((t) => usable(t.id))
       .slice(0, SUGGESTED_TAGS)
       .map((t): TagOption => ({ kind: 'tag', id: t.id }))
+  // Hits on the name only, never on a variant's symbol ref (#766).
   const key = tagKey(typed)
+  const nameKey = (t: Tag) => tagKey(tagName(t))
   const local = list
-    .filter((t) => usable(t.id) && tagKey(t.id).includes(key))
+    .filter((t) => usable(t.id) && nameKey(t).includes(key))
     // A stable sort: the exact match on top, the rest in usage order.
-    .sort((a, b) => Number(tagKey(b.id) === key) - Number(tagKey(a.id) === key))
+    .sort((a, b) => Number(nameKey(b) === key) - Number(nameKey(a) === key))
   const remote = found.filter(
-    (t, i) => usable(t.id) && tagKey(t.id).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
+    (t, i) => usable(t.id) && nameKey(t).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
   )
   const name = canonicalTagName(typed)
   const creatable = !findTag(list, typed) && !findTag(found, typed) && usable(name) && tagLength(name) <= TAG_MAX_LENGTH

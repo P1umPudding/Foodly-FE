@@ -397,3 +397,26 @@ describe('TagPicker', () => {
     expect(chip('Vegan').querySelector('svg.lucide-hash')).toBeNull()
   })
 })
+
+describe('TagPicker with tag variants (#766)', () => {
+  it('shows a chosen variant by its name and finds variants by name only', () => {
+    catalog.list = [...catalog.seed(), { id: 'Vegan~fluent:1f331', svg: null }]
+    render(<Stateful initial={['Vegan~fluent:1f331']} />)
+    expect(chips()).toEqual(['Vegan entfernen'])
+    expect(chip('Vegan').textContent).toBe('Vegan')
+
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'veg' } })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Vegan',
+      'Vegetarisch',
+      '„Veg“ hinzufügen',
+    ])
+    for (const q of ['fluent', '1f331']) {
+      fireEvent.change(input(), { target: { value: q } })
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        `„${q === 'fluent' ? 'Fluent' : q}“ hinzufügen`,
+      ])
+    }
+  })
+})

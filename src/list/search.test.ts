@@ -51,3 +51,19 @@ describe('matchesSearch', () => {
     expect(matchesSearch(base, 'fraiche')).toBe(false)
   })
 })
+
+describe('matchesSearch on tag names (#766)', () => {
+  const variant = {
+    ...base,
+    name: 'Guacamole {Vegan~fluent:1f331}',
+    sections: [{ ...base.sections[0], name: '{!Vegan~lucide:leaf} Dip' }],
+    tags: ['Vegan~fluent:1f331'],
+  }
+  it('finds a variant by its name, never by its symbol ref', () => {
+    expect(matchesSearch(variant, 'veg')).toBe(true)
+    expect(matchesSearch(variant, 'fluent')).toBe(false)
+    expect(matchesSearch(variant, '1f331')).toBe(false)
+    expect(matchesSearch(variant, 'lucide')).toBe(false)
+    expect(matchesSearch({ ...variant, tags: [] }, 'vegan dip')).toBe(true)
+  })
+})

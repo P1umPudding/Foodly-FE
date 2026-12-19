@@ -544,3 +544,12 @@ describe('RecipeDetail personal note (#348)', () => {
     expect(screen.queryByRole('heading', { name: 'Meine Notiz' })).toBeNull()
   })
 })
+
+describe('RecipeDetail names a tag variant by its name (#766)', () => {
+  it('shows the name and no symbol ref on the page', async () => {
+    renderDetail('/recipes/5', { 5: recipe({ name: 'Pancakes {Vegan~fluent:1f331}', tags: ['Vegan~fluent:1f331'] }) })
+    await heading()
+    expect(document.body.textContent).toContain('Pancakes Vegan')
+    expect(document.body.textContent).not.toMatch(/~|fluent|1f331/)
+  })
+})

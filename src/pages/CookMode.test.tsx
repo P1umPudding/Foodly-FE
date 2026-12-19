@@ -310,6 +310,17 @@ describe('CookMode', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Schritt 1')
   })
 
+  it('names page and timer by the tag name, never a variant id (#766)', async () => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(TWO_SECTIONS, { name: 'Lasagne {Vegan~fluent:1f331}' }))
+    renderCook()
+    await screen.findByText('Zwiebeln hacken')
+    expect(document.title).toBe('Kochen: Lasagne Vegan · Foodly')
+    fireEvent.click(next())
+    fireEvent.click(next())
+    fireEvent.click(screen.getByRole('button', { name: /^Timer starten/ }))
+    expect(screen.getByTestId('timers').textContent).toBe('Lasagne Vegan · Schritt 3=1200000')
+  })
+
   it('shows a step skeleton while loading', () => {
     vi.spyOn(foodly, 'getRecipe').mockReturnValue(new Promise(() => {}))
     renderCook()

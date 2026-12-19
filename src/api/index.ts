@@ -10,7 +10,7 @@ import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { mealPlanRest } from './mealPlan'
 import { adminRest, type AdminPage } from './admin'
 import { assertRating } from './views'
-import { findTag, tagKey } from './tags'
+import { findTag, tagKey, tagName } from './tags'
 import { ApiError, NetworkError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
@@ -868,7 +868,7 @@ export const foodly = {
     const found = await (USE_MOCKS
       ? socket.request<Tag[]>('tags.search', { q, limit })
       : rest.get<PaginatedResponse<Tag>>(`/tags?q=${encodeURIComponent(q)}&limit=${limit}`).then((r) => r.data))
-    return found.filter((t) => tagKey(t.id).includes(key)).slice(0, limit)
+    return found.filter((t) => tagKey(tagName(t)).includes(key)).slice(0, limit)
   },
 
   listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),

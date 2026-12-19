@@ -68,7 +68,7 @@ const fixture: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'> = {
         line(2, '2', null),
         line(3, '1', 'Prise'),
         line(4, '1', 'Päckchen'),
-        line(null, null, null, 'etwas {Vegan} Liebe'),
+        line(null, null, null, 'etwas {!Vegan~fluent:1f331} Liebe'),
         line(4, '1', 'Päckchen'),
       ],
     },
@@ -84,7 +84,7 @@ describe('computeNutrition', () => {
     expect(base.salt).toBeCloseTo(0.5 + 0.385 + 0.5, 5)
   })
 
-  it('lists the lines it left out once, without tag braces (AC3)', () => {
+  it('lists the lines it left out once, without tag braces, tags by their name (AC3, #766)', () => {
     expect(computeNutrition(fixture, catalog).missing).toEqual({
       unconvertible: [],
       freeText: ['etwas Vegan Liebe'],

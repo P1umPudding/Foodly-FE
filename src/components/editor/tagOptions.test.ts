@@ -94,3 +94,15 @@ describe('takeTagName', () => {
     expect(add).not.toHaveBeenCalled()
   })
 })
+
+describe('tagOptions on the name (#766)', () => {
+  const variants: Tag[] = [
+    { id: 'Vegan', svg: 'vegan' },
+    { id: 'Vegan~fluent:1f331', svg: null },
+  ]
+  it('finds variants by their name, never by their ref', () => {
+    expect(ids(tagOptions(variants, 'veg'))).toEqual(['Vegan', 'Vegan~fluent:1f331', '+Veg'])
+    expect(ids(tagOptions(variants, 'fluent'))).toEqual(['+Fluent'])
+    expect(ids(tagOptions(variants, '1f331'))).toEqual(['+1f331'])
+  })
+})

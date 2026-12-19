@@ -25,3 +25,11 @@ describe('similarTag (#568)', () => {
     expect(similarTag('Pastaa', ['Pasta', 'Pastas'])).toBe('Pasta')
   })
 })
+
+describe('similarTag by name (#766)', () => {
+  it('compares names, never a symbol ref; another variant of the same name is no typo', () => {
+    expect(similarTag('Vegann', ['Vegan~fluent:1f331'])).toBe('Vegan~fluent:1f331')
+    expect(similarTag('Vegan', ['Vegan~fluent:1f331'])).toBeNull()
+    expect(similarTag('fluent', ['Vegan~fluent:1f331'])).toBeNull()
+  })
+})
