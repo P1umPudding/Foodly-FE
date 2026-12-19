@@ -2,7 +2,7 @@ const m = vi.hoisted(() => ({
   prefs: new Map<string, string>(),
   platform: 'android' as 'web' | 'android' | 'ios',
   download: vi.fn(),
-  atStart: vi.fn((): Promise<string | null> | null => null),
+  atStart: vi.fn(async (): Promise<{ version: number; result: string } | null> => null),
 }))
 
 vi.mock('../api/liveUpdate', () => ({ downloadLiveBundle: m.download, atStartDownload: m.atStart }))
@@ -48,7 +48,7 @@ const CURRENT = { status: 'current', versionName: '0.6.0' } as const
 beforeEach(() => {
   vi.stubEnv('VITE_APP_URL', 'https://foodly.example')
   m.download.mockReset()
-  m.atStart.mockReset().mockReturnValue(null)
+  m.atStart.mockReset().mockResolvedValue(null)
   m.prefs.clear()
   m.platform = 'android'
   resetAppUpdateForTests()
@@ -150,7 +150,7 @@ describe('autoCheckAppUpdate', () => {
   })
 
   it('waits for the start’s download of a new bundle instead of a second one (#794)', async () => {
-    let finish: (result: string) => void = () => {}
+    let finish: (result: { version: number; result: string }) => void = () => {}
     m.atStart.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     vi.spyOn(foodly, 'appUpdate').mockResolvedValue(LIVE_DOWNLOAD)
     const { result } = renderHook(() => useAppUpdate())
@@ -158,23 +158,45 @@ describe('autoCheckAppUpdate', () => {
     expect(result.current).toEqual({ phase: 'downloading', versionName: '0.7.0' })
     // A tap meanwhile joins it: no new check, no download of its own.
     void checkForAppUpdate()
-    await act(async () => finish('staged'))
+    await act(async () => finish({ version: 414, result: 'staged' }))
     expect(result.current).toEqual({ phase: 'done', result: LIVE_READY })
     expect(m.download).not.toHaveBeenCalled()
     expect(foodly.appUpdate).toHaveBeenCalledOnce()
   })
 
-  it('leaves the profile alone when the start downloaded nothing, and while a tap is running', async () => {
+  it('shows how the start’s download ended', async () => {
     vi.spyOn(foodly, 'appUpdate').mockResolvedValue(LIVE_DOWNLOAD)
     const { result } = renderHook(() => useAppUpdate())
-    await act(() => nextStart(at('2026-12-19T08:00:00')))
-    expect(result.current).toEqual({ phase: 'idle' })
+    for (const [outcome, apkFallback] of [
+      ['failed', false],
+      ['given-up', true],
+      ['rejected', true],
+    ] as const) {
+      m.atStart.mockResolvedValue({ version: 414, result: outcome })
+      m.prefs.clear()
+      await act(() => nextStart(at('2026-12-19T08:00:00')))
+      await act(flush)
+      expect(result.current).toEqual({ phase: 'done', result: liveFailed(apkFallback) })
+    }
     expect(m.download).not.toHaveBeenCalled()
+  })
 
-    m.atStart.mockReturnValue(Promise.resolve(null))
+  it('downloads itself when the start downloaded nothing or another version, and leaves a running tap alone', async () => {
+    vi.spyOn(foodly, 'appUpdate').mockResolvedValue(LIVE_DOWNLOAD)
+    m.download.mockResolvedValue('staged')
+    const { result } = renderHook(() => useAppUpdate())
+    await act(() => nextStart(at('2026-12-19T08:00:00')))
+    await act(flush)
+    expect(result.current).toEqual({ phase: 'done', result: LIVE_READY })
+    expect(m.download).toHaveBeenCalledOnce()
+
+    // A deploy between the start's check and this one: the start staged 410, not 414.
+    m.atStart.mockResolvedValue({ version: 410, result: 'staged' })
     m.prefs.clear()
     await act(() => nextStart(at('2026-12-20T08:00:00')))
-    expect(result.current).toEqual({ phase: 'idle' })
+    await act(flush)
+    expect(m.download).toHaveBeenCalledTimes(2)
+    expect(m.download).toHaveBeenLastCalledWith(LIVE_DOWNLOAD.bundle)
 
     // A tap in progress owns the state.
     m.prefs.clear()

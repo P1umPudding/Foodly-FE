@@ -278,9 +278,10 @@ Hand-Builds ohne `VITE_BUNDLE_VERSION` verhalten sich wie vorher.
 - **Automatisch:** beim Start höchstens einmal pro Kalendertag (`foodly.appUpdateCheckedAt` in Preferences); nur eine
   Antwort des Servers zählt, offline oder nach einem Fehler prüft der nächste Start erneut. Bei einer neuen Version der
   Toast „Neue App-Version verfügbar“ mit „Ansehen“ (ins Profil), das dann gleich „Update auf …“ zeigt. Den Toast gibt
-  es auch für einen neuen Web-Stand und für einen, den die App nicht mehr von selbst lädt (#794). Den Download startet
-  die automatische Prüfung nicht selbst, sie wartet auf den des Starts (`atStartDownload`), damit ein Start eine
-  Version nie zweimal lädt. Sonst bleibt die Prüfung still (kein Hinweis im Profil). Liegt noch keine APK auf dem
+  es auch für einen neuen Web-Stand und für einen, den die App nicht mehr von selbst lädt (#794). Die automatische
+  Prüfung wartet auf den Download des Starts (`atStartDownload`), damit ein Start eine Version nie zweimal lädt. Nur
+  wenn der Start nichts oder eine andere Version geladen hat (seine `version.json` scheiterte, oder ein Deploy kam
+  dazwischen), lädt sie selbst. Sonst bleibt die Prüfung still (kein Hinweis im Profil). Liegt noch keine APK auf dem
   Server, gilt die App als aktuell.
 - **Lesen erlaubt:** Die App läuft unter `https://localhost` ohne CSP; `version.json` erlaubt jeden Origin
   (`Access-Control-Allow-Origin: *`, `src/securityHeaders.ts`), also reicht `fetch`, kein `CapacitorHttp`.

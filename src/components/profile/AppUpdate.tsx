@@ -39,12 +39,16 @@ function statusText(state: AppUpdateState): string | null {
   return state.phase === 'done' ? resultText(state.result) : null
 }
 
-// Switches to the queued bundle now; saves still in flight land first.
+// Switches to the queued bundle now; saves still in flight land first. Gone meanwhile (deleted, a newer release): a new
+// check decides again (download, or the APK).
 function RestartButton({ bundleVersion }: { bundleVersion: number }) {
   const [restart, setRestart] = useState<'idle' | 'running' | 'failed'>('idle')
   const onClick = () => {
     setRestart('running')
-    void restartWithStagedBundle(bundleVersion, allPendingSaves).then(() => setRestart('failed'))
+    void restartWithStagedBundle(bundleVersion, allPendingSaves).then((outcome) => {
+      if (outcome === 'nothing') void checkForAppUpdate()
+      else setRestart('failed')
+    })
   }
   return (
     <>
@@ -52,7 +56,9 @@ function RestartButton({ bundleVersion }: { bundleVersion: number }) {
         <RotateCw aria-hidden className="size-4" />
         Jetzt neu starten
       </Button>
-      {restart === 'failed' && <p className="text-sm text-muted-foreground">{LIVE_FAILED}</p>}
+      {restart === 'failed' && (
+        <p className="text-sm text-muted-foreground">Neustart nicht möglich. Später noch einmal versuchen.</p>
+      )}
     </>
   )
 }

@@ -120,7 +120,20 @@ describe('AppUpdate', () => {
     render(<AppUpdate />)
     search()
     fireEvent.click(await screen.findByRole('button', { name: 'Jetzt neu starten' }))
-    await screen.findByText('Update konnte nicht geladen werden. Später noch einmal versuchen.')
+    await screen.findByText('Neustart nicht möglich. Später noch einmal versuchen.')
+  })
+
+  it('checks again when the queued bundle is gone', async () => {
+    m.restart.mockResolvedValue('nothing')
+    m.download.mockResolvedValue('given-up')
+    vi.spyOn(foodly, 'appUpdate')
+      .mockResolvedValueOnce({ status: 'live-ready', versionName: '0.7.0', bundleVersion: 414 })
+      .mockResolvedValueOnce(LIVE_DOWNLOAD)
+    render(<AppUpdate />)
+    search()
+    fireEvent.click(await screen.findByRole('button', { name: 'Jetzt neu starten' }))
+    await screen.findByRole('button', { name: 'APK herunterladen' })
+    expect(foodly.appUpdate).toHaveBeenCalledTimes(2)
   })
 
   it('reports a failed download, with the APK as way out once given up (#794)', async () => {

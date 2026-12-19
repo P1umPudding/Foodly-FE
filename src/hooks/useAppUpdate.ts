@@ -48,6 +48,15 @@ async function download(result: LiveDownload, outcome: Promise<StageResult | nul
   return next
 }
 
+// The start's live update (src/main.tsx) downloads this bundle already: its result instead of a second download. Only
+// when the start downloaded nothing or another version (its version.json failed, or a deploy came in between) does the
+// daily check download, which then is the start's only download of this version.
+async function joinStartDownload(result: LiveDownload): Promise<StageResult | null> {
+  const atStart = await atStartDownload()
+  const { bundle } = result
+  return atStart?.version === bundle.bundleVersion ? atStart.result : downloadLiveBundle(bundle)
+}
+
 // A tap: check, and download a newer bundle right away (joining one the start already runs).
 export function checkForAppUpdate(): Promise<AppUpdate | null> {
   return (running ??= (async () => {
@@ -91,17 +100,13 @@ export async function autoCheckAppUpdate(now = Date.now()): Promise<AppUpdate | 
   }
   if (result.status === 'offline') return result
   void savePref(LAST_CHECK_KEY, String(now)).catch(console.error)
-  // A tap meanwhile owns the state; a check that found nothing new stays silent in the profile.
+  // A tap meanwhile owns the state (`running` covers its check and its download); a check that found nothing new
+  // stays silent in the profile.
   if (running || result.status === 'current') return result
   if (result.status === 'live-download') {
-    // The start's live update downloads this bundle already (src/main.tsx): wait for it instead of a second download.
-    // Only without one (it found nothing, say version.json changed in between) the profile shows nothing.
-    const atStart = atStartDownload()
-    if (atStart) {
-      running = download(result, atStart).finally(() => {
-        running = null
-      })
-    }
+    running = download(result, joinStartDownload(result)).finally(() => {
+      running = null
+    })
     return result
   }
   set({ phase: 'done', result })

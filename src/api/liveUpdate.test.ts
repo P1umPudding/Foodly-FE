@@ -99,12 +99,11 @@ describe('one download per version (#794)', () => {
   })
 
   it('shares the start’s download result, and settles without one', async () => {
-    expect(atStartDownload()).toBeNull()
+    expect(await atStartDownload()).toBeNull()
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(versionJson(812))
     m.stage.mockResolvedValue('failed')
     const run = runLiveUpdate()
-    const atStart = atStartDownload()
-    expect(await atStart).toBe('failed')
+    expect(await atStartDownload()).toEqual({ version: 830, result: 'failed' })
     await run
     expect(m.stage).toHaveBeenCalledOnce()
 

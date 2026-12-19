@@ -34,21 +34,26 @@ export function downloadLiveBundle(bundle: LiveBundle): Promise<StageResult> {
   return result
 }
 
-let atStart: Promise<StageResult | null> | null = null
+export interface StartDownload {
+  version: number
+  result: StageResult
+}
 
-// The start's own check and download (null before runLiveUpdate ran, or without a download to wait for).
-export function atStartDownload(): Promise<StageResult | null> | null {
+let atStart: Promise<StartDownload | null> | null = null
+
+// The start's own download, with its version; null before runLiveUpdate ran or when it downloaded nothing.
+export async function atStartDownload(): Promise<StartDownload | null> {
   return atStart
 }
 
 export function runLiveUpdate(): Promise<LiveUpdateDecision['action'] | null> {
-  let settle: (result: StageResult | null) => void = () => {}
+  let settle: (result: StartDownload | null) => void = () => {}
   atStart = new Promise((resolve) => (settle = resolve))
   return checkAtStart(settle).finally(() => settle(null))
 }
 
 async function checkAtStart(
-  settle: (result: StageResult | null) => void,
+  settle: (result: StartDownload | null) => void,
 ): Promise<LiveUpdateDecision['action'] | null> {
   const urls = releaseUrls(appUrl())
   const active = activeBundleVersion()
@@ -61,7 +66,10 @@ async function checkAtStart(
     ])
     if (shell === null) return null
     const decision = decideLiveUpdate(parseLiveBundle(data), { shell, active, staged })
-    if (decision.action === 'download') settle(await downloadLiveBundle(decision.bundle))
+    if (decision.action === 'download') {
+      const { bundle } = decision
+      settle({ version: bundle.bundleVersion, result: await downloadLiveBundle(bundle) })
+    }
     return decision.action
   } catch (error) {
     // Offline is expected; anything else is only logged (a challenge page, a server error, a timeout).
