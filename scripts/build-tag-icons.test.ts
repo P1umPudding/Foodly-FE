@@ -168,6 +168,10 @@ describe('output', () => {
     const search = JSON.parse(read(m.search)) as { ref: string; k: string }[]
     expect(search.find((s) => s.ref === 'fluent:1f34e')?.k).toContain('apfel')
     expect(search.find((s) => s.ref === 'tabler:apple')?.k).toBe('apple fruit 3')
+    // The name a hit shows (#770): German where CLDR has one.
+    const names = search as unknown as { ref: string; l: string }[]
+    expect(names.find((s) => s.ref === 'tabler:apple')?.l).toBe('apple')
+    expect(names.find((s) => s.ref === 'fluent:1f34e')?.l).toMatch(/apfel/i)
     expect((JSON.parse(read(m.licenses)) as { name: string }[]).map((l) => l.name)).toEqual([
       'Lucide',
       'Tabler Icons',

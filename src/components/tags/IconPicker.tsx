@@ -1,12 +1,14 @@
 // The symbol picker (#769, spec „Flow C“): every symbol of the icon build in one continuous, virtualised grid, sections
 // in picker order (D2), each loading its index only once it comes into view, with a bar of category icons to jump.
-// Popover at the trigger on desktop, sheet on the phone. A tap picks and closes; there is no save button. Search, style
-// chips, „Kein Symbol“ and the name line follow in #770.
+// Popover at the trigger on desktop, sheet on the phone. A tap picks and closes; there is no save button. Above the
+// grid: the search over all sections (flat hits, no bar), the style chips „Linie“/„Emoji“, „Kein Symbol“ and, on the
+// phone, a line with the name of the symbol last focused or touched (#770).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Button, cn } from '@postxl/ui-components'
+import { Button, Input, cn } from '@postxl/ui-components'
 import {
   Apple,
+  Ban,
   CookingPot,
   Flag,
   Lightbulb,
@@ -19,8 +21,16 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { iconUrl } from '../../api/assets'
-import { loadIconCategories, loadIconCategory, type IconCategory, type IconEntry } from '../../api/tagIcons'
-import { ResponsivePanel } from '../ResponsivePanel'
+import {
+  loadIconCategories,
+  loadIconCategory,
+  loadIconSearch,
+  matchIcons,
+  type IconCategory,
+  type IconEntry,
+  type IconSearchEntry,
+} from '../../api/tagIcons'
+import { ResponsivePanel, type PanelVariant } from '../ResponsivePanel'
 import { ErrorState } from '../StateCard'
 import { Skeleton } from '../Skeleton'
 import { TagSymbol } from '../TagText'
@@ -59,14 +69,35 @@ const FOOD_REST = 'Weitere Symbole'
 
 type Section = { status: 'loading' } | { status: 'error' } | { status: 'ready'; entries: IconEntry[] }
 
+// The two styles of the spec: Lucide/Tabler draw lines, Fluent is emoji.
+export type IconStyle = 'line' | 'emoji'
+const styleOf = (ref: string): IconStyle => (ref.startsWith('fluent:') ? 'emoji' : 'line')
+const STYLES: [IconStyle, string][] = [
+  ['line', 'Linie'],
+  ['emoji', 'Emoji'],
+]
+
+// The hits of a search are one flat section without a head.
+const SEARCH: IconCategory = { id: '', label: 'Suche', count: 0, index: '' }
+const ONLINE_ONLY = 'Symbole gibt es nur online.'
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
 type Row =
   | { kind: 'head'; category: IconCategory }
   | { kind: 'sub'; category: IconCategory; label: string }
   | { kind: 'icons'; category: IconCategory; entries: IconEntry[] }
   | { kind: 'skeleton'; category: IconCategory; cells: number }
   | { kind: 'error'; category: IconCategory }
+  | { kind: 'note'; category: IconCategory; text: string }
 
-const ROW_SIZE: Record<Row['kind'], number> = { head: HEAD, sub: SUB, icons: CELL, skeleton: CELL, error: ERROR }
+const ROW_SIZE: Record<Row['kind'], number> = {
+  head: HEAD,
+  sub: SUB,
+  icons: CELL,
+  skeleton: CELL,
+  error: ERROR,
+  note: CELL,
+}
 
 function groups(category: IconCategory, entries: IconEntry[]): { label: string | null; entries: IconEntry[] }[] {
   if (category.id !== 'essen-trinken') return [{ label: null, entries }]
@@ -77,28 +108,64 @@ function groups(category: IconCategory, entries: IconEntry[]): { label: string |
   ].filter((g) => g.entries.length > 0)
 }
 
-function buildRows(categories: IconCategory[], sections: Map<string, Section>, columns: number): Row[] {
+function iconRows(category: IconCategory, entries: IconEntry[], columns: number): Row[] {
+  const rows: Row[] = []
+  for (let i = 0; i < entries.length; i += columns)
+    rows.push({ kind: 'icons', category, entries: entries.slice(i, i + columns) })
+  return rows
+}
+
+function skeletonRows(category: IconCategory, count: number, columns: number): Row[] {
+  const rows: Row[] = []
+  for (let left = count; left > 0; left -= columns)
+    rows.push({ kind: 'skeleton', category, cells: Math.min(columns, left) })
+  return rows
+}
+
+// Offline, a retry can't help: a quiet line instead. Symbols already cached stay pickable (service worker, #768).
+const errorRow = (category: IconCategory): Row =>
+  isOffline() ? { kind: 'note', category, text: ONLINE_ONLY } : { kind: 'error', category }
+
+function buildRows(
+  categories: IconCategory[],
+  sections: Map<string, Section>,
+  columns: number,
+  styles: Set<IconStyle>,
+): Row[] {
   const rows: Row[] = []
   for (const category of categories) {
-    rows.push({ kind: 'head', category })
     const section = sections.get(category.id)
+    const entries = section?.status === 'ready' ? section.entries.filter((e) => styles.has(styleOf(e.ref))) : null
+    // A loaded section with nothing in the chosen styles goes (e.g. „Flaggen“ with only „Linie“).
+    if (entries?.length === 0) continue
+    rows.push({ kind: 'head', category })
     if (section?.status === 'error') {
-      rows.push({ kind: 'error', category })
+      rows.push(errorRow(category))
       continue
     }
-    if (section?.status !== 'ready') {
+    if (!entries) {
       // Placeholders as many as the section will need, so the scroll height (and the bar's jumps) hold.
-      for (let left = category.count; left > 0; left -= columns)
-        rows.push({ kind: 'skeleton', category, cells: Math.min(columns, left) })
+      rows.push(...skeletonRows(category, category.count, columns))
       continue
     }
-    for (const group of groups(category, section.entries)) {
+    for (const group of groups(category, entries)) {
       if (group.label) rows.push({ kind: 'sub', category, label: group.label })
-      for (let i = 0; i < group.entries.length; i += columns)
-        rows.push({ kind: 'icons', category, entries: group.entries.slice(i, i + columns) })
+      rows.push(...iconRows(category, group.entries, columns))
     }
   }
   return rows
+}
+
+type SearchState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; index: IconSearchEntry[] }
+
+function searchRows(query: string, search: SearchState | null, columns: number, styles: Set<IconStyle>): Row[] {
+  if (!search || search.status === 'loading') return skeletonRows(SEARCH, columns * 2, columns)
+  if (search.status === 'error') return [errorRow(SEARCH)]
+  const hits = matchIcons(search.index, query)
+    .filter((hit) => styles.has(styleOf(hit.ref)))
+    .map((hit): IconEntry => ({ ref: hit.ref, label: hit.l }))
+  if (hits.length === 0) return [{ kind: 'note', category: SEARCH, text: `Kein Symbol für „${query.trim()}“.` }]
+  return iconRows(SEARCH, hits, columns)
 }
 
 const entryName = (entry: IconEntry) => entry.labelDe ?? entry.label
@@ -135,15 +202,27 @@ export function IconPicker({
         className: 'h-[70dvh]',
       }}
     >
-      {open && <IconPickerBody current={current} onPick={pick} />}
+      {(variant) => open && <IconPickerBody variant={variant} current={current} onPick={pick} />}
     </ResponsivePanel>
   )
 }
 
-function IconPickerBody({ current, onPick }: { current: string | null; onPick: (ref: string) => void }) {
+function IconPickerBody({
+  variant,
+  current,
+  onPick,
+}: {
+  variant: PanelVariant
+  current: string | null
+  onPick: (ref: string | null) => void
+}) {
   const [categories, setCategories] = useState<IconCategory[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [query, setQuery] = useState('')
+  const [styles, setStyles] = useState<Set<IconStyle>>(() => new Set(['line', 'emoji']))
+  // On the phone there are no tooltips: a line under the bar names the symbol last focused or touched.
+  const [shown, setShown] = useState('')
 
   useEffect(() => {
     let live = true
@@ -157,14 +236,77 @@ function IconPickerBody({ current, onPick }: { current: string | null; onPick: (
     }
   }, [attempt])
 
-  if (failed)
-    return (
-      <div className="p-3">
-        <ErrorState compact title="Symbole konnten nicht geladen werden" onRetry={() => setAttempt((n) => n + 1)} />
+  // The last style on can't be switched off: an empty grid would hide every symbol.
+  const toggle = (style: IconStyle) =>
+    setStyles((prev) => {
+      if (prev.has(style) && prev.size === 1) return prev
+      const next = new Set(prev)
+      if (!next.delete(style)) next.add(style)
+      return next
+    })
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col gap-2 px-2 pt-2">
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Symbol suchen"
+          aria-label="Symbol suchen"
+          // Desktop only: on the phone the keyboard would cover half the sheet before anything is chosen.
+          autoFocus={variant === 'popover'}
+        />
+        <div className="flex items-center gap-1.5">
+          {STYLES.map(([style, label]) => (
+            <Button
+              key={style}
+              type="button"
+              size="sm"
+              variant={styles.has(style) ? 'secondary' : 'outline'}
+              aria-pressed={styles.has(style)}
+              onClick={() => toggle(style)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {current && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="justify-start text-muted-foreground"
+            onClick={() => onPick(null)}
+          >
+            <Ban aria-hidden />
+            Kein Symbol
+          </Button>
+        )}
       </div>
-    )
-  if (!categories) return <SkeletonGrid />
-  return <IconGrid categories={categories} current={current} onPick={onPick} />
+      {failed ? (
+        <div className="p-3">
+          {isOffline() ? (
+            <p className="text-sm text-muted-foreground">{ONLINE_ONLY}</p>
+          ) : (
+            <ErrorState compact title="Symbole konnten nicht geladen werden" onRetry={() => setAttempt((n) => n + 1)} />
+          )}
+        </div>
+      ) : !categories ? (
+        <SkeletonGrid />
+      ) : (
+        <IconGrid
+          categories={categories}
+          current={current}
+          onPick={onPick}
+          query={query}
+          styles={styles}
+          onShow={setShown}
+          nameLine={variant === 'sheet' ? shown : null}
+        />
+      )}
+    </div>
+  )
 }
 
 function SkeletonGrid({ cells = 24 }: { cells?: number }) {
@@ -184,11 +326,21 @@ function IconGrid({
   categories,
   current,
   onPick,
+  query,
+  styles,
+  onShow,
+  nameLine,
 }: {
   categories: IconCategory[]
   current: string | null
   onPick: (ref: string) => void
+  query: string
+  styles: Set<IconStyle>
+  onShow: (name: string) => void
+  // The phone's name line under the bar (null: none, on the desktop).
+  nameLine: string | null
 }) {
+  const searching = query.trim() !== ''
   const scroller = useRef<HTMLDivElement>(null)
   const [columns, setColumns] = useState(8)
   const [sections, setSections] = useState(() => new Map<string, Section>())
@@ -233,7 +385,23 @@ function IconGrid({
     [settle],
   )
 
-  const rows = useMemo(() => buildRows(categories, sections, columns), [categories, sections, columns])
+  // The search index loads on the first search and stays for the panel's life.
+  const [search, setSearch] = useState<SearchState | null>(null)
+  const loadSearch = useCallback(() => {
+    setSearch({ status: 'loading' })
+    loadIconSearch().then(
+      (index) => setSearch({ status: 'ready', index }),
+      () => setSearch({ status: 'error' }),
+    )
+  }, [])
+  useEffect(() => {
+    if (searching && !search) loadSearch()
+  }, [searching, search, loadSearch])
+
+  const rows = useMemo(
+    () => (searching ? searchRows(query, search, columns, styles) : buildRows(categories, sections, columns, styles)),
+    [searching, query, search, categories, sections, columns, styles],
+  )
   // Keys by kind: a row that turns from placeholder into error (same count) must be measured anew.
   const getItemKey = useCallback((i: number) => `${rows[i].kind}:${rows[i].category.id}:${i}`, [rows])
   const virtualizer = useVirtualizer({
@@ -255,7 +423,7 @@ function IconGrid({
   const wanted = items.flatMap((item) => {
     const row = rows[item.index]
     const inView = item.end > offset && item.start < bottom
-    return inView && row?.kind === 'skeleton' && !sections.has(row.category.id) ? [row.category.id] : []
+    return !searching && inView && row?.kind === 'skeleton' && !sections.has(row.category.id) ? [row.category.id] : []
   })
   const wantedKey = [...new Set(wanted)].join(' ')
   useEffect(() => {
@@ -312,6 +480,7 @@ function IconGrid({
   const toRow = (index: number, dir: 1 | -1, column: number | 'edge') => {
     const row = rows[index]
     if (row.kind === 'skeleton') {
+      if (searching) return // the hits are still loading
       load(row.category.id)
       setPending({ category: row.category.id, edge: dir === 1 ? 'first' : 'last' })
       virtualizer.scrollToIndex(index)
@@ -369,6 +538,11 @@ function IconGrid({
     virtualizer.scrollToIndex(target.index)
   }, [pending, pendingSection, rows, virtualizer])
 
+  // A new search starts at the top of its hits; clearing it, at the top of the catalogue.
+  useEffect(() => {
+    virtualizer.scrollToOffset(0)
+  }, [query, virtualizer])
+
   // After a key moved the stop, focus follows as soon as its cell is rendered.
   useEffect(() => {
     const target = moveTo.current
@@ -382,37 +556,55 @@ function IconGrid({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="group" aria-label="Kategorien" className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5">
-        {categories.map((category) => {
-          const Icon = CATEGORY_ICON[category.id] ?? Shapes
-          const on = category.id === active.id
-          return (
-            <Button
-              key={category.id}
-              type="button"
-              variant="ghost"
-              size="iconSm"
-              aria-label={category.label}
-              aria-current={on || undefined}
-              onClick={() => jump(category.id)}
-              className={cn(
-                'size-8 shrink-0 text-muted-foreground touch:size-10',
-                on && 'bg-sidebar-accent text-foreground',
-              )}
-            >
-              <Icon aria-hidden className="size-4" />
-            </Button>
-          )
-        })}
-      </div>
-      <div className="relative min-h-0 flex-1">
+      {/* While searching, the hits stand flat: no bar, no sticky head. */}
+      {!searching && (
         <div
-          aria-hidden
-          data-testid="icon-picker-sticky"
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-7 items-center bg-popover px-2 text-xs font-semibold text-muted-foreground"
+          role="group"
+          aria-label="Kategorien"
+          className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5"
         >
-          {active.label}
+          {categories.map((category) => {
+            const Icon = CATEGORY_ICON[category.id] ?? Shapes
+            const on = category.id === active.id
+            return (
+              <Button
+                key={category.id}
+                type="button"
+                variant="ghost"
+                size="iconSm"
+                aria-label={category.label}
+                aria-current={on || undefined}
+                onClick={() => jump(category.id)}
+                className={cn(
+                  'size-8 shrink-0 text-muted-foreground touch:size-10',
+                  on && 'bg-sidebar-accent text-foreground',
+                )}
+              >
+                <Icon aria-hidden className="size-4" />
+              </Button>
+            )
+          })}
         </div>
+      )}
+      {nameLine !== null && (
+        <p
+          data-testid="icon-picker-name"
+          aria-hidden
+          className="h-6 shrink-0 truncate px-3 pt-1 text-xs text-muted-foreground"
+        >
+          {nameLine}
+        </p>
+      )}
+      <div className={cn('relative min-h-0 flex-1', searching && 'border-t')}>
+        {!searching && (
+          <div
+            aria-hidden
+            data-testid="icon-picker-sticky"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-7 items-center bg-popover px-2 text-xs font-semibold text-muted-foreground"
+          >
+            {active.label}
+          </div>
+        )}
         <div ref={scroller} className="h-full overflow-y-auto px-2" data-testid="icon-picker-scroll">
           <div
             role="group"
@@ -436,8 +628,12 @@ function IconGrid({
                     current={current}
                     tabStop={tabStop}
                     onPick={onPick}
-                    onFocusCell={setFocused}
-                    onRetry={load}
+                    onFocusCell={(entry) => {
+                      setFocused(entry.ref)
+                      onShow(entryName(entry))
+                    }}
+                    onShow={(entry) => onShow(entryName(entry))}
+                    onRetry={(id) => (id === SEARCH.id ? loadSearch() : load(id))}
                   />
                 </div>
               )
@@ -455,13 +651,15 @@ function GridRow({
   tabStop,
   onPick,
   onFocusCell,
+  onShow,
   onRetry,
 }: {
   row: Row
   current: string | null
   tabStop: string | null
   onPick: (ref: string) => void
-  onFocusCell: (ref: string) => void
+  onFocusCell: (entry: IconEntry) => void
+  onShow: (entry: IconEntry) => void
   onRetry: (id: string) => void
 }) {
   switch (row.kind) {
@@ -479,13 +677,19 @@ function GridRow({
           ))}
         </div>
       )
+    case 'note':
+      return <p className="flex h-10 items-center px-1 text-sm text-muted-foreground">{row.text}</p>
     case 'error':
       // As tall as ROW_SIZE.error, whatever the title wraps to: the virtual grid places the next row by that.
       return (
         <div className="h-[132px] overflow-hidden py-1">
           <ErrorState
             compact
-            title={`„${row.category.label}“ konnte nicht geladen werden`}
+            title={
+              row.category === SEARCH
+                ? 'Die Suche konnte nicht geladen werden'
+                : `„${row.category.label}“ konnte nicht geladen werden`
+            }
             onRetry={() => onRetry(row.category.id)}
           />
         </div>
@@ -502,7 +706,8 @@ function GridRow({
               aria-label={entryName(entry)}
               aria-current={entry.ref === current || undefined}
               tabIndex={entry.ref === tabStop ? 0 : -1}
-              onFocus={() => onFocusCell(entry.ref)}
+              onFocus={() => onFocusCell(entry)}
+              onPointerDown={() => onShow(entry)}
               onClick={() => onPick(entry.ref)}
               className={cn('size-10 shrink-0 rounded-md p-0', entry.ref === current && 'bg-sidebar-accent')}
             >

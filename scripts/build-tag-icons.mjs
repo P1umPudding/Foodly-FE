@@ -348,7 +348,8 @@ export function buildTagIcons({
       ...(icon.labelDe ? { labelDe: icon.labelDe } : {}),
       ...(icon.subgroup ? { sub: icon.subgroup } : {}),
     })
-    search.push({ ref, k: keywords(icon.label, icon.labelDe, icon.tags) })
+    // `l`: the name the picker shows for a hit (#770); `k`: everything a search matches, English and German.
+    search.push({ ref, l: icon.labelDe ?? icon.label, k: keywords(icon.label, icon.labelDe, icon.tags) })
   }
 
   for (const [file, symbols] of sprites) {
