@@ -55,6 +55,7 @@ export function CookMode() {
   const primaryRef = useRef<HTMLButtonElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
   const afterRef = useRef<HTMLButtonElement>(null)
+  const stepRef = useRef<HTMLDivElement>(null)
   // The way the last page turn went, for the slide (#780); null before the first one, so the first step just sits.
   const [direction, setDirection] = useState<1 | -1 | null>(null)
   const { checkedIds, toggle } = useCheckedIngredients(recipeId)
@@ -91,10 +92,10 @@ export function CookMode() {
   const page = (delta: 1 | -1) => {
     const target = Math.min(stepCount - 1, Math.max(0, index + delta))
     if (target === index) return
-    // Arriving at step 1 disables "Zurück"; „Danach“ is replaced by the next step's preview (or gone on the last
-    // step). Focus on either would fall to the page, so it moves on to "Weiter".
+    // Arriving at step 1 disables "Zurück"; the step is mounted anew (its slide), so focus on a time chip or „Danach“
+    // goes with it. Focus there would fall to the page, so it moves on to "Weiter".
     const focused = document.activeElement
-    if ((target === 0 && focused === backRef.current) || focused === afterRef.current) primaryRef.current?.focus()
+    if ((target === 0 && focused === backRef.current) || stepRef.current?.contains(focused)) primaryRef.current?.focus()
     setDirection(delta)
     setIndex(target)
   }
@@ -313,6 +314,7 @@ export function CookMode() {
       {/* A new element per step, so it slides in from the side it came from (#780); never with reduced motion. */}
       <div
         key={index}
+        ref={stepRef}
         data-testid="cook-step"
         className={cn(
           direction === 1 && 'motion-safe:animate-step-from-right',

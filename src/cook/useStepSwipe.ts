@@ -41,8 +41,9 @@ export function useStepSwipe({ onSwipe, blocked }: { onSwipe: (direction: 1 | -1
       const dx = e.clientX - g.x
       const dy = e.clientY - g.y
       if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= SWIPE_RATIO * Math.abs(dy)) return
-      // A long press that selected text and then moved: the selection, not a page turn.
-      if (window.getSelection()?.toString()) return
+      // A long press that selected text in the step and then moved: the selection, not a page turn.
+      const selection = window.getSelection()
+      if (selection?.toString() && e.currentTarget.contains(selection.anchorNode)) return
       swallowUntil.current = Date.now() + SWALLOW_MS
       onSwipe(dx < 0 ? 1 : -1)
     },

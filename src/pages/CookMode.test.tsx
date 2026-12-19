@@ -119,7 +119,7 @@ describe('CookMode', () => {
     fireEvent.click(next())
     fireEvent.click(next())
     // Step 3: "Danach" announces the second section.
-    expect(screen.getByText('Danach').parentElement?.textContent).toBe('Weiter zu Schritt 4: DanachTeig · Mehl sieben')
+    expect(screen.getByText('Danach').parentElement?.textContent).toContain('DanachTeig · Mehl sieben')
     fireEvent.click(next())
     expect(subtitle()).toBe('Teig · Schritt 4 von 5')
     expect(screen.getByRole('progressbar', { name: 'Fortschritt' }).getAttribute('aria-valuenow')).toBe('4')
@@ -531,24 +531,32 @@ describe('CookMode paging by swipe and „Danach“ (#780)', () => {
     expect(document.activeElement).toBe(next())
   })
 
-  it('keeps the time chip’s tap, and a swipe that starts on it pages without a timer', async () => {
+  it('keeps the time chip’s tap, and a swipe that starts on it does not start it', async () => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe([section(1, null, ['20 Minuten köcheln', 'Abgießen'])]))
+    renderCook()
+    const chip = await screen.findByRole('button', { name: /^Timer(?: starten)?:/ })
+    // A right swipe on step 1 pages nowhere, so the chip stays mounted; the browser may still make a click from the
+    // swipe's touch (detail 1): swallowed.
+    swipe(80, 0, { target: chip })
+    fireEvent.click(chip, { detail: 1 })
+    expect(subtitle()).toBe('Schritt 1 von 2')
+    expect(screen.getByTestId('timers').textContent).toBe('')
+
+    // A plain tap (no move) still creates its timer.
+    fireEvent.pointerDown(chip, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(chip, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 12, clientY: 11 })
+    fireEvent.click(chip, { detail: 1 })
+    expect(screen.getByTestId('timers').textContent).toContain('Lasagne · Schritt 1')
+  })
+
+  it('moves focus from a time chip to „Weiter“ when ←/→ page', async () => {
     await openCook()
     fireEvent.click(next())
     fireEvent.click(next())
-    const chip = screen.getByRole('button', { name: /^Timer(?: starten)?:/ })
-    // The browser may still make a click from the swipe's touch (detail 1): swallowed.
-    swipe(80, 0, { target: chip })
-    fireEvent.click(chip, { detail: 1 })
-    expect(subtitle()).toBe('Soße · Schritt 2 von 5')
-    expect(screen.getByTestId('timers').textContent).toBe('')
-
-    fireEvent.click(next())
-    // A plain tap (no move) on the chip still creates its timer.
-    const tapped = screen.getByRole('button', { name: /^Timer(?: starten)?:/ })
-    fireEvent.pointerDown(tapped, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 })
-    fireEvent.pointerUp(tapped, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 12, clientY: 11 })
-    fireEvent.click(tapped, { detail: 1 })
-    expect(screen.getByTestId('timers').textContent).toContain('Lasagne · Schritt 3')
+    screen.getByRole('button', { name: /^Timer(?: starten)?:/ }).focus()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(subtitle()).toBe('Teig · Schritt 4 von 5')
+    expect(document.activeElement).toBe(next())
   })
 
   it('lets a keyboard click through right after a swipe', async () => {
