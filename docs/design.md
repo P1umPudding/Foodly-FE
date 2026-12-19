@@ -255,10 +255,11 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
   `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag bleibt nicht hinterlegt (postxl-Einträge über
   die Regel in `styles.css`, eigene `focus:`-Klassen mit `touch:[&:focus:not(:focus-visible)]:`-Gegenstück; ein
   Eintrag mit Tastaturfokus bleibt hinterlegt).
-- Auf Touch keine Fokus-Hervorhebung, auch nicht `focus-visible`; Eingabefelder behalten ihren Rahmen (Kolja,
+- Auf Touch kein Fokusring, auch nicht bei `focus-visible`; Eingabefelder behalten ihren Rahmen (Kolja,
   2026-12-18, #761). Nach dem Tippen auf der Bildschirmtastatur zählt der Browser einen von Radix gesetzten Fokus als
   Tastaturfokus. Eine globale Regel in `styles.css` (`@media (pointer: coarse)`, `:focus` außer Textfeldern) nullt Ring
-  und Outline, keine Einzelkorrekturen; Schatten bleiben. Checkbox und Radio zählen als Bedienelemente. Bewusst in Kauf
+  und Outline, keine Einzelkorrekturen; Schatten bleiben. Checkbox, Radio, Datei- und Farbwähler zählen als Bedienelemente
+  (der Ring, den ein verstecktes Datei- oder Farbfeld an Label oder Farbfeld zeichnet, fällt mit weg). Bewusst in Kauf
   genommen: Mit externer Tastatur am Handy oder Tablet zeigen Bedienelemente keinen Fokus.
 
 ## 8. Text und Ton

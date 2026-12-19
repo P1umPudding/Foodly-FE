@@ -33,13 +33,14 @@ it('uses the touch variant query for the pointer hook', () => {
 // On touch no control shows a focus ring, not even focus-visible (#761): after typing on the on-screen keyboard the
 // browser treats a focus Radix moves as keyboard focus. Text fields keep their border.
 describe('touch focus ring', () => {
-  const RING = /@media (\([^)]*\)) \{\s*:focus:not\(((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*)\) \{([^}]*)\}/
+  const RING = /@media (\([^)]*\)) \{\s*(:focus:not\([^{}]*)\{([^}]*)\}/
   const match = RING.exec(css)
+  const flat = (s: string) => s.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')').trim()
 
-  it('zeroes the ring and outline of every focused element on the touch query, outside every @layer', () => {
+  it('zeroes the ring and outline on the touch query, outside every @layer', () => {
     expect(match).not.toBeNull()
     expect(match![1]).toBe(TOUCH_QUERY)
-    const body = match![3].replace(/\s+/g, ' ').trim()
+    const body = flat(match![3])
     expect(body).toContain('--tw-ring-shadow: 0 0 #0000 !important;')
     expect(body).toContain('--tw-ring-offset-shadow: 0 0 #0000 !important;')
     expect(body).toContain('outline: none !important;')
@@ -49,16 +50,14 @@ describe('touch focus ring', () => {
     expect(before.split('{').length - before.split('}').length).toBe(0)
   })
 
-  it('spares text fields but not checkbox or radio', () => {
-    const excluded = match![2].split(/,(?![^(]*\))/).map((s) => s.trim())
-    expect(excluded).toEqual(
-      expect.arrayContaining([
-        "input:not([type='checkbox'], [type='radio'])",
-        'textarea',
-        'select',
-        '[contenteditable]',
-      ]),
+  it('spares text fields only, and reaches the rings hidden file and colour inputs draw elsewhere', () => {
+    const controls = "[type='checkbox'], [type='radio'], [type='file'], [type='color']"
+    expect(flat(match![2])).toBe(
+      [
+        `:focus:not(input:not(${controls}), textarea, select, [contenteditable])`,
+        ":is(input[type='file'], input[type='color']):focus ~ *",
+        ":has(> :is(input[type='file'], input[type='color']):focus)",
+      ].join(', '),
     )
-    expect(excluded).toHaveLength(4)
   })
 })

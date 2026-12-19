@@ -336,8 +336,8 @@ restating its name and signature. Don't do that.
   (postxl) lives once at the app root (`src/App.tsx`); individual tooltips just
   need the trigger/content wrapper, not their own provider.
 - **Touch: no hover or focus highlight**, not even `focus-visible` rings (`docs/design.md` §7, #761): one
-  unlayered rule in `styles.css` zeroes ring and outline of every focused element on touch except text fields, so
-  components need no `touch:` ring fixes. Tailwind's `hover:` only fires on `(hover: hover)`;
+  unlayered rule in `styles.css` zeroes ring and outline of every focused element on touch except text fields (and the label or
+  swatch a hidden file/colour input draws its ring on), so components need no `touch:` ring fixes. Tailwind's `hover:` only fires on `(hover: hover)`;
   an own `focus:bg-*`/`focus:text-*` on a menu or select entry gets a
   `touch:[&:focus:not(:focus-visible)]:*` counterpart that keeps the resting look. postxl's own entry
   fill is dropped centrally by one rule in `styles.css`.
