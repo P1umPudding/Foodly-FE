@@ -248,8 +248,10 @@ function storeTags(entries: TagId[]): TagId[] {
 
 // Uses on other people's private recipes, which the mock doesn't hold (its recipes are all visible to the user):
 // the backend finds such a tag in the search but leaves it out of the list (#694).
-// Vegan and its 🌱 variant show the variants' numbers apart in the suggestions (#771): „Vegan · 12“, „🌱 Vegan · 42“.
-const HIDDEN_TAG_USES: Record<TagId, number> = { Pastagericht: 3, Vegan: 8, 'Vegan~fluent:1f331': 41 }
+const HIDDEN_TAG_USES: Record<TagId, number> = { Pastagericht: 3 }
+// More uses on private recipes, for the numbers only: unlike the above they never drop a tag from the list. Vegan and
+// its 🌱 variant show the variants' numbers apart in the suggestions (#771): „Vegan · 12“, „🌱 Vegan · 42“.
+const MORE_TAG_USES: Record<TagId, number> = { Vegan: 8, 'Vegan~fluent:1f331': 41 }
 
 // The numbers are global, like the backend's since #694: `recipeCount` counts every recipe with the tag, `ownCount` the
 // user's own among them.
@@ -261,7 +263,7 @@ function withCounts(tag: Tag): Tag {
     ...tag,
     name,
     icon,
-    recipeCount: using.length + (HIDDEN_TAG_USES[tag.id] ?? 0),
+    recipeCount: using.length + (HIDDEN_TAG_USES[tag.id] ?? 0) + (MORE_TAG_USES[tag.id] ?? 0),
     ownCount: using.filter((r) => r.owner === CURRENT_USER_ID).length,
   }
 }

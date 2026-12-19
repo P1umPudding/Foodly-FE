@@ -68,7 +68,14 @@ function TagRow({ tag }: { tag: Tag }) {
   const count = tag.recipeCount ?? 0
   return (
     <>
-      <TagIcon tag={tag} alt="" size="option" hashFallback />
+      {/* While a symbol loads or when it fails, an empty square keeps the names in line. */}
+      <TagIcon
+        tag={tag}
+        alt=""
+        size="option"
+        hashFallback
+        fallback={<span aria-hidden className="size-4 shrink-0" />}
+      />
       <span className="flex min-w-0 items-baseline">
         <span className="min-w-0 truncate">{tagName(tag)}</span>
         {count > 0 && (
