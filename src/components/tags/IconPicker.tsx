@@ -363,8 +363,11 @@ function IconGrid({
         : [],
     )
     const target = pending.edge === 'first' ? cells[0] : cells[cells.length - 1]
-    if (target) focusCell(target.index, target.ref)
-  })
+    if (!target) return
+    moveTo.current = target.ref
+    setFocused(target.ref)
+    virtualizer.scrollToIndex(target.index)
+  }, [pending, pendingSection, rows, virtualizer])
 
   // After a key moved the stop, focus follows as soon as its cell is rendered.
   useEffect(() => {
