@@ -37,11 +37,8 @@ Namen kommen seitdem über `foodly.getUsers` → `GET /users?ids=`.)
    `foodly.stub.ratings` / `foodly.stub.nutrition` werden nicht mehr gelesen und nicht hochgeladen.
    `'recognizeRecipe'` (#359, Backend #28): Texterkennung auf Rezeptfotos; im REST-Modus ein leeres Ergebnis,
    die Prüf-Ansicht wird damit zum Formular für die manuelle Eingabe.
-   `'mealPlan'` (#663, Backend #658): der Planer (`foodly.mealPlan.*`, `src/api/mealPlanStub.ts`). Einträge liegen pro
-   Nutzer unter `foodly.stub.mealPlan`, Gruppenpläne nur in diesem Browser. Der Stub kennt `recipe_access` nicht: keine
-   Prüfung nach Regel 4, `copy` überspringt nie. Ein gelöschtes Rezept oder eine gelöschte/verlassene Gruppe
-   räumt die Einträge im Stub nicht ab (das Backend tut es per Cascade). Die REST-Aufrufe stehen schon in `src/api/mealPlan.ts`
-   (`mealPlanRest`); mit #658 fällt nur `'mealPlan'` aus `STUBBED`.
+   `'mealPlan'` (#663) ist seit #673 kein Stub mehr: der Planer geht über `/meal-plan` (Backend #658,
+   `src/api/mealPlan.ts`). Alte Daten unter `foodly.stub.mealPlan` werden nicht mehr gelesen und nicht hochgeladen.
 4. **Sichtbar mit Hinweis:** Gestubbte Funktionen sind in der UI bedienbar und
    tragen einen kleinen Hinweis „Demo“ (eine gemeinsame Komponente, z. B.
    `<DemoHint feature="myNotes" />`, rendert nur bei `isStubbed`). Text: „Demo:

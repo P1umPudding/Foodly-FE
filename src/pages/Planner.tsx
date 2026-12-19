@@ -8,7 +8,6 @@ import { foodly } from '../api'
 import type { Meal, MealPlanCopyResult, MealPlanEntry } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { Button, toast } from '@postxl/ui-components'
-import { DemoHint } from '../components/DemoHint'
 import {
   ENTRY_GONE,
   PlanEntryDialog,
@@ -170,7 +169,6 @@ export function Planner() {
           menuRef={weekMenuRef}
         />
         <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
-        <DemoHint feature="mealPlan" />
 
         <section
           ref={periodRef}

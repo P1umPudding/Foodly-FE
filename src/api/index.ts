@@ -6,10 +6,9 @@ import type { RecipeComment } from './comments'
 import { registerMockUserImage, resetTagIconCache } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
-import { dropTempStubData, isStubbed, setStubUser, takeTempNoteAndComments } from './stubs'
+import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { mealPlanRest } from './mealPlan'
 import { adminRest, type AdminPage } from './admin'
-import { mealPlanStub } from './mealPlanStub'
 import { assertRating } from './views'
 import { findTag, tagKey } from './tags'
 import { ApiError, NetworkError } from './http'
@@ -621,27 +620,24 @@ const offline = {
   },
 }
 
-const mealPlanRemote = () => (isStubbed('mealPlan') ? mealPlanStub : mealPlanRest)
 const mealPlan = {
   list: (range: MealPlanRange): Promise<MealPlanEntry[]> =>
-    USE_MOCKS ? socket.request<MealPlanEntry[]>('mealPlan.list', range) : mealPlanRemote().list(range),
+    USE_MOCKS ? socket.request<MealPlanEntry[]>('mealPlan.list', range) : mealPlanRest.list(range),
   create: async (input: MealPlanEntryInput): Promise<MealPlanEntry> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<MealPlanEntry>('mealPlan.create', { input }) : mealPlanRemote().create(input)
+    return USE_MOCKS ? socket.request<MealPlanEntry>('mealPlan.create', { input }) : mealPlanRest.create(input)
   },
   update: async (id: MealPlanEntryId, patch: MealPlanEntryPatch): Promise<MealPlanEntry> => {
     requireOnline()
-    return USE_MOCKS
-      ? socket.request<MealPlanEntry>('mealPlan.update', { id, patch })
-      : mealPlanRemote().update(id, patch)
+    return USE_MOCKS ? socket.request<MealPlanEntry>('mealPlan.update', { id, patch }) : mealPlanRest.update(id, patch)
   },
   remove: async (id: MealPlanEntryId): Promise<void> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<void>('mealPlan.remove', { id }) : mealPlanRemote().remove(id)
+    return USE_MOCKS ? socket.request<void>('mealPlan.remove', { id }) : mealPlanRest.remove(id)
   },
   copy: async (input: MealPlanCopyInput): Promise<MealPlanCopyResult> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRemote().copy(input)
+    return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRest.copy(input)
   },
 }
 
@@ -1072,8 +1068,7 @@ export const foodly = {
       USE_MOCKS ? socket.request<AdminIngredientUsage[]>('admin.ingredients.usage') : adminRest.ingredientUsage(),
   },
 
-  // The planer (#663). REST runs on the stub until Backend #658 serves /meal-plan (ADR 0003); writes need the network
-  // like every other form, so the stub behaves as the real thing will.
+  // The planer (#663, Backend #658). Writes need the network like every other form.
   mealPlan,
 
   // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view

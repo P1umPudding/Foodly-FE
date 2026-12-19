@@ -426,7 +426,7 @@ Angelegt 2026-11-18:
 
 Angelegt 2026-12-16 (Fork, als FE-Issue mit Label `backend`):
 
-- Planer → #658 (entsperrt #673), Einkaufslisten → #659 (Phase 11). Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
+- Planer → #658 (erledigt, seit v0.4.0 auf Prod; FE gegen das echte Backend mit #673), Einkaufslisten → #659 (Phase 11). Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 - Zutaten-Analyse (Admin, #529) → #703 (Lese-Endpunkte `GET /admin/ingredient-texts`, `GET /admin/ingredient-usage`, nur Aggregate) und #704 (Werkzeug `apply_catalog_changes.py`, Katalog bleibt in `ingredients.json`). Spec: `superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md`.
 
 Angelegt 2026-12-18 (Fork, als FE-Issue mit Label `backend`):

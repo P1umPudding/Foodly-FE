@@ -387,8 +387,8 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 - **Backend:** #658 (nach #598).
 - **Frontend:** Milestone „Phase 10 — Planer“, freigegeben von Daniel am 16.12. (ohne Tagesansicht): P1 #663 → P3a #664 → P3b #665 →
   P4 Monat #666 → P5 Einplanen #667 → P6 Bearbeiten #668 → P7 Einplanen im Rezept #669 → P9 Woche kopieren #670; P8 „Heute
-  geplant“ #671 parallel ab #663; P2 Navigation #672 nach #664 und #629; P10 Stub entfernen #673 nach #658 (`backend-blocked`). Bis #658 läuft REST über einen Stub nach ADR 0003, das FE ist also
-  nicht blockiert. Die Handy-Tab-Leiste wird
+  geplant“ #671 parallel ab #663; P2 Navigation #672 nach #664 und #629; P10 Stub entfernen #673 nach #658. Seit #673 läuft der Planer im REST-Modus gegen das echte Backend (`/meal-plan`,
+  #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
 ## Phase 11 — Einkauf  (geplant, Stand 2026-12-16)
