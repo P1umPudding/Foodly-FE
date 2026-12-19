@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { TriggerButton } from '../components/TriggerButton'
 import { useTimers } from './TimerProvider'
 import { formatRemaining } from './format'
+import { HEADER_HIT } from '../components/shell/headerHit'
 
 // Shell-header trigger: opens the timer panel, shows the next-to-expire countdown in a pill while a
 // timer runs, and turns alarm-coloured while any timer is alarming.
@@ -29,6 +30,7 @@ export const TimerToggle = forwardRef<HTMLButtonElement, ComponentPropsWithoutRe
           aria-label="Timer"
           className={cn(
             'gap-1.5 rounded-md',
+            HEADER_HIT,
             // 40 px tap target on phones and touch screens, same height with and without the countdown so the header doesn't jump.
             running ? 'phone:h-10 touch:h-10' : 'phone:size-10 touch:size-10',
             running && 'text-sm font-semibold',

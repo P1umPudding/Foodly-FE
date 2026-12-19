@@ -1,6 +1,7 @@
-import { Button } from '@postxl/ui-components'
+import { Button, cn } from '@postxl/ui-components'
 import { AlertTriangle, CircleCheck, Loader2, RotateCw } from 'lucide-react'
 import type { SaveStatus } from '../../editor/useAutosave'
+import { HEADER_HIT } from '../shell/headerHit'
 
 // Sits in the shell header next to "Fertig" (mockup `.saved`). Icon and text show on the phone too (#536): a bare check
 // mark isn't understood. There the status never wraps or shrinks; the header title truncates instead. The full error
@@ -24,7 +25,7 @@ export function SaveStatusIndicator({ status, onRetry }: { status: SaveStatus; o
           size="sm"
           aria-label="Erneut versuchen"
           onClick={onRetry}
-          className="touch:h-10 phone:size-10 phone:px-0"
+          className={cn(HEADER_HIT, 'touch:h-10 phone:size-10 phone:px-0')}
         >
           <RotateCw className="hidden size-4 phone:inline" />
           <span className="phone:hidden">Erneut versuchen</span>
