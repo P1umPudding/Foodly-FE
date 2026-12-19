@@ -1,0 +1,16 @@
+[
+  { "id": "lucide", "name": "Lucide", "license": "ISC, Teile MIT (Feather)", "url": "https://lucide.dev" },
+  { "id": "tabler", "name": "Tabler Icons", "license": "MIT", "url": "https://tabler.io/icons" },
+  {
+    "id": "fluent",
+    "name": "Fluent Emoji",
+    "license": "MIT",
+    "url": "https://github.com/microsoft/fluentui-emoji"
+  },
+  {
+    "id": "unicode",
+    "name": "Unicode Emoji / CLDR",
+    "license": "Unicode License v3",
+    "url": "https://www.unicode.org/license.txt"
+  }
+]
