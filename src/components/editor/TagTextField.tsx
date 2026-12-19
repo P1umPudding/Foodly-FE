@@ -945,7 +945,7 @@ const INSERT_MODES: { value: TagInsertMode; label: string }[] = [
 function TagInsertModeSwitch({ className }: { className?: string }) {
   const mode = useTagInsertMode()
   return (
-    <div onMouseDown={(e) => e.preventDefault()} className={className}>
+    <div onMouseDown={(e) => e.preventDefault()} className={cn('flex', className)}>
       <Segment
         aria-label="Einfügen als"
         value={mode}
