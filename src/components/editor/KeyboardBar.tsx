@@ -4,7 +4,8 @@
 // Since #760 no full-width bar: the actions float at the right over the keyboard and leave the content beside them
 // visible; later actions go first in `actions` (left of „Tag“), so the tab order follows the screen.
 // Position: `--vv-inset` lifts it over a keyboard that overlays the page (browsers); where the page shrinks for the
-// keyboard instead (e.g. an Android WebView with adjustResize) the inset stays 0 and `bottom-0` already sits on it.
+// keyboard instead (e.g. an Android WebView with adjustResize) the inset stays 0 and the
+// group floats 0.5rem over the keyboard's edge.
 import { useRef, useState, type ReactNode } from 'react'
 import { Tag as TagGlyph } from 'lucide-react'
 import { useTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'

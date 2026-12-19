@@ -33,7 +33,7 @@ import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { registerTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'
 import { getTagInsertMode, setTagInsertMode, useTagInsertMode, type TagInsertMode } from '../../editor/tagInsertMode'
-import { useVisualViewportInset } from '../../hooks/useVisualViewportInset'
+import { useKeyboardOpen, useVisualViewportInset } from '../../hooks/useVisualViewportInset'
 import { reducedMotion } from '../../lib/reducedMotion'
 import { TAG_TOKEN, tagTokenRanges, tokenTag } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
@@ -212,8 +212,10 @@ export function TagTextField({
   }, [])
   const touch = coarse && !inDialog
   // On touch every field in use keeps clear of the keyboard and the „Tag“ button floating over it (#760), not only the
-  // growing ones: a single-line field's caret sits at its right end, right under the button.
-  const clears = touch && focused && !disabled
+  // growing ones: a single-line field's caret sits at its right end, right under the button. Only while the keyboard
+  // is open, like the button: with a hardware keyboard nothing floats and the page must not jump.
+  const keyboard = useKeyboardOpen()
+  const clears = touch && focused && !disabled && keyboard
   // Growing, and the keyboard opening, must not push the field out of sight. After the resize transition.
   useEffect(() => {
     if (expands ? !active : !clears) return
