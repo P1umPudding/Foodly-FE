@@ -52,7 +52,7 @@ describe('Groups (mock mode)', () => {
   )
 
   it(
-    'shows the Gruppen tab between Rezepte and Profil on the phone',
+    'reaches the groups through Profil on the phone, which stays current there (#672)',
     async () => {
       setViewport(390)
       renderAt('/groups')
@@ -60,8 +60,9 @@ describe('Groups (mock mode)', () => {
       await screen.findByRole('list', { name: 'Meine Gruppen' }, WAIT)
       const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
       const links = within(nav).getAllByRole('link')
-      expect(links.map((a) => a.textContent).slice(0, 3)).toEqual(['Start', 'Rezepte', 'Gruppen'])
+      expect(links.map((a) => a.textContent).slice(0, 3)).toEqual(['Start', 'Rezepte', 'Planer'])
       expect(links[3]).toBe(within(nav).getByRole('link', { name: 'Profil' }))
+      expect(links[3].getAttribute('aria-current')).toBe('location')
       expect(links).toHaveLength(4)
     },
     SLOW,

@@ -45,7 +45,10 @@ export function FilterBar({
   ingredientsStatus?: CatalogStatus
   onRetryIngredients?: () => void
 }) {
-  const labels = filterLabels(state, { categories, ingredients: labelIngredients })
+  // Only a successful load says an id is gone; offline, after an error or with nothing loaded the ids keep their labels.
+  const tagsKnown =
+    tagsStatus === 'ready' && tags.length > 0 && !(typeof navigator !== 'undefined' && !navigator.onLine)
+  const labels = filterLabels(state, { categories, ingredients: labelIngredients, tags: tagsKnown ? tags : undefined })
   // While the categories load, a filter from the URL would flash "#3" (the other catalogs load before the page
   // renders). "Ohne Kategorie" needs no catalog. After a load error the list passes no category selection: it is
   // ignored until a retry succeeds.

@@ -332,3 +332,31 @@ describe('FilterBar panel reset focus', () => {
     expect(document.activeElement).toBe(dialog)
   })
 })
+
+describe('FilterBar tag labels (#766)', () => {
+  const state = { ...DEFAULT_STATE, tags: ['Weg~lucide:leaf', 'Vegan~fluent:1f331'] }
+  const variants = [{ id: 'Vegan~fluent:1f331', svg: null } as Tag, ...tags]
+
+  it('shows variants by their name and, after a successful load, no unknown id', () => {
+    const { set } = renderBar(state, { tags: variants, tagsStatus: 'ready' })
+    expect(within(bar()).getByRole('button', { name: 'Tags: Vegan' })).toBeTruthy()
+    expect(bar().textContent).not.toMatch(/~|lucide|fluent|Weg/)
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['while loading', { tagsStatus: 'loading' as const }],
+    ['after an error', { tagsStatus: 'error' as const }],
+    ['with an empty list', { tags: [] }],
+  ])('keeps every id %s, by its name', (_, props) => {
+    renderBar(state, { tags: variants, tagsStatus: 'ready', ...props })
+    expect(within(bar()).getByRole('button', { name: 'Tags: Weg +1' })).toBeTruthy()
+  })
+
+  it('keeps every id offline', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderBar(state, { tags: variants, tagsStatus: 'ready' })
+    expect(within(bar()).getByRole('button', { name: 'Tags: Weg +1' })).toBeTruthy()
+    online.mockRestore()
+  })
+})

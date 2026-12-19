@@ -1,6 +1,7 @@
 import type { ListState, RoleFilter, CollabFilter } from './state'
 import { UNCATEGORIZED_ID } from './filter'
-import type { Ingredient, UserCategory } from '../api/protocol'
+import type { Ingredient, Tag, UserCategory } from '../api/protocol'
+import { findTag, tagName } from '../api/tags'
 
 // Same words as the Zugriff popover (components/list/filters/AccessFilter.tsx).
 const ROLE_LABELS: Record<Exclude<RoleFilter, 'any'>, string> = {
@@ -14,8 +15,9 @@ const COLLAB_LABELS: Record<Exclude<CollabFilter, 'any'>, string> = {
   collaborative: 'Kollaborativ',
 }
 
-// Tags need no catalog: a tag's id is its name.
-export type FilterCatalogs = { categories: UserCategory[]; ingredients: Ingredient[] }
+// Tags read by their name (#766). `tags` only when the tag list loaded successfully (online, not empty): a selected id
+// it doesn't know then shows no label but stays in the filter; otherwise every id shows by the name in it.
+export type FilterCatalogs = { categories: UserCategory[]; ingredients: Ingredient[]; tags?: Tag[] }
 
 // First name (in state order, i.e. as picked) and how many more are selected. Kept apart so the button
 // can truncate the name without ever cutting off the "+n".
@@ -34,10 +36,15 @@ function firstPlus(names: string[]): FilterValue | null {
   return names.length === 0 ? null : { first: names[0], more: names.length - 1 }
 }
 
-export function filterLabels(state: ListState, { categories, ingredients }: FilterCatalogs): FilterLabels {
+export function filterLabels(state: ListState, { categories, ingredients, tags }: FilterCatalogs): FilterLabels {
   const catName = (id: number) =>
     id === UNCATEGORIZED_ID ? 'Ohne Kategorie' : (categories.find((c) => c.id === id)?.name ?? `#${id}`)
   const ingName = (id: number) => ingredients.find((i) => i.id === id)?.name ?? `#${id}`
+  // Matched like every tag id, case-insensitively (a `?tag=vegan` finds „Vegan“).
+  const tagNames = state.tags.flatMap((id) => {
+    const tag = tags ? findTag(tags, id) : { id }
+    return tag ? [tagName(tag)] : []
+  })
   const access = [
     state.role !== 'any' ? ROLE_LABELS[state.role] : null,
     state.collab !== 'any' ? COLLAB_LABELS[state.collab] : null,
@@ -45,7 +52,7 @@ export function filterLabels(state: ListState, { categories, ingredients }: Filt
 
   return {
     category: firstPlus(state.categories.map(catName)),
-    tags: firstPlus(state.tags),
+    tags: firstPlus(tagNames),
     ingredients: firstPlus(state.ingredients.map(ingName)),
     duration: state.durationMax === null ? null : { first: `≤ ${state.durationMax} min`, more: 0 },
     access: access.length > 0 ? { first: access.join(' · '), more: 0 } : null,

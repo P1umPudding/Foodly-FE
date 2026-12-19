@@ -4,6 +4,7 @@
 import { toGrams } from '../glossary/grams'
 import { amountValue, hasPortions, ingredientParts } from '../api/views'
 import { TAG_TOKEN } from '../lib/tagTokens'
+import { parseTagId } from '../api/tags'
 import type { Ingredient, IngredientId, Nutrition, NutritionPer100g, Recipe } from '../api/protocol'
 
 export type NutrientKey = keyof Nutrition
@@ -100,8 +101,10 @@ export function computeNutrition(
       for (const key of NUTRIENT_KEYS) base[key] += ((per100g[key] ?? 0) * grams) / 100
       continue
     }
-    // The catalog name only ("Salz", not "Salz nach Geschmack"); free text without its tag braces.
-    const name = (entry?.name ?? line.ingredient?.name ?? line.text ?? '').replace(TAG_TOKEN, '$2').trim()
+    // The catalog name only ("Salz", not "Salz nach Geschmack"); free text with its tags as their names (#766).
+    const name = (entry?.name ?? line.ingredient?.name ?? line.text ?? '')
+      .replace(TAG_TOKEN, (_full, _bang: string, id: string) => parseTagId(id).name)
+      .trim()
     if (!name) continue
     // A linked line whose id the catalog lacks has no values either: linking can't help there, so it is no free text.
     const group = !line.ingredient

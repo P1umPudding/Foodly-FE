@@ -926,14 +926,16 @@
     "updatedAt": "2026-04-22T08:15:00+00:00",
     "myAccessSince": "2026-04-22T08:15:00+00:00",
     "name": "Guacamole",
-    "tags": ["Vorspeise", "Vegan", "Mexikanisch", "Schnell"],
+    "tags": ["Vorspeise", "Vegan~fluent:1f331", "Mexikanisch", "Schnell"],
     "source": null,
     "time": "15 min",
     "workMinutes": 15,
     "overallMinutes": 15,
     "sizeNumber": 4,
-    "sizeText": "{Portionen}",
-    "notes": ["Den Kern in die fertige Guacamole legen — so bleibt sie länger grün."],
+    "sizeText": "{Portionen~svg:3f9a00000000000000000000000000000000000000000000000000000000c0de}",
+    "notes": [
+      "Den Kern in die fertige Guacamole legen — so bleibt sie länger grün. {Vegan~lucide:leaf} {!Vegan~fluent:1f331}"
+    ],
     "mainImage": null,
     "images": [],
     "sections": [

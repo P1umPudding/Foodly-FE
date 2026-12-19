@@ -12,6 +12,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
+  useIngredients: () => ({ byId: {}, list: [], status: 'ready', retry: () => {} }),
 }))
 
 const network = vi.hoisted(() => ({ offline: false }))

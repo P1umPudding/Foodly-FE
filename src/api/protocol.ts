@@ -148,8 +148,11 @@ export type IngredientRef = {
 
 export type TagId = string
 export type Tag = {
-  id: TagId // gleichzeitig der name
-  svg: Hash | null
+  id: TagId // `Name` or `Name~ref` (#695); the name and symbol are parseTagId(id) when the fields below are missing
+  // Since Backend #763: the name and the symbol ref (`fluent:1f331`, `lucide:leaf`, `svg:<hash>`) split out.
+  name?: string
+  icon?: string | null
+  svg: Hash | null // the operator's icon (`/tags/:id/icon`), for `svg:` variants
   // Since backend v0.3.0 (#567): the recipes the user can see with this tag, and their own among them. Missing on tags
   // created locally (#568) and in offline caches from before.
   recipeCount?: number
@@ -293,7 +296,8 @@ export type RecognizedRecipe = { name: string; ingredients: string[]; steps: str
 export type Meal = 'breakfast' | 'lunch' | 'dinner'
 export type MealPlanEntryId = number
 // `date` is the user's local calendar day, `YYYY-MM-DD`. `groupId` null = the personal plan. Exactly one of `recipe`
-// and `text` is set. `recipe.name` null: the caller can no longer see the recipe („Kein Zugriff“).
+// and `text` is set. `recipe.name` null: the caller can no longer see the recipe („Kein Zugriff“). `servings` only on
+// recipe entries, 0.01–9999.99 with two decimals. `createdBy` null: that user was deleted.
 export type MealPlanEntry = {
   id: MealPlanEntryId
   groupId: GroupId | null
@@ -302,12 +306,13 @@ export type MealPlanEntry = {
   position: number
   servings: number | null
   text: string | null
-  createdBy: UserId
+  createdBy: UserId | null
   recipe: { id: RecipeId; name: string | null; mainImage: ImageRef | null } | null
 }
 // Both days inclusive, at most 62 days (422 beyond).
 export type MealPlanRange = { from: string; to: string }
-// POST /meal-plan/entries: a recipe or a free text (1–120 characters). Without `groupId` the entry is personal.
+// POST /meal-plan/entries: a recipe or a free text (1–120 characters). Without `groupId` the entry is personal. A recipe
+// the plan may not hold answers 422 RECIPE_NOT_VISIBLE (personal) or RECIPE_NOT_VISIBLE_TO_GROUP.
 export type MealPlanEntryInput = {
   groupId?: GroupId
   date: string

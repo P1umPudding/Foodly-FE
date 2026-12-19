@@ -1,5 +1,5 @@
-// The planner's REST calls (Backend #658, spec B-P) and the plan rules the mock and the REST stub (mealPlanStub.ts)
-// share: order, positions, moving and copying. index.ts picks the branch (`foodly.mealPlan`).
+// The planner's REST calls (Backend #658, spec B-P) and the plan rules of the mock: order, positions, moving and
+// copying. index.ts picks the branch (`foodly.mealPlan`).
 
 import { ApiError } from './http'
 import { rest } from './rest'
@@ -34,7 +34,7 @@ export const mealPlanRest = {
     rest.post<MealPlanCopyResult>('/meal-plan/copy', input),
 }
 
-// --- Plan rules for the mock and the stub. They mirror the backend's answers (422 UNPROCESSABLE, 404 NOT_FOUND).
+// --- Plan rules for the mock. They mirror the backend's answers (422 UNPROCESSABLE, 404 NOT_FOUND).
 
 // What the rules need of an entry; the mock keeps a recipe id where the wire has the expanded recipe.
 export type PlanItem = {
@@ -76,10 +76,15 @@ export function checkedText(text: string): string {
   return trimmed
 }
 
-function checkedServings(servings: number | null | undefined): number | null {
+// Only recipe entries have servings. The backend stores them as NUMERIC(6,2): 0.01–9999.99 after rounding half away
+// from zero. Shifting the decimal point in the string keeps halves like 1.005 exact (1.005 * 100 is 100.49999…).
+function checkedServings(servings: number | null | undefined, isText: boolean): number | null {
   if (servings === undefined || servings === null) return null
-  if (!Number.isFinite(servings) || servings <= 0) throw unprocessable('servings must be a positive number')
-  return servings
+  if (isText) throw unprocessable('servings: only recipe entries have servings')
+  const rounded = Number(`${Math.round(Number(`${servings}e2`))}e-2`)
+  if (!Number.isFinite(rounded) || rounded < 0.01 || rounded > 9999.99)
+    throw unprocessable('servings must be greater than 0 and at most 9999.99 (two decimals)')
+  return rounded
 }
 
 // Both days inclusive.
@@ -115,7 +120,7 @@ export function newItem(entries: PlanItem[], id: MealPlanEntryId, input: MealPla
     date: input.date,
     meal,
     position: endOf(entries, groupId, input.date, meal),
-    servings: checkedServings(input.servings),
+    servings: checkedServings(input.servings, hasText),
     text: hasText ? checkedText(input.text as string) : null,
   }
 }
@@ -135,7 +140,7 @@ export function patchedItem<T extends PlanItem & { servings: number | null }>(
     date,
     meal,
     position: moved ? endOf(entries, entry.groupId, date, meal, entry.id) : entry.position,
-    servings: patch.servings === undefined ? entry.servings : checkedServings(patch.servings),
+    servings: patch.servings === undefined ? entry.servings : checkedServings(patch.servings, entry.text !== null),
     text: patch.text === undefined ? entry.text : checkedText(patch.text),
   }
 }

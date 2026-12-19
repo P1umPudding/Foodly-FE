@@ -426,5 +426,10 @@ Angelegt 2026-11-18:
 
 Angelegt 2026-12-16 (Fork, als FE-Issue mit Label `backend`):
 
-- Planer → #658 (entsperrt #673), Einkaufslisten → #659 (Phase 11). Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
+- Planer → #658 (erledigt, seit v0.4.0 auf Prod; FE gegen das echte Backend mit #673), Einkaufslisten → #659 (Phase 11). Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 - Zutaten-Analyse (Admin, #529) → #703 (Lese-Endpunkte `GET /admin/ingredient-texts`, `GET /admin/ingredient-usage`, nur Aggregate) und #704 (Werkzeug `apply_catalog_changes.py`, Katalog bleibt in `ingredients.json`). Spec: `superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md`.
+
+Angelegt 2026-12-18 (Fork, als FE-Issue mit Label `backend`):
+
+- Tag-Daten-Fix → #762 (Text-Tokens auf kanonische IDs umschreiben, Normalisieren beim Speichern).
+- Tags mit eigenem Symbol (#695) → #763 (Varianten `name`/`icon`, ID `Name~ref`; entsperrt #772, #773) und #764 (Migration der Legacy-SVG-Tags, `tag_aliases`, Token-Umschreibung; nach #763 und #762). Löst B9 (`tagId = name`) teilweise: Umbenennungen laufen über Aliase. Spec: `superpowers/specs/2026-12-18-tag-symbole-design.md`.

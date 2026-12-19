@@ -3,7 +3,7 @@
 // deletes the group; a member can leave it (#544). Unknown or not mine → NotFound.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Avatar, AvatarFallback, AvatarImage, Button, toast } from '@postxl/ui-components'
+import { Avatar, AvatarFallback, AvatarImage, Button, cn, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { LogOut, Pencil, Search, Share2, Trash2, Users } from 'lucide-react'
 import { foodly } from '../api'
@@ -39,6 +39,7 @@ import { matchesSearch } from '../list/search'
 import { useCategoryPageState } from '../list/useCategoryPageState'
 import { userErrorText } from '../lib/errorMessage'
 import { NotFound } from './NotFound'
+import { HEADER_HIT } from '../components/shell/headerHit'
 
 const MAX_AVATARS = 8
 type DialogKind = 'edit' | 'delete' | 'leave'
@@ -197,7 +198,7 @@ function GroupHead({
                   onClick={(e) => {
                     if (!offline) openDialog('edit', e.currentTarget)
                   }}
-                  className="phone:size-10 aria-disabled:opacity-50"
+                  className={cn(HEADER_HIT, 'phone:size-10 aria-disabled:opacity-50')}
                 >
                   <Pencil aria-hidden className="size-4" />
                 </TriggerButton>
@@ -217,7 +218,10 @@ function GroupHead({
                 onClick={(e) => {
                   if (!offline) openDialog('delete', e.currentTarget)
                 }}
-                className="phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
+                className={cn(
+                  HEADER_HIT,
+                  'phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current',
+                )}
               >
                 <Trash2 aria-hidden className="size-4" />
               </TriggerButton>
@@ -240,7 +244,10 @@ function GroupHead({
                 onClick={(e) => {
                   if (!offline) openDialog('leave', e.currentTarget)
                 }}
-                className="phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
+                className={cn(
+                  HEADER_HIT,
+                  'phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current',
+                )}
               >
                 <LogOut aria-hidden className="size-4" />
               </TriggerButton>

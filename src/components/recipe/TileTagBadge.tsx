@@ -8,7 +8,8 @@ import { useTags } from '../../catalog/CatalogProvider'
 import { useTagIconState } from '../../hooks/useTagIcon'
 import { markTagIconBroken } from '../../api/assets'
 import type { Tag, TagId } from '../../api/protocol'
-import { pickListTags } from './listTags'
+import { listTag, pickListTags } from './listTags'
+import { tagName } from '../../api/tags'
 import { useOverflows } from './ListTags'
 
 const FADE = '[mask-image:linear-gradient(to_right,#000_calc(100%-12px),transparent)]'
@@ -23,9 +24,9 @@ export function TileTagBadge({ tags }: { tags: TagId[] }) {
       className="pointer-events-none absolute top-2 right-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-[rgb(60_60_60/0.45)] px-1.5 py-0.5 text-[10px] leading-[13px] font-semibold text-white backdrop-blur-[8px]"
     >
       {icons.map((t) => (
-        <BadgeSymbol key={t} id={t} tag={byId[t]} />
+        <BadgeSymbol key={t} tag={listTag(t, byId)} />
       ))}
-      {text !== null && <BadgeText name={text} />}
+      {text !== null && <BadgeText name={tagName(listTag(text, byId))} />}
       {more > 0 && (
         <span className="shrink-0 tabular-nums">
           {/* Text for screen readers, not aria-label: ARIA doesn't name a plain span. */}
@@ -39,11 +40,12 @@ export function TileTagBadge({ tags }: { tags: TagId[] }) {
 
 // The tag SVGs are dark line art; brightness-0 invert turns them white for the dark ground. Loading keeps its slot,
 // a failed icon reads as its name.
-function BadgeSymbol({ id, tag }: { id: TagId; tag: Tag }) {
+function BadgeSymbol({ tag }: { tag: Tag }) {
   const src = useTagIconState(tag)
-  if (src === null) return <BadgeText name={id} />
+  const name = tagName(tag)
+  if (src === null) return <BadgeText name={name} />
   return (
-    <span role="img" aria-label={id} data-testid="tile-tag-symbol" className="inline-flex size-[13px] shrink-0">
+    <span role="img" aria-label={name} data-testid="tile-tag-symbol" className="inline-flex size-[13px] shrink-0">
       {src && (
         <img src={src} alt="" onError={() => markTagIconBroken(tag)} className="size-[13px] brightness-0 invert" />
       )}

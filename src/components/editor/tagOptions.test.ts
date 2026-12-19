@@ -73,18 +73,18 @@ describe('tagOptions with the server hits (#700)', () => {
 describe('takeTagName', () => {
   it('takes an existing tag in its own spelling, else adds a new one', () => {
     const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag))
-    expect(takeTagName(list, ' #vegan ', add)).toEqual({ id: 'Vegan', created: false })
-    expect(takeTagName(list, 'Neu', add)).toEqual({ id: 'Neu', created: true })
+    expect(takeTagName(list, ' #vegan ', add)).toMatchObject({ id: 'Vegan', created: false })
+    expect(takeTagName(list, 'Neu', add)).toMatchObject({ id: 'Neu', created: true })
     expect(add).toHaveBeenCalledWith('Neu')
   })
 
   it('takes a new name in its canonical spelling, a server hit in its own (#700, #714)', () => {
     const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag))
-    expect(takeTagName(list, 'LOW CARB', add)).toEqual({ id: 'Low carb', created: true })
+    expect(takeTagName(list, 'LOW CARB', add)).toMatchObject({ id: 'Low carb', created: true })
     const bbq: Tag = { id: 'BBQ & Grill', svg: 'bbq' }
-    expect(takeTagName(list, 'bbq & grill', add, [bbq])).toEqual({ id: 'BBQ & Grill', created: true })
+    expect(takeTagName(list, 'bbq & grill', add, [bbq])).toMatchObject({ id: 'BBQ & Grill', created: true })
     expect(add).toHaveBeenLastCalledWith(bbq)
-    expect(takeTagName(list, 'vegan', add, [{ id: 'VEGAN', svg: null }])).toEqual({ id: 'Vegan', created: false })
+    expect(takeTagName(list, 'vegan', add, [{ id: 'VEGAN', svg: null }])).toMatchObject({ id: 'Vegan', created: false })
   })
 
   it('takes nothing empty, too long or without a valid token', () => {
@@ -92,5 +92,17 @@ describe('takeTagName', () => {
     for (const raw of ['', '#', 'x'.repeat(41), 'a}b', '!laut', '{kaputt}'])
       expect(takeTagName(list, raw, add)).toBeNull()
     expect(add).not.toHaveBeenCalled()
+  })
+})
+
+describe('tagOptions on the name (#766)', () => {
+  const variants: Tag[] = [
+    { id: 'Vegan', svg: 'vegan' },
+    { id: 'Vegan~fluent:1f331', svg: null },
+  ]
+  it('finds variants by their name, never by their ref', () => {
+    expect(ids(tagOptions(variants, 'veg'))).toEqual(['Vegan', 'Vegan~fluent:1f331', '+Veg'])
+    expect(ids(tagOptions(variants, 'fluent'))).toEqual(['+Fluent'])
+    expect(ids(tagOptions(variants, '1f331'))).toEqual(['+1f331'])
   })
 })

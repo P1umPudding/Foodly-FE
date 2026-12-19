@@ -61,6 +61,7 @@ const EDIT_DESCRIPTION = 'Portionen, Text, Tag oder Mahlzeit ändern oder den Ei
 export const ENTRY_GONE = 'Eintrag wurde inzwischen entfernt'
 export const TEXT_MAX = 120
 export const NOT_VISIBLE_TO_GROUP = 'Nicht alle in der Gruppe sehen dieses Rezept. Teile es zuerst mit der Gruppe.'
+export const NOT_VISIBLE = 'Du siehst dieses Rezept nicht mehr.'
 
 export type PlanTarget = 'me' | GroupId
 export type PlanEntryPreset = { date: Date; meal: Meal; plan: PlanTarget; recipe?: Recipe }
@@ -157,7 +158,9 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
         setError(
           err instanceof ApiError && err.code === 'RECIPE_NOT_VISIBLE_TO_GROUP'
             ? NOT_VISIBLE_TO_GROUP
-            : errorMessage(err, entry ? 'Speichern fehlgeschlagen' : 'Einplanen fehlgeschlagen'),
+            : err instanceof ApiError && err.code === 'RECIPE_NOT_VISIBLE'
+              ? NOT_VISIBLE
+              : errorMessage(err, entry ? 'Speichern fehlgeschlagen' : 'Einplanen fehlgeschlagen'),
         )
     } finally {
       inFlight.current = false

@@ -6,26 +6,36 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { useTagIconState } from '../../hooks/useTagIcon'
 import { markTagIconBroken } from '../../api/assets'
 import type { Tag, TagId } from '../../api/protocol'
+import { tagName } from '../../api/tags'
+import { hasSymbol, listTag } from './listTags'
 
 const CHIP =
   'inline-flex h-[18px] shrink-0 items-center rounded-sm bg-tag text-[11px] font-medium text-muted-foreground'
 
+// Shown is the name, never the id (`Vegan~fluent:1f331` reads „Vegan“, #765).
 export function ListTagChip({ id, tag }: { id: TagId; tag: Tag | undefined }) {
-  if (tag?.svg) return <SymbolChip id={id} tag={tag} />
-  return <TextChip name={id} />
+  const shown = tag ?? listTag(id, {})
+  if (hasSymbol(shown)) return <SymbolChip tag={shown} />
+  return <TextChip name={tagName(shown)} />
 }
 
-function SymbolChip({ id, tag }: { id: TagId; tag: Tag }) {
+function SymbolChip({ tag }: { tag: Tag }) {
   const src = useTagIconState(tag)
-  if (src === null) return <TextChip name={id} />
+  const name = tagName(tag)
+  if (src === null) return <TextChip name={name} />
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span role="img" aria-label={id} data-testid="list-tag-symbol" className={cn(CHIP, 'w-[18px] justify-center')}>
+        <span
+          role="img"
+          aria-label={name}
+          data-testid="list-tag-symbol"
+          className={cn(CHIP, 'w-[18px] justify-center')}
+        >
           {src && <img src={src} alt="" onError={() => markTagIconBroken(tag)} className="size-3" />}
         </span>
       </TooltipTrigger>
-      <TooltipContent>{id}</TooltipContent>
+      <TooltipContent>{name}</TooltipContent>
     </Tooltip>
   )
 }

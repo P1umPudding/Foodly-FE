@@ -124,3 +124,24 @@ describe('mock tag search and global counts (#694, #714)', () => {
     expect((error as ApiError).status).toBe(422)
   })
 })
+
+describe('mock tag variants (#765)', () => {
+  it('searches on the name only and finds every variant of it', async () => {
+    const vegan = (await searchTags('vegan')).map((t) => t.id).sort()
+    expect(vegan).toEqual(['Vegan', 'Vegan~fluent:1f331', 'Vegan~lucide:leaf'])
+    expect(await searchTags('fluent')).toEqual([])
+    expect(await searchTags('1f331')).toEqual([])
+  })
+
+  it('keeps a variant on save, matched case-insensitively, and creates a new one with its ref', async () => {
+    const created = (await mockRequest('recipes.create', {
+      input: input(['vegan~fluent:1f331', '#salat~lucide:salad']),
+    })) as Recipe
+    expect(created.tags).toEqual(['Vegan~fluent:1f331', 'Salat~lucide:salad'])
+  })
+
+  it.each([`Neu~svg:${'ab'.repeat(32)}`, 'Neu~FLUENT:1f331', 'Neu~b'])('creates no variant %s (422)', async (id) => {
+    const error = await mockRequest('recipes.create', { input: input([id]) }).catch((e: unknown) => e)
+    expect((error as ApiError).status).toBe(422)
+  })
+})

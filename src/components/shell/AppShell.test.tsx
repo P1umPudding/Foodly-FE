@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
+import { HEADER_HIT } from './headerHit'
 import { ThemeProvider } from '../../theme/ThemeProvider'
 import { TimerProvider } from '../../timers/TimerProvider'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
@@ -59,6 +60,7 @@ function renderAt(entry: string) {
                 <Route path="/profile" element={<p>profile page</p>} />
                 <Route path="/groups" element={<p>groups page</p>} />
                 <Route path="/groups/:id" element={<p>group page</p>} />
+                <Route path="/planner" element={<p>planner page</p>} />
               </Routes>
             </AppShell>
           </MemoryRouter>
@@ -111,7 +113,14 @@ describe('AppShell on the desktop', () => {
   it('lists Gruppen after Rezepte, leading to /groups and current there and on a group page (#495)', () => {
     renderAt('/groups/3')
     const links = within(mainNav()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Gruppen'])
+    expect(links.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Planer', 'Gruppen'])
+    // #672: on the desktop the groups stay out of the profile and have no back arrow.
+    expect(
+      within(sidebar())
+        .getByRole('link', { name: /Profil & Einstellungen/ })
+        .getAttribute('aria-current'),
+    ).toBeNull()
+    expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Zurück' })).toBeNull()
     const groups = within(mainNav()).getByRole('link', { name: 'Gruppen' })
     expect(groups.getAttribute('aria-current')).toBe('location')
     expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBeNull()
@@ -119,6 +128,19 @@ describe('AppShell on the desktop', () => {
     screen.getByText('groups page')
     expect(within(mainNav()).getByRole('link', { name: 'Gruppen' }).getAttribute('aria-current')).toBe('page')
     expect(within(screen.getByRole('banner')).getByText('Gruppen'))
+    expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Zurück' })).toBeNull()
+    expect(
+      within(sidebar())
+        .getByRole('link', { name: /Profil & Einstellungen/ })
+        .getAttribute('aria-current'),
+    ).toBeNull()
+  })
+
+  it('lists Planer and makes it current on /planner (#672)', () => {
+    renderAt('/planner')
+    const planner = within(mainNav()).getByRole('link', { name: 'Planer' })
+    expect(planner.getAttribute('href')).toBe('/planner')
+    expect(planner.getAttribute('aria-current')).toBe('page')
   })
 
   it('marks Start current on / only', () => {
@@ -409,7 +431,7 @@ describe('AppShell on the desktop', () => {
 describe('AppShell on the phone', () => {
   beforeEach(() => setViewport(375))
 
-  it('has a 56 px header below the top inset (the offset the category headers stick at)', () => {
+  it('has a 48 px header below the top inset (the offset the category headers stick at)', () => {
     renderAt('/recipes')
     const header = screen.getByRole('banner')
     expect(header.className).toContain('h-(--site-nav-h)')
@@ -417,13 +439,40 @@ describe('AppShell on the phone', () => {
     expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
   })
 
+  it('keeps 44 px tap targets for the 40 px header buttons (#629)', () => {
+    renderAt('/recipes/1')
+    const header = within(screen.getByRole('banner'))
+    for (const name of ['Zurück', 'Timer']) {
+      const classes = header.getByRole(name === 'Zurück' ? 'link' : 'button', { name }).className.split(/\s+/)
+      expect(classes).toEqual(expect.arrayContaining(['phone:size-10', ...HEADER_HIT.split(' ')]))
+    }
+  })
+
+  it('puts a pill behind the current tab only, animated only without reduced motion (#629)', () => {
+    renderAt('/recipes')
+    const pill = (name: string) =>
+      within(mainNav()).getByRole('link', { name }).querySelector('.bg-sidebar-accent.rounded-full')
+    const recipes = within(mainNav()).getByRole('link', { name: 'Rezepte' })
+    expect(recipes.getAttribute('aria-current')).toBe('page')
+    const classes = pill('Rezepte')?.className.split(/\s+/) ?? []
+    expect(classes).toContain('motion-safe:animate-tab-pill')
+    expect(classes.filter((c) => /animate|transition/.test(c) && !c.startsWith('motion-safe:'))).toEqual([])
+    for (const name of ['Start', 'Planer', 'Profil']) {
+      expect(within(mainNav()).getByRole('link', { name }).getAttribute('aria-current')).toBeNull()
+      expect(pill(name)).toBeNull()
+    }
+    fireEvent.click(within(mainNav()).getByRole('link', { name: 'Start' }))
+    expect(pill('Start')).not.toBeNull()
+    expect(pill('Rezepte')).toBeNull()
+  })
+
   it('opens a page from the tab bar at the top, at once (#526)', () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     try {
       renderAt('/')
       expect(scrollTo).not.toHaveBeenCalled()
-      fireEvent.click(within(mainNav()).getByRole('link', { name: 'Gruppen' }))
-      screen.getByText('groups page')
+      fireEvent.click(within(mainNav()).getByRole('link', { name: 'Planer' }))
+      screen.getByText('planner page')
       expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: 'instant' })
       fireEvent.click(within(mainNav()).getByRole('link', { name: 'Start' }))
       screen.getByText('start page')
@@ -455,8 +504,9 @@ describe('AppShell on the phone', () => {
     renderAt('/recipes')
     const tab = within(mainNav()).getByRole('link', { name: 'Profil' })
     expect(tab.getAttribute('href')).toBe('/profile')
-    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-[3px]']))
-    const avatar = tab.firstElementChild!
+    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-0.5']))
+    // Inside the 56×32 pill frame (#629).
+    const avatar = tab.querySelector('.h-8.w-14 > .relative')!.firstElementChild!
     expect(avatar.className.split(/\s+/)).toEqual(expect.arrayContaining(['size-5.5', 'rounded-full']))
     expect(avatar.textContent).toBe('K')
     expect(tab.getAttribute('aria-current')).toBeNull()
@@ -469,7 +519,7 @@ describe('AppShell on the phone', () => {
       expect.arrayContaining(['tab-bar', 'bg-sidebar/92', 'backdrop-blur-[14px]']),
     )
     const tab = within(nav).getByRole('link', { name: 'Rezepte' })
-    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-[3px]']))
+    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-0.5']))
     expect(tab.querySelector('svg')!.getAttribute('class')!.split(/\s+/)).toContain('size-5.5')
   })
 
@@ -481,7 +531,7 @@ describe('AppShell on the phone', () => {
 
   it('marks only "Profil" current on /profile, /categories and /glossary (#537)', () => {
     const current = () =>
-      ['Start', 'Rezepte', 'Gruppen', 'Profil'].map((name) =>
+      ['Start', 'Rezepte', 'Planer', 'Profil'].map((name) =>
         within(mainNav()).getByRole('link', { name }).getAttribute('aria-current'),
       )
     renderAt('/profile')
@@ -516,19 +566,31 @@ describe('AppShell on the phone', () => {
     expect(screen.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
   })
 
-  it('has four tabs, Profil last; Gruppen is current on /groups and on a group page (#495, #537)', () => {
-    renderAt('/groups')
+  it('has four tabs, Start, Rezepte, Planer, Profil (#672)', () => {
+    renderAt('/planner')
     const tabs = within(mainNav()).getAllByRole('link')
     expect(tabs).toEqual(
-      ['Start', 'Rezepte', 'Gruppen', 'Profil'].map((name) => within(mainNav()).getByRole('link', { name })),
+      ['Start', 'Rezepte', 'Planer', 'Profil'].map((name) => within(mainNav()).getByRole('link', { name })),
     )
-    expect(tabs[2].getAttribute('href')).toBe('/groups')
+    expect(tabs[2].getAttribute('href')).toBe('/planner')
     expect(tabs[2].getAttribute('aria-current')).toBe('page')
-    expect(tabs[3].getAttribute('aria-current')).toBeNull()
+    expect(within(mainNav()).queryByRole('link', { name: 'Gruppen' })).toBeNull()
+  })
+
+  it('puts the groups under Profil, with back arrows to the profile and to /groups (#672)', () => {
+    const banner = () => within(screen.getByRole('banner'))
+    const profileTab = () => within(mainNav()).getByRole('link', { name: 'Profil' })
+    renderAt('/groups')
+    expect(profileTab().getAttribute('aria-current')).toBe('location')
+    expect(banner().getByRole('link', { name: 'Zurück' }).getAttribute('href')).toBe('/profile')
+    banner().getByText('Gruppen')
     cleanup()
     renderAt('/groups/3')
-    expect(within(mainNav()).getByRole('link', { name: 'Gruppen' }).getAttribute('aria-current')).toBe('location')
+    expect(profileTab().getAttribute('aria-current')).toBe('location')
     expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBeNull()
+    // No in-app history behind a direct link: the plain link to /groups applies.
+    fireEvent.click(banner().getByRole('link', { name: 'Zurück' }))
+    screen.getByText('groups page')
   })
 
   it('does not mark Start current on the list', () => {

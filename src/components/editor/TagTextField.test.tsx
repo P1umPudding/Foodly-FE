@@ -11,6 +11,7 @@ import type { IngredientId } from '../../api/protocol'
 import type { Tag } from '../../api/protocol'
 import { getOffsets, setOffsets } from './tagFieldDom'
 import { fieldText, typeText } from '../../test/tagField'
+import { setCoarsePointer } from '../../test/viewport'
 import { foodly } from '../../api'
 
 // Mock mode: the icon src is known at once, without a fetch.
@@ -152,6 +153,97 @@ describe('TagTextField · Tag einfügen', () => {
     fireEvent.change(search, { target: { value: 'scharf' } })
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(fieldText(field)).toBe('Scharf:{Scharf}')
+  })
+})
+
+describe('TagTextField · Symbol | Wort beim Einfügen (#759)', () => {
+  const KEY = 'foodly.editor.tagInsertMode'
+  afterEach(() => localStorage.removeItem(KEY))
+
+  const openPanel = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Tag einfügen' }))
+    return screen.findByRole('dialog', { name: 'Tag einfügen' })
+  }
+  const modeSwitch = (scope: HTMLElement) => within(scope).getByRole('group', { name: 'Einfügen als' })
+  const pickMode = (scope: HTMLElement, name: 'Symbol' | 'Wort') =>
+    fireEvent.click(within(modeSwitch(scope)).getByRole('radio', { name }))
+
+  it('defaults to „Symbol“; an invalid stored value counts as „Symbol“', async () => {
+    localStorage.setItem(KEY, 'kaputt')
+    setup('')
+    const panel = await openPanel()
+    expect(within(modeSwitch(panel)).getByRole('radio', { name: 'Symbol' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it.each([
+    ['Symbol', 'Vegan', '{Vegan}', 'Tag Vegan, als Symbol'],
+    ['Wort', 'Vegan', '{!Vegan}', 'Tag Vegan, als Wort'],
+    ['Symbol', 'Scharf', '{Scharf}', 'Tag Scharf, als Wort'],
+    ['Wort', 'Scharf', '{Scharf}', 'Tag Scharf, als Wort'],
+  ] as const)('panel: „%s“ + %s → %s', async (mode, name, token, chipName) => {
+    const { field } = setup('')
+    const panel = await openPanel()
+    pickMode(panel, mode)
+    fireEvent.click(within(panel).getByRole('option', { name }))
+    expect(fieldText(field)).toBe(token)
+    expect(chipNames()).toEqual([chipName])
+  })
+
+  it('panel: a new tag goes in as {X} also with „Wort“, and the list keeps icon and name in both modes', async () => {
+    const { field } = setup('')
+    const panel = await openPanel()
+    pickMode(panel, 'Wort')
+    expect(within(panel).getByRole('option', { name: 'Vegan' }).querySelector('img')).toBeTruthy()
+    const search = within(panel).getByRole('combobox', { name: 'Tag suchen' })
+    fireEvent.change(search, { target: { value: 'Grillen' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(fieldText(field)).toBe('{Grillen}')
+  })
+
+  it('panel: a pointer on the switch keeps the focus in the search; Tab reaches it after the search', async () => {
+    setup('')
+    const panel = await openPanel()
+    const search = within(panel).getByRole('combobox', { name: 'Tag suchen' })
+    const word = within(modeSwitch(panel)).getByRole('radio', { name: 'Wort' })
+    // A cancelled mousedown: the browser leaves the focus where it is.
+    expect(fireEvent.mouseDown(word)).toBe(false)
+    fireEvent.click(word)
+    expect(word.getAttribute('aria-checked')).toBe('true')
+    // Next in the panel's tab order: no positive tabindex in between, the checked item is Radix's tab stop.
+    expect(search.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(word.tabIndex).toBe(0)
+  })
+
+  it.each([
+    ['Symbol', '#vegan', '{Vegan}'],
+    ['Wort', '#vegan', '{!Vegan}'],
+    ['Symbol', '#scharf', '{Scharf}'],
+    ['Wort', '#scharf', '{Scharf}'],
+  ] as const)('#: „%s“ + %s → %s, a pointer on the switch keeps the focus in the field', (mode, typed, token) => {
+    const { field } = setup('')
+    type(field, typed)
+    const popup = suggestions()!.parentElement!
+    expect(fireEvent.mouseDown(within(modeSwitch(popup)).getByRole('radio', { name: mode }))).toBe(false)
+    pickMode(popup, mode)
+    expect(suggestions()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(fieldText(field)).toBe(token)
+  })
+
+  it('remembers the choice on the device (after a reload too)', async () => {
+    setup('')
+    pickMode(await openPanel(), 'Wort')
+    expect(localStorage.getItem(KEY)).toBe('word')
+    cleanup()
+    const { field } = setup('')
+    type(field, '#vegan')
+    expect(
+      within(modeSwitch(suggestions()!.parentElement!))
+        .getByRole('radio', { name: 'Wort' })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(fieldText(field)).toBe('{!Vegan}')
   })
 })
 
@@ -307,6 +399,60 @@ describe('TagTextField · Chips (#570)', () => {
     expect(onValueChange).not.toHaveBeenCalled()
   })
 
+  it('a symbol chip shows only the icon, the name in its label and a desktop tooltip (#758)', async () => {
+    setup('{Vegan} {!Vegetarisch} {Scharf} {foo}')
+    const symbol = chip('Tag Vegan, als Symbol')
+    expect(symbol.querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(symbol.textContent).toBe('')
+    expect(chip('Tag Vegetarisch, als Wort').textContent).toBe('Vegetarisch')
+    expect(chip('Tag Scharf, als Wort').textContent).toBe('Scharf')
+    expect(chip('Tag foo, unbekannt').textContent).toBe('foo')
+
+    fireEvent.focus(symbol)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Vegan')
+    fireEvent.blur(symbol)
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+    fireEvent.focus(chip('Tag Vegetarisch, als Wort'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('no tooltip on touch (#758)', async () => {
+    setCoarsePointer(true)
+    try {
+      setup('{Vegan}')
+      fireEvent.focus(chip('Tag Vegan, als Symbol'))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      setCoarsePointer(false)
+    }
+  })
+
+  it('a symbol chip whose icon is broken shows the name (#758)', async () => {
+    setup('{Vegan}')
+    const symbol = chip('Tag Vegan, als Symbol')
+    fireEvent.error(symbol.querySelector('img')!)
+    await waitFor(() => expect(symbol.textContent).toBe('Vegan'))
+    expect(symbol.querySelector('img')).toBeNull()
+  })
+
+  it('switching „als Wort“ ↔ „als Symbol“ switches between name and icon (#758)', async () => {
+    setup('{Vegan}')
+    fireEvent.click(
+      within(await openChipMenu(chip('Tag Vegan, als Symbol'))).getByRole('menuitemradio', { name: 'als Wort' }),
+    )
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const word = chip('Tag Vegan, als Wort')
+    expect(word.textContent).toBe('Vegan')
+    expect(word.querySelector('img')).toBeNull()
+    fireEvent.click(within(await openChipMenu(word)).getByRole('menuitemradio', { name: 'als Symbol' }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const symbol = chip('Tag Vegan, als Symbol')
+    expect(symbol.textContent).toBe('')
+    expect(symbol.querySelector('img')).toBeTruthy()
+  })
+
   it('shows a value set from outside without reporting it', () => {
     const onValueChange = vi.fn()
     const { rerender } = render(<TagTextField aria-label="Schritt" value="a" onValueChange={onValueChange} />, {
@@ -414,6 +560,17 @@ describe('TagTextField · Chips (#570)', () => {
     fireEvent.cut(field, { clipboardData: cut })
     expect(cut.setData).toHaveBeenCalledWith('text/plain', 'a {Vegan}')
     expect(fieldText(field)).toBe(' b')
+  })
+
+  it('shows a variant chip by its name and copies its token (#766)', () => {
+    const { field } = setup('a {Vegan~fluent:1f331} {!Vegan~lucide:leaf}')
+    expect(chipNames()).toEqual(['Tag Vegan, als Symbol', 'Tag Vegan, als Wort'])
+    // No symbol files yet (#767/#768): the symbol chip shows the name as its fallback.
+    expect(field.textContent).toBe('a Vegan Vegan')
+    caretAt(field, 0, 22)
+    const copy = clipboard({})
+    fireEvent.copy(field, { clipboardData: copy })
+    expect(copy.setData).toHaveBeenCalledWith('text/plain', 'a {Vegan~fluent:1f331}')
   })
 
   it('breaks lines only in a multi-line field', () => {

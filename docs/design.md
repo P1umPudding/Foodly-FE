@@ -105,7 +105,9 @@ der Koch-Modus (großer Schritttext, siehe Redesign-README) und die Kacheln (`Re
 (Handy `text-lg`), Name der Typo-Kachel 22 px / 750 (Handy 17 px), beide nur dort. Ebenso das „+N“ auf der letzten
 Galerie-Kachel im Rezept-Detail (`RecipeImages`): 20 px / 600, nur dort. Sheet- und Popover-Titel (`PanelHead`,
 Mockup `.sheet-h`): 16 px / 650, nur dort. Die Tab-Leiste (`TabBar`, Mockup `.tabbar a`): Label 11 px / 500, Icon 22 px;
-inaktiv `text-muted-foreground` (nicht das `subtle` des Mockups, wegen AA), aktiv `text-foreground`, nur dort (#246). Außerdem: Eingabefelder auf Touch 16 px (`pointer: coarse`, sonst zoomt
+inaktiv `text-muted-foreground` (nicht das `subtle` des Mockups, wegen AA), aktiv `text-foreground`, nur dort (#246). Aktiver Tab:
+Pill 56×32 `bg-sidebar-accent` (`rounded-full`) hinter dem Icon, wie der aktive Eintrag der Seitenleiste; blendet in
+200 ms ein (wächst aus der Mitte), ohne Animation bei reduced-motion, kein Gleiten zwischen den Tabs (#629). Außerdem: Eingabefelder auf Touch 16 px (`pointer: coarse`, sonst zoomt
 iOS beim Fokus). Das regelt eine zentrale Regel in `styles.css`, keine Klassen pro Feld; sie gilt auch bei der geplanten Handy-Grundschrift 15 px. Felder mit `text-xl` und größer
 behalten ihre Größe.
 
@@ -153,20 +155,23 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   dann „Kategorien“ (Punkt, Name, Anzahl), unten Profil (Avatar). Einklappbar auf 64 px mit Tooltips. Unter 1024 px
   startet sie eingeklappt; eine selbst gewählte Einstellung (pro Gerät gemerkt) hat Vorrang (#222). Kopfzeile: Titel
   oder Breadcrumb, Seitenaktionen, Timer-Knopf.
-- **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label) mit vier Tabs: Start, Rezepte, Gruppen und rechts
-  **Profil**, dessen Icon der Avatar in Icon-Größe ist (22 px, Initiale als Rückfall; #537). Profil ist aktiv auf
-  `/profile` und seinen Unterseiten `/categories` und `/glossary`. Kopfzeile mit Titel, Aktionen und Timer-Knopf,
-  **kein Avatar** (Unterseiten haben links den Zurück-Pfeil).
+- **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label) mit vier Tabs: Start, Rezepte, Planer und rechts
+  **Profil**, dessen Icon der Avatar in Icon-Größe ist (22 px, Initiale als Rückfall; #537). Gruppen haben am Handy
+  keinen Tab, sie liegen im Profil (Daniel, 16.12., #672; Einkauf kommt in Phase 11 dazu). Profil ist aktiv auf
+  `/profile`, seinen Unterseiten `/categories` und `/glossary` und am Handy auch auf `/groups` und `/groups/:id`;
+  `/groups` hat dort den Zurück-Pfeil zum Profil, eine Gruppenseite zu `/groups`. Kopfzeile mit Titel, Aktionen und Timer-Knopf,
+  **kein Avatar** (Unterseiten haben links den Zurück-Pfeil). Höhe der Kopfzeile: Handy 48 px, Desktop 60 px, jeweils
+  plus `env(safe-area-inset-top)` (`--site-nav-h`, Entscheidung Kolja, #629).
   Der Profil-Tab (Handy) bzw. der Profil-Eintrag unten in der Seitenleiste führt zur Profilseite `/profile` (#245):
   Kopf mit Avatar und Name (ohne Rezeptzahl bis B19), „Darstellung“ mit Segment „Design“ (Hell/Dunkel/System),
-  „Kategorien ›“. Im Kopf neben „Bearbeiten“ steht „Abmelden“ als Outline-Button in Rot (nur REST, #685);
+  „Gruppen ›“ (Handy und Desktop, #672), „Kategorien ›“. Im Kopf neben „Bearbeiten“ steht „Abmelden“ als Outline-Button in Rot (nur REST, #685);
   „Passwort ändern…“ ist eine Zeile im Bearbeiten-Dialog (gesperrt bei ungespeicherten Änderungen, „Erst speichern
   oder verwerfen“) und öffnet den Passwort-Dialog bzw. das Bottom-Sheet (#579). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
   `/profile` ist eine Hauptseite (kein Zurück-Pfeil, Handy-Titel „Profil“);
   Elternseite von `/categories` und `/glossary` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
-- **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`) und Gruppen (`/groups`,
-  #495; aktiv auch auf einer Gruppenseite), auf dem Handy dazu Profil (#537). Planer und Einkauf kommen in Leiste und Tabs, wenn ihre Phase kommt –
-  keine Platzhalter-Einträge.
+- **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`), Planer (`/planner`,
+  #672) und Gruppen (`/groups`, #495; aktiv auch auf einer Gruppenseite, am Handy nur über das Profil), auf dem Handy
+  dazu Profil (#537). Einkauf kommt in Leiste und Tabs, wenn seine Phase kommt – keine Platzhalter-Einträge.
 - **Zurück folgt dem Verlauf;** ohne Verlauf (Direktlink) zur logischen Elternseite (Rezept → Rezepte).
 - **Ein Filter filtert nur**, er navigiert nie. Zur Kategorie-Seite führen Seitenleiste, Start-Kacheln und
   „Öffnen ›“ am Gruppenkopf.
@@ -233,6 +238,8 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Tippflächen mindestens 40 × 40 px auf **allen Touch-Geräten** (`touch:` = `pointer: coarse`, auch Tablet), gemessen
   an der klickbaren Fläche, nicht am Symbol (Icon-Buttons `size="icon"`). Mit Maus bleibt die Dichte. Layout hängt an
   der Breite (`phone:`), Tippflächen und Eingabe-Schrift an `touch:` (Daniel, 2026-11-13, Phase 6).
+- Kopfzeilen-Buttons am Handy: sichtbar 40 px, Trefferfläche 44 px über ein unsichtbares `::after` (`HEADER_HIT`,
+  `src/components/shell/headerHit.ts`); neue Buttons in der Kopfzeile bekommen es auch (#629).
 - Eingabefelder auf Touch mit 16 px (sonst zoomt iOS beim Fokus); Zoomen der Seite nie sperren.
 - Feste Leisten unten (Tab-Leiste, FAB, Sheets) halten `env(safe-area-inset-bottom)` frei; Sheets in
   `dvh`, ihre Aktionen bleiben über der Bildschirmtastatur.

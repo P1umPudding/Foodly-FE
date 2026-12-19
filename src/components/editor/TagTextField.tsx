@@ -27,15 +27,17 @@ import {
 } from '@postxl/ui-components'
 import { Tag as TagIconGlyph, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
-import { findTag } from '../../api/tags'
+import { findTag, hasTagSymbol } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { registerTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'
+import { getTagInsertMode, setTagInsertMode, useTagInsertMode, type TagInsertMode } from '../../editor/tagInsertMode'
 import { useVisualViewportInset } from '../../hooks/useVisualViewportInset'
 import { reducedMotion } from '../../lib/reducedMotion'
-import { TAG_TOKEN, tagTokenRanges } from '../../lib/tagTokens'
+import { TAG_TOKEN, tagTokenRanges, tokenTag } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
+import { Segment } from '../list/Segment'
 import { ResponsivePanel } from '../ResponsivePanel'
 import { TagIcon } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
@@ -352,12 +354,13 @@ export function TagTextField({
     edit(value.slice(0, start) + text + value.slice(end), start + text.length)
   }
 
-  // Replaces [start, end) with the tag's token; false: the text makes no tag.
+  // Replaces [start, end) with the tag's token, as the insert mode says (#759); false: the text makes no tag.
   const insert = (name: string, start: number, end: number): boolean => {
     const taken = takeTagName(list, name, add, found)
     if (!taken) return false
     if (taken.created) addRecipeTag(taken.id)
-    const token = `{${taken.id}}`
+    const asWord = getTagInsertMode() === 'word' && hasTagSymbol(taken.tag)
+    const token = `{${asWord ? '!' : ''}${taken.id}}`
     edit(value.slice(0, start) + token + value.slice(end), start + token.length)
     return true
   }
@@ -671,17 +674,24 @@ export function TagTextField({
         />
       )}
       {expanded && (
-        <TagOptionList
+        // The keyboard stays in the field (combobox): mousedown on the switch or the list would blur it and close all.
+        <div
           ref={listRef}
-          id={listId}
-          label={query === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
-          options={options}
-          activeIndex={activeIndex}
-          optionId={optionId}
-          onPick={pickHash}
-          onHover={(index) => setNav({ query, index })}
-          className="absolute top-full left-0 z-20 mt-1 max-h-60 w-max max-w-72 min-w-full rounded-md border bg-popover text-popover-foreground shadow-md"
-        />
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute top-full left-0 z-20 mt-1 w-max max-w-72 min-w-full rounded-md border bg-popover text-popover-foreground shadow-md"
+        >
+          <TagInsertModeSwitch className="px-2 pt-2" />
+          <TagOptionList
+            id={listId}
+            label={query === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
+            options={options}
+            activeIndex={activeIndex}
+            optionId={optionId}
+            onPick={pickHash}
+            onHover={(index) => setNav({ query, index })}
+            className="max-h-60"
+          />
+        </div>
       )}
     </div>
   )
@@ -702,16 +712,20 @@ type ChipActions = {
 }
 
 // The chip's face, rendered into the span renderValue made: the menu trigger itself, so the menu needs no anchor.
-// `{X}` of a tag with an icon shows icon and name („als Symbol“); `{!X}` and tags without an icon show the name
-// („als Wort“, as TagText); a tag the catalog doesn't know is outlined dashed.
+// `{X}` of a tag with an icon shows only the icon („als Symbol“, as TagText, #758), its name in the label and, on the
+// desktop, in a tooltip; while the icon loads or when it is broken, the name. `{!X}` and tags without an icon show the
+// name („als Wort“); a tag the catalog doesn't know is outlined dashed.
 function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: ChipActions; disabled: boolean }) {
   const { byId } = useTags()
   const token = chip.getAttribute(CHIP) ?? ''
   const [, bang, id] = /^\{(!?)([^{}]+)\}$/.exec(token) ?? ['', '', token]
-  const tag = byId[id]
-  const hasIcon = !!tag && tag.svg !== null
+  // A tag in the catalog or a variant whose id carries a symbol ref, shown by its name (#765/#766); an unknown id as is.
+  const known = tokenTag(id, byId)
+  const tag = known?.tag
+  const name = known?.name ?? id
+  const hasIcon = !!tag && hasTagSymbol(tag)
   const asSymbol = hasIcon && bang !== '!'
-  const label = `Tag ${id}, ${!tag ? 'unbekannt' : asSymbol ? 'als Symbol' : 'als Wort'}`
+  const label = `Tag ${name}, ${!tag ? 'unbekannt' : asSymbol ? 'als Symbol' : 'als Wort'}`
 
   const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
     if (disabled) return
@@ -726,23 +740,29 @@ function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: Ch
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <span
-          role="button"
-          tabIndex={disabled ? -1 : 0}
-          aria-label={label}
-          onKeyDown={onKeyDown}
-          className={cn(
-            'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
-            FOCUS_RING,
-            tag ? 'bg-muted' : 'border border-dashed border-border-strong',
-          )}
-        >
-          {asSymbol && <TagIcon tag={tag} alt="" size="sm" />}
-          {asSymbol && ' '}
-          {id}
-        </span>
-      </DropdownMenuTrigger>
+      {/* Kept closed for other chips (their name is visible) rather than left out, so the trigger keeps its place in
+          the tree. */}
+      <Tooltip open={asSymbol ? undefined : false}>
+        {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs (see RecipeDetail). */}
+        <DropdownMenuTrigger asChild disabled={disabled}>
+          <TooltipTrigger asChild>
+            <span
+              role="button"
+              tabIndex={disabled ? -1 : 0}
+              aria-label={label}
+              onKeyDown={onKeyDown}
+              className={cn(
+                'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
+                FOCUS_RING,
+                tag ? 'bg-muted' : 'border border-dashed border-border-strong',
+              )}
+            >
+              {asSymbol ? <TagIcon tag={tag} alt="" size="sm" fallback={name} /> : name}
+            </span>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        {asSymbol && <TooltipContent>{name}</TooltipContent>}
+      </Tooltip>
       <DropdownMenuContent align="start">
         {tag && (
           <>
@@ -896,6 +916,7 @@ export function TagInsertPanel({
           }}
           onKeyDown={onKeyDown}
         />
+        <TagInsertModeSwitch className="pt-2" />
       </div>
       {options.length > 0 ? (
         <TagOptionList
@@ -913,6 +934,29 @@ export function TagInsertPanel({
           Kein passender Tag.
         </p>
       )}
+    </div>
+  )
+}
+
+const INSERT_MODES: { value: TagInsertMode; label: string }[] = [
+  { value: 'symbol', label: 'Symbol' },
+  { value: 'word', label: 'Wort' },
+]
+
+// „Symbol | Wort“ over the suggestions (#759). A pointer never takes the focus from the search or the field (that would
+// open the phone's keyboard or close the `#` list); in the panel Tab reaches it from the search.
+function TagInsertModeSwitch({ className }: { className?: string }) {
+  const mode = useTagInsertMode()
+  return (
+    <div onMouseDown={(e) => e.preventDefault()} className={cn('flex', className)}>
+      <Segment
+        aria-label="Einfügen als"
+        value={mode}
+        onChange={setTagInsertMode}
+        options={INSERT_MODES}
+        withLabels
+        itemClassName="h-7 px-2.5 touch:h-9"
+      />
     </div>
   )
 }

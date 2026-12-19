@@ -286,6 +286,12 @@ describe('ShareRecipeDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('shares with the tag name in the title, never a variant id (#766)', () => {
+    renderDialog(recipe({ name: 'Suppe {Vegan~fluent:1f331}' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link teilen' }))
+    expect(shareLink).toHaveBeenCalledWith({ url: `${window.location.origin}/recipes/5`, title: 'Suppe Vegan' })
+  })
+
   it('cancel sends nothing', () => {
     const { onClose } = renderDialog(recipe({ viewers: [2] }))
     fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))

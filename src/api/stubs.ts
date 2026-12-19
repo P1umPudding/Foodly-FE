@@ -6,14 +6,11 @@
 import type { RecipeId, UserId } from './protocol'
 
 // Mirrors the ADR §3 list; extend as further gaps get stubbed.
-export type StubFeature = 'sharing' | 'groups' | 'addedAt' | 'recognizeRecipe' | 'mealPlan'
+export type StubFeature = 'sharing' | 'groups' | 'addedAt' | 'recognizeRecipe'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
-export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(
-  // 'mealPlan': the planer until Backend #658 (mealPlanStub.ts).
-  USE_MOCKS ? [] : ['recognizeRecipe', 'mealPlan'],
-)
+export const STUBBED: ReadonlySet<StubFeature> = new Set<StubFeature>(USE_MOCKS ? [] : ['recognizeRecipe'])
 
 export function isStubbed(feature: StubFeature): boolean {
   return STUBBED.has(feature)

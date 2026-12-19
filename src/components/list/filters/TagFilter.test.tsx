@@ -91,3 +91,23 @@ describe('TagFilter, icons', () => {
     expect(icon('scharf')).toBeUndefined()
   })
 })
+
+describe('TagFilter with tag variants (#766)', () => {
+  it('shows and searches a variant by its name, and selects it by its id', () => {
+    const set = vi.fn()
+    render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331', svg: null }, ...tags]} selected={[]} set={set} />)
+    const search = screen.getByPlaceholderText('Tag suchen')
+    fireEvent.change(search, { target: { value: 'veg' } })
+    expect(checkboxLabels()).toEqual(['Vegan', 'vegan', 'vegetarisch'])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Vegan' }))
+    expect(set).toHaveBeenCalledWith({ tags: ['Vegan~fluent:1f331'] })
+  })
+
+  it('finds nothing for a symbol ref', () => {
+    render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331', svg: null }, ...tags]} selected={[]} set={vi.fn()} />)
+    for (const q of ['fluent', '1f331']) {
+      fireEvent.change(screen.getByPlaceholderText('Tag suchen'), { target: { value: q } })
+      expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    }
+  })
+})

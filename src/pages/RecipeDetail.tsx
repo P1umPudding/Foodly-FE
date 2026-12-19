@@ -65,6 +65,7 @@ import { formatRecipeTimes } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
 import { isNative } from '../native/platform'
 import { openExternal } from '../native/openExternal'
+import { HEADER_HIT } from '../components/shell/headerHit'
 
 // With a photo: image and infos side by side from 1100 px, stacked below (image max. 640 px wide). grid-cols-1 is
 // minmax(0, 1fr): an implicit `auto` column would grow to the infos' min-content, and the size row's (a long size
@@ -243,6 +244,7 @@ export function RecipeDetail() {
                       // Ghost on phones like the other header icons (#301); desktop keeps the labelled outline.
                       buttonVariants({ variant: isDesktop ? 'outline' : 'ghost', size: 'sm' }),
                       'gap-1.5 phone:size-10',
+                      HEADER_HIT,
                     )}
                   >
                     <Pencil className="h-4 w-4" />
@@ -266,7 +268,10 @@ export function RecipeDetail() {
                     size="icon"
                     aria-label="Rezept löschen"
                     onClick={() => setDeleteOpen(true)}
-                    className="phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
+                    className={cn(
+                      HEADER_HIT,
+                      'phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10',
+                    )}
                   >
                     <Trash2 className="size-4" />
                   </TriggerButton>
@@ -287,7 +292,10 @@ export function RecipeDetail() {
                     onClick={() => {
                       if (!offline) setLeaveOpen(true)
                     }}
-                    className="phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current"
+                    className={cn(
+                      HEADER_HIT,
+                      'phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current',
+                    )}
                   >
                     <UserMinus className="size-4" />
                   </TriggerButton>
@@ -307,7 +315,7 @@ export function RecipeDetail() {
                         variant="ghost"
                         size="icon"
                         aria-label="Weitere Aktionen"
-                        className="phone:size-10"
+                        className={cn(HEADER_HIT, 'phone:size-10')}
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </TriggerButton>

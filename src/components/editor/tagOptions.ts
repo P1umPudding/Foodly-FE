@@ -1,6 +1,6 @@
 // The tag suggestions shared by the TagPicker and the text fields' tag insertion (#569): one ordering, one rule for
 // when a typed name offers „hinzufügen“, one rule for taking a typed name.
-import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength } from '../../api/tags'
+import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength, tagName } from '../../api/tags'
 import type { Tag, TagId } from '../../api/protocol'
 
 // `tag`: a server hit (#700) the local catalog doesn't know, with its icon and numbers.
@@ -35,13 +35,15 @@ export function tagOptions(
       .filter((t) => usable(t.id))
       .slice(0, SUGGESTED_TAGS)
       .map((t): TagOption => ({ kind: 'tag', id: t.id }))
+  // Hits on the name only, never on a variant's symbol ref (#766).
   const key = tagKey(typed)
+  const nameKey = (t: Tag) => tagKey(tagName(t))
   const local = list
-    .filter((t) => usable(t.id) && tagKey(t.id).includes(key))
+    .filter((t) => usable(t.id) && nameKey(t).includes(key))
     // A stable sort: the exact match on top, the rest in usage order.
-    .sort((a, b) => Number(tagKey(b.id) === key) - Number(tagKey(a.id) === key))
+    .sort((a, b) => Number(nameKey(b) === key) - Number(nameKey(a) === key))
   const remote = found.filter(
-    (t, i) => usable(t.id) && tagKey(t.id).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
+    (t, i) => usable(t.id) && nameKey(t).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
   )
   const name = canonicalTagName(typed)
   const creatable = !findTag(list, typed) && !findTag(found, typed) && usable(name) && tagLength(name) <= TAG_MAX_LENGTH
@@ -54,20 +56,25 @@ export function tagOptions(
 
 // A typed name as a tag for a text token: the existing one (case-insensitively, its spelling wins), locally or among
 // the server's hits, or a new one in its canonical spelling (#714); both join the catalog. `created`: new to the
-// catalog. null: nothing to take (empty, too long, or no valid token).
+// catalog. `tag`: the catalog's entry, for its icon. null: nothing to take (empty, too long, or no valid token).
 export function takeTagName(
   list: Tag[],
   raw: string,
   add: (tag: TagId | Tag) => Tag,
   found: Tag[] = [],
-): { id: TagId; created: boolean } | null {
+): { id: TagId; created: boolean; tag: Tag } | null {
   const name = normalizeTagName(raw)
   if (name === '') return null
   const existing = findTag(list, name)
-  if (existing) return tokenizable(existing.id) ? { id: existing.id, created: false } : null
+  if (existing) return tokenizable(existing.id) ? { id: existing.id, created: false, tag: existing } : null
   const remote = findTag(found, name)
-  if (remote) return tokenizable(remote.id) ? { id: add(remote).id, created: true } : null
+  if (remote) {
+    if (!tokenizable(remote.id)) return null
+    const tag = add(remote)
+    return { id: tag.id, created: true, tag }
+  }
   const canonical = canonicalTagName(name)
   if (tagLength(canonical) > TAG_MAX_LENGTH || !tokenizable(canonical)) return null
-  return { id: add(canonical).id, created: true }
+  const tag = add(canonical)
+  return { id: tag.id, created: true, tag }
 }

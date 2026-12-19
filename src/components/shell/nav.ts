@@ -1,16 +1,20 @@
 // The shell's navigation model: which destinations exist and how nav links address the recipe list.
-import { BookOpen, House, Users, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, House, Users, type LucideIcon } from 'lucide-react'
 import { DEFAULT_STATE, type ListState, type RoleFilter } from '../../list/state'
 import { fromSearchParams, toSearchParams } from '../../list/url'
 
-export type NavDestination = { label: string; path: string; icon: LucideIcon }
+// `tabBar: false`: sidebar only; on the phone the destination is reached from the profile (#672).
+export type NavDestination = { label: string; path: string; icon: LucideIcon; tabBar?: false }
 
 // Single source for sidebar and tab bar.
 export const NAV_DESTINATIONS: NavDestination[] = [
   { label: 'Start', path: '/', icon: House },
   { label: 'Rezepte', path: '/recipes', icon: BookOpen },
-  { label: 'Gruppen', path: '/groups', icon: Users },
+  { label: 'Planer', path: '/planner', icon: CalendarDays },
+  { label: 'Gruppen', path: '/groups', icon: Users, tabBar: false },
 ]
+
+export const TAB_BAR_DESTINATIONS: NavDestination[] = NAV_DESTINATIONS.filter((d) => d.tabBar !== false)
 
 export type ViewPrefs = Pick<ListState, 'sortKey' | 'sortDir' | 'detail' | 'grouped'>
 
@@ -53,12 +57,13 @@ export function inRecipesSection(pathname: string): boolean {
 }
 
 // The profile's own page and the settings opened from it (/categories, /glossary, /admin) — like their back arrow
-// (parentHref), the profile entry in sidebar and tab bar counts them as its section.
+// (parentHref), the profile entry in sidebar and tab bar counts them as its section. On the phone the groups belong to
+// it too (#672): they have no tab there; the desktop keeps them under their own sidebar entry.
 export const PROFILE_PATH = '/profile'
 export const PROFILE_SUBPAGES: readonly string[] = ['/categories', '/glossary', '/admin']
 
-export function inProfileSection(pathname: string): boolean {
-  return pathname === PROFILE_PATH || PROFILE_SUBPAGES.includes(pathname)
+export function inProfileSection(pathname: string, phone = false): boolean {
+  return pathname === PROFILE_PATH || PROFILE_SUBPAGES.includes(pathname) || (phone && inGroupsSection(pathname))
 }
 
 // A group's page belongs to "Gruppen" (#495).

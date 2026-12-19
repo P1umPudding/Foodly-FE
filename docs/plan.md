@@ -387,8 +387,8 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 - **Backend:** #658 (nach #598).
 - **Frontend:** Milestone „Phase 10 — Planer“, freigegeben von Daniel am 16.12. (ohne Tagesansicht): P1 #663 → P3a #664 → P3b #665 →
   P4 Monat #666 → P5 Einplanen #667 → P6 Bearbeiten #668 → P7 Einplanen im Rezept #669 → P9 Woche kopieren #670; P8 „Heute
-  geplant“ #671 parallel ab #663; P2 Navigation #672 nach #664 und #629; P10 Stub entfernen #673 nach #658 (`backend-blocked`). Bis #658 läuft REST über einen Stub nach ADR 0003, das FE ist also
-  nicht blockiert. Die Handy-Tab-Leiste wird
+  geplant“ #671 parallel ab #663; P2 Navigation #672 nach #664 und #629; P10 Stub entfernen #673 nach #658. Seit #673 läuft der Planer im REST-Modus gegen das echte Backend (`/meal-plan`,
+  #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
 ## Phase 11 — Einkauf  (geplant, Stand 2026-12-16)
@@ -409,6 +409,17 @@ für den Katalog (ein Worker setzt sie als Backend-PR um). Spec: `docs/superpowe
 - **Sofort, parallel:** #701 (Gruppierung), #702 (Entwurf), Backend #703 (Lese-Endpunkte), Backend #704 (Werkzeug Änderungslisten).
 - **Nach #603:** #705 (API/Mocks/Tab) → #706 (Gemappt) und #707 (Freitexte, nach #701) → #708 (Aktionen, nach #702) → #709 und #710.
 - Tag-Nutzungsübersicht: #696 (geparkt bis zum Tag-Rework #695).
+
+## Tags mit eigenem Symbol (#695)  (geplant, Stand 2026-12-18)
+
+Ein Tag wird eine Variante aus Name und optionalem Symbol (Lucide, Tabler, Fluent Emoji). Die ID ist `Name` bzw. `Name~ref`, z. B. `Vegan~fluent:1f331`.
+Dazu kommen ein Symbol-Picker im Editor, Varianten im Filter und eine Lizenzseite. Spec: `superpowers/specs/2026-12-18-tag-symbole-design.md`.
+Milestone „Tag-Symbole (#695)“, freigegeben von Kolja am 18.12. (D1: Beim Symbolwechsel werden die Text-Tags des Rezepts mit ersetzt; D2: Kategorien Essen & Trinken, Kochen,
+Tiere & Natur, Objekte, danach der Rest).
+
+- **Frontend:** nach #758 und #759: #765 → #766 → #767 → #768 → #769 → #770 → #771 → #772 → #773; #774 nach #766, #775 nach #767.
+- **Backend:** #763 (Varianten) → #764 (Migration, Aliase, Text-Tokens; nach #762).
+- **Freigabe-Reihenfolge:** #765 und #766 gehen live, bevor #763 deployt wird. #764 erst nach #763. #772 und #773 (`backend-blocked`) erst nach dem Deploy von #763 mergen.
 
 ---
 

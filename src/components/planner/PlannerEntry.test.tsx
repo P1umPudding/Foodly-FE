@@ -15,6 +15,7 @@ const categories = vi.hoisted(() => ({ list: [] as UserCategory[] }))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useCategories: () => ({ list: categories.list, status: 'ready', error: null, retry: () => {} }),
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
+  useIngredients: () => ({ byId: {}, list: [], status: 'ready', retry: () => {} }),
 }))
 
 const category = (id: number, recipes: number[], color: string): UserCategory =>

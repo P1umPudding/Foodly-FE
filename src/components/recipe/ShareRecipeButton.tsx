@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { useOffline } from '../../hooks/useOffline'
 import type { Recipe, RecipeMembers } from '../../api/protocol'
+import { HEADER_HIT } from '../shell/headerHit'
 
 // Same sentence as SHARE_OFFLINE_HINT in the dialog; repeated so the button doesn't pull the lazy dialog in.
 const OFFLINE_HINT = 'Teilen geht nur online.'
@@ -47,7 +48,7 @@ export function ShareRecipeButton({
             aria-disabled={offline || undefined}
             aria-describedby={offline ? hintId : undefined}
             onClick={onClick}
-            className={cn('gap-1.5 phone:size-10', offline && 'cursor-not-allowed opacity-50')}
+            className={cn(HEADER_HIT, 'gap-1.5 phone:size-10', offline && 'cursor-not-allowed opacity-50')}
           >
             <Share2 className="h-4 w-4" />
             <span className="phone:hidden">Teilen</span>

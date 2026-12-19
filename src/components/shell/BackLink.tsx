@@ -5,6 +5,7 @@ import { buttonVariants, cn } from '@postxl/ui-components'
 import { ChevronLeft } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { useHasAppHistory } from '../../hooks/useHasAppHistory'
+import { HEADER_HIT } from './headerHit'
 
 // Back like the browser when an in-app entry lies behind (the list keeps its search, filters and scroll, no entry
 // piles up); otherwise (direct link, reload) the plain link to `to` applies.
@@ -28,6 +29,7 @@ export function BackLink({ to }: { to: string }) {
           className={cn(
             buttonVariants({ variant: 'ghost', size: 'icon' }),
             '-ml-2 shrink-0 phone:size-10 touch:size-10',
+            HEADER_HIT,
           )}
         >
           <ChevronLeft className="size-5" />
