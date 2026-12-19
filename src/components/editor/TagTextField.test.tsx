@@ -11,6 +11,7 @@ import type { IngredientId } from '../../api/protocol'
 import type { Tag } from '../../api/protocol'
 import { getOffsets, setOffsets } from './tagFieldDom'
 import { fieldText, typeText } from '../../test/tagField'
+import { setCoarsePointer } from '../../test/viewport'
 import { foodly } from '../../api'
 
 // Mock mode: the icon src is known at once, without a fetch.
@@ -305,6 +306,60 @@ describe('TagTextField · Chips (#570)', () => {
     expect(fieldText(field)).toBe('Mit {Vegan}, {!Vegetarisch}, {Scharf} und {foo}')
     expect(field.textContent).not.toContain('{')
     expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('a symbol chip shows only the icon, the name in its label and a desktop tooltip (#758)', async () => {
+    setup('{Vegan} {!Vegetarisch} {Scharf} {foo}')
+    const symbol = chip('Tag Vegan, als Symbol')
+    expect(symbol.querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(symbol.textContent).toBe('')
+    expect(chip('Tag Vegetarisch, als Wort').textContent).toBe('Vegetarisch')
+    expect(chip('Tag Scharf, als Wort').textContent).toBe('Scharf')
+    expect(chip('Tag foo, unbekannt').textContent).toBe('foo')
+
+    fireEvent.focus(symbol)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Vegan')
+    fireEvent.blur(symbol)
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+    fireEvent.focus(chip('Tag Vegetarisch, als Wort'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('no tooltip on touch (#758)', async () => {
+    setCoarsePointer(true)
+    try {
+      setup('{Vegan}')
+      fireEvent.focus(chip('Tag Vegan, als Symbol'))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      setCoarsePointer(false)
+    }
+  })
+
+  it('a symbol chip whose icon is broken shows the name (#758)', async () => {
+    setup('{Vegan}')
+    const symbol = chip('Tag Vegan, als Symbol')
+    fireEvent.error(symbol.querySelector('img')!)
+    await waitFor(() => expect(symbol.textContent).toBe('Vegan'))
+    expect(symbol.querySelector('img')).toBeNull()
+  })
+
+  it('switching „als Wort“ ↔ „als Symbol“ switches between name and icon (#758)', async () => {
+    setup('{Vegan}')
+    fireEvent.click(
+      within(await openChipMenu(chip('Tag Vegan, als Symbol'))).getByRole('menuitemradio', { name: 'als Wort' }),
+    )
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const word = chip('Tag Vegan, als Wort')
+    expect(word.textContent).toBe('Vegan')
+    expect(word.querySelector('img')).toBeNull()
+    fireEvent.click(within(await openChipMenu(word)).getByRole('menuitemradio', { name: 'als Symbol' }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const symbol = chip('Tag Vegan, als Symbol')
+    expect(symbol.textContent).toBe('')
+    expect(symbol.querySelector('img')).toBeTruthy()
   })
 
   it('shows a value set from outside without reporting it', () => {
