@@ -32,13 +32,13 @@ Grundlage für die Broad Runs von Foodly QA (am 1. und 15. jedes Monats). Jede J
 - Bewertung: Popover am Desktop, Bottom-Sheet am Handy, Entfernen, Durchschnitt bei gemeinsamen Rezepten, Demo-Hinweis (REST)
 - Bilder, Lightbox (Zähler, Pfeile, Escape, Thumbnails; Handy: Wischen, keine Pfeile, Thumbnails per Finger scrollbar, senkrechtes Ziehen am Streifen bewegt die Seite dahinter nicht); REST-Modus ohne Fotos (Platzhalter)
 - Tags als Icon oder Name; Tag-Tokens im Text
-- Zeit-Chips in Schritten starten einen Timer bzw. öffnen das Panel
+- Zeit-Chips in Schritten legen einen Timer pausiert mit voller Dauer an und öffnen das Panel; er läuft erst mit „Start“ (#753). Ein zweiter Tipp legt keinen zweiten an
 - Nährwerte pro Portion/gesamt; Abkürzungen (g, EL …) mit Erklärung; „Meine Notiz“ anlegen, bearbeiten, bleibt nach Neuladen; Kommentare senden und löschen
 - Kein Zugriff (403) und unbekannte ID (404) zeigen einen verständlichen Zustand
 - Quelle als Link; Kopie erstellen (öffnet den Editor als Entwurf, angelegt erst mit „Anlegen“, Verlassen legt nichts an; offline deaktiviert; Handy im ⋯-Menü für alle Rollen); Löschen mit Dialog (inkl. Fehlerfall); Bearbeiten nur mit Rechten; ungültige ID
 
 ## Koch-Modus
-- „Kochen“ öffnet `/recipes/:id/cook` mit gewählter Größe; Schritte vor/zurück, Zutaten je Schritt, Zeit-Chips starten Timer, ✕ beendet zurück zum Rezept
+- „Kochen“ öffnet `/recipes/:id/cook` mit gewählter Größe; Schritte vor/zurück, Zutaten je Schritt, Zeit-Chips legen Timer pausiert an, ✕ beendet zurück zum Rezept
 
 ## Editor
 - Neu: Anlegen nur mit Titel → Detailseite, Verwerfen

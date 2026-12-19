@@ -50,6 +50,21 @@ describe('TimerRow — tap targets', () => {
   })
 })
 
+describe('TimerRow — never started (#753)', () => {
+  it('offers „Start“ for a paused timer at its full time, „Fortsetzen“ once it ran', () => {
+    const api = renderRow({ ...timer, status: 'paused', remainingMs: 60_000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(api.resume).toHaveBeenCalledWith('t1')
+    expect(screen.queryByRole('button', { name: 'Fortsetzen' })).toBeNull()
+  })
+
+  it('keeps „Fortsetzen“ for a timer paused partway', () => {
+    renderRow({ ...timer, status: 'paused', remainingMs: 59_000 })
+    expect(screen.getByRole('button', { name: 'Fortsetzen' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+  })
+})
+
 describe('TimerRow — mockup row', () => {
   it('shows the elapsed share as a progress bar', () => {
     renderRow(timer)

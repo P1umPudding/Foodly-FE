@@ -48,6 +48,7 @@ describe('TimerForm', () => {
     fireEvent.keyDown(wheel('Minuten'), { key: 'PageUp' })
     fireEvent.keyDown(wheel('Sekunden'), { key: 'ArrowDown' })
     fireEvent.click(startButton())
+    // Without `paused`: a timer from „Neuer Timer“ starts right away, unlike a recipe's time chip (#753).
     expect(add).toHaveBeenCalledWith({ label: 'Nudeln', durationMs: (3600 + 15 * 60 + 59) * 1000 })
     expect(shown()).toBe('0:5:0')
     expect(name.value).toBe('')

@@ -20,13 +20,19 @@ const STEP = 'Etwa 30 Minuten köcheln, dann im {Ofen} bei 180 °C 1½ Stunden b
 const LABEL = 'Gulasch · Schritt 3'
 
 // Exposes timers and panel state as text so the tests can assert on them.
+// „Start“ stands in for the panel's play button: it resumes the newest timer.
 function Probe() {
-  const { timers } = useTimers()
+  const { timers, resume } = useTimers()
   const panel = useTimerPanel()
+  const newest = timers[timers.length - 1]
   return (
-    <output data-testid="probe">
-      {JSON.stringify({ open: panel?.open, timers: timers.map((t) => [t.label, t.durationMs, t.status]) })}
-    </output>
+    <>
+      <output data-testid="probe">
+        {JSON.stringify({ open: panel?.open, timers: timers.map((t) => [t.label, t.durationMs, t.status]) })}
+      </output>
+      <output data-testid="probe-remaining">{timers.map((t) => t.remainingMs).join(',')}</output>
+      <button type="button" hidden data-testid="probe-start" onClick={() => newest && resume(newest.id)} />
+    </>
   )
 }
 
@@ -53,49 +59,59 @@ describe('StepText', () => {
   it('renders tag tokens and one chip per time span', () => {
     renderStep()
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Timer starten: Etwa 30 Min.',
-      'Timer starten: 1½ Std.',
+      'Timer: Etwa 30 Min.',
+      'Timer: 1½ Std.',
     ])
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Etwa 30 Min.', '1½ Std.'])
     expect(document.body.textContent).toContain('im Ofen bei 180 °C')
     expect(document.body.textContent).not.toContain('{Ofen}')
   })
 
-  it('starts a named timer that survives a reload', () => {
+  it('creates a named timer, paused at its full duration, that survives a reload paused (#753)', () => {
+    vi.useFakeTimers()
     const { unmount } = renderStep()
-    fireEvent.click(screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' }))
-    expect(probe().timers).toEqual([[LABEL, 30 * 60_000, 'running']])
+    fireEvent.click(screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' }))
+    expect(probe().timers).toEqual([[LABEL, 30 * 60_000, 'paused']])
+    // The time does not run.
+    act(() => {
+      vi.advanceTimersByTime(5 * 60_000)
+    })
+    expect(screen.getByTestId('probe-remaining').textContent).toBe(String(30 * 60_000))
 
     unmount()
     renderStep()
-    expect(probe().timers).toEqual([[LABEL, 30 * 60_000, 'running']])
+    expect(probe().timers).toEqual([[LABEL, 30 * 60_000, 'paused']])
+    expect(screen.getByTestId('probe-remaining').textContent).toBe(String(30 * 60_000))
   })
 
-  it('starts the timer and opens the panel with one click, without a toast', () => {
+  it('creates the timer and opens the panel with one click, without a toast', () => {
     renderStep()
-    const chip = screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' })
+    const chip = screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' })
     fireEvent.click(chip)
-    expect(probe()).toEqual({ open: true, timers: [[LABEL, 30 * 60_000, 'running']] })
+    expect(probe()).toEqual({ open: true, timers: [[LABEL, 30 * 60_000, 'paused']] })
     expect(toast).not.toHaveBeenCalled()
 
-    // A second click only opens the panel again: no second timer for the same span.
+    // A second click only opens the panel again: no second timer for the same span, paused or running.
+    fireEvent.click(chip)
+    expect(probe()).toEqual({ open: true, timers: [[LABEL, 30 * 60_000, 'paused']] })
+    fireEvent.click(screen.getByTestId('probe-start'))
     fireEvent.click(chip)
     expect(probe()).toEqual({ open: true, timers: [[LABEL, 30 * 60_000, 'running']] })
 
     // A different span of the same step is its own timer.
-    fireEvent.click(screen.getByRole('button', { name: 'Timer starten: 1½ Std.' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Timer: 1½ Std.' }))
     expect(probe().timers).toHaveLength(2)
   })
 
-  it('still starts the timer where no panel exists', () => {
+  it('still creates the timer where no panel exists', () => {
     render(
       <TimerProvider userId={1}>
         <StepText value={STEP} timerLabel={LABEL} />
         <Probe />
       </TimerProvider>,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' }))
-    expect(probe()).toEqual({ timers: [[LABEL, 30 * 60_000, 'running']] })
+    fireEvent.click(screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' }))
+    expect(probe()).toEqual({ timers: [[LABEL, 30 * 60_000, 'paused']] })
   })
 
   it('scales the chip with the step text in cook mode', () => {
@@ -104,7 +120,7 @@ describe('StepText', () => {
         <StepText value={STEP} timerLabel={LABEL} variant="cook" />
       </TimerProvider>,
     )
-    const chip = screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' })
+    const chip = screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' })
     // jsdom has no layout, so the em sizing can only be checked through the classes.
     const classes = [...chip.classList]
     expect(classes).toEqual(expect.arrayContaining(['h-[1.3em]', 'text-[0.8em]']))
@@ -115,8 +131,10 @@ describe('StepText', () => {
   it('starts a new timer once the old one for the step has run out', () => {
     vi.useFakeTimers()
     renderStep()
-    const chip = screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' })
+    const chip = screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' })
     fireEvent.click(chip)
+    // Started from the panel, it runs normally and rings at the end.
+    fireEvent.click(screen.getByTestId('probe-start'))
     act(() => {
       vi.advanceTimersByTime(30 * 60_000 + 500)
     })
@@ -125,7 +143,7 @@ describe('StepText', () => {
     fireEvent.click(chip)
     expect(probe().timers).toEqual([
       [LABEL, 30 * 60_000, 'expired'],
-      [LABEL, 30 * 60_000, 'running'],
+      [LABEL, 30 * 60_000, 'paused'],
     ])
   })
 
@@ -150,9 +168,9 @@ describe('StepText', () => {
         </TimerProvider>
       </TooltipProvider>,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' }))
     await screen.findByRole('dialog', { name: 'Timer' })
-    const other = screen.getByRole('button', { name: 'Timer starten: 1½ Std.' })
+    const other = screen.getByRole('button', { name: 'Timer: 1½ Std.' })
     fireEvent.pointerDown(other)
     fireEvent.click(other)
     // Closed once and reopened would show as [false, true, false, true]: the panel would flicker.
@@ -175,7 +193,7 @@ describe('StepText', () => {
         </TimerProvider>
       </TooltipProvider>,
     )
-    const chip = screen.getByRole('button', { name: 'Timer starten: Etwa 30 Min.' })
+    const chip = screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' })
     fireEvent.click(chip)
     const panel = await screen.findByRole('dialog', { name: 'Timer' })
     fireEvent.keyDown(panel, { key: 'Escape' })

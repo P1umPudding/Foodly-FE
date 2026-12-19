@@ -22,7 +22,7 @@ function section(over: Partial<Section> = {}): Section {
 
 function TimerLabels() {
   const { timers } = useTimers()
-  return <output data-testid="timers">{timers.map((t) => t.label).join('|')}</output>
+  return <output data-testid="timers">{timers.map((t) => `${t.label} ${t.status}`).join('|')}</output>
 }
 
 function renderBlock(props: Partial<Parameters<typeof SectionBlock>[0]> = {}) {
@@ -80,8 +80,8 @@ describe('SectionBlock', () => {
     expect(within(second).getByText('4')).toBeTruthy()
     expect(first.textContent).toBe('3Mehl sieben')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Timer starten: 10 Min.' }))
-    expect(screen.getByTestId('timers').textContent).toBe('Gulasch · Schritt 4')
+    fireEvent.click(screen.getByRole('button', { name: 'Timer: 10 Min.' }))
+    expect(screen.getByTestId('timers').textContent).toBe('Gulasch · Schritt 4 paused')
   })
 
   it('leaves out a column without content', () => {
