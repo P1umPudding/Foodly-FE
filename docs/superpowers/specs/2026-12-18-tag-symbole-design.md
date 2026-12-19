@@ -26,8 +26,8 @@ Ein Tag ist **Name + Symbol**. „Vegan“, „Vegan 🌱“ und „Vegan 🥦�
 | Schreibweise neuer Varianten | Übernimmt exakt die Schreibweise einer bestehenden Variante mit gleichem `tagKey(name)`, sonst kanonisch (#714) | Review (M11) |
 | Umbenennungen | BE2 führt `tag_aliases(old_id, new_id)`. Jedes Speichern bildet Tags und Tokens über Aliase ab, damit alte Clients, die Offline-Queue und Entwürfe die Migration nicht rückgängig machen. Wiederverwendbar für #696 | Review (B4) |
 | Freigabe-Reihenfolge | Erst das FE, das beide Formate versteht (F1), live, dann BE1 und BE2 | Review (B4) |
-| Live-Update | Die Icons liegen in `dist` und damit auch im Live-Update-Zip. Budget: höchstens +4 MB Zip. Wird es mehr, kommt ein Folge-Issue | Lead: einfacher Weg zuerst, messen |
-| Darstellung „Linie“ | `<svg><use href="/tag-icons/<set>/<name>.svg#i"/></svg>`. Das Build-Skript gibt der Wurzel `id="i"`, Strich `currentColor`, also Textfarbe in Hell und Dunkel. Keine Inline-Style-Ausnahme | Lead nach Review: `<img>` erbt `currentColor` nicht. Eine Maske bräuchte eine neue Inline-Ausnahme und `-webkit-`-Präfixe für alte WebViews |
+| Live-Update | Die Icons liegen in `dist` und damit auch im Live-Update-Zip. Budget: höchstens +4 MB Zip. Einzeldateien lagen bei +4,4 MB, deshalb #793 (Daniel, 19.12.): Linien-Symbole als Sprites, gemessen +2,1 MB; das Build-Skript bricht über dem Budget ab | Lead: einfacher Weg zuerst, messen |
+| Darstellung „Linie“ | `<svg><use href="/tag-icons/<set>/<anfangsbuchstabe>.svg#i-<name>"/></svg>` (seit #793 ein Sprite je Set und Anfangsbuchstabe, vorher `<name>.svg#i`). Das Build-Skript macht jedes Symbol zu `<symbol id="i-<name>">`, Strich `currentColor`, also Textfarbe in Hell und Dunkel. Keine Inline-Style-Ausnahme | Lead nach Review: `<img>` erbt `currentColor` nicht. Eine Maske bräuchte eine neue Inline-Ausnahme und `-webkit-`-Präfixe für alte WebViews |
 | Darstellung „Emoji“ | `<img>` auf die statische Datei | Lead |
 | Auslieferung | Statische Dateien unter `/tag-icons/` (pro Symbol eine SVG-Datei), die zur Build-Zeit aus npm-Paketen (Lucide, Tabler) und einer vendorten Fluent-Kopie erzeugt werden, plus JSON-Indizes je Kategorie und ein Suchindex | Lead: gleiche Herkunft (ohne Bearer, CSP-frei), im APK lokal, einzeln cachebar |
 
@@ -92,7 +92,7 @@ interface Tag {
 
 ## Icon-Assets (FE)
 - Ein Build-Skript `scripts/build-tag-icons.mjs` schreibt nach `public/tag-icons/` (gitignored). Es läuft als Vite-Plugin (Dev, Build, Mock-Modus; laut #767 nicht unter Vitest, dort testet ein Fixture-Set). Die Ausgabe ist inhaltsgehasht (`index/<kategorie>.<hash>.json`, `search.<hash>.json`, `manifest.json` zeigt darauf):
-  - `lucide/<name>.svg`, `tabler/<name>.svg` (outline), `fluent/<slug>.svg` (Flat),
+  - `lucide/<anfangsbuchstabe>.svg`, `tabler/<anfangsbuchstabe>.svg` (outline, Sprites mit `<symbol id="i-<name>">`, #793: Einzeldateien kosteten das Live-Update-ZIP +4,4 MB, davon ~1,2 MB Header), `fluent/<slug>.svg` (Flat, einzeln),
   - `index/<kategorie>.json`: `[{ ref, label, labelDe?, sub? }]`,
   - `search.json`: `[{ ref, k: "<suchbegriffe en+de>" }]`,
   - `licenses.json`: Lizenztexte für die Lizenzseite.

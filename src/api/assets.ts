@@ -24,16 +24,16 @@ export function tagImageSrc(tag: Tag): string {
 // token without a catalog entry.
 const servedIcon = (tag: Tag) => tag.svg !== null || !!tagIconRef(tag)?.startsWith('svg:')
 
-// The one place that resolves a symbol ref to its source (#768; #793 moves line icons into one sprite per set and only
-// changes this function). `lucide`/`tabler`/`fluent` refs are static files the build puts under public/tag-icons/
-// (#767), same origin, no bearer. A line icon's URL is what <use href> takes, its fragment included
-// (`lucide/leaf.svg#i`); an emoji's is an <img src> (`fluent/1f331.svg`). Any other ref (`svg:` included, see
-// servedIcon) has no static file.
+// The one place that resolves a symbol ref to its source (#768). `lucide`/`tabler`/`fluent` refs are static files the
+// build puts under public/tag-icons/ (#767), same origin, no bearer. A line icon is a <symbol> in its set's sprite, one
+// per first character of the name (#793, `lineSpriteChunk`/`lineSymbolId` in scripts/build-tag-icons.mjs: keep in step);
+// its URL is what <use href> takes (`lucide/l.svg#i-leaf`). An emoji is its own file for an <img src>
+// (`fluent/1f331.svg`). Any other ref (`svg:` included, see servedIcon) has no static file.
 export function iconUrl(ref: string): string | null {
   if (!TAG_ICON_REF.test(ref)) return null
   const [set, name] = ref.split(':')
-  const file = publicUrl(`tag-icons/${set}/${name}.svg`)
-  return set === 'fluent' ? file : `${file}#i`
+  if (set === 'fluent') return publicUrl(`tag-icons/fluent/${name}.svg`)
+  return publicUrl(`tag-icons/${set}/${name[0]}.svg#i-${name}`)
 }
 
 const staticIcon = (tag: Tag) => {

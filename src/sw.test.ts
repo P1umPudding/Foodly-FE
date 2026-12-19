@@ -99,10 +99,10 @@ describe('public/sw.js', () => {
   })
 
   it('serves tag icons from the icon cache (#768)', async () => {
-    const leaf = `${BASE}tag-icons/lucide/leaf.svg`
+    const leaf = `${BASE}tag-icons/lucide/l.svg`
     const caches = fakeCaches({ 'foodly-icons-vs2': { [leaf]: new Response('cached leaf') } })
     const worker = startWorker({ caches })
-    await expect(worker.request('tag-icons/lucide/leaf.svg#i')!.then((r) => r.text())).resolves.toBe('cached leaf')
+    await expect(worker.request('tag-icons/lucide/l.svg#i-leaf')!.then((r) => r.text())).resolves.toBe('cached leaf')
     expect(worker.fetch).not.toHaveBeenCalled()
   })
 

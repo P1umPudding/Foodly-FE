@@ -1,4 +1,4 @@
-// The tag icon build (#767) on a small fixture set; the real build runs only in Vite (dev, build, native).
+// The tag icon build (#767, sprites #793) on a small fixture set; the real build runs only in Vite (dev, build, native).
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,9 @@ import {
   checkDistFiles,
   fluentSlug,
   parseEmojiTest,
+  zipBytes,
 } from './build-tag-icons.mjs'
+import { iconUrl } from '../src/api/assets'
 
 const FIX = join(__dirname, '__fixtures__/tag-icons')
 const mapping = JSON.parse(readFileSync(join(__dirname, 'tag-icon-categories.json'), 'utf8'))
@@ -60,25 +62,47 @@ const index = (id: string) => {
     : []
 }
 
+// The symbol a ref's URL points at (#793): the sprite file and the <symbol> with the fragment's id, as <use> finds it.
+const symbolOf = (ref: string) => {
+  const [file, id] = iconUrl(ref)!
+    .replace(/^\/tag-icons\//, '')
+    .split('#')
+  if (!existsSync(join(outDir, file))) return null
+  return read(file).match(new RegExp(`<symbol id="${id}" [^>]*>.*?</symbol>`))?.[0] ?? null
+}
+
 describe('line icons (Lucide, Tabler)', () => {
-  it('get id="i", a currentColor stroke on 24 / 2, and lose class, size and Tabler’s bounding box', () => {
+  it('are symbols in one sprite per set and first letter, on 24 / 2 in currentColor, without class, size or Tabler’s bounding box', () => {
     build()
-    for (const file of ['lucide/apple.svg', 'lucide/chef-hat.svg', 'tabler/apple.svg', 'tabler/tools-kitchen.svg']) {
-      const svg = read(file)
-      expect(svg).toMatch(/^<svg id="i" /)
-      expect(svg).toContain('stroke="currentColor"')
-      expect(svg).toContain('viewBox="0 0 24 24"')
-      expect(svg).toContain('stroke-width="2"')
-      expect(svg).not.toMatch(/class=|width="24"|height="24"/)
-      expect(svg).not.toContain('M0 0h24v24H0z')
+    expect(manifest().sprites).toEqual(['lucide/a.svg', 'lucide/b.svg', 'lucide/c.svg', 'tabler/a.svg', 'tabler/t.svg'])
+    expect(read('lucide/a.svg')).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"><symbol id="i-apple" /)
+    for (const ref of ['lucide:apple', 'lucide:chef-hat', 'tabler:apple', 'tabler:tools-kitchen']) {
+      const symbol = symbolOf(ref)!
+      expect(symbol).toContain('stroke="currentColor"')
+      expect(symbol).toContain('viewBox="0 0 24 24"')
+      expect(symbol).toContain('stroke-width="2"')
+      expect(symbol).toContain('fill="none"')
+      expect(symbol).not.toMatch(/class=|width="24"|height="24"|xmlns/)
+      expect(symbol).not.toContain('M0 0h24v24H0z')
     }
+    expect(existsSync(join(outDir, 'lucide/apple.svg'))).toBe(false)
+  })
+
+  it('every line ref of the indexes is in its sprite under the id iconUrl names', () => {
+    build()
+    const refs = manifest().categories.flatMap((c) => index(c.id).map((e) => e.ref))
+    const line = refs.filter((ref) => !ref.startsWith('fluent:'))
+    expect(line.length).toBeGreaterThan(0)
+    for (const ref of line) expect(symbolOf(ref), ref).not.toBeNull()
+    for (const ref of refs.filter((r) => r.startsWith('fluent:')))
+      expect(existsSync(join(outDir, iconUrl(ref)!.replace(/^\/tag-icons\//, ''))), ref).toBe(true)
   })
 
   it('leaves out Lucide aliases (not in tags.json) and Tabler brands', () => {
     build()
-    expect(existsSync(join(outDir, 'lucide/alias-bell.svg'))).toBe(false)
-    expect(existsSync(join(outDir, 'tabler/brand-apple.svg'))).toBe(false)
-    expect(existsSync(join(outDir, 'lucide/bell.svg'))).toBe(true)
+    expect(symbolOf('lucide:alias-bell')).toBeNull()
+    expect(symbolOf('tabler:brand-apple')).toBeNull()
+    expect(symbolOf('lucide:bell')).not.toBeNull()
   })
 })
 
@@ -159,6 +183,8 @@ describe('output', () => {
     expect(build().skipped).toBe(false)
     rmSync(join(outDir, JSON.parse(read('manifest.json')).categories[0].index))
     expect(build().skipped).toBe(false)
+    rmSync(join(outDir, 'tabler/t.svg'))
+    expect(build().skipped).toBe(false)
     expect(build().skipped).toBe(true)
     const changed = join(outDir, '..', `${outDir.split('/').pop()}-cldr.json`)
     writeFileSync(changed, JSON.stringify({ '🍎': { tts: 'Apfel', k: [] } }))
@@ -176,6 +202,25 @@ describe('budgets', () => {
     expect(() => build({ budgets: { ...BUDGETS, searchGzipBytes: 10 } })).toThrow(/search index/)
     expect(() => build({ budgets: { ...BUDGETS, iconBytes: 10 } })).toThrow(/tag-icons\//)
     expect(() => checkBudgets({ iconBytes: 1, searchGzip: 1, categoryGzip: { a: 1 } })).not.toThrow()
+  })
+
+  it('abort the build when tag-icons/ would grow the live-update ZIP by more than 4 MB (#793)', () => {
+    expect(BUDGETS.zipBytes).toBe(4_000_000)
+    expect(() => build({ budgets: { ...BUDGETS, zipBytes: 1000 } })).toThrow(/live-update ZIP/)
+    expect(build({ force: true }).zip).toBe(zipBytes(outDir))
+  })
+
+  it('estimates the ZIP like `zip -r -X`: headers with the path per entry, the data deflated', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zip-'))
+    try {
+      writeFileSync(join(dir, 'a.svg'), '<svg/>'.repeat(200))
+      const bytes = zipBytes(dir)
+      const headers = 76 + 2 * 'tag-icons/a.svg'.length
+      expect(bytes).toBeGreaterThan(headers)
+      expect(bytes).toBeLessThan(headers + 100) // 1 200 B of repeats deflate to a few dozen
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('cap dist at 15 000 files', () => {

@@ -168,7 +168,7 @@ describe('TagIcon with symbol files (#768)', () => {
     const { container } = render(<TagText value="{Vegan~lucide:leaf}" />)
     const svg = screen.getByRole('img', { name: 'Vegan' })
     expect(svg.tagName.toLowerCase()).toBe('svg')
-    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/lucide/leaf.svg#i')
+    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/lucide/l.svg#i-leaf')
     expect(classes(svg)).toEqual(expect.arrayContaining(['size-[1.15em]', 'align-[-0.22em]']))
     expect(spy).not.toHaveBeenCalled()
   })
@@ -178,7 +178,7 @@ describe('TagIcon with symbol files (#768)', () => {
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('aria-hidden')).toBe('true')
     expect(svg.getAttribute('role')).toBeNull()
-    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/tabler/chef-hat.svg#i')
+    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/tabler/c.svg#i-chef-hat')
     expect(classes(svg)).toEqual(expect.arrayContaining(['size-3.5']))
   })
 
@@ -194,7 +194,8 @@ describe('TagIcon with symbol files (#768)', () => {
     const spy = vi.spyOn(globalThis, 'fetch')
     expect(iconUrl('emoji:1f331')).toBeNull()
     expect(iconUrl('fluent:1f331')).toBe('/tag-icons/fluent/1f331.svg')
-    expect(iconUrl('lucide:leaf')).toBe('/tag-icons/lucide/leaf.svg#i') // the <use> target, fragment included
+    expect(iconUrl('lucide:leaf')).toBe('/tag-icons/lucide/l.svg#i-leaf') // the symbol in the sprite (#793)
+    expect(iconUrl('tabler:24-hours')).toBe('/tag-icons/tabler/2.svg#i-24-hours')
     // The backend's `icon` counts, not only the id.
     render(<TagIcon tag={{ id: 'Vegan~x', svg: null, icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
     expect(screen.queryByRole('img')).toBeNull()

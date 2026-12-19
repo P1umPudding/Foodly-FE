@@ -258,21 +258,27 @@ alles wie bisher.
 ### Tag-Symbole (Build, #767)
 
 `scripts/build-tag-icons.mjs` läuft als Vite-Plugin (`buildStart`, auch `dev` und `--mode native`, nie unter Vitest)
-und schreibt `public/tag-icons/` (gitignored): `lucide/`, `tabler/` (outline, ohne „Brand“), `fluent/<codepoints>.svg`
-(Flat, ohne FE0F), dazu `manifest.json` → `index/<kategorie>.<hash>.json`, `search.<hash>.json` (en + de),
-`licenses.json`. Linien-Symbole bekommen `id="i"` und `stroke="currentColor"` für `<svg><use href="…#i"/></svg>`.
+und schreibt `public/tag-icons/` (gitignored): Lucide und Tabler (outline, ohne „Brand“) als Sprites
+`lucide/<anfangsbuchstabe>.svg`, `tabler/<anfangsbuchstabe>.svg` (#793), Fluent als `fluent/<codepoints>.svg` (Flat,
+ohne FE0F), dazu `manifest.json` → `index/<kategorie>.<hash>.json`, `search.<hash>.json` (en + de), `licenses.json`,
+die Liste der Sprites und die Zahl der Emoji (für die Vollständigkeitsprüfung). Im Sprite ist jedes Linien-Symbol ein
+`<symbol id="i-<name>">` mit `viewBox 0 0 24 24`, Strich 2 und `stroke="currentColor"`. Welches Sprite, ergibt sich aus dem
+Namen allein (`lineSpriteChunk`, `lineSymbolId`), damit `iconUrl` ohne Index auskommt.
 Quellen: npm `lucide-static`, `@tabler/icons` (Versionen fest), vendort `assets/fluent-emoji/`, `assets/lucide/`
 (Kategorien), `assets/unicode/` (`emoji-test.txt`, CLDR `de`). Kategorien: `scripts/tag-icon-categories.json`. Ein
 Stempel (`node_modules/.cache/foodly-tag-icons.stamp`, Hash der Eingaben) überspringt einen Lauf ohne Änderung, solange die Ausgabe vollständig ist. Der erste Lauf (auch beim ersten `npm run dev`) dauert rund 15 s. **Budgets (Abbruch):** mehr als 15 000
-Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzip, eine Kategorie-JSON über 200 KB gzip.
+Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzip, eine Kategorie-JSON über 200 KB gzip,
+mehr als 4 000 000 Byte Anteil von `tag-icons/` am Live-Update-ZIP (geschätzt wie `zip -r -X`: Header je Eintrag plus
+Deflate, `zipBytes`).
 `precacheList` nimmt `tag-icons/` nie auf.
 
 **Anzeige und Offline (#768):** `iconUrl(ref)` in `src/api/assets.ts` macht aus `lucide:`/`tabler:`/`fluent:` die URL
-unter `tag-icons/` (gleiche Herkunft, ohne Bearer), bei Linien-Symbolen samt Fragment für `<use>`. Nur dort wird die
-Quelle eines Symbols aufgelöst (Einzeldatei; mit #793 das Sprite je Linien-Set); `TagSymbol` (`components/TagText.tsx`) zeichnet Linien-Symbole
-als `<svg><use href="…#i"/></svg>` in der Textfarbe und Emoji als `<img loading="lazy">`, ein Fehler fällt auf den
+unter `tag-icons/` (gleiche Herkunft, ohne Bearer), bei Linien-Symbolen das Symbol im Sprite
+(`lucide/l.svg#i-leaf`). Nur dort wird die Quelle eines Symbols aufgelöst; `TagSymbol` (`components/TagText.tsx`)
+zeichnet Linien-Symbole als `<svg><use href="…"/></svg>` in der Textfarbe und Emoji als `<img loading="lazy">`, ein Fehler fällt auf den
 Namen zurück. `public/sw.js` beantwortet `tag-icons/` cache-first aus `foodly-icons-v<set>` (`set` aus
-`manifest.json`, vom Plugin `foodly:sw-precache` eingesetzt) und füllt den Cache beim Abruf, nur mit `200`-Antworten.
+`manifest.json`, vom Plugin `foodly:sw-precache` eingesetzt) und füllt den Cache beim Abruf, nur mit `200`-Antworten vom Typ SVG oder JSON: ein Sprite, einmal geladen, deckt
+alle seine Symbole auch offline ab.
 `activate` löscht ältere Icon-Caches und behält den des aktuellen Sets.
 
 ## 7. Tests
