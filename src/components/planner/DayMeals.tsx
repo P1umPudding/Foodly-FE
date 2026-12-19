@@ -6,6 +6,7 @@ import { formatDayLabel } from '../../planner/dates'
 import { MEAL_LABELS, type PlanDay } from '../../planner/grouping'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
+import { DayNutrition } from './DayNutrition'
 import { PlannerEntry } from './PlannerEntry'
 
 export function DayMeals({
@@ -69,6 +70,8 @@ export function DayMeals({
           </div>
         )
       })}
+      {/* Keyed by day: the month list reuses this component for the selected day, whose row starts closed and unseen. */}
+      <DayNutrition key={day.iso} entries={day.meals.flatMap((m) => m.entries)} />
     </div>
   )
 }

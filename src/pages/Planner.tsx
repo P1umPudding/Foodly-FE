@@ -42,6 +42,7 @@ import {
   weekRange,
 } from '../planner/dates'
 import { groupByDayAndMeal, MEAL_LABELS } from '../planner/grouping'
+import { PlanRecipesProvider } from '../planner/planRecipes'
 import { usePlanEntries, useOnReturn } from '../planner/usePlanEntries'
 import { effectivePlan, filterEntries, parsePlannerState, plannerSearch, type PlannerState } from '../planner/urlState'
 
@@ -153,124 +154,130 @@ export function Planner() {
   const ready = entries.status === 'ready' && !waitingForGroups
 
   return (
-    <Page className="pb-10 phone:pb-24">
-      <h1 className="sr-only">Planer</h1>
-      <div className="flex flex-col gap-4">
-        <PlannerHeader
-          title={formatRangeTitle(view, state.date)}
-          view={view}
-          onViewChange={(v) => go({ view: v })}
-          onToday={() => go({ date: todayDate }, view === 'month' && sameMonth(todayDate, state.date))}
-          onPrevious={() => step(-1)}
-          onNext={() => step(1)}
-          // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
-          weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
-          offline={offline}
-          menuRef={weekMenuRef}
-        />
-        <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
+    // One recipe cache for every day's nutrition while the planner is open (#777).
+    <PlanRecipesProvider>
+      <Page className="pb-10 phone:pb-24">
+        <h1 className="sr-only">Planer</h1>
+        <div className="flex flex-col gap-4">
+          <PlannerHeader
+            title={formatRangeTitle(view, state.date)}
+            view={view}
+            onViewChange={(v) => go({ view: v })}
+            onToday={() => go({ date: todayDate }, view === 'month' && sameMonth(todayDate, state.date))}
+            onPrevious={() => step(-1)}
+            onNext={() => step(1)}
+            // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
+            weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
+            offline={offline}
+            menuRef={weekMenuRef}
+          />
+          <PlanFilter value={plan} groups={groups.data ?? []} onChange={(p) => go({ plan: p })} />
 
-        <section
-          ref={periodRef}
-          tabIndex={-1}
-          aria-label={view === 'month' ? 'Monat' : 'Woche'}
-          aria-busy={loading}
-          className="outline-none"
-        >
-          {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
-          {entries.status === 'error' && (
-            <ErrorState
-              title="Plan konnte nicht geladen werden"
-              description={userErrorText(entries.error)}
-              onRetry={reload}
-            />
-          )}
-          {/* The month keeps its grid when empty: it is the way to pick a day and to step through months. */}
-          {ready && view === 'week' && shown.length === 0 && (
-            <EmptyState
-              icon={CalendarDays}
-              title="Noch nichts geplant"
-              action={
-                <Button size="sm" className="touch:h-10" onClick={() => openPlan(todayDate, 'dinner')}>
-                  Rezept einplanen
-                </Button>
-              }
-            />
-          )}
-          {ready && view === 'week' && shown.length > 0 && (
-            <WeekView days={days} today={today} groups={groups.data ?? []} onAdd={openPlan} onEdit={openEdit} />
-          )}
-          {ready && view === 'month' && (
-            <div className="flex flex-col gap-4">
-              <MonthGrid
-                days={days}
-                month={state.date.getMonth()}
-                title={formatRangeTitle('month', state.date)}
-                today={today}
-                selected={selected}
-                onSelect={select}
+          <section
+            ref={periodRef}
+            tabIndex={-1}
+            aria-label={view === 'month' ? 'Monat' : 'Woche'}
+            aria-busy={loading}
+            className="outline-none"
+          >
+            {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
+            {entries.status === 'error' && (
+              <ErrorState
+                title="Plan konnte nicht geladen werden"
+                description={userErrorText(entries.error)}
+                onRetry={reload}
               />
-              {selectedDay && (
-                <section aria-labelledby="planner-selected-day">
-                  <h3 id="planner-selected-day" className="flex items-center gap-2 text-sm font-semibold tabular-nums">
-                    {formatDayLabel(selectedDay.date)}
-                    {/* Its own text, so the region's name reads „Mi 16.12., Heute“ (names are built from trimmed parts). */}
-                    {selected === today && (
-                      <>
-                        <span className="sr-only">, Heute</span>
-                        <span aria-hidden className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">
-                          Heute
-                        </span>
-                      </>
-                    )}
-                  </h3>
-                  <DayMeals
-                    day={selectedDay}
-                    groups={groups.data ?? []}
-                    onAdd={(meal) => openPlan(selectedDay.date, meal)}
-                    onEdit={openEdit}
-                  />
-                </section>
-              )}
-            </div>
-          )}
-        </section>
-      </div>
-      {dialog && (
-        <PlanEntryDialog
-          key={dialog.key}
-          open
-          {...dialog.target}
-          groups={groups.data ?? []}
-          onClose={() => setDialog(null)}
-          onSaved={(entry) =>
-            closeDialog(() => {
-              // Planned or moved out of the shown period or plan: say so, or it looks like nothing happened.
-              const { from, to } = toISORange(range)
-              const shownHere = entry.date >= from && entry.date <= to && filterEntries([entry], plan).length > 0
-              if (shownHere) return
-              const day = parseISODate(entry.date)
-              const verb = dialog.target.entry ? 'Verschoben' : 'Eingeplant'
-              toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
-            })
-          }
-          onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}
-          onGone={() => closeDialog(() => toast.error(ENTRY_GONE))}
-        />
-      )}
-      {copying && (
-        <CopyWeekDialog
-          key={copying.key}
-          open
-          weekStart={copying.weekStart}
-          entries={copying.entries}
-          groups={groups.data ?? []}
-          plan={plan === 'all' ? 'me' : plan}
-          returnFocusTo={weekMenuRef}
-          onClose={() => setCopying(null)}
-          onCopied={onCopied}
-        />
-      )}
-    </Page>
+            )}
+            {/* The month keeps its grid when empty: it is the way to pick a day and to step through months. */}
+            {ready && view === 'week' && shown.length === 0 && (
+              <EmptyState
+                icon={CalendarDays}
+                title="Noch nichts geplant"
+                action={
+                  <Button size="sm" className="touch:h-10" onClick={() => openPlan(todayDate, 'dinner')}>
+                    Rezept einplanen
+                  </Button>
+                }
+              />
+            )}
+            {ready && view === 'week' && shown.length > 0 && (
+              <WeekView days={days} today={today} groups={groups.data ?? []} onAdd={openPlan} onEdit={openEdit} />
+            )}
+            {ready && view === 'month' && (
+              <div className="flex flex-col gap-4">
+                <MonthGrid
+                  days={days}
+                  month={state.date.getMonth()}
+                  title={formatRangeTitle('month', state.date)}
+                  today={today}
+                  selected={selected}
+                  onSelect={select}
+                />
+                {selectedDay && (
+                  <section aria-labelledby="planner-selected-day">
+                    <h3
+                      id="planner-selected-day"
+                      className="flex items-center gap-2 text-sm font-semibold tabular-nums"
+                    >
+                      {formatDayLabel(selectedDay.date)}
+                      {/* Its own text, so the region's name reads „Mi 16.12., Heute“ (names are built from trimmed parts). */}
+                      {selected === today && (
+                        <>
+                          <span className="sr-only">, Heute</span>
+                          <span aria-hidden className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">
+                            Heute
+                          </span>
+                        </>
+                      )}
+                    </h3>
+                    <DayMeals
+                      day={selectedDay}
+                      groups={groups.data ?? []}
+                      onAdd={(meal) => openPlan(selectedDay.date, meal)}
+                      onEdit={openEdit}
+                    />
+                  </section>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+        {dialog && (
+          <PlanEntryDialog
+            key={dialog.key}
+            open
+            {...dialog.target}
+            groups={groups.data ?? []}
+            onClose={() => setDialog(null)}
+            onSaved={(entry) =>
+              closeDialog(() => {
+                // Planned or moved out of the shown period or plan: say so, or it looks like nothing happened.
+                const { from, to } = toISORange(range)
+                const shownHere = entry.date >= from && entry.date <= to && filterEntries([entry], plan).length > 0
+                if (shownHere) return
+                const day = parseISODate(entry.date)
+                const verb = dialog.target.entry ? 'Verschoben' : 'Eingeplant'
+                toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
+              })
+            }
+            onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}
+            onGone={() => closeDialog(() => toast.error(ENTRY_GONE))}
+          />
+        )}
+        {copying && (
+          <CopyWeekDialog
+            key={copying.key}
+            open
+            weekStart={copying.weekStart}
+            entries={copying.entries}
+            groups={groups.data ?? []}
+            plan={plan === 'all' ? 'me' : plan}
+            returnFocusTo={weekMenuRef}
+            onClose={() => setCopying(null)}
+            onCopied={onCopied}
+          />
+        )}
+      </Page>
+    </PlanRecipesProvider>
   )
 }

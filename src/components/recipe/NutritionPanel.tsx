@@ -1,4 +1,5 @@
-import { NUTRIENT_LABELS, NUTRIENT_PARENT, formatNutrient, missingCount, nutritionView } from '../../nutrition/compute'
+import { missingCount, nutritionView } from '../../nutrition/compute'
+import { NutrientTable } from './NutrientTable'
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { ErrorState } from '../StateCard'
 import type { Recipe } from '../../api/protocol'
@@ -25,10 +26,6 @@ export function NutritionPanel({
         onRetry={catalog.retry}
       />
     )
-  const isIndented = (key: (typeof view.keys)[number]) => {
-    const parent = NUTRIENT_PARENT[key]
-    return parent !== undefined && view.keys.includes(parent)
-  }
   const nothing = view.source === 'computed' && view.counted === 0
   const { unconvertible, freeText, noAmount, noValues } = view.missing
   const total = missingCount(view.missing)
@@ -38,34 +35,13 @@ export function NutritionPanel({
       {nothing ? (
         <p className="text-muted-foreground">Keine Nährwerte berechenbar.</p>
       ) : (
-        <table className="w-full max-w-md">
-          <thead>
-            <tr className="text-xs text-muted-foreground">
-              <th className="py-1 text-left font-medium">
-                <span className="sr-only">Nährwert</span>
-              </th>
-              {view.perPortion && <th className="py-1 text-right font-medium">pro Portion</th>}
-              <th className="py-1 text-right font-medium">gesamt</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.keys.map((key) => (
-              <tr key={key} className="border-t">
-                {/* The parent is in the label's text („davon Zucker“), the indent is only the look; no indent without the parent row. */}
-                <th
-                  scope="row"
-                  className={`py-1 text-left font-normal text-foreground ${isIndented(key) ? 'pl-4' : ''}`}
-                >
-                  {NUTRIENT_LABELS[key]}
-                </th>
-                {view.perPortion && (
-                  <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.perPortion[key] ?? 0)}</td>
-                )}
-                <td className="py-1 text-right tabular-nums">{formatNutrient(key, view.total[key] ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <NutrientTable
+          keys={view.keys}
+          columns={[
+            ...(view.perPortion ? [{ label: 'pro Portion', values: view.perPortion }] : []),
+            { label: 'gesamt', values: view.total },
+          ]}
+        />
       )}
       <p className="mt-2 text-xs text-muted-foreground">
         {view.source === 'recipe' ? 'Angaben der Quelle.' : 'Geschätzt aus den Zutaten.'}
