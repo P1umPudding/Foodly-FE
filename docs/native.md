@@ -307,7 +307,7 @@ Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
 - **Server:** `scripts/build-apk.sh` legt den Web-Teil des nativen Builds als `/app/bundle-<versionCode>.zip` neben die
   APK. `version.json` bekommt `bundleVersion` (= `versionCode`), `bundleUrl`, `bundleSha256` und `minShellVersion`. Pages
   ersetzt mit jedem Upload den ganzen Stand, also liegt nur das letzte Bundle online.
-- **Tag-Symbole (#767, #793):** `dist/tag-icons/` (Lucide und Tabler als Sprites, ein File je Set und Anfangsbuchstabe;
+- **Tag-Symbole (#767, #793):** `dist/tag-icons/` (Lucide und Tabler als Sprites, ein File je Set und erstes Zeichen des Namens;
   Fluent Emoji einzeln; zusammen rund 1 700 Dateien, siehe `scripts/build-tag-icons.mjs`) liegt in APK und Bundle-ZIP.
   Das ZIP wächst dadurch um rund 2,1 MB (gemessen 19.12.2026: 1 085 130 → 3 219 434 Byte mit `cd dist && zip -qr -X`).
   Budget laut Spec: höchstens +4 MB; das Build-Skript schätzt den Anteil von `tag-icons/` am ZIP und bricht darüber ab.

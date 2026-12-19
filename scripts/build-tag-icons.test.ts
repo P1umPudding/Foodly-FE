@@ -1,5 +1,5 @@
 // The tag icon build (#767, sprites #793) on a small fixture set; the real build runs only in Vite (dev, build, native).
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import {
   checkBudgets,
   checkDistFiles,
   fluentSlug,
+  lineSymbol,
   parseEmojiTest,
   zipBytes,
 } from './build-tag-icons.mjs'
@@ -86,6 +87,9 @@ describe('line icons (Lucide, Tabler)', () => {
       expect(symbol).not.toContain('M0 0h24v24H0z')
     }
     expect(existsSync(join(outDir, 'lucide/apple.svg'))).toBe(false)
+    expect(() =>
+      lineSymbol('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path/></svg>', 'Bad_Name'),
+    ).toThrow(/no valid ref name/)
   })
 
   it('every line ref of the indexes is in its sprite under the id iconUrl names', () => {
@@ -218,6 +222,11 @@ describe('budgets', () => {
       const headers = 76 + 2 * 'tag-icons/a.svg'.length
       expect(bytes).toBeGreaterThan(headers)
       expect(bytes).toBeLessThan(headers + 100) // 1 200 B of repeats deflate to a few dozen
+      // A folder is an entry of its own, its files carry its path.
+      mkdirSync(join(dir, 'lucide'))
+      writeFileSync(join(dir, 'lucide', 'b.svg'), 'x')
+      const nested = 76 + 2 * 'tag-icons/lucide/'.length + 76 + 2 * 'tag-icons/lucide/b.svg'.length + 1
+      expect(zipBytes(dir)).toBe(bytes + nested)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

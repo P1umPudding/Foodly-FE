@@ -41,6 +41,43 @@ const staticIcon = (tag: Tag) => {
   return ref ? iconUrl(ref) : null
 }
 
+// A sprite loads with 200 even when the symbol isn't in it (an unknown or renamed name, a stale cached sprite), and a
+// <use> on a missing id fires no `error`: so the ids of each sprite are read once (the browser then takes the file
+// from its cache, or the service worker's) and a missing symbol falls back like a broken file. undefined = not read
+// yet; null = the sprite failed to load.
+const spriteIds = new Map<string, Set<string> | null>()
+const spriteLoads = new Map<string, Promise<void>>()
+const SYMBOL_ID = /<symbol id="([^"]+)"/g
+
+const spriteOf = (url: string) => {
+  const at = url.indexOf('#')
+  return at < 0 ? null : { file: url.slice(0, at), id: url.slice(at + 1) }
+}
+
+function loadSpriteIds(file: string): Promise<void> {
+  let load = spriteLoads.get(file)
+  if (!load) {
+    load = fetch(file)
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`${response.status}`))))
+      .then((text) => new Set([...text.matchAll(SYMBOL_ID)].map((m) => m[1])))
+      .catch(() => null)
+      .then((ids) => {
+        spriteIds.set(file, ids)
+        tagIconListeners.forEach((notify) => notify())
+      })
+    spriteLoads.set(file, load)
+  }
+  return load
+}
+
+// A static icon's URL once it is known to exist; undefined while its sprite is read.
+function staticIconState(url: string): string | null | undefined {
+  const sprite = spriteOf(url)
+  if (!sprite) return url
+  if (!spriteIds.has(sprite.file)) return undefined
+  return spriteIds.get(sprite.file)?.has(sprite.id) ? url : null
+}
+
 // Keyed by id and hash, so a replaced icon gets a fresh entry. Object URLs are
 // never revoked: there is at most one per tag. Failures stay cached as null for
 // the session (a reload retries) instead of refetching on every render.
@@ -96,7 +133,7 @@ export function peekTagIcon(tag: Tag): string | null | undefined {
   const key = tagIconKey(tag)
   if (tagIconResults.has(key)) return tagIconResults.get(key)
   const file = staticIcon(tag)
-  if (file) return file
+  if (file) return staticIconState(file)
   if (!servedIcon(tag)) return null
   return USE_MOCKS ? tagImageSrc(tag) : undefined
 }
@@ -104,6 +141,8 @@ export function peekTagIcon(tag: Tag): string | null | undefined {
 export function loadTagIcon(tag: Tag): Promise<string | null> {
   const known = peekTagIcon(tag)
   if (known !== undefined) return Promise.resolve(known)
+  const sprite = spriteOf(staticIcon(tag) ?? '')
+  if (sprite) return loadSpriteIds(sprite.file).then(() => peekTagIcon(tag) ?? null)
   const key = tagIconKey(tag)
   let load = tagIconLoads.get(key)
   if (!load) {
@@ -130,6 +169,8 @@ export function markTagIconBroken(tag: Tag): void {
 export function resetTagIconCache(): void {
   tagIconLoads.clear()
   tagIconResults.clear()
+  spriteIds.clear()
+  spriteLoads.clear()
 }
 
 // Dev-only: map mock image ids → public asset URLs. Any raster/vector format

@@ -122,7 +122,11 @@ export const lineSpriteChunk = (name) => name[0]
 // Prefixed: Tabler has names that start with a digit (`24-hours`), which is no valid XML id.
 export const lineSymbolId = (name) => `i-${name}`
 
+// A line name as `TAG_ICON_REF` (src/api/tags.ts) takes it; anything else could never be referenced.
+const LINE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
+
 export function lineSymbol(svg, name) {
+  if (!LINE_NAME.test(name)) throw new Error(`line icon ${name}: no valid ref name`)
   const open = '<svg xmlns="http://www.w3.org/2000/svg" '
   if (!svg.startsWith(open) || !svg.endsWith('</svg>')) throw new Error(`line icon ${name}: unexpected root`)
   return `<symbol id="${lineSymbolId(name)}" ${svg.slice(open.length, -'</svg>'.length)}</symbol>`

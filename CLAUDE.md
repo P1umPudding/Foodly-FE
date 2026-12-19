@@ -96,7 +96,7 @@ There's no server code and no secrets in the repo.
     searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
     `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
-    `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first letter, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
+    `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never

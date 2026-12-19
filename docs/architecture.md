@@ -259,17 +259,20 @@ alles wie bisher.
 
 `scripts/build-tag-icons.mjs` läuft als Vite-Plugin (`buildStart`, auch `dev` und `--mode native`, nie unter Vitest)
 und schreibt `public/tag-icons/` (gitignored): Lucide und Tabler (outline, ohne „Brand“) als Sprites
-`lucide/<anfangsbuchstabe>.svg`, `tabler/<anfangsbuchstabe>.svg` (#793), Fluent als `fluent/<codepoints>.svg` (Flat,
+`lucide/<erstes-zeichen>.svg`, `tabler/<erstes-zeichen>.svg` (#793), Fluent als `fluent/<codepoints>.svg` (Flat,
 ohne FE0F), dazu `manifest.json` → `index/<kategorie>.<hash>.json`, `search.<hash>.json` (en + de), `licenses.json`,
 die Liste der Sprites und die Zahl der Emoji (für die Vollständigkeitsprüfung). Im Sprite ist jedes Linien-Symbol ein
 `<symbol id="i-<name>">` mit `viewBox 0 0 24 24`, Strich 2 und `stroke="currentColor"`. Welches Sprite, ergibt sich aus dem
-Namen allein (`lineSpriteChunk`, `lineSymbolId`), damit `iconUrl` ohne Index auskommt.
+Namen allein (`lineSpriteChunk`, `lineSymbolId`), damit `iconUrl` ohne Index auskommt. Die Sprites sind ungleich groß
+(bis rund 250 KB roh, 30 KB gzip, Tabler „c“); jedes wird einmal geladen und deckt dann alle seine Symbole ab.
+`assets.ts` liest beim ersten Symbol eines Sprites dessen IDs (`<symbol id>`): fehlt die ID (unbekannter oder
+umbenannter Name, veraltetes Sprite), fällt das Symbol auf den Namen zurück, denn `<use>` meldet dafür keinen Fehler.
 Quellen: npm `lucide-static`, `@tabler/icons` (Versionen fest), vendort `assets/fluent-emoji/`, `assets/lucide/`
 (Kategorien), `assets/unicode/` (`emoji-test.txt`, CLDR `de`). Kategorien: `scripts/tag-icon-categories.json`. Ein
 Stempel (`node_modules/.cache/foodly-tag-icons.stamp`, Hash der Eingaben) überspringt einen Lauf ohne Änderung, solange die Ausgabe vollständig ist. Der erste Lauf (auch beim ersten `npm run dev`) dauert rund 15 s. **Budgets (Abbruch):** mehr als 15 000
 Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzip, eine Kategorie-JSON über 200 KB gzip,
 mehr als 4 000 000 Byte Anteil von `tag-icons/` am Live-Update-ZIP (geschätzt wie `zip -r -X`: Header je Eintrag plus
-Deflate, `zipBytes`).
+Deflate, `zipBytes`). Das Budget gilt nur für `tag-icons/`; was sonst ins ZIP wächst (JS-Chunks), deckt es nicht ab.
 `precacheList` nimmt `tag-icons/` nie auf.
 
 **Anzeige und Offline (#768):** `iconUrl(ref)` in `src/api/assets.ts` macht aus `lucide:`/`tabler:`/`fluent:` die URL
