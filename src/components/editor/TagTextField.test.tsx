@@ -156,6 +156,97 @@ describe('TagTextField · Tag einfügen', () => {
   })
 })
 
+describe('TagTextField · Symbol | Wort beim Einfügen (#759)', () => {
+  const KEY = 'foodly.editor.tagInsertMode'
+  afterEach(() => localStorage.removeItem(KEY))
+
+  const openPanel = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Tag einfügen' }))
+    return screen.findByRole('dialog', { name: 'Tag einfügen' })
+  }
+  const modeSwitch = (scope: HTMLElement) => within(scope).getByRole('group', { name: 'Einfügen als' })
+  const pickMode = (scope: HTMLElement, name: 'Symbol' | 'Wort') =>
+    fireEvent.click(within(modeSwitch(scope)).getByRole('radio', { name }))
+
+  it('defaults to „Symbol“; an invalid stored value counts as „Symbol“', async () => {
+    localStorage.setItem(KEY, 'kaputt')
+    setup('')
+    const panel = await openPanel()
+    expect(within(modeSwitch(panel)).getByRole('radio', { name: 'Symbol' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it.each([
+    ['Symbol', 'Vegan', '{Vegan}', 'Tag Vegan, als Symbol'],
+    ['Wort', 'Vegan', '{!Vegan}', 'Tag Vegan, als Wort'],
+    ['Symbol', 'Scharf', '{Scharf}', 'Tag Scharf, als Wort'],
+    ['Wort', 'Scharf', '{Scharf}', 'Tag Scharf, als Wort'],
+  ] as const)('panel: „%s“ + %s → %s', async (mode, name, token, chipName) => {
+    const { field } = setup('')
+    const panel = await openPanel()
+    pickMode(panel, mode)
+    fireEvent.click(within(panel).getByRole('option', { name }))
+    expect(fieldText(field)).toBe(token)
+    expect(chipNames()).toEqual([chipName])
+  })
+
+  it('panel: a new tag goes in as {X} also with „Wort“, and the list keeps icon and name in both modes', async () => {
+    const { field } = setup('')
+    const panel = await openPanel()
+    pickMode(panel, 'Wort')
+    expect(within(panel).getByRole('option', { name: 'Vegan' }).querySelector('img')).toBeTruthy()
+    const search = within(panel).getByRole('combobox', { name: 'Tag suchen' })
+    fireEvent.change(search, { target: { value: 'Grillen' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(fieldText(field)).toBe('{Grillen}')
+  })
+
+  it('panel: a pointer on the switch keeps the focus in the search; Tab reaches it after the search', async () => {
+    setup('')
+    const panel = await openPanel()
+    const search = within(panel).getByRole('combobox', { name: 'Tag suchen' })
+    const word = within(modeSwitch(panel)).getByRole('radio', { name: 'Wort' })
+    // A cancelled mousedown: the browser leaves the focus where it is.
+    expect(fireEvent.mouseDown(word)).toBe(false)
+    fireEvent.click(word)
+    expect(word.getAttribute('aria-checked')).toBe('true')
+    // Next in the panel's tab order: no positive tabindex in between, the checked item is Radix's tab stop.
+    expect(search.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(word.tabIndex).toBe(0)
+  })
+
+  it.each([
+    ['Symbol', '#vegan', '{Vegan}'],
+    ['Wort', '#vegan', '{!Vegan}'],
+    ['Symbol', '#scharf', '{Scharf}'],
+    ['Wort', '#scharf', '{Scharf}'],
+  ] as const)('#: „%s“ + %s → %s, a pointer on the switch keeps the focus in the field', (mode, typed, token) => {
+    const { field } = setup('')
+    type(field, typed)
+    const popup = suggestions()!.parentElement!
+    expect(fireEvent.mouseDown(within(modeSwitch(popup)).getByRole('radio', { name: mode }))).toBe(false)
+    pickMode(popup, mode)
+    expect(suggestions()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(fieldText(field)).toBe(token)
+  })
+
+  it('remembers the choice on the device (after a reload too)', async () => {
+    setup('')
+    pickMode(await openPanel(), 'Wort')
+    expect(localStorage.getItem(KEY)).toBe('word')
+    cleanup()
+    const { field } = setup('')
+    type(field, '#vegan')
+    expect(
+      within(modeSwitch(suggestions()!.parentElement!))
+        .getByRole('radio', { name: 'Wort' })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(fieldText(field)).toBe('{!Vegan}')
+  })
+})
+
 describe('TagTextField · #', () => {
   it('opens the suggestions on #, filters while typing and takes the first one on Enter: #veg → {Vegan}', () => {
     const { field, addRecipeTag } = setup('', { multiline: true })
