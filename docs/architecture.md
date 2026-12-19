@@ -137,13 +137,21 @@ werden hier nicht wiederholt.
 - Einstiegs-Chunk und `@postxl/ui-components` (#309): postxl kommt als eine vorgebündelte Datei ohne PURE-Annotationen und
   lässt sich nicht tree-shaken; ungenutzte Komponenten bleiben im Einstieg. Den Code von postxl beim Build umschreiben ist
   ausgeschlossen (gilt als Patch). Ungenutzte postxl-Abhängigkeiten, die nur ihr eigener Top-Level-Code im Einstieg hält,
-  kommen in die Liste in `src/treeshake.ts` (Kriterien dort). `chunkSizeWarningLimit` in `vite.config.ts` liegt knapp
-  über der Einstiegsgröße und warnt, wenn sie wächst. React Router 7 (#333, Begründung #334) gehört ebenfalls in den
-  Einstieg: sein Kern ist ein einziges Modul, das Foodly fast vollständig nutzt. Ihn in einen eigenen, immer geladenen
-  Vendor-Chunk auszulagern hilft nicht, weil der erste Seitenaufruf gleich viel lädt und die Warnung ihren Sinn verlöre.
-  Wächst der Einstieg durch eine Abhängigkeit, die er wirklich braucht, und lässt er sich nicht sinnvoll verkleinern,
-  kommt das Limit knapp über die neue Größe; die Begründung steht hier. Stand #334: Limit 710 kB, Einstieg 704,26 kB,
-  mit den nativen PRs #336/#337 708,34 kB (Web) bzw. 708,73 kB (Native).
+  kommen in die Liste in `src/treeshake.ts` (Kriterien dort). React Router 7 (#333, Begründung #334) gehört ebenfalls
+  zum Start: sein Kern ist ein einziges Modul, das Foodly fast vollständig nutzt.
+- Vendor-Chunks (#751, ersetzt die Regel „Limit knapp über die Einstiegsgröße“ aus #334): Der Einstieg war auf 971 kB
+  gewachsen, vor allem durch Bibliotheken. Weil postxl ein Modul ist, landet jeder postxl-Export, den irgendein Chunk
+  braucht (z. B. `Calendar` im Planer mit `react-day-picker` und `date-fns`), samt Abhängigkeiten im Einstieg. Das Limit
+  von 800 kB wird nicht mehr angehoben. Stattdessen legt `output.manualChunks` (`src/vendorChunks.ts`) alle Bibliotheken,
+  die der Einstieg statisch erreicht, in `vendor-react` (React, React DOM, Scheduler, React Router) und `vendor` (alle
+  übrigen). Beim ersten Aufruf lädt der Browser damit gleich viel, aber in drei Dateien; schneller wird der Start
+  dadurch nicht, auch nicht nach einem Deploy: Der Service Worker lädt bei einer neuen Version alle Shell-Dateien neu
+  (`cache: 'reload'`), nur ohne ihn hilft der HTTP-Cache (`/assets/*` ist `immutable`, unveränderte Vendor-Chunks
+  behalten ihren Hash). Weniger Code beim Start bräuchte PURE-Annotationen in postxl (upstream). Bibliotheken, die nur lazy Seiten importieren
+  (jsQR, die dnd-kit-Kopie des Editors, Capacitor), bleiben in deren Chunks. Die Warnung meldet sich jetzt nur, wenn der
+  App-Code des Einstiegs oder eine der beiden Vendor-Gruppen über 800 kB wächst; was beim Start insgesamt geladen wird
+  (Stand #751 rund 976 kB), überwacht sie nicht mehr. Stand #751: Einstieg
+  315 kB, `vendor` 480 kB, `vendor-react` 182 kB (roh, Web).
 - Kein Data Router (`createBrowserRouter`) → kein `useBlocker`; Verlassen-Schutz via
   `beforeunload` + Flush bei Unmount. Lesezugriffe (`getRecipe`, `searchRecipes`) warten auf den
   noch laufenden Unmount-Save (`src/api/pendingSaves.ts`, max. 10 s); Requests deshalb in Effects
