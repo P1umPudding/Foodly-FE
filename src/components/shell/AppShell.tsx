@@ -59,7 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { activeCategory, hrefFor } = useNavState()
   const categoryName = useCategories().list.find((c) => c.id === activeCategory)?.name
-  const subpage = subpageOf(pathname)
+  const subpage = subpageOf(pathname, !isDesktop)
   const [savedChoice, setSavedChoice] = useState(loadSidebarCollapsed)
   const isWide = useIsWideDesktop()
   const collapsed = savedChoice ?? !isWide
@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 header carries the wordmark instead of repeating "Start" (plain text: we're already on Start). */}
               {subpage ? (
                 <>
-                  <BackLink to={parentHref(pathname)} />
+                  <BackLink to={parentHref(pathname, !isDesktop)} />
                   {/* Editor and settings pages have no crumb, only their title (mockup). */}
                   {subpage === 'editor' || subpage === 'settings' ? (
                     <span className="truncate font-semibold">{routeTitle(pathname)}</span>

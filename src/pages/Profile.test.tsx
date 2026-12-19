@@ -121,7 +121,7 @@ describe('Profile', () => {
     vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('down'))
     renderProfile()
     expect(await screen.findByText('3 Rezepte')).toBeTruthy()
-    expect(screen.queryByText(/Gruppe/)).toBeNull()
+    expect(screen.queryByText(/\d+ Gruppe/)).toBeNull()
   })
 
   it('switches the theme from the Design segment', async () => {
@@ -130,6 +130,15 @@ describe('Profile', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Design' })).getByRole('radio', { name: 'Dunkel' }))
     await waitFor(() => expect(document.documentElement.classList.contains('dark')).toBe(true))
     expect(localStorage.getItem('foodly-theme')).toBe('dark')
+  })
+
+  it('links to the groups first, above the categories (#672)', () => {
+    renderProfile()
+    const groups = screen.getByRole('link', { name: 'Gruppen' })
+    expect(groups.getAttribute('href')).toBe('/groups')
+    expect(groups.compareDocumentPosition(screen.getByRole('link', { name: 'Kategorien' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('links to the categories and the glossary', () => {

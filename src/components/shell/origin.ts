@@ -15,23 +15,32 @@ export function isCookMode(pathname: string): boolean {
   return COOK_MODE.test(pathname)
 }
 
-export type Subpage = 'detail' | 'category' | 'editor' | 'settings'
+export type Subpage = 'detail' | 'category' | 'editor' | 'settings' | 'group'
 
-export function subpageOf(pathname: string): Subpage | null {
+const GROUPS_PATH = '/groups'
+const GROUP_PAGE = /^\/groups\/[^/]+$/
+
+// `phone`: the groups are part of the profile there (#672), so /groups is a settings page with a back arrow to the
+// profile, and a group's page leads back to /groups. On the desktop both stay top-level pages without an arrow.
+export function subpageOf(pathname: string, phone = false): Subpage | null {
   if (RECIPE_DETAIL.test(pathname)) return 'detail'
   if (isCategoryPage(pathname)) return 'category'
   if (pathname === '/recipes/new' || pathname === RECIPE_FROM_PHOTO || RECIPE_EDIT.test(pathname)) return 'editor'
   if (PROFILE_SUBPAGES.includes(pathname)) return 'settings'
+  if (phone && pathname === GROUPS_PATH) return 'settings'
+  if (phone && GROUP_PAGE.test(pathname)) return 'group'
   return null
 }
 
 // Where the back arrow leads without in-app history (direct link, reload): the logical parent.
-export function parentHref(pathname: string): string {
+export function parentHref(pathname: string, phone = false): string {
   const edit = RECIPE_EDIT.exec(pathname)
   if (edit) return `/recipes/${edit[1]}`
   if (pathname === RECIPE_FROM_PHOTO) return '/recipes/new'
   // Settings: the mockup leads back to the profile page.
   if (PROFILE_SUBPAGES.includes(pathname)) return PROFILE_PATH
+  if (phone && pathname === GROUPS_PATH) return PROFILE_PATH
+  if (phone && GROUP_PAGE.test(pathname)) return GROUPS_PATH
   return '/recipes'
 }
 
