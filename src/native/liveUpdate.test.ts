@@ -25,6 +25,9 @@ vi.mock('@capacitor/preferences', () => ({
 
 import {
   applyStagedBundle,
+  liveUpdateState,
+  nextBundleVersion,
+  restartWithStagedBundle,
   MAX_DOWNLOAD_ATTEMPTS,
   notifyBundleReady,
   stageBundle,
@@ -110,7 +113,7 @@ describe('stageBundle', () => {
       expect(await stageBundle(BUNDLE)).toBe('failed')
       expect(await stagedBundleVersion()).toBeNull()
     }
-    expect(await stageBundle(BUNDLE)).toBe('failed')
+    expect(await stageBundle(BUNDLE)).toBe('given-up')
     expect(await stagedBundleVersion()).toBe(830)
     expect(m.updater.next).not.toHaveBeenCalled()
   })
@@ -121,5 +124,75 @@ describe('stageBundle', () => {
     for (let i = 1; i < MAX_DOWNLOAD_ATTEMPTS; i++) await stageBundle(BUNDLE)
     await stageBundle({ ...BUNDLE, version: 831 })
     expect(await stagedBundleVersion()).toBeNull()
+  })
+})
+
+describe('nextBundleVersion (#794)', () => {
+  it('reads the queued bundle’s version, only for a ready one', async () => {
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'x', version: '830', status: 'pending' })
+    expect(await nextBundleVersion()).toBe(830)
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'x', version: '830', status: 'success' })
+    expect(await nextBundleVersion()).toBe(830)
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'x', version: '830', status: 'error' })
+    expect(await nextBundleVersion()).toBeNull()
+    // A deleted bundle's info has no version; the builtin one carries the APK's versionName.
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'x', version: null, status: 'pending' })
+    expect(await nextBundleVersion()).toBeNull()
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'builtin', version: '0.6.0', status: 'success' })
+    expect(await nextBundleVersion()).toBeNull()
+    m.updater.getNextBundle.mockResolvedValueOnce(null)
+    expect(await nextBundleVersion()).toBeNull()
+  })
+})
+
+describe('liveUpdateState (#794)', () => {
+  it('collects running, staged and queued bundle in a release build on Android', async () => {
+    expect(await liveUpdateState()).toBeUndefined()
+    android()
+    expect(await liveUpdateState()).toBeUndefined()
+    release()
+    m.prefs.set(STAGED_KEY, '830')
+    m.updater.getNextBundle.mockResolvedValue({ id: 'x', version: '830', status: 'pending' })
+    expect(await liveUpdateState()).toEqual({ active: 820, staged: 830, next: 830 })
+  })
+
+  it('leaves the live cases out when the plugin fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    android()
+    release()
+    m.updater.getNextBundle.mockRejectedValue(new Error('bridge'))
+    expect(await liveUpdateState()).toBeUndefined()
+  })
+})
+
+describe('restartWithStagedBundle (#794)', () => {
+  it('waits for saves in flight, then reloads into the queued bundle', async () => {
+    m.updater.getNextBundle.mockResolvedValue({ id: 'x', version: '830', status: 'pending' })
+    const order: string[] = []
+    m.updater.reload.mockImplementation(async () => void order.push('reload'))
+    let landSave = () => {}
+    const save = new Promise<void>((resolve) => (landSave = resolve))
+    const restart = restartWithStagedBundle(830, () => save.then(() => void order.push('saved')))
+    let settled = false
+    void restart.then(() => (settled = true))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(m.updater.reload).not.toHaveBeenCalled()
+    landSave()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(order).toEqual(['saved', 'reload'])
+    // The WebView reloads: the promise never settles.
+    expect(settled).toBe(false)
+  })
+
+  it('reports nothing queued and a refused reload', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'x', version: '829', status: 'pending' })
+    expect(await restartWithStagedBundle(830)).toBe('nothing')
+    m.updater.getNextBundle.mockResolvedValueOnce(null)
+    expect(await restartWithStagedBundle(830)).toBe('nothing')
+    expect(m.updater.reload).not.toHaveBeenCalled()
+    m.updater.getNextBundle.mockResolvedValueOnce({ id: 'x', version: '830', status: 'pending' })
+    m.updater.reload.mockRejectedValueOnce(new Error('reload failed'))
+    expect(await restartWithStagedBundle(830)).toBe('failed')
   })
 })

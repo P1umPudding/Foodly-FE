@@ -51,6 +51,8 @@ import {
 } from './appRelease'
 import { appUrl } from '../lib/shareLink'
 import { nativeAppBuild, nativeAppVersion } from '../native/appInfo'
+import { liveUpdateState } from '../native/liveUpdate'
+import { releaseVersion } from '../buildVersion'
 import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
@@ -741,14 +743,19 @@ export const foodly = {
   // The Android app's release beside the web build (#561): version and APK size from /app/version.json.
   appRelease: (): Promise<AppRelease> => (USE_MOCKS ? socket.request<AppRelease>('app.release') : fetchAppRelease()),
 
-  // „Nach Updates suchen“ in the Android app (#562): version.json from VITE_APP_URL against the installed versionCode.
+  // „Nach Updates suchen“ in the Android app (#562): version.json from VITE_APP_URL against the installed versionCode,
+  // and in a release build against the running and the queued web bundle (#794).
   // Only where canCheckAppUpdate() (src/hooks/useAppUpdate.ts); elsewhere it throws.
   appUpdate: async (): Promise<AppUpdate> => {
     const urls = releaseUrls(appUrl())
-    const [build, versionName] = await Promise.all([nativeAppBuild(), nativeAppVersion()])
+    const [build, versionName, live] = await Promise.all([nativeAppBuild(), nativeAppVersion(), liveUpdateState()])
     if (!urls || build === null) throw new Error('Keine Update-Prüfung in dieser Umgebung')
-    return checkAppUpdate({ build, versionName }, urls, () =>
-      USE_MOCKS ? socket.request<unknown>('app.latest') : fetchLatestApp(urls.versionUrl),
+    const runningVersion = releaseVersion(__FOODLY_RELEASE__)
+    return checkAppUpdate(
+      { build, versionName, runningVersion },
+      urls,
+      () => (USE_MOCKS ? socket.request<unknown>('app.latest') : fetchLatestApp(urls.versionUrl)),
+      live,
     )
   },
 

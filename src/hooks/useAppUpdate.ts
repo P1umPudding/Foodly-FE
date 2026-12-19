@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from 'react'
 import { foodly } from '../api'
 import { releaseUrls, type AppUpdate } from '../api/appRelease'
+import { atStartDownload, downloadLiveBundle } from '../api/liveUpdate'
+import type { StageResult } from '../native/liveUpdate'
 import { appUrl } from '../lib/shareLink'
 import { platform } from '../native/platform'
 import { loadPref, savePref, withBridgeTimeout } from '../native/storage'
@@ -10,6 +12,8 @@ import { loadPref, savePref, withBridgeTimeout } from '../native/storage'
 export type AppUpdateState =
   | { phase: 'idle' }
   | { phase: 'checking' }
+  // A newer web bundle is being downloaded (#794): „Neue Version <versionName> wird geladen …“.
+  | { phase: 'downloading'; versionName: string }
   | { phase: 'done'; result: AppUpdate }
   | { phase: 'failed' }
 
@@ -26,11 +30,40 @@ function set(next: AppUpdateState) {
   listeners.forEach((listener) => listener())
 }
 
+type LiveDownload = Extract<AppUpdate, { status: 'live-download' }>
+
+// What a finished download means for the profile; null: nothing was downloaded (the start's check found nothing).
+function afterDownload(result: LiveDownload, outcome: StageResult | null): AppUpdate | null {
+  if (outcome === null) return null
+  const { versionName, apkUrl } = result
+  if (outcome === 'staged') return { status: 'live-ready', versionName, bundleVersion: result.bundle.bundleVersion }
+  // A single failed download is tried again (the next start, a tap); given up or a wrong sha256 only the APK fixes.
+  return { status: 'live-failed', versionName, apkUrl, apkFallback: outcome !== 'failed' }
+}
+
+async function download(result: LiveDownload, outcome: Promise<StageResult | null>): Promise<AppUpdate | null> {
+  set({ phase: 'downloading', versionName: result.versionName })
+  const next = afterDownload(result, await outcome)
+  set(next ? { phase: 'done', result: next } : { phase: 'idle' })
+  return next
+}
+
+// The start's live update (src/main.tsx) downloads this bundle already: its result instead of a second download. Only
+// when the start downloaded nothing or another version (its version.json failed, or a deploy came in between) does the
+// daily check download, which then is the start's only download of this version.
+async function joinStartDownload(result: LiveDownload): Promise<StageResult | null> {
+  const atStart = await atStartDownload()
+  const { bundle } = result
+  return atStart?.version === bundle.bundleVersion ? atStart.result : downloadLiveBundle(bundle)
+}
+
+// A tap: check, and download a newer bundle right away (joining one the start already runs).
 export function checkForAppUpdate(): Promise<AppUpdate | null> {
   return (running ??= (async () => {
     set({ phase: 'checking' })
     try {
       const result = await foodly.appUpdate()
+      if (result.status === 'live-download') return await download(result, downloadLiveBundle(result.bundle))
       set({ phase: 'done', result })
       return result
     } catch (error) {
@@ -67,9 +100,25 @@ export async function autoCheckAppUpdate(now = Date.now()): Promise<AppUpdate | 
   }
   if (result.status === 'offline') return result
   void savePref(LAST_CHECK_KEY, String(now)).catch(console.error)
-  if (result.status === 'available' && state.phase !== 'checking') set({ phase: 'done', result })
+  // A tap meanwhile owns the state (`running` covers its check and its download); a check that found nothing new
+  // stays silent in the profile.
+  if (running || result.status === 'current') return result
+  if (result.status === 'live-download') {
+    running = download(result, joinStartDownload(result)).finally(() => {
+      running = null
+    })
+    return result
+  }
+  set({ phase: 'done', result })
   return result
 }
+
+// Worth a toast at start: a newer version, whether as APK or as web bundle, and one the app no longer gets by itself.
+export const announcesUpdate = (result: AppUpdate | null): boolean =>
+  result?.status === 'available' ||
+  result?.status === 'live-download' ||
+  result?.status === 'live-ready' ||
+  (result?.status === 'live-failed' && result.apkFallback)
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)

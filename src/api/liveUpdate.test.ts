@@ -16,7 +16,7 @@ vi.mock('../native/liveUpdate', () => ({
 }))
 vi.mock('../lib/shareLink', () => ({ appUrl: () => 'https://foodly.example' }))
 
-import { runLiveUpdate } from './liveUpdate'
+import { atStartDownload, downloadLiveBundle, resetLiveUpdateForTests, runLiveUpdate } from './liveUpdate'
 
 const SHA = 'a'.repeat(64)
 const versionJson = (minShellVersion: number) =>
@@ -37,6 +37,7 @@ beforeEach(() => {
   m.staged.mockResolvedValue(null)
   m.stage.mockReset().mockResolvedValue('staged')
   m.enabled.mockReturnValue(true)
+  resetLiveUpdateForTests()
 })
 
 afterEach(() => {
@@ -75,5 +76,39 @@ describe('runLiveUpdate', () => {
     m.enabled.mockReturnValue(false)
     expect(await runLiveUpdate()).toBeNull()
     expect(m.stage).not.toHaveBeenCalled()
+  })
+})
+
+describe('one download per version (#794)', () => {
+  const LIVE = {
+    bundleVersion: 830,
+    url: 'https://foodly.example/app/bundle-830.zip',
+    sha256: SHA,
+    minShellVersion: 812,
+  }
+
+  it('lets a second caller join the running download', async () => {
+    let finish: (result: string) => void = () => {}
+    m.stage.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const first = downloadLiveBundle(LIVE)
+    const second = downloadLiveBundle(LIVE)
+    expect(second).toBe(first)
+    finish('staged')
+    expect(await Promise.all([first, second])).toEqual(['staged', 'staged'])
+    expect(m.stage).toHaveBeenCalledOnce()
+  })
+
+  it('shares the start’s download result, and settles without one', async () => {
+    expect(await atStartDownload()).toBeNull()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(versionJson(812))
+    m.stage.mockResolvedValue('failed')
+    const run = runLiveUpdate()
+    expect(await atStartDownload()).toEqual({ version: 830, result: 'failed' })
+    await run
+    expect(m.stage).toHaveBeenCalledOnce()
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(versionJson(825))
+    void runLiveUpdate()
+    expect(await atStartDownload()).toBeNull()
   })
 })
