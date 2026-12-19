@@ -286,7 +286,7 @@ alle seine Symbole auch offline ab.
 
 **Picker (#769):** `components/tags/IconPicker.tsx` (`onPick(ref | null)`, `current?`) in `ResponsivePanel`. Die Abschnitte
 kommen aus `manifest.json` (`src/api/tagIcons.ts`, `loadIconCategories`/`loadIconCategory`), jeder Index lädt erst,
-wenn einer seiner Platzhalter-Zeilen sichtbar ist (oder per Leiste angesprungen wird). Das Raster ist eine Liste von
+wenn eine seiner Platzhalter-Zeilen sichtbar ist (oder per Leiste angesprungen wird). Das Raster ist eine Liste von
 Zeilen (Kopf, Unterkopf, 40er-Zellen, Skeleton, Fehler) in `@tanstack/react-virtual`; Höhe und Zeilenlage setzt es per
 `style` (Inline-Ausnahme, CLAUDE.md). „Essen & Trinken“ gliedert sich nach Unicode-Untergruppen, die Linien-Symbole
 stehen dort zuletzt, damit der erste Blick keine Sprites braucht. Tests rendern die Virtualisierung mit

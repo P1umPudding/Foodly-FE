@@ -26,6 +26,7 @@ import { Skeleton } from '../Skeleton'
 import { TagSymbol } from '../TagText'
 
 const CELL = 40
+const GRID_PADDING = 16 // the scroller's px-2
 const HEAD = 28
 const SUB = 24
 const ERROR = 132
@@ -122,7 +123,11 @@ export function IconPicker({
       trigger={trigger}
       open={open}
       onOpenChange={setOpen}
-      popover={{ align: 'start', className: 'flex h-[420px] w-[344px] flex-col p-0', 'aria-label': 'Symbol wählen' }}
+      popover={{
+        align: 'start',
+        className: 'flex h-[min(420px,var(--radix-popover-content-available-height))] w-[344px] flex-col p-0',
+        'aria-label': 'Symbol wählen',
+      }}
       sheet={{
         title: 'Symbol wählen',
         description: 'Tippe ein Symbol an, um es zu übernehmen.',
@@ -188,13 +193,21 @@ function IconGrid({
   const [columns, setColumns] = useState(8)
   const [sections, setSections] = useState(() => new Map<string, Section>())
   const [focused, setFocused] = useState<string | null>(null)
-  const moved = useRef(false)
+  // Where a key moved the stop: focus follows once its cell is rendered (it may first have to scroll in, or load). A
+  // ref, not state: the effect that sets it and the one that focuses can run in the same commit.
+  const moveTo = useRef<string | null>(null)
+  // A key went past the loaded cells into a section still loading: its first (or last) cell gets the focus.
+  const [pending, setPending] = useState<{ category: string; edge: 'first' | 'last' } | null>(null)
+  // The section jumped to from the bar stays active while its head is in view, even when it is too short to scroll
+  // to the top (the last ones).
+  const [jumped, setJumped] = useState<string | null>(null)
 
-  // Whole 40 px cells across the panel's width (344 px popover: 8; a phone sheet: as many as fit).
+  // Whole 40 px cells across the scroller's content width (popover: 8; a phone sheet: as many as fit). clientWidth
+  // leaves out a classic scrollbar but holds the padding.
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const measure = () => setColumns(Math.max(1, Math.floor(el.clientWidth / CELL)))
+    const measure = () => setColumns(Math.max(1, Math.floor((el.clientWidth - GRID_PADDING) / CELL)))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
@@ -221,11 +234,18 @@ function IconGrid({
   )
 
   const rows = useMemo(() => buildRows(categories, sections, columns), [categories, sections, columns])
+  // Keys by kind: a row that turns from placeholder into error (same count) must be measured anew.
+  const getItemKey = useCallback((i: number) => `${rows[i].kind}:${rows[i].category.id}:${i}`, [rows])
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
     estimateSize: (i) => ROW_SIZE[rows[i].kind],
+    getItemKey,
     overscan: 3,
+    // A row scrolled to by key stays clear of the sticky head.
+    scrollPaddingStart: HEAD,
+    // React 18: no flushSync from inside its lifecycle (TanStack's advice).
+    useFlushSync: false,
   })
   const items = virtualizer.getVirtualItems()
 
@@ -242,60 +262,124 @@ function IconGrid({
     if (wantedKey) wantedKey.split(' ').forEach(load)
   }, [wantedKey, load])
 
+  const headIndex = (id: string) => rows.findIndex((r) => r.kind === 'head' && r.category.id === id)
+  const inView = (index: number) => {
+    const m = virtualizer.measurementsCache[index]
+    return !!m && m.end > offset && m.start < bottom
+  }
+
   // The section at the top of the grid: its head sticks there, and its pill in the bar is active.
   const top = items.find((item) => item.end > offset) ?? items[0]
-  const active = top ? rows[top.index].category : categories[0]
+  const jumpedHead = jumped ? headIndex(jumped) : -1
+  const active =
+    jumpedHead >= 0 && inView(jumpedHead) ? rows[jumpedHead].category : top ? rows[top.index].category : categories[0]
 
-  const headIndex = (id: string) => rows.findIndex((r) => r.kind === 'head' && r.category.id === id)
   const jump = (id: string) => {
     load(id)
-    virtualizer.scrollToIndex(headIndex(id), { align: 'start' })
+    setJumped(id)
+    const head = virtualizer.measurementsCache[headIndex(id)]
+    if (head) virtualizer.scrollToOffset(head.start, { align: 'start' })
   }
 
-  // Roving tabindex over the loaded cells, rows as the grid shows them.
-  const iconRows = rows.flatMap((row, index) =>
-    row.kind === 'icons' ? [{ index, refs: row.entries.map((e) => e.ref) }] : [],
-  )
-  const firstRef = iconRows[0]?.refs[0] ?? null
-  const loadedRefs = new Set(iconRows.flatMap((r) => r.refs))
-  const tabStop = focused && loadedRefs.has(focused) ? focused : current && loadedRefs.has(current) ? current : firstRef
+  // Roving tabindex. The stop is a rendered cell: the focused one, else the current symbol, else the first in view,
+  // so Tab always lands in the grid, wherever it was scrolled to.
+  const rendered = items.flatMap((item) => {
+    const row = rows[item.index]
+    return row?.kind === 'icons' ? row.entries.map((e) => ({ ref: e.ref, visible: item.end > offset })) : []
+  })
+  const isRendered = (ref: string | null) => !!ref && rendered.some((cell) => cell.ref === ref)
+  const tabStop = isRendered(focused)
+    ? focused
+    : isRendered(current)
+      ? current
+      : ((rendered.find((cell) => cell.visible) ?? rendered[0])?.ref ?? null)
+
+  const focusCell = (index: number, ref: string) => {
+    moveTo.current = ref
+    setFocused(ref)
+    virtualizer.scrollToIndex(index)
+  }
+
+  // The next row with cells (or a section still to load) from `from` in direction `dir`.
+  const nextRow = (from: number, dir: 1 | -1) => {
+    for (let i = from + dir; i >= 0 && i < rows.length; i += dir) {
+      const row = rows[i]
+      if (row.kind === 'icons' || row.kind === 'skeleton') return i
+    }
+    return -1
+  }
+
+  const toRow = (index: number, dir: 1 | -1, column: number | 'edge') => {
+    const row = rows[index]
+    if (row.kind === 'skeleton') {
+      load(row.category.id)
+      setPending({ category: row.category.id, edge: dir === 1 ? 'first' : 'last' })
+      virtualizer.scrollToIndex(index)
+    } else if (row.kind === 'icons') {
+      const at = column === 'edge' ? (dir === 1 ? 0 : row.entries.length - 1) : Math.min(column, row.entries.length - 1)
+      focusCell(index, row.entries[at].ref)
+    }
+  }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key]
-    if (!step || !tabStop) return
-    e.preventDefault()
-    const r = iconRows.findIndex((row) => row.refs.includes(tabStop))
-    const c = iconRows[r].refs.indexOf(tabStop)
-    let target: { index: number; ref: string } | null = null
-    if (step[0] === 0) {
-      const flat = iconRows.flatMap((row) => row.refs.map((ref) => ({ index: row.index, ref })))
-      const at = flat.findIndex((cell) => cell.ref === tabStop) + step[1]
-      target = flat[at] ?? null
-    } else {
-      const row = iconRows[r + step[0]]
-      if (row) target = { index: row.index, ref: row.refs[Math.min(c, row.refs.length - 1)] }
+    const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-ref]')
+    const ref = cell?.dataset.ref
+    if (!ref) return
+    if (e.key === 'Enter') {
+      e.preventDefault() // no click on top
+      onPick(ref)
+      return
     }
-    if (!target) return
-    moved.current = true
-    setFocused(target.ref)
-    virtualizer.scrollToIndex(target.index)
+    const step = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key] as
+      | [number, 1 | -1 | 0]
+      | undefined
+    if (!step) return
+    e.preventDefault()
+    const index = rows.findIndex((row) => row.kind === 'icons' && row.entries.some((x) => x.ref === ref))
+    const row = rows[index]
+    if (row?.kind !== 'icons') return
+    const column = row.entries.findIndex((x) => x.ref === ref)
+    if (step[0] === 0) {
+      const at = column + step[1]
+      if (at >= 0 && at < row.entries.length) return focusCell(index, row.entries[at].ref)
+      const dir = step[1] as 1 | -1
+      const next = nextRow(index, dir)
+      if (next >= 0) toRow(next, dir, 'edge')
+      return
+    }
+    const dir = step[0] as 1 | -1
+    const next = nextRow(index, dir)
+    if (next >= 0) toRow(next, dir, column)
   }
 
-  // After a key moved the stop (and maybe scrolled its row in), focus follows it.
+  // A section the keys went into has loaded: its edge cell takes the focus.
+  const pendingSection = pending ? sections.get(pending.category) : undefined
   useEffect(() => {
-    if (!moved.current || !focused) return
-    moved.current = false
+    if (!pending || !pendingSection || pendingSection.status === 'loading') return
+    setPending(null)
+    const cells = rows.flatMap((row, index) =>
+      row.kind === 'icons' && row.category.id === pending.category
+        ? row.entries.map((e) => ({ index, ref: e.ref }))
+        : [],
+    )
+    const target = pending.edge === 'first' ? cells[0] : cells[cells.length - 1]
+    if (target) focusCell(target.index, target.ref)
+  })
+
+  // After a key moved the stop, focus follows as soon as its cell is rendered.
+  useEffect(() => {
+    const target = moveTo.current
+    if (!target) return
     const cells = scroller.current?.querySelectorAll<HTMLElement>('[data-ref]') ?? []
-    ;[...cells].find((el) => el.dataset.ref === focused)?.focus()
+    const el = [...cells].find((c) => c.dataset.ref === target)
+    if (!el) return
+    moveTo.current = null
+    el.focus()
   })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        role="toolbar"
-        aria-label="Kategorien"
-        className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5"
-      >
+      <div role="group" aria-label="Kategorien" className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5">
         {categories.map((category) => {
           const Icon = CATEGORY_ICON[category.id] ?? Shapes
           const on = category.id === active.id
@@ -306,9 +390,12 @@ function IconGrid({
               variant="ghost"
               size="iconSm"
               aria-label={category.label}
-              aria-pressed={on}
+              aria-current={on || undefined}
               onClick={() => jump(category.id)}
-              className={cn('size-8 shrink-0 text-muted-foreground', on && 'bg-sidebar-accent text-foreground')}
+              className={cn(
+                'size-8 shrink-0 text-muted-foreground touch:size-10',
+                on && 'bg-sidebar-accent text-foreground',
+              )}
             >
               <Icon aria-hidden className="size-4" />
             </Button>
@@ -390,12 +477,15 @@ function GridRow({
         </div>
       )
     case 'error':
+      // As tall as ROW_SIZE.error, whatever the title wraps to: the virtual grid places the next row by that.
       return (
-        <ErrorState
-          compact
-          title={`„${row.category.label}“ konnte nicht geladen werden`}
-          onRetry={() => onRetry(row.category.id)}
-        />
+        <div className="h-[132px] overflow-hidden py-1">
+          <ErrorState
+            compact
+            title={`„${row.category.label}“ konnte nicht geladen werden`}
+            onRetry={() => onRetry(row.category.id)}
+          />
+        </div>
       )
     case 'icons':
       return (
@@ -407,7 +497,7 @@ function GridRow({
               variant="ghost"
               data-ref={entry.ref}
               aria-label={entryName(entry)}
-              aria-pressed={entry.ref === current}
+              aria-current={entry.ref === current || undefined}
               tabIndex={entry.ref === tabStop ? 0 : -1}
               onFocus={() => onFocusCell(entry.ref)}
               onClick={() => onPick(entry.ref)}

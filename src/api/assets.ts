@@ -29,15 +29,15 @@ const servedIcon = (tag: Tag) => tag.svg !== null || !!tagIconRef(tag)?.startsWi
 // per first character of the name (#793, `lineSpriteChunk`/`lineSymbolId` in scripts/build-tag-icons.mjs: keep in step);
 // its URL is what <use href> takes (`lucide/l.svg#i-leaf`). An emoji is its own file for an <img src>
 // (`fluent/1f331.svg`). Any other ref (`svg:` included, see servedIcon) has no static file.
-// A file of the icon build (manifest, indexes), for src/api/tagIcons.ts.
-export const tagIconFileUrl = (path: string) => publicUrl(`tag-icons/${path}`)
-
 export function iconUrl(ref: string): string | null {
   if (!TAG_ICON_REF.test(ref)) return null
   const [set, name] = ref.split(':')
   if (set === 'fluent') return publicUrl(`tag-icons/fluent/${name}.svg`)
   return publicUrl(`tag-icons/${set}/${name[0]}.svg#i-${name}`)
 }
+
+// A file of the icon build (manifest, indexes), for src/api/tagIcons.ts.
+export const tagIconFileUrl = (path: string) => publicUrl(`tag-icons/${path}`)
 
 const staticIcon = (tag: Tag) => {
   const ref = tag.svg === null ? tagIconRef(tag) : null

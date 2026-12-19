@@ -75,25 +75,23 @@ describe('IconPicker', () => {
   it('jumps to a section from the bar: loads it and scrolls there (AC 2)', async () => {
     open()
     await cell('Roter Apfel')
-    const bar = screen.getByRole('toolbar', { name: 'Kategorien' })
-    expect(within(bar).getByRole('button', { name: 'Essen & Trinken' }).getAttribute('aria-pressed')).toBe('true')
+    const bar = screen.getByRole('group', { name: 'Kategorien' })
+    expect(within(bar).getByRole('button', { name: 'Essen & Trinken' }).getAttribute('aria-current')).toBe('true')
     layout.scrollTo.mockClear()
     fireEvent.click(within(bar).getByRole('button', { name: 'Objekte' }))
     expect(loaders.loadIconCategory).toHaveBeenCalledWith('objekte')
     expect(layout.scrollTo).toHaveBeenCalled()
     await waitFor(() =>
-      expect(within(bar).getByRole('button', { name: 'Objekte' }).getAttribute('aria-pressed')).toBe('true'),
+      expect(within(bar).getByRole('button', { name: 'Objekte' }).getAttribute('aria-current')).toBe('true'),
     )
-    expect(within(bar).getByRole('button', { name: 'Essen & Trinken' }).getAttribute('aria-pressed')).toBe('false')
+    expect(within(bar).getByRole('button', { name: 'Essen & Trinken' }).getAttribute('aria-current')).toBeNull()
     expect(screen.getByTestId('icon-picker-sticky').textContent).toBe('Objekte')
   })
 
   it('keeps at most ~200 cells in the DOM, even in a section of 2 000 (AC 4)', async () => {
     open()
     await cell('Roter Apfel')
-    fireEvent.click(
-      within(screen.getByRole('toolbar', { name: 'Kategorien' })).getByRole('button', { name: 'Objekte' }),
-    )
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kategorien' })).getByRole('button', { name: 'Objekte' }))
     expect(await cell('objekte 0')).toBeTruthy()
     const cells = screen.getByRole('group', { name: 'Symbole' }).querySelectorAll('[data-ref]')
     expect(cells.length).toBeGreaterThan(0)
@@ -118,7 +116,9 @@ describe('IconPicker', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' }) // nothing before the first cell
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Roter Apfel' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Karotte' })) // Enter on a button is a click
+    const carrot = screen.getByRole('button', { name: 'Karotte' })
+    carrot.focus()
+    fireEvent.keyDown(carrot, { key: 'Enter' })
     expect(onPick).toHaveBeenCalledWith('fluent:1f955')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(trigger))
@@ -134,13 +134,61 @@ describe('IconPicker', () => {
     expect(onPick).not.toHaveBeenCalled()
   })
 
+  it('keeps a rendered tab stop after a jump, so Tab lands in the grid', async () => {
+    open()
+    await cell('Roter Apfel')
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kategorien' })).getByRole('button', { name: 'Objekte' }))
+    await cell('objekte 0')
+    const stops = screen.getByRole('group', { name: 'Symbole' }).querySelectorAll('[data-ref][tabindex="0"]')
+    expect([...stops].map((el) => el.getAttribute('aria-label'))).toEqual(['objekte 0'])
+  })
+
+  it('goes on with the keys into the next section, loading it, and back', async () => {
+    open()
+    const apple = await cell('Roter Apfel')
+    expect(loaders.loadIconCategory).not.toHaveBeenCalledWith('kochen')
+    apple.focus()
+    const label = () => document.activeElement?.getAttribute('aria-label') ?? ''
+    for (let i = 0; i < 20 && !label().startsWith('kochen'); i++) {
+      const before = label()
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      await waitFor(() => expect(label()).not.toBe(before))
+    }
+    expect(label()).toBe('kochen 0')
+    expect(loaders.loadIconCategory).toHaveBeenCalledWith('kochen')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    await waitFor(() => expect(label()).toBe('food 72'))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    await waitFor(() => expect(label()).toBe('food 73'))
+  })
+
+  it('fits whole cells into the width without the padding (360 px sheet: 8, not 9)', async () => {
+    layout.restore()
+    layout = stubLayout({ width: 360 })
+    open()
+    await cell('food 0')
+    const row = screen.getByRole('button', { name: 'food 0' }).parentElement!
+    expect(row.querySelectorAll('[data-ref]')).toHaveLength(8)
+  })
+
+  it('makes the last, short section active when jumped to', async () => {
+    open()
+    await cell('Roter Apfel')
+    const bar = screen.getByRole('group', { name: 'Kategorien' })
+    fireEvent.click(within(bar).getByRole('button', { name: 'Symbole' }))
+    await waitFor(() =>
+      expect(within(bar).getByRole('button', { name: 'Symbole' }).getAttribute('aria-current')).toBe('true'),
+    )
+    expect(screen.getByTestId('icon-picker-sticky').textContent).toBe('Symbole')
+  })
+
   it('marks the current symbol and makes it the tab stop', async () => {
     open({ current: 'fluent:1f955' })
     const carrot = await cell('Karotte')
-    expect(carrot.getAttribute('aria-pressed')).toBe('true')
+    expect(carrot.getAttribute('aria-current')).toBe('true')
     expect(carrot.className).toContain('bg-sidebar-accent')
     expect(carrot.getAttribute('tabindex')).toBe('0')
-    expect(screen.getByRole('button', { name: 'Roter Apfel' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Roter Apfel' }).getAttribute('aria-current')).toBeNull()
   })
 
   it('draws line icons from their sprite and emoji as lazy images', async () => {
@@ -177,6 +225,20 @@ describe('IconPicker', () => {
       fireEvent.click(within(alert).getByRole('button', { name: 'Erneut versuchen' }))
       expect(await cell('Roter Apfel')).toBeTruthy()
       expect(loaders.loadIconCategories).toHaveBeenCalledTimes(2)
+    })
+
+    it('gives a failed one-row section the full height of an error row', async () => {
+      loaders.loadIconCategory.mockImplementation((id) =>
+        id === 'kochen' ? Promise.reject(new Error('offline')) : Promise.resolve(id === 'essen-trinken' ? FOOD : []),
+      )
+      open()
+      await cell('Roter Apfel')
+      fireEvent.click(within(screen.getByRole('group', { name: 'Kategorien' })).getByRole('button', { name: 'Kochen' }))
+      const alert = await screen.findByRole('alert')
+      const errorRow = alert.closest<HTMLElement>('.absolute')!
+      const next = screen.getByRole('heading', { name: 'Objekte' }).closest<HTMLElement>('.absolute')!
+      const y = (el: HTMLElement) => parseFloat(/translateY\((.+)px\)/.exec(el.style.transform)![1])
+      expect(y(next) - y(errorRow)).toBe(132)
     })
 
     it('shows a compact error in a section that failed, and retries only it', async () => {

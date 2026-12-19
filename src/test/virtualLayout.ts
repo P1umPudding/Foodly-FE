@@ -1,6 +1,7 @@
 // jsdom has no layout: every element is 0 × 0, nothing scrolls, nothing intersects. A virtualised list
 // (@tanstack/react-virtual) then renders no rows. This gives every element one size, makes scrollTo move scrollTop and
-// fire `scroll`, and records IntersectionObserver targets, so virtualisation renders in tests (#769).
+// fire `scroll`, so virtualisation renders in tests (#769). It also records IntersectionObserver targets and stubs
+// scrollIntoView for components that load or scroll by those instead (the picker itself goes by the virtual offsets).
 import { vi } from 'vitest'
 
 type Restore = () => void
