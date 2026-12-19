@@ -22,9 +22,9 @@ describe('ListTagChip with tag variants (#765)', () => {
     expect((await screen.findByRole('tooltip')).textContent).toContain('Vegan')
   })
 
-  it('a ref without a file yet (#767/#768) falls back to the name', () => {
+  it('shows a ref with a symbol file (#768) as the symbol, named by the name', () => {
     show(<ListTagChip id="Vegan~fluent:1f331" tag={undefined} />)
-    expect(screen.getByTestId('list-tag-text').textContent).toBe('Vegan')
+    expect(screen.getByTestId('list-tag-symbol').getAttribute('aria-label')).toBe('Vegan')
   })
 
   it('an id without a valid ref stays the name as it is', () => {

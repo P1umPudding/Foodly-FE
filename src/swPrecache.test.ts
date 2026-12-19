@@ -48,13 +48,14 @@ describe('precacheList', () => {
 
 describe('injectPrecache', () => {
   it('fills build id and list into the worker template', () => {
-    const out = injectPrecache(swSource, 'abc123', ['./', 'assets/a.js'])
+    const out = injectPrecache(swSource, 'abc123', ['./', 'assets/a.js'], 'set0123')
     expect(out).toContain('const BUILD_ID = /* build-id */ "abc123"')
     expect(out).toContain('const PRECACHE = /* precache */ ["./","assets/a.js"]')
+    expect(out).toContain('const ICON_SET = /* icon-set */ "set0123"')
   })
 
   it('fails the build when the template lost a marker', () => {
-    expect(() => injectPrecache('const BUILD_ID = 1', 'x', [])).toThrow(/marker/)
+    expect(() => injectPrecache('const BUILD_ID = 1', 'x', [], 's')).toThrow(/marker/)
   })
 })
 

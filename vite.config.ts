@@ -34,7 +34,7 @@ function securityHeadersPlugin(apiUrl: string | undefined): Plugin {
   }
 }
 
-// Fills BUILD_ID and PRECACHE into dist/sw.js (#539, public/sw.js). The build id hashes every precached file, so any
+// Fills BUILD_ID, PRECACHE and ICON_SET into dist/sw.js (#539, public/sw.js). The build id hashes every precached file, so any
 // change to the shell installs a new worker and a new cache. Web builds only, like the headers.
 function swPrecachePlugin(): Plugin {
   let publicDir = ''
@@ -60,8 +60,12 @@ function swPrecachePlugin(): Plugin {
       const html = bundle['index.html']
       if (html?.type !== 'asset') throw new Error('sw precache: no index.html in the build')
       hash.update(html.source)
+      // tagIconsPlugin wrote the manifest in buildStart; its set hash versions the worker's icon cache (#768).
+      const iconSet = JSON.parse(readFileSync(join(publicDir, 'tag-icons', 'manifest.json'), 'utf8')).set
+      if (typeof iconSet !== 'string' || !iconSet) throw new Error('sw precache: no set hash in tag-icons/manifest.json')
       const worker = join(options.dir, 'sw.js')
-      writeFileSync(worker, injectPrecache(readFileSync(worker, 'utf8'), hash.digest('hex').slice(0, 12), precache))
+      const buildId = hash.digest('hex').slice(0, 12)
+      writeFileSync(worker, injectPrecache(readFileSync(worker, 'utf8'), buildId, precache, iconSet))
     },
   }
 }

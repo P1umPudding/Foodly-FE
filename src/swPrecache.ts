@@ -20,10 +20,12 @@ function isShellPublicFile(file: string): boolean {
   return file === 'manifest.webmanifest' || file === 'favicon.svg' || file.startsWith('icons/')
 }
 
-export function injectPrecache(workerSource: string, buildId: string, precache: string[]): string {
+// `iconSet`: the `set` hash from tag-icons/manifest.json (#767), the version of the worker's tag-icon cache (#768).
+export function injectPrecache(workerSource: string, buildId: string, precache: string[], iconSet: string): string {
   const markers = [
     ["/* build-id */ 'dev'", `/* build-id */ ${JSON.stringify(buildId)}`],
     ['/* precache */ []', `/* precache */ ${JSON.stringify(precache)}`],
+    ["/* icon-set */ 'dev'", `/* icon-set */ ${JSON.stringify(iconSet)}`],
   ] as const
   return markers.reduce((source, [marker, value]) => {
     if (!source.includes(marker)) throw new Error(`sw.js: marker ${marker} not found`)

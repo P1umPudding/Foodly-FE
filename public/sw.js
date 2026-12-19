@@ -5,7 +5,9 @@
 // - Install precaches the app shell (index.html as `./`, every JS/CSS chunk incl. lazy ones, fonts, icons, manifest)
 //   into `foodly-<BUILD_ID>`. No skipWaiting on install: a new version waits until the app asks for it
 //   (`SKIP_WAITING`, the "Neu laden" toast in src/serviceWorker.ts) or every Foodly tab is closed.
-// - Activate deletes every other `foodly-*` cache.
+// - Activate deletes every other `foodly-*` cache, except the tag-icon cache of the current set.
+// - Tag icons (`tag-icons/`, #768): cache first into `foodly-icons-v<ICON_SET>`, filled on demand, never precached.
+//   ICON_SET is the set hash from tag-icons/manifest.json, so a new icon set gets a new cache and the old one goes.
 // - Navigations: network first with a short timeout, then the cached shell (SPA fallback).
 // - Precached assets and `assets/*`: cache first (own cache, then a waiting version's). Everything else, `/api`,
 //   images and the APK under `app/` included, is never answered from here.
@@ -14,9 +16,11 @@
 
 const BUILD_ID = /* build-id */ 'dev'
 const PRECACHE = /* precache */ []
+const ICON_SET = /* icon-set */ 'dev'
 
 const CACHE_PREFIX = 'foodly-'
 const CACHE = CACHE_PREFIX + BUILD_ID
+const ICON_CACHE = CACHE_PREFIX + 'icons-v' + ICON_SET
 const NAVIGATION_TIMEOUT_MS = 3000
 const SHELL_URL = new URL('./', self.location.href).href
 const PRECACHED = new Set(PRECACHE.map((path) => new URL(path, self.location.href).href))
@@ -30,7 +34,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE).map((k) => caches.delete(k))),
+        Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE && k !== ICON_CACHE).map((k) => caches.delete(k))),
       )
       .then(() => self.clients.claim()),
   )
@@ -50,6 +54,10 @@ self.addEventListener('fetch', (event) => {
     return
   }
   url.hash = ''
+  if (url.href.startsWith(SHELL_URL + 'tag-icons/')) {
+    event.respondWith(iconCacheFirst(request, url.href))
+    return
+  }
   if (PRECACHED.has(url.href) || url.href.startsWith(SHELL_URL + 'assets/')) {
     event.respondWith(cacheFirst(request, url.href))
   }
@@ -84,6 +92,17 @@ async function precache() {
 
 function cached(href) {
   return caches.open(CACHE).then((cache) => cache.match(href))
+}
+
+// Tag icons and their indexes: from the icon cache, else from the network into it (only complete answers, never an
+// error page). The index names carry a content hash and the cache the set's, so nothing stale is ever served.
+async function iconCacheFirst(request, href) {
+  const cache = await caches.open(ICON_CACHE)
+  const hit = await cache.match(href)
+  if (hit) return hit
+  const response = await fetch(request)
+  if (response.ok && response.status === 200) await cache.put(href, response.clone())
+  return response
 }
 
 // An online reload may already have loaded the next version's index.html while this worker still runs; its chunks

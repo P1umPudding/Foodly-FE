@@ -3,7 +3,7 @@
 
 import { apiUrl, rest } from './rest'
 import type { ImageRef, Tag } from './protocol'
-import { tagIconRef } from './tags'
+import { TAG_ICON_REF, tagIconRef } from './tags'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
@@ -21,8 +21,21 @@ export function tagImageSrc(tag: Tag): string {
 }
 
 // Icons the backend serves (`/tags/:id/icon`): a tag with `svg`, or a variant with an `svg:` ref (#695), also as a
-// token without a catalog entry. `lucide`/`tabler`/`fluent` refs are static files (#767/#768), until then none.
+// token without a catalog entry.
 const servedIcon = (tag: Tag) => tag.svg !== null || !!tagIconRef(tag)?.startsWith('svg:')
+
+// `lucide`/`tabler`/`fluent` refs are static files the build puts under public/tag-icons/ (#767), same origin, no
+// bearer: `lucide/leaf.svg`, `fluent/1f331.svg`. Any other ref (`svg:` included, see servedIcon) has no static file.
+export function iconUrl(ref: string): string | null {
+  if (!TAG_ICON_REF.test(ref)) return null
+  const [set, name] = ref.split(':')
+  return publicUrl(`tag-icons/${set}/${name}.svg`)
+}
+
+const staticIcon = (tag: Tag) => {
+  const ref = tag.svg === null ? tagIconRef(tag) : null
+  return ref ? iconUrl(ref) : null
+}
 
 // Keyed by id and hash, so a replaced icon gets a fresh entry. Object URLs are
 // never revoked: there is at most one per tag. Failures stay cached as null for
@@ -76,9 +89,11 @@ async function tagIconBlob(blob: Blob): Promise<Blob> {
 
 // undefined = not settled yet; null = no icon, the load failed or the image is broken.
 export function peekTagIcon(tag: Tag): string | null | undefined {
-  if (!servedIcon(tag)) return null
   const key = tagIconKey(tag)
   if (tagIconResults.has(key)) return tagIconResults.get(key)
+  const file = staticIcon(tag)
+  if (file) return file
+  if (!servedIcon(tag)) return null
   return USE_MOCKS ? tagImageSrc(tag) : undefined
 }
 

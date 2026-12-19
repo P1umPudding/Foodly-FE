@@ -267,6 +267,13 @@ Stempel (`node_modules/.cache/foodly-tag-icons.stamp`, Hash der Eingaben) übers
 Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzip, eine Kategorie-JSON über 200 KB gzip.
 `precacheList` nimmt `tag-icons/` nie auf.
 
+**Anzeige und Offline (#768):** `iconUrl(ref)` in `src/api/assets.ts` macht aus `lucide:`/`tabler:`/`fluent:` die URL
+unter `tag-icons/` (gleiche Herkunft, ohne Bearer); `TagSymbol` (`components/TagText.tsx`) zeichnet Linien-Symbole
+als `<svg><use href="…#i"/></svg>` in der Textfarbe und Emoji als `<img loading="lazy">`, ein Fehler fällt auf den
+Namen zurück. `public/sw.js` beantwortet `tag-icons/` cache-first aus `foodly-icons-v<set>` (`set` aus
+`manifest.json`, vom Plugin `foodly:sw-precache` eingesetzt) und füllt den Cache beim Abruf, nur mit `200`-Antworten.
+`activate` löscht ältere Icon-Caches und behält den des aktuellen Sets.
+
 ## 7. Tests
 
 - Vitest + Testing Library, jsdom (`vite.config.ts`, Stubs in `src/test/setup.ts`).

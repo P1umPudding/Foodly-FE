@@ -28,6 +28,7 @@ function fakeCaches(initial: Record<string, Record<string, Response>> = {}) {
 
 function startWorker({
   buildId = 'b2',
+  iconSet = 's2',
   precache = ['./', 'assets/index-abc.js', 'icons/icon-192.png'],
   caches = fakeCaches(),
   fetch = vi.fn((input: string | { url: string }) =>
@@ -41,7 +42,7 @@ function startWorker({
     skipWaiting: vi.fn(),
     clients: { claim: vi.fn(() => Promise.resolve()) },
   }
-  const source = injectPrecache(swSource, buildId, precache)
+  const source = injectPrecache(swSource, buildId, precache, iconSet)
   new Function('self', 'caches', 'fetch', source)(self, caches, fetch)
 
   const lifecycle = async (type: string) => {
@@ -88,6 +89,37 @@ describe('public/sw.js', () => {
     await worker.lifecycle('activate')
     expect([...caches.store.keys()].sort()).toEqual(['foodly-b2', 'other-app'])
     expect(worker.self.clients.claim).toHaveBeenCalled()
+  })
+
+  it('keeps the icon cache of the current set on activate and deletes older sets (#768)', async () => {
+    const caches = fakeCaches({ 'foodly-b2': {}, 'foodly-icons-vs1': {}, 'foodly-icons-vs2': {} })
+    const worker = startWorker({ caches })
+    await worker.lifecycle('activate')
+    expect([...caches.store.keys()].sort()).toEqual(['foodly-b2', 'foodly-icons-vs2'])
+  })
+
+  it('serves tag icons from the icon cache (#768)', async () => {
+    const leaf = `${BASE}tag-icons/lucide/leaf.svg`
+    const caches = fakeCaches({ 'foodly-icons-vs2': { [leaf]: new Response('cached leaf') } })
+    const worker = startWorker({ caches })
+    await expect(worker.request('tag-icons/lucide/leaf.svg#i')!.then((r) => r.text())).resolves.toBe('cached leaf')
+    expect(worker.fetch).not.toHaveBeenCalled()
+  })
+
+  it('fills the icon cache from the network, but never with an error answer (#768)', async () => {
+    const fetch = vi.fn((input: string | { url: string }) => {
+      const url = typeof input === 'string' ? input : input.url
+      return Promise.resolve(
+        url.endsWith('missing.svg') ? new Response('nope', { status: 404 }) : new Response(`net:${url}`),
+      )
+    })
+    const caches = fakeCaches()
+    const worker = startWorker({ caches, fetch })
+    const apple = `${BASE}tag-icons/fluent/1f34e.svg`
+    await expect(worker.request('tag-icons/fluent/1f34e.svg')!.then((r) => r.text())).resolves.toBe(`net:${apple}`)
+    await expect(worker.request('tag-icons/lucide/missing.svg')!.then((r) => r.status)).resolves.toBe(404)
+    expect([...caches.store.get('foodly-icons-vs2')!.keys()]).toEqual([apple])
+    expect(caches.store.has('foodly-b2')).toBe(false)
   })
 
   it('serves precached assets cache-first', async () => {
