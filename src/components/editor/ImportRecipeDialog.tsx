@@ -33,7 +33,7 @@ import { isNative } from '../../native/platform'
 import { openExternal } from '../../native/openExternal'
 import { errorMessage } from '../../lib/errorMessage'
 
-const SOURCE_FIELD = 'field-sizing-fixed max-h-[40vh] min-w-0 resize-y overflow-y-auto wrap-break-word'
+const SOURCE_FIELD_CLASS = 'field-sizing-fixed max-h-[40vh] min-w-0 resize-y overflow-y-auto wrap-break-word'
 
 // Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
@@ -360,7 +360,7 @@ export function ImportRecipeDialog({
             // postxl's Textarea grows with its content (`field-sizing-content`): a pasted page source pushed the
             // dialog wide and tall (#785). Fixed size instead: 6 rows, at most 40 % of the screen, scrolls inside,
             // long tokens (JSON, URLs) break.
-            className={SOURCE_FIELD}
+            className={SOURCE_FIELD_CLASS}
             maxLength={MAX_SOURCE_LENGTH}
             placeholder={'<html> … <script type="application/ld+json"> … </html>'}
             aria-describedby={hint ? hintId : undefined}
