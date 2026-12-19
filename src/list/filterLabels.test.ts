@@ -127,3 +127,12 @@ describe('tag labels by name (#766)', () => {
     })
   })
 })
+
+it('finds a filter tag case-insensitively, like every tag id (#766)', () => {
+  expect(
+    filterLabels(
+      { ...DEFAULT_STATE, tags: ['vegan~fluent:1f331'] },
+      { ...catalogs, tags: [{ id: 'Vegan~fluent:1f331', svg: null }] },
+    ).tags,
+  ).toEqual({ first: 'Vegan', more: 0 })
+})

@@ -1,7 +1,7 @@
 import type { ListState, RoleFilter, CollabFilter } from './state'
 import { UNCATEGORIZED_ID } from './filter'
 import type { Ingredient, Tag, UserCategory } from '../api/protocol'
-import { tagName } from '../api/tags'
+import { findTag, tagName } from '../api/tags'
 
 // Same words as the Zugriff popover (components/list/filters/AccessFilter.tsx).
 const ROLE_LABELS: Record<Exclude<RoleFilter, 'any'>, string> = {
@@ -40,9 +40,9 @@ export function filterLabels(state: ListState, { categories, ingredients, tags }
   const catName = (id: number) =>
     id === UNCATEGORIZED_ID ? 'Ohne Kategorie' : (categories.find((c) => c.id === id)?.name ?? `#${id}`)
   const ingName = (id: number) => ingredients.find((i) => i.id === id)?.name ?? `#${id}`
-  const tagById = tags && new Map(tags.map((t) => [t.id, t]))
+  // Matched like every tag id, case-insensitively (a `?tag=vegan` finds „Vegan“).
   const tagNames = state.tags.flatMap((id) => {
-    const tag = tagById ? tagById.get(id) : { id }
+    const tag = tags ? findTag(tags, id) : { id }
     return tag ? [tagName(tag)] : []
   })
   const access = [
