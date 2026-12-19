@@ -1,0 +1,8 @@
+# group: People & Body
+# subgroup: person-role
+1F468 200D 1F373                                       ; fully-qualified     # 👨‍🍳 E4.0 man cook
+# group: Food & Drink
+# subgroup: food-fruit
+1F34E                                                  ; fully-qualified     # 🍎 E0.6 red apple
+# subgroup: dishware
+1F374                                                  ; fully-qualified     # 🍴 E0.6 fork and knife

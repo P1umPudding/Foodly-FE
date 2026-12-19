@@ -5,8 +5,10 @@
 // may redirect /index.html to /, and the shell is what a navigation to the base loads anyway.
 export function precacheList(bundleFiles: string[], publicFiles: string[]): string[] {
   // app/ holds the APK release (#560), copied into dist/ after the build: never part of the shell.
+  // tag-icons/ (#767) holds ~9 000 icon files and their indexes: loaded on demand, never part of the shell.
   const fromBundle = bundleFiles.filter(
-    (file) => !file.endsWith('.map') && file !== 'index.html' && !file.startsWith('app/'),
+    (file) =>
+      !file.endsWith('.map') && file !== 'index.html' && !file.startsWith('app/') && !file.startsWith('tag-icons/'),
   )
   const fromPublic = publicFiles.filter(isShellPublicFile)
   return ['./', ...[...new Set([...fromBundle, ...fromPublic])].sort()]

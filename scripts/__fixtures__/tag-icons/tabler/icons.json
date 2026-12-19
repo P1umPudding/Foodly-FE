@@ -1,0 +1,5 @@
+{
+  "apple": { "name": "apple", "category": "Food", "tags": ["fruit", 3], "styles": { "outline": {} } },
+  "tools-kitchen": { "name": "tools-kitchen", "category": "Food", "tags": ["fork"], "styles": { "outline": {} } },
+  "brand-apple": { "name": "brand-apple", "category": "Brand", "tags": ["logo"], "styles": { "outline": {} } }
+}

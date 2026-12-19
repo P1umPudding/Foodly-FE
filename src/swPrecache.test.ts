@@ -31,6 +31,20 @@ describe('precacheList', () => {
       'manifest.webmanifest',
     ])
   })
+
+  it('never takes the tag icons (#767): ~9 000 files the worker caches on demand', () => {
+    const publicFiles = [
+      'icons/icon-192.png',
+      'tag-icons/manifest.json',
+      'tag-icons/.stamp',
+      'tag-icons/lucide/apple.svg',
+      'tag-icons/fluent/1f34e.svg',
+      'tag-icons/index/kochen.0123456789.json',
+    ]
+    const list = precacheList(['index.html', 'tag-icons/manifest.json'], publicFiles)
+    expect(list.filter((f) => f.includes('tag-icons'))).toEqual([])
+    expect(list).toContain('icons/icon-192.png')
+  })
 })
 
 describe('injectPrecache', () => {

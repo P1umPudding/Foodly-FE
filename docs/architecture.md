@@ -255,6 +255,18 @@ alles wie bisher.
 - `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
   (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
 
+### Tag-Symbole (Build, #767)
+
+`scripts/build-tag-icons.mjs` läuft als Vite-Plugin (`buildStart`, auch `dev` und `--mode native`, nie unter Vitest)
+und schreibt `public/tag-icons/` (gitignored): `lucide/`, `tabler/` (outline, ohne „Brand“), `fluent/<codepoints>.svg`
+(Flat, ohne FE0F), dazu `manifest.json` → `index/<kategorie>.<hash>.json`, `search.<hash>.json` (en + de),
+`licenses.json`. Linien-Symbole bekommen `id="i"` und `stroke="currentColor"` für `<svg><use href="…#i"/></svg>`.
+Quellen: npm `lucide-static`, `@tabler/icons` (Versionen fest), vendort `assets/fluent-emoji/`, `assets/lucide/`
+(Kategorien), `assets/unicode/` (`emoji-test.txt`, CLDR `de`). Kategorien: `scripts/tag-icon-categories.json`. Ein
+Stempel (`.stamp`, Hash der Eingaben) überspringt einen Lauf ohne Änderung. **Budgets (Abbruch):** mehr als 15 000
+Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzip, eine Kategorie-JSON über 200 KB gzip.
+`precacheList` nimmt `tag-icons/` nie auf.
+
 ## 7. Tests
 
 - Vitest + Testing Library, jsdom (`vite.config.ts`, Stubs in `src/test/setup.ts`).
