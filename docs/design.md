@@ -23,6 +23,11 @@ gilt: nichts Neues im alten Stil bauen.
 - **Keine Akzentfarbe.** `primary` ist die Textfarbe (dunkel auf hell, hell auf dunkel). Farbe kommt **nur** aus
   Kategorien – als Punkt, Chip, Kachel-Tönung oder 2-px-Linie. Statusfarben (`destructive`, `success`, `warning`,
   `star`) nur für ihre Bedeutung.
+  - **Ausnahme Tag-Symbole (#695/#768):** Emoji aus Fluent Emoji **Flat** dürfen farbig sein, aber nur als Symbol eines
+    Tags (Chip, Text-Token, Auswahl), nie als Fläche oder Hintergrund und in keinem anderen Stil (3D, Color, High
+    Contrast). Linien-Symbole (Lucide, Tabler) haben keine eigene Farbe, sie zeichnen in der Textfarbe
+    (`<svg><use href="…#i"/></svg>`). Im dunklen Modus nehmen wir in Kauf, dass fast schwarze Emoji (z. B. 🍳, 🎱)
+    schwach zu sehen sind; sie bekommen keine Aufhellung und keinen Hintergrund.
 - **Ohne Bilder vollständig.** Jede Ansicht muss ohne Rezeptfotos fertig aussehen (heute der Normalfall, B1). Fotos
   sind ein Bonus, nie Träger von Struktur.
 - **Handy und Desktop, Hell und Dunkel sind gleichwertig.** Jeder UI-PR wird in allen vier Kombinationen geprüft.
@@ -93,7 +98,7 @@ dem Shell-/Detail-Issue (Override von `--text-base` unter 761 px), weil die heut
 
 | Klasse | px | Rolle |
 |---|---|---|
-| `text-xs` | 12 | Badges, Chips, Meta unter Zeilen |
+| `text-xs` | 12 | Badges, Chips, Meta unter Zeilen; das Tag-Symbol im Tag-Chip (`TagChip`, Auswahl, Filter) ist 14 px (`size-3.5`, `TAG_ICON_SIZE.xs`); in den 18-px-Symbolquadraten der Listen bleibt es 12 px (#686) |
 | `text-sm` | 13 | Sekundärtext, Labels, Toolbar |
 | `text-base` | 14 | Fließtext, Zeilentitel |
 | `text-lg font-semibold` | 15 | Abschnittstitel; Zutaten und Schritte im Detail |

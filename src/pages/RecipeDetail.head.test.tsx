@@ -549,7 +549,9 @@ describe('RecipeDetail names a tag variant by its name (#766)', () => {
   it('shows the name and no symbol ref on the page', async () => {
     renderDetail('/recipes/5', { 5: recipe({ name: 'Pancakes {Vegan~fluent:1f331}', tags: ['Vegan~fluent:1f331'] }) })
     await heading()
-    expect(document.body.textContent).toContain('Pancakes Vegan')
+    // The title shows the symbol (#768), named by the name; the chip names it too.
+    expect(screen.getByRole('heading', { level: 1 }).querySelector('img')?.getAttribute('alt')).toBe('Vegan')
+    expect(document.body.textContent).toContain('Vegan')
     expect(document.body.textContent).not.toMatch(/~|fluent|1f331/)
   })
 })

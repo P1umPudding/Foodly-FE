@@ -4,7 +4,7 @@
 import { cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { useTagIconState } from '../../hooks/useTagIcon'
-import { markTagIconBroken } from '../../api/assets'
+import { TagSymbol } from '../TagText'
 import type { Tag, TagId } from '../../api/protocol'
 import { tagName } from '../../api/tags'
 import { hasSymbol, listTag } from './listTags'
@@ -32,7 +32,7 @@ function SymbolChip({ tag }: { tag: Tag }) {
           data-testid="list-tag-symbol"
           className={cn(CHIP, 'w-[18px] justify-center')}
         >
-          {src && <img src={src} alt="" onError={() => markTagIconBroken(tag)} className="size-3" />}
+          {src && <TagSymbol tag={tag} src={src} alt="" className="size-3" />}
         </span>
       </TooltipTrigger>
       <TooltipContent>{name}</TooltipContent>

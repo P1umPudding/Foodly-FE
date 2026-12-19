@@ -94,7 +94,9 @@ There's no server code and no secrets in the repo.
     builds it; normalising, spelling and the 40-character limit apply to the name only, and shown is the name
     (`tagName`). A token with a ref renders without a catalog entry (`tokenTag` in `src/lib/tagTokens.ts`). `foodly.searchTags`
     searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
-    (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
+    (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
+    `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
+    `<svg><use href="…#i"/></svg>` in the text colour, emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
@@ -153,7 +155,8 @@ There's no server code and no secrets in the repo.
   (outline, no Brand) and the vendored `assets/fluent-emoji/`, `assets/lucide/`, `assets/unicode/`, with content-hashed
   indexes (`manifest.json`). Budgets abort the build: > 15 000 files in `dist`, > 12 MB under `tag-icons/`, search index
   > 400 KB gzip, a category index > 200 KB gzip (`docs/architecture.md`, „Tag-Symbole“). The service worker never
-  precaches `tag-icons/`.
+  precaches `tag-icons/`; it caches them on demand in `foodly-icons-v<set>` (the manifest's `set` hash, injected like
+  the build id) and keeps that cache on activate while the set is the same (#768).
 - `src/mocks/` — mock responder + JSON data (`src/mocks/data/`), used only for
   `VITE_MOCK=1` (`bootstrap()` doesn't load it in REST mode).
 - `src/catalog/` — `CatalogProvider` (tags, users, ingredients as `byId`

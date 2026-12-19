@@ -5,7 +5,9 @@
 // - Install precaches the app shell (index.html as `./`, every JS/CSS chunk incl. lazy ones, fonts, icons, manifest)
 //   into `foodly-<BUILD_ID>`. No skipWaiting on install: a new version waits until the app asks for it
 //   (`SKIP_WAITING`, the "Neu laden" toast in src/serviceWorker.ts) or every Foodly tab is closed.
-// - Activate deletes every other `foodly-*` cache.
+// - Activate deletes every other `foodly-*` cache, except the tag-icon cache of the current set.
+// - Tag icons (`tag-icons/`, #768): cache first into `foodly-icons-v<ICON_SET>`, filled on demand, never precached.
+//   ICON_SET is the set hash from tag-icons/manifest.json, so a new icon set gets a new cache and the old one goes.
 // - Navigations: network first with a short timeout, then the cached shell (SPA fallback).
 // - Precached assets and `assets/*`: cache first (own cache, then a waiting version's). Everything else, `/api`,
 //   images and the APK under `app/` included, is never answered from here.
@@ -14,9 +16,12 @@
 
 const BUILD_ID = /* build-id */ 'dev'
 const PRECACHE = /* precache */ []
+const ICON_SET = /* icon-set */ 'dev'
 
 const CACHE_PREFIX = 'foodly-'
 const CACHE = CACHE_PREFIX + BUILD_ID
+const ICON_CACHE_PREFIX = CACHE_PREFIX + 'icons-v'
+const ICON_CACHE = ICON_CACHE_PREFIX + ICON_SET
 const NAVIGATION_TIMEOUT_MS = 3000
 const SHELL_URL = new URL('./', self.location.href).href
 const PRECACHED = new Set(PRECACHE.map((path) => new URL(path, self.location.href).href))
@@ -30,7 +35,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE).map((k) => caches.delete(k))),
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE && k !== ICON_CACHE)
+            .map((k) => caches.delete(k)),
+        ),
       )
       .then(() => self.clients.claim()),
   )
@@ -50,6 +59,10 @@ self.addEventListener('fetch', (event) => {
     return
   }
   url.hash = ''
+  if (url.href.startsWith(SHELL_URL + 'tag-icons/')) {
+    event.respondWith(iconCacheFirst(request, url.href))
+    return
+  }
   if (PRECACHED.has(url.href) || url.href.startsWith(SHELL_URL + 'assets/')) {
     event.respondWith(cacheFirst(request, url.href))
   }
@@ -86,13 +99,31 @@ function cached(href) {
   return caches.open(CACHE).then((cache) => cache.match(href))
 }
 
+// Tag icons and their indexes: from the icon cache, else from the network into it. Only real icon files: the host
+// answers a missing file with index.html (status 200, SPA fallback), which must never land under an icon's URL. A
+// failed put (quota) costs the cache entry, never the answer. Index names carry a content hash; manifest.json and the
+// icons come from the set this worker was built with until the next version takes over.
+async function iconCacheFirst(request, href) {
+  const cache = await caches.open(ICON_CACHE)
+  const hit = await cache.match(href)
+  if (hit) return hit
+  const response = await fetch(request)
+  if (response.status === 200 && isIconFile(response)) cache.put(href, response.clone()).catch(() => {})
+  return response
+}
+
+function isIconFile(response) {
+  const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  return type === 'image/svg+xml' || type === 'application/json'
+}
+
 // An online reload may already have loaded the next version's index.html while this worker still runs; its chunks
 // sit in the waiting worker's cache, so look there too before going to the network. Only Foodly caches, never others.
 async function cacheFirst(request, href) {
   const own = await cached(href)
   if (own) return own
   for (const key of await caches.keys()) {
-    if (!key.startsWith(CACHE_PREFIX) || key === CACHE) continue
+    if (!key.startsWith(CACHE_PREFIX) || key === CACHE || key.startsWith(ICON_CACHE_PREFIX)) continue
     const hit = await (await caches.open(key)).match(href)
     if (hit) return hit
   }

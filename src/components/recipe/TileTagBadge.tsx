@@ -6,7 +6,7 @@ import { useRef } from 'react'
 import { cn } from '@postxl/ui-components'
 import { useTags } from '../../catalog/CatalogProvider'
 import { useTagIconState } from '../../hooks/useTagIcon'
-import { markTagIconBroken } from '../../api/assets'
+import { TagSymbol } from '../TagText'
 import type { Tag, TagId } from '../../api/protocol'
 import { listTag, pickListTags } from './listTags'
 import { tagName } from '../../api/tags'
@@ -38,7 +38,8 @@ export function TileTagBadge({ tags }: { tags: TagId[] }) {
   )
 }
 
-// The tag SVGs are dark line art; brightness-0 invert turns them white for the dark ground. Loading keeps its slot,
+// Line symbols draw white on the dark ground, the operator's SVGs (dark line art) are turned white by brightness-0
+// invert; Fluent emoji keep their colours (docs/design.md). Loading keeps its slot,
 // a failed icon reads as its name.
 function BadgeSymbol({ tag }: { tag: Tag }) {
   const src = useTagIconState(tag)
@@ -47,7 +48,13 @@ function BadgeSymbol({ tag }: { tag: Tag }) {
   return (
     <span role="img" aria-label={name} data-testid="tile-tag-symbol" className="inline-flex size-[13px] shrink-0">
       {src && (
-        <img src={src} alt="" onError={() => markTagIconBroken(tag)} className="size-[13px] brightness-0 invert" />
+        <TagSymbol
+          tag={tag}
+          src={src}
+          alt=""
+          className="size-[13px]"
+          kindClassName={{ line: 'text-white', image: 'brightness-0 invert' }}
+        />
       )}
     </span>
   )
