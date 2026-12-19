@@ -256,10 +256,16 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
   auf dem Handy ein `DropdownMenu`.
 - Horizontal scrollen nur für die Filterleiste und Chip-Reihen, nie für Inhalt.
 - Kein Hover-only: alles, was ein Tooltip erklärt, braucht ein Label oder ist selbsterklärend.
-- Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (außer `focus-visible` bei Tastatur) (Kolja,
-  2026-12-15, #519). Tooltips laufen über `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag
-  bleibt nicht hinterlegt (postxl-Einträge über die Regel in `styles.css`, eigene `focus:`-Klassen mit
-  `touch:[&:focus:not(:focus-visible)]:`-Gegenstück; Tastaturfokus bleibt sichtbar).
+- Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (Kolja, 2026-12-15, #519). Tooltips laufen über
+  `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag bleibt nicht hinterlegt (postxl-Einträge über
+  die Regel in `styles.css`, eigene `focus:`-Klassen mit `touch:[&:focus:not(:focus-visible)]:`-Gegenstück; ein
+  Eintrag mit Tastaturfokus bleibt hinterlegt).
+- Auf Touch kein Fokusring, auch nicht bei `focus-visible`; Eingabefelder behalten ihren Rahmen (Kolja,
+  2026-12-18, #761). Nach dem Tippen auf der Bildschirmtastatur zählt der Browser einen von Radix gesetzten Fokus als
+  Tastaturfokus. Eine globale Regel in `styles.css` (`@media (pointer: coarse)`, `:focus` außer Textfeldern) nullt Ring
+  und Outline, keine Einzelkorrekturen; Schatten bleiben. Checkbox, Radio, Datei- und Farbwähler zählen als Bedienelemente
+  (der Ring, den ein verstecktes Datei- oder Farbfeld an Label oder Farbfeld zeichnet, fällt mit weg). Bewusst in Kauf
+  genommen: Mit externer Tastatur am Handy oder Tablet zeigen Bedienelemente keinen Fokus.
 
 ## 8. Text und Ton
 

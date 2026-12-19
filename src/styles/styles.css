@@ -367,6 +367,29 @@ div:has(> input[data-slot='input']):focus-within {
   outline: 2px solid transparent;
 }
 
+/* No focus ring on touch, not even focus-visible (docs/design.md §7, #761): Radix focuses the first control of a sheet
+   it opens, and after typing on the on-screen keyboard the browser counts that as keyboard use, so the ✕ lit up. One
+   rule instead of per-component fixes; a hardware keyboard on a phone or tablet loses the ring on purpose (Kolja).
+   Text fields keep their --ring border (checkbox, radio, file and colour inputs are controls, not fields). Only the ring variables are
+   zeroed, so shadow-* stays; focus fills are separate (#519). UNLAYERED to beat @layer utilities; !important because
+   the unlayered checkbox/select-trigger rule above (#90) is more specific, and no app or postxl class uses an
+   important ring that could still win. :focus covers :focus-visible. A hidden file or colour input draws its ring on
+   the label after it (peer-focus-visible) or on its swatch (has-[:focus-visible]), so those are covered too. */
+@media (pointer: coarse) {
+  :focus:not(
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='color']),
+    textarea,
+    select,
+    [contenteditable]
+  ),
+  :is(input[type='file'], input[type='color']):focus ~ *,
+  :has(> :is(input[type='file'], input[type='color']):focus) {
+    --tw-ring-shadow: 0 0 #0000 !important;
+    --tw-ring-offset-shadow: 0 0 #0000 !important;
+    outline: none !important;
+  }
+}
+
 /* Tailwind hardcodes `.rounded` to 0.25rem; override to follow --radius so the
    radius stays themeable from theme.css. */
 @layer utilities {
