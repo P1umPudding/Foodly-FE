@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -133,7 +133,7 @@ describe('StepText', () => {
     renderStep()
     const chip = screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' })
     fireEvent.click(chip)
-    // Started from the panel, it runs normally and rings at the end.
+    // Started (the panel's „Start“), it runs normally and expires at the end.
     fireEvent.click(screen.getByTestId('probe-start'))
     act(() => {
       vi.advanceTimersByTime(30 * 60_000 + 500)
@@ -176,6 +176,16 @@ describe('StepText', () => {
     // Closed once and reopened would show as [false, true, false, true]: the panel would flicker.
     expect(openStates).toEqual([false, true])
     expect(probe().timers).toHaveLength(2)
+
+    // The panel offers „Start“ for both never-started timers; it starts the one tapped (#753).
+    const starts = within(screen.getByRole('dialog', { name: 'Timer' })).getAllByRole('button', { name: 'Start' })
+    expect(starts).toHaveLength(2)
+    fireEvent.click(starts[0])
+    expect(
+      probe()
+        .timers.map((t: unknown[]) => t[2])
+        .sort(),
+    ).toEqual(['paused', 'running'])
 
     // Escape now hands focus to the chip pressed last.
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Timer' }), { key: 'Escape' })

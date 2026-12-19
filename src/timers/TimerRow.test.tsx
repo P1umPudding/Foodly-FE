@@ -51,7 +51,7 @@ describe('TimerRow — tap targets', () => {
 })
 
 describe('TimerRow — never started (#753)', () => {
-  it('offers „Start“ for a paused timer at its full time, „Fortsetzen“ once it ran', () => {
+  it('offers „Start“ for a paused timer at its full time', () => {
     const api = renderRow({ ...timer, status: 'paused', remainingMs: 60_000 })
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(api.resume).toHaveBeenCalledWith('t1')
