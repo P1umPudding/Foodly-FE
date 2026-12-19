@@ -29,7 +29,16 @@ import type {
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
 import { assertRating, roleOf, sharedWithGroup } from '../api/views'
-import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, parseTagId, tagKey, tagLength } from '../api/tags'
+import {
+  TAG_MAX_LENGTH,
+  canonicalTagName,
+  findTag,
+  hasTagSymbol,
+  normalizeTagName,
+  parseTagId,
+  tagKey,
+  tagLength,
+} from '../api/tags'
 import { MY_NOTE_MAX } from '../api/myNotes'
 import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
@@ -225,8 +234,9 @@ function storeTags(entries: TagId[]): TagId[] {
     const tag = findTag(mockData.tags, entry) ?? findTag(created, name)
     if (!tag && tagLength(name) > TAG_MAX_LENGTH)
       throw new ApiError(`tag must be at most ${TAG_MAX_LENGTH} characters`, 422, 'UNPROCESSABLE', true)
-    // The operator's icons from before (#695) exist, but no variant of them can be created.
-    if (!tag && parseTagId(name).icon?.startsWith('svg:'))
+    // A new variant needs a valid ref (#695); the operator's icons from before (`svg:`) exist but can't be created.
+    const icon = parseTagId(entry.trim()).icon
+    if (!tag && (entry.includes('~') ? !icon || icon.startsWith('svg:') : false))
       throw new ApiError('tag icon must be lucide, tabler or fluent', 422, 'UNPROCESSABLE', true)
     const id = tag?.id ?? canonicalTagName(name)
     if (!tag) created.push({ id, svg: null })
@@ -278,7 +288,7 @@ function searchTags(q: string, limit = 10): Tag[] {
   const rank = (tag: Tag) => (nameKey(tag).startsWith(key) ? 0 : 1)
   return mockData.tags
     .map(withCounts)
-    .filter((tag) => (tag.svg !== null || (tag.recipeCount ?? 0) > 0) && nameKey(tag).includes(key))
+    .filter((tag) => (hasTagSymbol(tag) || (tag.recipeCount ?? 0) > 0) && nameKey(tag).includes(key))
     .sort(
       (a, b) =>
         rank(a) - rank(b) || (b.recipeCount ?? 0) - (a.recipeCount ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
