@@ -3,6 +3,7 @@ import { DEFAULT_STATE } from '../../list/state'
 import { loadPersisted } from '../../list/persistence'
 import {
   NAV_DESTINATIONS,
+  TAB_BAR_DESTINATIONS,
   activeCategoryId,
   categoryPageHref,
   inProfileSection,
@@ -17,19 +18,40 @@ import {
 const defaults = { sortKey: 'name', sortDir: 'asc', detail: 'detailed', grouped: true } as const
 
 describe('NAV_DESTINATIONS', () => {
-  it('lists Start, Rezepte, then Gruppen', () => {
+  it('lists Start, Rezepte, Planer, then Gruppen (#672)', () => {
     expect(NAV_DESTINATIONS.map((d) => [d.label, d.path])).toEqual([
       ['Start', '/'],
       ['Rezepte', '/recipes'],
+      ['Planer', '/planner'],
       ['Gruppen', '/groups'],
     ])
+  })
+
+  it('leaves Gruppen out of the tab bar (#672)', () => {
+    expect(TAB_BAR_DESTINATIONS.map((d) => d.label)).toEqual(['Start', 'Rezepte', 'Planer'])
+  })
+
+  it('makes Planer current on /planner (#672)', () => {
+    expect(inSection('/planner', '/planner')).toBe(true)
+    expect(inSection('/plannerx', '/planner')).toBe(false)
   })
 })
 
 describe('inProfileSection', () => {
   it('covers the profile and the settings opened from it, not a category page (#537)', () => {
-    expect(['/profile', '/categories', '/glossary'].map(inProfileSection)).toEqual([true, true, true])
-    expect(['/categories/2', '/profile/x', '/', '/recipes'].map(inProfileSection)).toEqual([false, false, false, false])
+    expect(['/profile', '/categories', '/glossary'].map((p) => inProfileSection(p))).toEqual([true, true, true])
+    expect(['/categories/2', '/profile/x', '/', '/recipes'].map((p) => inProfileSection(p))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
+
+  it('takes in the groups on the phone only (#672)', () => {
+    expect(['/groups', '/groups/4'].map((p) => inProfileSection(p, true))).toEqual([true, true])
+    expect(['/groups', '/groups/4'].map((p) => inProfileSection(p))).toEqual([false, false])
+    expect(['/planner', '/recipes'].map((p) => inProfileSection(p, true))).toEqual([false, false])
   })
 })
 

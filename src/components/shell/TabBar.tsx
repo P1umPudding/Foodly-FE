@@ -1,12 +1,13 @@
 import { Link } from 'react-router'
 import { cn } from '@postxl/ui-components'
 import type { ReactNode } from 'react'
-import { PROFILE_PATH, SHELL_NAV_STATE, NAV_DESTINATIONS, currentFor, inProfileSection, inSection } from './nav'
+import { PROFILE_PATH, SHELL_NAV_STATE, TAB_BAR_DESTINATIONS, currentFor, inProfileSection, inSection } from './nav'
 import { ProfileAvatar } from './ProfileLink'
 import { useNavState } from './useNavState'
 
-// Phone navigation (below 761 px): the same destinations as the sidebar, icon + label, plus "Profil" with the user's
-// avatar as its icon (#537). The sidebar has the profile in its bottom row, so it is no NAV_DESTINATIONS entry.
+// Phone navigation (below 761 px): the sidebar's destinations except the sidebar-only ones (Gruppen live in the
+// profile here, #672), icon + label, plus "Profil" with the user's avatar as its icon (#537). The sidebar has the
+// profile in its bottom row, so it is no NAV_DESTINATIONS entry.
 export function TabBar() {
   const { pathname, hrefFor } = useNavState()
   return (
@@ -18,7 +19,7 @@ export function TabBar() {
     >
       {/* No category entries here, so unlike the sidebar "Rezepte" stays current on a category view. A plain Link:
           NavLink drops aria-current whenever its own route doesn't match, and /recipes doesn't match a category page. */}
-      {NAV_DESTINATIONS.map(({ label, path, icon: Icon }) => (
+      {TAB_BAR_DESTINATIONS.map(({ label, path, icon: Icon }) => (
         <Tab
           key={path}
           to={hrefFor(path)}
@@ -31,7 +32,7 @@ export function TabBar() {
       <Tab
         to={PROFILE_PATH}
         label="Profil"
-        current={inProfileSection(pathname) ? currentFor(pathname, PROFILE_PATH) : undefined}
+        current={inProfileSection(pathname, true) ? currentFor(pathname, PROFILE_PATH) : undefined}
       >
         <ProfileAvatar />
       </Tab>

@@ -107,6 +107,11 @@ export function Profile() {
             Konto
           </h2>
           <Card className={CARD}>
+            {/* On the phone the groups have no tab of their own, they live here (#672); the desktop shows the row too. */}
+            <Link to="/groups" className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}>
+              <span className="flex-1">Gruppen</span>
+              <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+            </Link>
             <Link
               to="/categories"
               className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}

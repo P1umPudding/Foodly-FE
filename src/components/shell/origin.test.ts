@@ -16,6 +16,15 @@ describe('subpageOf', () => {
     expect(subpageOf('/recipes')).toBeNull()
     expect(subpageOf('/recipes/7/cook')).toBeNull()
   })
+
+  it('makes the groups subpages of the profile on the phone only (#672)', () => {
+    expect(subpageOf('/groups', true)).toBe('settings')
+    expect(subpageOf('/groups/4', true)).toBe('group')
+    expect(subpageOf('/groups/4/x', true)).toBeNull()
+    expect(subpageOf('/groups')).toBeNull()
+    expect(subpageOf('/groups/4')).toBeNull()
+    expect(subpageOf('/planner', true)).toBeNull()
+  })
 })
 
 describe('parentHref', () => {
@@ -26,6 +35,12 @@ describe('parentHref', () => {
     expect(parentHref('/categories/2')).toBe('/recipes')
     expect(parentHref('/categories')).toBe('/profile')
     expect(parentHref('/glossary')).toBe('/profile')
+  })
+
+  it('leads /groups back to the profile and a group to /groups on the phone (#672)', () => {
+    expect(parentHref('/groups', true)).toBe('/profile')
+    expect(parentHref('/groups/4', true)).toBe('/groups')
+    expect(parentHref('/categories', true)).toBe('/profile')
   })
 })
 
