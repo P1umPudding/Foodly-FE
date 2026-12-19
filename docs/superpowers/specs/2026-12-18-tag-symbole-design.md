@@ -91,7 +91,7 @@ interface Tag {
   - Die Umschreibung ist eine gemeinsame Funktion, die auch bei jedem Speichern läuft (nur Aliase und Case-Abgleich auf bestehende IDs). Idempotent, als Migration einmal aufgerufen (Claim wie bei 029).
 
 ## Icon-Assets (FE)
-- Ein Build-Skript `scripts/build-tag-icons.mjs` schreibt nach `public/tag-icons/` (gitignored). Es läuft als Vite-Plugin bzw. `predev`/`prebuild`/`pretest`, damit auch Dev, Tests und Mock-Modus die Dateien haben. Die Ausgabe ist inhaltsgehasht (`index/<kategorie>.<hash>.json`, `manifest.json` zeigt darauf):
+- Ein Build-Skript `scripts/build-tag-icons.mjs` schreibt nach `public/tag-icons/` (gitignored). Es läuft als Vite-Plugin (Dev, Build, Mock-Modus; laut #767 nicht unter Vitest, dort testet ein Fixture-Set). Die Ausgabe ist inhaltsgehasht (`index/<kategorie>.<hash>.json`, `search.<hash>.json`, `manifest.json` zeigt darauf):
   - `lucide/<name>.svg`, `tabler/<name>.svg` (outline), `fluent/<slug>.svg` (Flat),
   - `index/<kategorie>.json`: `[{ ref, label, labelDe?, sub? }]`,
   - `search.json`: `[{ ref, k: "<suchbegriffe en+de>" }]`,

@@ -1,0 +1,6 @@
+{
+  "apple": ["food-beverage"],
+  "chef-hat": ["food-beverage"],
+  "bell": ["notifications"],
+  "alias-bell": ["$extends:bell"]
+}

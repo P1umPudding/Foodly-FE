@@ -11,6 +11,7 @@ import { buildBase, nativeEnvError, nativeEnvWarnings } from './src/nativeBuild'
 import { headersFile } from './src/securityHeaders'
 import { injectPrecache, precacheList } from './src/swPrecache'
 import { hasModuleSideEffects } from './src/treeshake'
+import { tagIconsPlugin } from './scripts/build-tag-icons.mjs'
 
 // Tests run in one fixed time zone with a daylight-saving change (the planer's local calendar days, #663). Set here,
 // before the workers start: a worker thread can't change the zone of the process it shares.
@@ -132,6 +133,8 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       editorOnlyDndKitPlugin(),
+      // public/tag-icons/ for dev, build and native (#767); skipped under Vitest and when its inputs are unchanged.
+      tagIconsPlugin(),
       ...(mode === 'native' ? [] : [securityHeadersPlugin(env.VITE_API_URL), swPrecachePlugin()]),
     ],
     // Dev-only: proxy REST calls to the backend so the browser talks same-origin.
