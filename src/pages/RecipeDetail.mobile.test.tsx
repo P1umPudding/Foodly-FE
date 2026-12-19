@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider, buttonVariants } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { foodly } from '../api'
 import type { Recipe } from '../api/protocol'
 import { touchNoFocusFillSelector } from '../test/touchFocus'
 import { setViewport } from '../test/viewport'
+import { HEADER_HIT } from '../components/shell/headerHit'
 
 // #301: on phones the action row's two toggles move into the header's ⋯ menu.
 
@@ -261,6 +262,23 @@ describe('RecipeDetail on phones (#301)', () => {
     stubWakeLock()
     await renderDetail(over)
     expect((await openMenu()).queryByRole('menuitem', { name: 'Löschen' })).toBeNull()
+  })
+
+  it('gives every header action a 44 px tap target around its 40 px button (#629)', async () => {
+    await renderDetail(OWNER)
+    for (const [role, name] of [
+      ['button', 'Teilen'],
+      ['link', 'Bearbeiten'],
+      ['button', 'Weitere Aktionen'],
+    ] as const)
+      expect(classesOf(screen.getByRole(role, { name }))).toEqual(
+        expect.arrayContaining(['phone:size-10', ...HEADER_HIT.split(' ')]),
+      )
+    cleanup()
+    await renderDetail({ ...VIEWER, editors: [] })
+    expect(classesOf(screen.getByRole('button', { name: 'Link teilen' }))).toEqual(
+      expect.arrayContaining(HEADER_HIT.split(' ')),
+    )
   })
 
   it('renders the pencil as ghost', async () => {
