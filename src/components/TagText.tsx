@@ -21,7 +21,7 @@ const TAG_ICON_SIZE = {
 
 export type TagSize = keyof typeof TAG_ICON_SIZE
 
-// Line symbols (`lucide:`, `tabler:`) draw in the text colour through <svg><use href="…#i"/></svg>; Fluent emoji keep
+// Line symbols (`lucide:`, `tabler:`) draw in the text colour through <svg><use href={iconUrl}/></svg>; Fluent emoji keep
 // their colours (the one exception to the colour rule, docs/design.md); the operator's SVG (`svg`/`svg:`) is an image.
 export type TagSymbolKind = 'line' | 'emoji' | 'image'
 
@@ -64,7 +64,7 @@ export function TagSymbol({
         className={cn(className, kindClassName?.line)}
       >
         {/* A new element per tag: React 18 can't remove the old listener from a reused one. */}
-        <use key={`${id}\u0000${svg}`} ref={watchUse} href={`${src}#i`} />
+        <use key={`${id}\u0000${svg}`} ref={watchUse} href={src} />
       </svg>
     )
   return (

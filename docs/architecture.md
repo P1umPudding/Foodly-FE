@@ -268,7 +268,8 @@ Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzi
 `precacheList` nimmt `tag-icons/` nie auf.
 
 **Anzeige und Offline (#768):** `iconUrl(ref)` in `src/api/assets.ts` macht aus `lucide:`/`tabler:`/`fluent:` die URL
-unter `tag-icons/` (gleiche Herkunft, ohne Bearer); `TagSymbol` (`components/TagText.tsx`) zeichnet Linien-Symbole
+unter `tag-icons/` (gleiche Herkunft, ohne Bearer), bei Linien-Symbolen samt Fragment für `<use>`. Nur dort wird die
+Quelle eines Symbols aufgelöst (Einzeldatei; mit #793 das Sprite je Linien-Set); `TagSymbol` (`components/TagText.tsx`) zeichnet Linien-Symbole
 als `<svg><use href="…#i"/></svg>` in der Textfarbe und Emoji als `<img loading="lazy">`, ein Fehler fällt auf den
 Namen zurück. `public/sw.js` beantwortet `tag-icons/` cache-first aus `foodly-icons-v<set>` (`set` aus
 `manifest.json`, vom Plugin `foodly:sw-precache` eingesetzt) und füllt den Cache beim Abruf, nur mit `200`-Antworten.

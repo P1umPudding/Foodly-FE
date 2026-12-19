@@ -194,6 +194,7 @@ describe('TagIcon with symbol files (#768)', () => {
     const spy = vi.spyOn(globalThis, 'fetch')
     expect(iconUrl('emoji:1f331')).toBeNull()
     expect(iconUrl('fluent:1f331')).toBe('/tag-icons/fluent/1f331.svg')
+    expect(iconUrl('lucide:leaf')).toBe('/tag-icons/lucide/leaf.svg#i') // the <use> target, fragment included
     // The backend's `icon` counts, not only the id.
     render(<TagIcon tag={{ id: 'Vegan~x', svg: null, icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
     expect(screen.queryByRole('img')).toBeNull()
