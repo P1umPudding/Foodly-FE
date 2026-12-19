@@ -1,12 +1,12 @@
 // Tag icons (#767, spec docs/superpowers/specs/2026-12-18-tag-symbole-design.md, „Icon-Assets (FE)“): builds
-// public/tag-icons/ from Lucide and Tabler outline (npm) and the vendored Fluent Emoji Flat, plus content-hashed indexes
-// for the picker. Runs as a Vite plugin at buildStart (dev, build, --mode native), never under Vitest; a stamp of the
+// public/tag-icons/ from Lucide and Tabler outline (npm, as sprites, #793) and the vendored Fluent Emoji Flat (one file
+// per emoji), plus content-hashed indexes for the picker. Runs as a Vite plugin at buildStart (dev, build, --mode native), never under Vitest; a stamp of the
 // inputs' hash (outside the output) skips the work when nothing changed and the output is complete. Budgets abort the build (see BUDGETS).
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gzipSync } from 'node:zlib'
+import { deflateRawSync, gzipSync } from 'node:zlib'
 import { optimize } from 'svgo'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -16,6 +16,8 @@ export const BUDGETS = {
   iconBytes: 12 * 1024 * 1024,
   searchGzipBytes: 400 * 1024,
   categoryGzipBytes: 200 * 1024,
+  // What tag-icons/ adds to the live-update ZIP (scripts/build-apk.sh, `zip -r -X`): at most +4 MB (spec, #793).
+  zipBytes: 4_000_000,
 }
 
 // Where the real build reads from; tests pass a fixture set of the same shape.
@@ -70,7 +72,6 @@ export function parseEmojiTest(text) {
 }
 
 const LINE_ROOT = {
-  id: 'i',
   xmlns: 'http://www.w3.org/2000/svg',
   viewBox: '0 0 24 24',
   fill: 'none',
@@ -80,7 +81,7 @@ const LINE_ROOT = {
   'stroke-linejoin': 'round',
 }
 
-// Line icons are drawn with <svg><use href="…#i"/></svg>: the root needs id="i" and a stroke in currentColor so the
+// Line icons are drawn with <svg><use href="<sprite>#i-<name>"/></svg>: the root needs a stroke in currentColor so the
 // icon takes the text colour in light and dark. Lucide and Tabler both draw on 24 with stroke 2; this pins it.
 export function normalizeLineSvg(svg) {
   const { data } = optimize(svg, {
@@ -113,6 +114,46 @@ export function normalizeLineSvg(svg) {
   return data
 }
 
+// Sprites (#793): one file per set and first character of the name (`lucide/a.svg`), each icon a <symbol id="i-<name>">
+// with the root's attributes (a <use> clones only the symbol, never the sprite's root). ~9 000 single files cost the
+// live-update ZIP ~1,2 MB in headers alone, and small files compress badly. The chunk follows from the name alone, so
+// `iconUrl` in src/api/assets.ts finds a symbol without an index: keep both in step.
+export const lineSpriteChunk = (name) => name[0]
+// Prefixed: Tabler has names that start with a digit (`24-hours`), which is no valid XML id.
+export const lineSymbolId = (name) => `i-${name}`
+
+// A line name as `TAG_ICON_REF` (src/api/tags.ts) takes it; anything else could never be referenced.
+const LINE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+export function lineSymbol(svg, name) {
+  if (!LINE_NAME.test(name)) throw new Error(`line icon ${name}: no valid ref name`)
+  const open = '<svg xmlns="http://www.w3.org/2000/svg" '
+  if (!svg.startsWith(open) || !svg.endsWith('</svg>')) throw new Error(`line icon ${name}: unexpected root`)
+  return `<symbol id="${lineSymbolId(name)}" ${svg.slice(open.length, -'</svg>'.length)}</symbol>`
+}
+
+export function lineSprite(symbols) {
+  return `<svg xmlns="http://www.w3.org/2000/svg">${symbols.join('')}</svg>`
+}
+
+// What a folder adds to a ZIP as scripts/build-apk.sh makes it (`zip -r -X`, deflate): per file and folder a local
+// header (30 B) and a central one (46 B), each with the path, plus the data deflated, or stored when that is smaller.
+export function zipBytes(dir, prefix = 'tag-icons/') {
+  let bytes = 0
+  const entry = (path) => 76 + 2 * Buffer.byteLength(prefix + path)
+  for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    const path = relative(dir, join(e.parentPath ?? e.path, e.name))
+      .split('\\')
+      .join('/')
+    if (e.isDirectory()) bytes += entry(`${path}/`)
+    else {
+      const data = readFileSync(join(dir, path))
+      bytes += entry(path) + Math.min(deflateRawSync(data).length, data.length)
+    }
+  }
+  return bytes
+}
+
 export function optimizeFluentSvg(svg) {
   return optimize(svg, {
     multipass: true,
@@ -142,9 +183,10 @@ function lucideCategories(name, all, seen = new Set()) {
   )
 }
 
-export function checkBudgets({ iconBytes, searchGzip, categoryGzip }, budgets = BUDGETS) {
+export function checkBudgets({ iconBytes, searchGzip, categoryGzip, zip = 0 }, budgets = BUDGETS) {
   const over = []
   if (iconBytes > budgets.iconBytes) over.push(`tag-icons/ ${iconBytes} B > ${budgets.iconBytes} B`)
+  if (zip > budgets.zipBytes) over.push(`tag-icons/ adds ${zip} B to the live-update ZIP > ${budgets.zipBytes} B`)
   if (searchGzip > budgets.searchGzipBytes)
     over.push(`search index ${searchGzip} B gzip > ${budgets.searchGzipBytes} B`)
   for (const [id, size] of Object.entries(categoryGzip))
@@ -189,12 +231,11 @@ function outputComplete(outDir) {
   if (!existsSync(manifestFile)) return false
   try {
     const manifest = readJson(manifestFile)
-    const indexes = [manifest.search, manifest.licenses, ...manifest.categories.map((c) => c.index)]
-    const icons = manifest.categories.reduce((sum, c) => sum + c.count, 0)
-    // One SVG per icon, each in exactly one category, plus the indexes and the manifest.
+    const files = [manifest.search, manifest.licenses, ...manifest.categories.map((c) => c.index), ...manifest.sprites]
+    // One SVG per emoji, the sprites, the indexes and the manifest.
     return (
-      indexes.every((file) => typeof file === 'string' && existsSync(join(outDir, file))) &&
-      countFiles(outDir) === icons + indexes.length + 1
+      files.every((file) => typeof file === 'string' && existsSync(join(outDir, file))) &&
+      countFiles(outDir) === manifest.emoji + files.length + 1
     )
   } catch {
     return false
@@ -283,13 +324,21 @@ export function buildTagIcons({
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(join(outDir, 'index'), { recursive: true })
   let iconBytes = 0
+  let emojiCount = 0
+  const sprites = new Map() // `lucide/a.svg` → symbols
   const byCategory = new Map(mapping.order.map((c) => [c.id, []]))
   const search = []
   for (const icon of icons) {
-    const dir = join(outDir, icon.set)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, `${icon.name}.svg`), icon.svg)
-    iconBytes += Buffer.byteLength(icon.svg)
+    if (icon.set === 'fluent') {
+      mkdirSync(join(outDir, icon.set), { recursive: true })
+      writeFileSync(join(outDir, icon.set, `${icon.name}.svg`), icon.svg)
+      iconBytes += Buffer.byteLength(icon.svg)
+      emojiCount++
+    } else {
+      const sprite = `${icon.set}/${lineSpriteChunk(icon.name)}.svg`
+      if (!sprites.has(sprite)) sprites.set(sprite, [])
+      sprites.get(sprite).push(lineSymbol(icon.svg, icon.name))
+    }
     const ref = `${icon.set}:${icon.name}`
     const category = categoryOf(icon, mapping)
     if (!byCategory.has(category)) throw new Error(`unknown category ${category} for ${ref}`)
@@ -300,6 +349,13 @@ export function buildTagIcons({
       ...(icon.subgroup ? { sub: icon.subgroup } : {}),
     })
     search.push({ ref, k: keywords(icon.label, icon.labelDe, icon.tags) })
+  }
+
+  for (const [file, symbols] of sprites) {
+    const sprite = lineSprite(symbols)
+    mkdirSync(dirname(join(outDir, file)), { recursive: true })
+    writeFileSync(join(outDir, file), sprite)
+    iconBytes += Buffer.byteLength(sprite)
   }
 
   const categoryGzip = {}
@@ -326,12 +382,29 @@ export function buildTagIcons({
   }))
   writeFileSync(join(outDir, 'licenses.json'), JSON.stringify(licenses))
 
-  checkBudgets({ iconBytes, searchGzip, categoryGzip }, budgets)
-  const manifest = { set: hash, categories, search: searchFile, licenses: 'licenses.json' }
+  const manifest = {
+    set: hash,
+    categories,
+    search: searchFile,
+    licenses: 'licenses.json',
+    sprites: [...sprites.keys()].sort(),
+    emoji: emojiCount,
+  }
   writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest))
+  const zip = zipBytes(outDir)
+  checkBudgets({ iconBytes, searchGzip, categoryGzip, zip }, budgets)
   mkdirSync(dirname(stampFile), { recursive: true })
   writeFileSync(stampFile, hash)
-  return { skipped: false, hash, icons: icons.length, files: countFiles(outDir), iconBytes, searchGzip, categoryGzip }
+  return {
+    skipped: false,
+    hash,
+    icons: icons.length,
+    files: countFiles(outDir),
+    iconBytes,
+    zip,
+    searchGzip,
+    categoryGzip,
+  }
 }
 
 // Vite plugin: icons before the build or dev server start, the file budget on the finished `dist`.
@@ -350,7 +423,7 @@ export function tagIconsPlugin() {
       const result = buildTagIcons()
       if (!result.skipped)
         this.info?.(
-          `tag icons: ${result.icons} icons, ${result.files} files, ${(result.iconBytes / 1048576).toFixed(1)} MB, search ${(result.searchGzip / 1024).toFixed(0)} KB gzip`,
+          `tag icons: ${result.icons} icons, ${result.files} files, ${(result.iconBytes / 1048576).toFixed(1)} MB, ZIP +${(result.zip / 1048576).toFixed(1)} MB, search ${(result.searchGzip / 1024).toFixed(0)} KB gzip`,
         )
     },
     closeBundle() {

@@ -96,7 +96,7 @@ There's no server code and no secrets in the repo.
     searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
     `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
-    `<svg><use href="…#i"/></svg>` in the text colour, emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
+    `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
@@ -151,10 +151,10 @@ There's no server code and no secrets in the repo.
   never `/api` or images; a new version waits for the „Neue Version verfügbar“ toast (`UpdateToast`) or the next
   start (`docs/native.md`, Web-App installieren; `docs/decisions/0008-pwa-app-shell-cache.md`).
 - `scripts/build-tag-icons.mjs` — tag icons (#767): a Vite plugin (dev, build, native; never under Vitest, skipped by a
-  stamp in `node_modules/.cache` when its inputs are unchanged and the output is complete) builds `public/tag-icons/` (gitignored) from `lucide-static`, `@tabler/icons`
+  stamp in `node_modules/.cache` when its inputs are unchanged and the output is complete) builds `public/tag-icons/` (gitignored; line icons as sprites, #793) from `lucide-static`, `@tabler/icons`
   (outline, no Brand) and the vendored `assets/fluent-emoji/`, `assets/lucide/`, `assets/unicode/`, with content-hashed
   indexes (`manifest.json`). Budgets abort the build: > 15 000 files in `dist`, > 12 MB under `tag-icons/`, search index
-  > 400 KB gzip, a category index > 200 KB gzip (`docs/architecture.md`, „Tag-Symbole“). The service worker never
+  > 400 KB gzip, a category index > 200 KB gzip, > 4 MB added to the live-update ZIP (`docs/architecture.md`, „Tag-Symbole“). The service worker never
   precaches `tag-icons/`; it caches them on demand in `foodly-icons-v<set>` (the manifest's `set` hash, injected like
   the build id) and keeps that cache on activate while the set is the same (#768).
 - `src/mocks/` — mock responder + JSON data (`src/mocks/data/`), used only for

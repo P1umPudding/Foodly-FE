@@ -26,7 +26,7 @@ gilt: nichts Neues im alten Stil bauen.
   - **Ausnahme Tag-Symbole (#695/#768):** Emoji aus Fluent Emoji **Flat** dürfen farbig sein, aber nur als Symbol eines
     Tags (Chip, Text-Token, Auswahl), nie als Fläche oder Hintergrund und in keinem anderen Stil (3D, Color, High
     Contrast). Linien-Symbole (Lucide, Tabler) haben keine eigene Farbe, sie zeichnen in der Textfarbe
-    (`<svg><use href="…#i"/></svg>`). Im dunklen Modus nehmen wir in Kauf, dass fast schwarze Emoji (z. B. 🍳, 🎱)
+    (`<svg><use href="…"/></svg>` auf ein Symbol im Sprite). Im dunklen Modus nehmen wir in Kauf, dass fast schwarze Emoji (z. B. 🍳, 🎱)
     schwach zu sehen sind; sie bekommen keine Aufhellung und keinen Hintergrund.
 - **Ohne Bilder vollständig.** Jede Ansicht muss ohne Rezeptfotos fertig aussehen (heute der Normalfall, B1). Fotos
   sind ein Bonus, nie Träger von Struktur.

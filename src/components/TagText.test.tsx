@@ -160,25 +160,59 @@ describe('TagText with tag variants (#765)', () => {
   })
 })
 
-describe('TagIcon with symbol files (#768)', () => {
+describe('TagIcon with symbol files (#768, sprites #793)', () => {
   const classes = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
 
-  it('draws a line symbol in the text colour through <use>, from the static file', () => {
-    const spy = vi.spyOn(globalThis, 'fetch')
+  // A sprite as the build writes it (#793): only the symbols in it count.
+  const sprite = (...ids: string[]) =>
+    new Response(
+      `<svg xmlns="http://www.w3.org/2000/svg">${ids.map((id) => `<symbol id="${id}" viewBox="0 0 24 24"></symbol>`).join('')}</svg>`,
+      {
+        headers: { 'content-type': 'image/svg+xml' },
+      },
+    )
+
+  it('draws a line symbol in the text colour through <use>, once its sprite holds it', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(sprite('i-lemon', 'i-leaf'))
     const { container } = render(<TagText value="{Vegan~lucide:leaf}" />)
-    const svg = screen.getByRole('img', { name: 'Vegan' })
+    const svg = await screen.findByRole('img', { name: 'Vegan' })
     expect(svg.tagName.toLowerCase()).toBe('svg')
-    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/lucide/leaf.svg#i')
+    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/lucide/l.svg#i-leaf')
     expect(classes(svg)).toEqual(expect.arrayContaining(['size-[1.15em]', 'align-[-0.22em]']))
-    expect(spy).not.toHaveBeenCalled()
+    expect(spy).toHaveBeenCalledWith('/tag-icons/lucide/l.svg')
   })
 
-  it('hides a decorative line symbol from screen readers', () => {
+  it('reads each sprite once for all its symbols', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(sprite('i-leaf', 'i-lemon'))
+    render(<TagText value="{Vegan~lucide:leaf} {Sauer~lucide:lemon} {Grün~lucide:leaf}" />)
+    await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(3))
+    expect(spy).toHaveBeenCalledOnce()
+  })
+
+  it('falls back when the sprite lacks the symbol (an unknown or renamed name)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(sprite('i-leaf'))
+    const { container } = render(<TagText value="{X~lucide:lost} {Vegan~lucide:leaf}" />)
+    expect(await screen.findByRole('img', { name: 'Vegan' })).toBeTruthy()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(container.textContent).toBe('X ')
+  })
+
+  it('falls back when the sprite fails to load', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 404 }))
+    const { container } = render(<TagText value="{Vegan~lucide:leaf}" />)
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    await waitFor(() => expect(container.textContent).toBe('Vegan'))
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('hides a decorative line symbol from screen readers', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(sprite('i-chef-hat'))
     const { container } = render(<TagIcon tag={{ id: 'Kochen~tabler:chef-hat', svg: null }} alt="" size="xs" />)
+    await waitFor(() => expect(container.querySelector('svg')).not.toBeNull())
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('aria-hidden')).toBe('true')
     expect(svg.getAttribute('role')).toBeNull()
-    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/tabler/chef-hat.svg#i')
+    expect(container.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/tabler/c.svg#i-chef-hat')
     expect(classes(svg)).toEqual(expect.arrayContaining(['size-3.5']))
   })
 
@@ -194,7 +228,8 @@ describe('TagIcon with symbol files (#768)', () => {
     const spy = vi.spyOn(globalThis, 'fetch')
     expect(iconUrl('emoji:1f331')).toBeNull()
     expect(iconUrl('fluent:1f331')).toBe('/tag-icons/fluent/1f331.svg')
-    expect(iconUrl('lucide:leaf')).toBe('/tag-icons/lucide/leaf.svg#i') // the <use> target, fragment included
+    expect(iconUrl('lucide:leaf')).toBe('/tag-icons/lucide/l.svg#i-leaf') // the symbol in the sprite (#793)
+    expect(iconUrl('tabler:24-hours')).toBe('/tag-icons/tabler/2.svg#i-24-hours')
     // The backend's `icon` counts, not only the id.
     render(<TagIcon tag={{ id: 'Vegan~x', svg: null, icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
     expect(screen.queryByRole('img')).toBeNull()
@@ -214,8 +249,10 @@ describe('TagIcon with symbol files (#768)', () => {
     expect(container.textContent).toBe('x Vegan')
   })
 
-  it('falls back when the line symbol fails to load', () => {
+  it('falls back when the line symbol fails to load', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(sprite('i-leaf'))
     const { container } = render(<TagText value="{Vegan~lucide:leaf}" />)
+    await screen.findByRole('img', { name: 'Vegan' })
     fireEvent.error(container.querySelector('use')!)
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.textContent).toBe('Vegan')
