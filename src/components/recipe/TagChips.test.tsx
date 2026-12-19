@@ -92,3 +92,10 @@ describe('TagChips in REST mode', () => {
     expect(container.firstChild).toBeNull()
   })
 })
+
+describe('TagChips with tag variants (#766)', () => {
+  it('names a variant chip by its name, never its id', () => {
+    const { container } = render(<TagChips tags={['Vegan~fluent:1f331', 'scharf']} />)
+    expect(container.textContent).toBe('Veganscharf')
+  })
+})

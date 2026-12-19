@@ -153,6 +153,15 @@ describe('RecipeRow · compact name tooltip', () => {
     const tooltip = await screen.findByRole('tooltip')
     expect(tooltip.textContent).toBe('Spaghetti Vegan Bolognese')
   })
+
+  it('shows a variant by its name, also without a catalog entry (#766)', async () => {
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(300)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100)
+    renderRow({ ...base, name: 'Spaghetti {!Vegan~fluent:1f331} Bolognese' }, { compact: true })
+
+    fireEvent.focus(screen.getByText('Spaghetti Vegan Bolognese'))
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Spaghetti Vegan Bolognese')
+  })
 })
 
 describe('flat row with one meta line (mockup V3)', () => {

@@ -27,7 +27,7 @@ import {
 } from '@postxl/ui-components'
 import { Tag as TagIconGlyph, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
-import { findTag } from '../../api/tags'
+import { findTag, hasTagSymbol } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
@@ -35,7 +35,7 @@ import { registerTagInsertTarget, type TagInsertTarget } from '../../editor/tagI
 import { getTagInsertMode, setTagInsertMode, useTagInsertMode, type TagInsertMode } from '../../editor/tagInsertMode'
 import { useVisualViewportInset } from '../../hooks/useVisualViewportInset'
 import { reducedMotion } from '../../lib/reducedMotion'
-import { TAG_TOKEN, tagTokenRanges } from '../../lib/tagTokens'
+import { TAG_TOKEN, tagTokenRanges, tokenTag } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
 import { Segment } from '../list/Segment'
 import { ResponsivePanel } from '../ResponsivePanel'
@@ -359,7 +359,7 @@ export function TagTextField({
     const taken = takeTagName(list, name, add, found)
     if (!taken) return false
     if (taken.created) addRecipeTag(taken.id)
-    const asWord = getTagInsertMode() === 'word' && taken.tag.svg !== null
+    const asWord = getTagInsertMode() === 'word' && hasTagSymbol(taken.tag)
     const token = `{${asWord ? '!' : ''}${taken.id}}`
     edit(value.slice(0, start) + token + value.slice(end), start + token.length)
     return true
@@ -719,10 +719,13 @@ function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: Ch
   const { byId } = useTags()
   const token = chip.getAttribute(CHIP) ?? ''
   const [, bang, id] = /^\{(!?)([^{}]+)\}$/.exec(token) ?? ['', '', token]
-  const tag = byId[id]
-  const hasIcon = !!tag && tag.svg !== null
+  // A tag in the catalog or a variant whose id carries a symbol ref, shown by its name (#765/#766); an unknown id as is.
+  const known = tokenTag(id, byId)
+  const tag = known?.tag
+  const name = known?.name ?? id
+  const hasIcon = !!tag && hasTagSymbol(tag)
   const asSymbol = hasIcon && bang !== '!'
-  const label = `Tag ${id}, ${!tag ? 'unbekannt' : asSymbol ? 'als Symbol' : 'als Wort'}`
+  const label = `Tag ${name}, ${!tag ? 'unbekannt' : asSymbol ? 'als Symbol' : 'als Wort'}`
 
   const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
     if (disabled) return
@@ -754,11 +757,11 @@ function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: Ch
                 tag ? 'bg-muted' : 'border border-dashed border-border-strong',
               )}
             >
-              {asSymbol ? <TagIcon tag={tag} alt="" size="sm" fallback={id} /> : id}
+              {asSymbol ? <TagIcon tag={tag} alt="" size="sm" fallback={name} /> : name}
             </span>
           </TooltipTrigger>
         </DropdownMenuTrigger>
-        {asSymbol && <TooltipContent>{id}</TooltipContent>}
+        {asSymbol && <TooltipContent>{name}</TooltipContent>}
       </Tooltip>
       <DropdownMenuContent align="start">
         {tag && (

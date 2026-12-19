@@ -4,7 +4,16 @@ import { X } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { TagIcon } from '../TagText'
 import { CatalogLoadError } from '../CatalogLoadError'
-import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, sameTag, tagLength } from '../../api/tags'
+import {
+  TAG_MAX_LENGTH,
+  canonicalTagName,
+  findTag,
+  normalizeTagName,
+  parseTagId,
+  sameTag,
+  tagLength,
+  tagName,
+} from '../../api/tags'
 import { tagOptions, type TagOption } from './tagOptions'
 import { useTagSearch } from './useTagSearch'
 import { TagOptionList } from './TagOptionList'
@@ -190,11 +199,11 @@ export function TagPicker({
               className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
             >
               <TagIcon tag={tagOf(id)} alt="" size="xs" hashFallback />
-              <span className="truncate">{id}</span>
+              <span className="truncate">{tagName(tagOf(id))}</span>
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${id} entfernen`}
+                aria-label={`${tagName(tagOf(id))} entfernen`}
                 // The hit area grows past the 22 px chip on touch (design.md §7) without growing the chip.
                 className="relative size-4 shrink-0 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-3"
                 onClick={() => {
@@ -260,7 +269,7 @@ export function TagPicker({
       <div role="status">
         {shownHint && (
           <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
-            <span>Neuer Tag „{shownHint.created}“.</span>
+            <span>Neuer Tag „{parseTagId(shownHint.created).name}“.</span>
             <Button
               type="button"
               variant="link"
@@ -277,7 +286,7 @@ export function TagPicker({
                 keepFocus()
               }}
             >
-              Meinst du ‚{shownHint.similar}‘?
+              Meinst du ‚{tagName(tagOf(shownHint.similar))}‘?
             </Button>
           </p>
         )}

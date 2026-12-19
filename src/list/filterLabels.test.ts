@@ -101,3 +101,29 @@ describe('access', () => {
     expect(text({ role: 'owner', collab: 'private' }).access).toBe('Besitzer · Privat')
   })
 })
+
+describe('tag labels by name (#766)', () => {
+  const tags = [
+    { id: 'Vegan~fluent:1f331', svg: null },
+    { id: 'Scharf', svg: null },
+  ]
+  it('reads a variant by its name', () => {
+    expect(
+      filterLabels({ ...DEFAULT_STATE, tags: ['Vegan~fluent:1f331', 'Scharf'] }, { ...catalogs, tags }).tags,
+    ).toEqual({ first: 'Vegan', more: 1 })
+  })
+
+  it('after a successful load an unknown id shows no label but stays in the filter', () => {
+    const state = { ...DEFAULT_STATE, tags: ['Weg~lucide:leaf', 'Scharf'] }
+    expect(filterLabels(state, { ...catalogs, tags }).tags).toEqual({ first: 'Scharf', more: 0 })
+    expect(filterLabels({ ...state, tags: ['Weg~lucide:leaf'] }, { ...catalogs, tags }).tags).toBeNull()
+    expect(state.tags).toEqual(['Weg~lucide:leaf', 'Scharf'])
+  })
+
+  it('without a loaded tag list (offline, error, empty) every id keeps its label, by its name', () => {
+    expect(filterLabels({ ...DEFAULT_STATE, tags: ['Weg~lucide:leaf'] }, catalogs).tags).toEqual({
+      first: 'Weg',
+      more: 0,
+    })
+  })
+})

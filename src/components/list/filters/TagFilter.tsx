@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { normalizeText } from '../../../list/search'
 import type { ListState } from '../../../list/state'
 import type { Tag } from '../../../api/protocol'
+import { hasTagSymbol, tagName } from '../../../api/tags'
 import { SearchInput } from '../SearchInput'
 import { TagIcon } from '../../TagText'
 import { FilterCheckRow, FilterHint, NoMatches } from './FilterCheckRow'
@@ -25,8 +26,8 @@ export function TagFilter({
   const q = normalizeText(query.trim())
   const ordered = useOrderAtOpen(tags, (t) => t.id)
   // The search narrows selected items too (as before); they stay on top among the matches.
-  // Tags have no display name; the id is what the user sees and searches.
-  const matches = q === '' ? ordered : ordered.filter((t) => normalizeText(t.id).includes(q))
+  // Shown and searched is the name, never a variant's symbol ref (#766).
+  const matches = q === '' ? ordered : ordered.filter((t) => normalizeText(tagName(t)).includes(q))
   const rows = selectedThenCapped(matches, (t) => selected.includes(t.id), q === '' ? MAX_TAGS : null)
   return (
     <div className="flex flex-col">
@@ -42,8 +43,8 @@ export function TagFilter({
               checked={selected.includes(t.id)}
               onToggle={() => set({ tags: toggle(selected, t.id) })}
             >
-              {t.svg && <TagIcon tag={t} alt="" size="sm" />}
-              <span className="truncate">{t.id}</span>
+              {hasTagSymbol(t) && <TagIcon tag={t} alt="" size="sm" />}
+              <span className="truncate">{tagName(t)}</span>
             </FilterCheckRow>
           ))}
         </div>

@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import { cn } from '@postxl/ui-components'
 import { useTags } from '../../catalog/CatalogProvider'
-import { findTag } from '../../api/tags'
+import { findTag, tagName } from '../../api/tags'
 import { TagIcon } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import type { Tag } from '../../api/protocol'
@@ -68,7 +68,7 @@ function TagRow({ tag }: { tag: Tag }) {
   return (
     <>
       <TagIcon tag={tag} alt="" size="sm" hashFallback />
-      <span className="min-w-0 truncate">{tag.id}</span>
+      <span className="min-w-0 truncate">{tagName(tag)}</span>
       {count > 0 && (
         <>
           <Tooltip>

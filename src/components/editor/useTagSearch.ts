@@ -4,7 +4,7 @@
 // their local list.
 import { useEffect, useState } from 'react'
 import { foodly } from '../../api'
-import { normalizeTagName, tagKey } from '../../api/tags'
+import { normalizeTagName, tagKey, tagName } from '../../api/tags'
 import type { Tag } from '../../api/protocol'
 
 export const TAG_SEARCH_DELAY_MS = 150
@@ -34,5 +34,5 @@ export function useTagSearch(query: string, enabled = true): Tag[] {
   }, [q])
 
   const key = tagKey(q)
-  return key === '' ? [] : hits.filter((t) => tagKey(t.id).includes(key))
+  return key === '' ? [] : hits.filter((t) => tagKey(tagName(t)).includes(key))
 }

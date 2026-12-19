@@ -1,16 +1,18 @@
-import { tagKey } from '../api/tags'
+import { parseTagId, tagKey } from '../api/tags'
 import type { TagId } from '../api/protocol'
 
 // „Meinst du …?“ (#568): an existing tag close to a newly created one. Close means, case-insensitively, a Levenshtein
 // distance of at most 2 when the new name has 5 or more characters, or one name being a prefix of the other. The
 // shorter side of a prefix needs 3 characters, or a one-letter tag would match everything. `candidates` come in
-// suggestion order (most used first), which breaks ties.
+// suggestion order (most used first), which breaks ties. Compared are the names, never a variant's symbol ref (#766):
+// another variant of the same name is no typo.
 export function similarTag(name: TagId, candidates: readonly TagId[]): TagId | null {
-  const key = tagKey(name)
+  const nameKey = (id: TagId) => tagKey(parseTagId(id).name)
+  const key = nameKey(name)
   const length = [...key].length
   let best: { id: TagId; distance: number } | null = null
   for (const id of candidates) {
-    const other = tagKey(id)
+    const other = nameKey(id)
     if (other === key) continue
     const distance = closeness(key, length, other)
     if (distance !== null && (best === null || distance < best.distance)) best = { id, distance }
