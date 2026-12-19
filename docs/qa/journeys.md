@@ -29,7 +29,7 @@ Spec: `docs/superpowers/specs/2026-12-16-planer-einkauf-design.md`. Gruppenregel
 5. **Start:** Mit Einträgen für heute erscheint „Heute geplant“ über „Zuletzt bearbeitet“. Ohne Einträge fehlt der Abschnitt.
 6. **Woche kopieren:** in die nächste Woche kopieren, der Toast nennt die Anzahl.
 7. **Navigation Handy:** Profil → Gruppen → eine Gruppe → Zurück → Gruppen → Zurück → Profil.
-8. **Offline (erst nach P10, solange der Stub aktiv ist, lädt der Planer offline aus localStorage):** Einplanen ist deaktiviert, die Planer-Seite zeigt den Fehler mit „Erneut versuchen“.
+8. **Offline:** Einplanen ist deaktiviert, die Planer-Seite zeigt den Fehler mit „Erneut versuchen“.
 
 ## Zutaten-Analyse im Admin-Bereich (nach #701–#710)
 

@@ -77,11 +77,11 @@ export function checkedText(text: string): string {
 }
 
 // Only recipe entries have servings. The backend stores them as NUMERIC(6,2): 0.01–9999.99 after rounding half away
-// from zero (servings are positive, so Math.round does that).
+// from zero. Shifting the decimal point in the string keeps halves like 1.005 exact (1.005 * 100 is 100.49999…).
 function checkedServings(servings: number | null | undefined, isText: boolean): number | null {
   if (servings === undefined || servings === null) return null
   if (isText) throw unprocessable('servings: only recipe entries have servings')
-  const rounded = Math.round(servings * 100) / 100
+  const rounded = Number(`${Math.round(Number(`${servings}e2`))}e-2`)
   if (!Number.isFinite(rounded) || rounded < 0.01 || rounded > 9999.99)
     throw unprocessable('servings must be greater than 0 and at most 9999.99 (two decimals)')
   return rounded

@@ -90,6 +90,10 @@ describe('mock meal plan writes', () => {
       input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 2.345 },
     })) as MealPlanEntry
     expect(rounded.servings).toBe(2.35)
+    const half = (await mockRequest('mealPlan.create', {
+      input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 1.005 },
+    })) as MealPlanEntry
+    expect(half.servings).toBe(1.01)
     const text = (await mockRequest('mealPlan.create', {
       input: { date: day(2), meal: 'lunch', text: 'Reste' },
     })) as MealPlanEntry
