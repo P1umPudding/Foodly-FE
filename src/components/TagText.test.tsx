@@ -137,3 +137,25 @@ describe('TagIcon', () => {
     expect(classes(lg)).toEqual(expect.arrayContaining(['h-[1.2em]', 'align-[-0.23em]']))
   })
 })
+
+describe('TagText with tag variants (#765)', () => {
+  const HEX = 'ab'.repeat(32)
+
+  it('renders a token with a symbol ref from its id, without a catalog entry, never as the id', () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    const { container } = render(
+      <TagText value="A {Vegan~fluent:1f331} B {!Vegan~lucide:leaf} C {Unbekannt} D {x~lucide:}" />,
+    )
+    // lucide/tabler/fluent have no files yet (#767/#768): the fallback, the name.
+    expect(container.textContent).toBe('A Vegan B Vegan C {Unbekannt} D {x~lucide:}')
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('loads an `svg:` variant over the icon route, named by its name', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
+    const { container } = render(<TagText value={`{Portionen~svg:${HEX}}`} />)
+    expect(container.textContent).toBe('Portionen')
+    expect(await screen.findByRole('img', { name: 'Portionen' })).toBeTruthy()
+    expect(String(spy.mock.calls[0][0])).toContain(`/tags/${encodeURIComponent(`Portionen~svg:${HEX}`)}/icon`)
+  })
+})

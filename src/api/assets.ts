@@ -3,6 +3,7 @@
 
 import { apiUrl, rest } from './rest'
 import type { ImageRef, Tag } from './protocol'
+import { tagIconRef } from './tags'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 
@@ -14,8 +15,14 @@ const tagIconPath = (tag: Tag) => `/tags/${encodeURIComponent(tag.id)}/icon`
 // The REST URL needs the bearer, which <img> doesn't send, so it never goes into
 // an <img src> directly: components render the object URL from loadTagIcon.
 export function tagImageSrc(tag: Tag): string {
-  return USE_MOCKS ? publicUrl(`tags/${tag.svg}.svg`) : apiUrl(tagIconPath(tag))
+  return USE_MOCKS
+    ? publicUrl(`tags/${tag.svg ?? tagIconRef(tag)?.slice('svg:'.length)}.svg`)
+    : apiUrl(tagIconPath(tag))
 }
+
+// Icons the backend serves (`/tags/:id/icon`): a tag with `svg`, or a variant with an `svg:` ref (#695), also as a
+// token without a catalog entry. `lucide`/`tabler`/`fluent` refs are static files (#767/#768), until then none.
+const servedIcon = (tag: Tag) => tag.svg !== null || !!tagIconRef(tag)?.startsWith('svg:')
 
 // Keyed by id and hash, so a replaced icon gets a fresh entry. Object URLs are
 // never revoked: there is at most one per tag. Failures stay cached as null for
@@ -69,7 +76,7 @@ async function tagIconBlob(blob: Blob): Promise<Blob> {
 
 // undefined = not settled yet; null = no icon, the load failed or the image is broken.
 export function peekTagIcon(tag: Tag): string | null | undefined {
-  if (tag.svg === null) return null
+  if (!servedIcon(tag)) return null
   const key = tagIconKey(tag)
   if (tagIconResults.has(key)) return tagIconResults.get(key)
   return USE_MOCKS ? tagImageSrc(tag) : undefined

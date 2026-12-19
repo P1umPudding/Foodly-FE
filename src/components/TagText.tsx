@@ -5,7 +5,8 @@ import { useTags } from '../catalog/CatalogProvider'
 import { useTagIcon } from '../hooks/useTagIcon'
 import { markTagIconBroken } from '../api/assets'
 import type { Tag } from '../api/protocol'
-import { TAG_TOKEN } from '../lib/tagTokens'
+import { hasTagSymbol } from '../api/tags'
+import { TAG_TOKEN, tokenTag } from '../lib/tagTokens'
 
 // Tag icons are sized per context (body text vs. the larger meta vs. the title),
 // but always through this one component so the dimensions live in one place and
@@ -39,7 +40,7 @@ export function TagIcon({
   const src = useTagIcon(tag)
   const { height, square, align } = TAG_ICON_SIZE[size]
   if (!src) {
-    if (hashFallback && tag.svg === null)
+    if (hashFallback && !hasTagSymbol(tag))
       return (
         <Hash
           role={alt ? 'img' : undefined}
@@ -72,13 +73,13 @@ export function TagText({ value, size = 'sm' }: { value: string; size?: TagSize 
     const start = m.index ?? 0
     if (start > last) nodes.push(value.slice(last, start))
 
-    const tag: Tag | undefined = byId[id]
-    if (!tag) {
+    const token = tokenTag(id, byId)
+    if (!token) {
       nodes.push(full) // unknown tag → keep literal (incl. braces / leading !)
-    } else if (bang === '!' || tag.svg === null) {
-      nodes.push(id) // forced name, or no image → name without braces
+    } else if (bang === '!' || !hasTagSymbol(token.tag)) {
+      nodes.push(token.name) // forced name, or no symbol → name without braces
     } else {
-      nodes.push(<TagIcon tag={tag} alt={id} size={size} fallback={id} />)
+      nodes.push(<TagIcon tag={token.tag} alt={token.name} size={size} fallback={token.name} />)
     }
     last = start + full.length
   }

@@ -1,12 +1,44 @@
 // Free tags (#567/#568): the backend creates an unknown tag when a recipe is saved. These rules mirror its
 // normalisation so the picker shows what the server will store; the server stays authoritative.
+//
+// Tags with their own symbol (#695, spec 2026-12-18-tag-symbole-design.md): a tag is a variant of name and symbol, its
+// id `Name` without a symbol and `Name~ref` with one (`Vegan~fluent:1f331`). Normalising, the canonical spelling and
+// the length limit apply to the name only; the ref is kept as it is. Shown, searched and compared is the name.
 import type { Tag, TagId } from './protocol'
 
 export const TAG_MAX_LENGTH = 40
 
-// As the backend's normalize_tag: trim, drop one leading `#`, collapse inner whitespace.
+// A symbol a new variant can get, and the operator icons from before (`svg:<hash>`, readable, never created).
+export const TAG_ICON_REF = /^(lucide|tabler|fluent):[a-z0-9-]{1,64}$/
+const LEGACY_ICON_REF = /^svg:[0-9a-f]{64}$/
+
+export const isTagIconRef = (ref: string) => TAG_ICON_REF.test(ref) || LEGACY_ICON_REF.test(ref)
+
+// Split at the first `~` when what follows is a valid ref; otherwise the whole id is the name (an id from before, which
+// may still hold a `~`).
+export function parseTagId(id: TagId): { name: string; icon: string | null } {
+  const at = id.indexOf('~')
+  if (at > 0 && isTagIconRef(id.slice(at + 1))) return { name: id.slice(0, at), icon: id.slice(at + 1) }
+  return { name: id, icon: null }
+}
+
+export const tagIdFor = (name: string, icon: string | null): TagId => (icon ? `${name}~${icon}` : name)
+
+// The tag's name and symbol: its own fields when the backend sends them, else from the id.
+export const tagName = (tag: Pick<Tag, 'id' | 'name'>): string => tag.name ?? parseTagId(tag.id).name
+export const tagIconRef = (tag: Pick<Tag, 'id' | 'icon'>): string | null =>
+  tag.icon !== undefined ? tag.icon : parseTagId(tag.id).icon
+
+// A symbol to show: the operator's icon or a ref in the id. Whether it can be shown yet is TagIcon's business.
+export const hasTagSymbol = (tag: Pick<Tag, 'id' | 'icon' | 'svg'>): boolean =>
+  tag.svg !== null || tagIconRef(tag) !== null
+
+// As the backend's normalize_tag: trim, drop one leading `#`, collapse inner whitespace; `~` is no longer allowed in a
+// name and goes. Applied to the name of an id with a ref, so ids pass through unharmed.
 export function normalizeTagName(raw: string): string {
-  return raw.trim().replace(/\s+/g, ' ').replace(/^#/, '').trim()
+  const { name, icon } = parseTagId(raw.trim())
+  const normal = name.trim().replace(/\s+/g, ' ').replace(/^#/, '').replace(/~/g, '').trim()
+  return normal === '' ? '' : tagIdFor(normal, icon)
 }
 
 export const tagKey = (name: string) => normalizeTagName(name).toLowerCase()
@@ -16,7 +48,12 @@ export const tagKey = (name: string) => normalizeTagName(name).toLowerCase()
 // (`ß`) stays lowercase and no later one is raised, so the result is stable. No exception for abbreviations: those only
 // exist as curated tags, which keep the admin's name and never pass through here.
 export function canonicalTagName(raw: string): string {
-  const lowered = normalizeTagName(raw).toLowerCase()
+  const { name, icon } = parseTagId(normalizeTagName(raw))
+  return tagIdFor(canonicalName(name), icon)
+}
+
+function canonicalName(name: string): string {
+  const lowered = name.toLowerCase()
   const chars = [...lowered]
   const first = chars.findIndex(
     (c, i) => /\p{Alphabetic}/u.test(c) && (i === 0 || !/[\p{Alphabetic}\p{N}]/u.test(chars[i - 1])),
@@ -40,5 +77,5 @@ export function sameTag(a: TagId, b: TagId): boolean {
   return tagKey(a) === tagKey(b)
 }
 
-// Characters as the backend counts them (Unicode scalar values), not UTF-16 units.
-export const tagLength = (name: string) => [...name].length
+// Characters of the name as the backend counts them (Unicode scalar values, not UTF-16 units); a ref doesn't count.
+export const tagLength = (id: string) => [...parseTagId(id).name].length
