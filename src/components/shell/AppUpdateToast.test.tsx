@@ -2,7 +2,10 @@ import { act, render, screen } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 
 const m = vi.hoisted(() => ({ autoCheck: vi.fn(), toast: vi.fn() }))
-vi.mock('../../hooks/useAppUpdate', () => ({ autoCheckAppUpdate: m.autoCheck }))
+vi.mock('../../hooks/useAppUpdate', async (actual) => ({
+  ...(await actual<typeof import('../../hooks/useAppUpdate')>()),
+  autoCheckAppUpdate: m.autoCheck,
+}))
 vi.mock('@postxl/ui-components', () => ({ toast: m.toast }))
 
 import { AppUpdateToast } from './AppUpdateToast'
@@ -55,10 +58,17 @@ describe('AppUpdateToast', () => {
   })
 
   it('stays quiet when the app is current or the check was skipped', async () => {
-    m.autoCheck.mockResolvedValueOnce({ status: 'current' })
+    m.autoCheck.mockResolvedValueOnce({ status: 'current', versionName: '0.7.0' })
     renderAt()
     await vi.waitFor(() => expect(m.autoCheck).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 0))
     expect(m.toast).not.toHaveBeenCalled()
+  })
+
+  it('announces a new web bundle, too (#794)', async () => {
+    m.autoCheck.mockResolvedValue({ status: 'live-ready', versionName: '0.7.0', bundleVersion: 414 })
+    renderAt()
+    await vi.waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
+    expect(m.toast.mock.calls[0][0]).toBe('Neue App-Version verfügbar')
   })
 })
