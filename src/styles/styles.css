@@ -185,6 +185,21 @@
   }
 }
 
+/* Tab bar (#629): the active tab's pill grows from the middle when it appears; it leaves without animation. */
+@theme {
+  --animate-tab-pill: tab-pill 200ms cubic-bezier(0.2, 0, 0, 1);
+  @keyframes tab-pill {
+    from {
+      opacity: 0;
+      transform: scaleX(0.5);
+    }
+    to {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+}
+
 /* Themed document defaults. Preflight already reset margins. */
 @layer base {
   :root {
@@ -199,7 +214,8 @@
   /* AppShell flags <html> (not its own wrapper) so scroll-padding below sees the same values. --shell-bottom is
      unset without the tab bar: read it as var(--shell-bottom, 0px). */
   html[data-shell-phone] {
-    --site-nav-h: calc(3.5rem + env(safe-area-inset-top));
+    /* 48 px on the phone (#629); the header buttons keep 44 px tap targets via HEADER_HIT. */
+    --site-nav-h: calc(3rem + env(safe-area-inset-top));
   }
   html[data-shell-tabbar] {
     --shell-bottom: calc(4rem + env(safe-area-inset-bottom));

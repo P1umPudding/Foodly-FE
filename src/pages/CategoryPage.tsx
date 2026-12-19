@@ -31,6 +31,7 @@ import { matchesSearch } from '../list/search'
 import { useCategoryPageState } from '../list/useCategoryPageState'
 import type { UserCategory } from '../api/protocol'
 import { userErrorText } from '../lib/errorMessage'
+import { HEADER_HIT } from '../components/shell/headerHit'
 
 const recipeCount = (n: number) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`
 
@@ -149,7 +150,11 @@ function CategoryHead({ category }: { category: UserCategory }) {
               <Link
                 to="/categories"
                 aria-label="Kategorien verwalten"
-                className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'phone:size-10 touch:size-10')}
+                className={cn(
+                  buttonVariants({ variant: 'ghost', size: 'icon' }),
+                  HEADER_HIT,
+                  'phone:size-10 touch:size-10',
+                )}
               >
                 <Settings aria-hidden className="size-4" />
               </Link>
@@ -168,7 +173,10 @@ function CategoryHead({ category }: { category: UserCategory }) {
                 onClick={(e) => {
                   if (!offline) openDialog(e.currentTarget)
                 }}
-                className="phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                className={cn(
+                  HEADER_HIT,
+                  'phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+                )}
               >
                 <Pencil aria-hidden className="size-4" />
               </TriggerButton>

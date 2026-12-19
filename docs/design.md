@@ -105,7 +105,9 @@ der Koch-Modus (großer Schritttext, siehe Redesign-README) und die Kacheln (`Re
 (Handy `text-lg`), Name der Typo-Kachel 22 px / 750 (Handy 17 px), beide nur dort. Ebenso das „+N“ auf der letzten
 Galerie-Kachel im Rezept-Detail (`RecipeImages`): 20 px / 600, nur dort. Sheet- und Popover-Titel (`PanelHead`,
 Mockup `.sheet-h`): 16 px / 650, nur dort. Die Tab-Leiste (`TabBar`, Mockup `.tabbar a`): Label 11 px / 500, Icon 22 px;
-inaktiv `text-muted-foreground` (nicht das `subtle` des Mockups, wegen AA), aktiv `text-foreground`, nur dort (#246). Außerdem: Eingabefelder auf Touch 16 px (`pointer: coarse`, sonst zoomt
+inaktiv `text-muted-foreground` (nicht das `subtle` des Mockups, wegen AA), aktiv `text-foreground`, nur dort (#246). Aktiver Tab:
+Pill 56×32 `bg-sidebar-accent` (`rounded-full`) hinter dem Icon, wie der aktive Eintrag der Seitenleiste; blendet in
+200 ms ein (wächst aus der Mitte), ohne Animation bei reduced-motion, kein Gleiten zwischen den Tabs (#629). Außerdem: Eingabefelder auf Touch 16 px (`pointer: coarse`, sonst zoomt
 iOS beim Fokus). Das regelt eine zentrale Regel in `styles.css`, keine Klassen pro Feld; sie gilt auch bei der geplanten Handy-Grundschrift 15 px. Felder mit `text-xl` und größer
 behalten ihre Größe.
 
@@ -156,7 +158,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
 - **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label) mit vier Tabs: Start, Rezepte, Gruppen und rechts
   **Profil**, dessen Icon der Avatar in Icon-Größe ist (22 px, Initiale als Rückfall; #537). Profil ist aktiv auf
   `/profile` und seinen Unterseiten `/categories` und `/glossary`. Kopfzeile mit Titel, Aktionen und Timer-Knopf,
-  **kein Avatar** (Unterseiten haben links den Zurück-Pfeil).
+  **kein Avatar** (Unterseiten haben links den Zurück-Pfeil). Höhe der Kopfzeile: Handy 48 px, Desktop 60 px, jeweils
+  plus `env(safe-area-inset-top)` (`--site-nav-h`, Entscheidung Kolja, #629).
   Der Profil-Tab (Handy) bzw. der Profil-Eintrag unten in der Seitenleiste führt zur Profilseite `/profile` (#245):
   Kopf mit Avatar und Name (ohne Rezeptzahl bis B19), „Darstellung“ mit Segment „Design“ (Hell/Dunkel/System),
   „Kategorien ›“. Im Kopf neben „Bearbeiten“ steht „Abmelden“ als Outline-Button in Rot (nur REST, #685);
@@ -233,6 +236,8 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Tippflächen mindestens 40 × 40 px auf **allen Touch-Geräten** (`touch:` = `pointer: coarse`, auch Tablet), gemessen
   an der klickbaren Fläche, nicht am Symbol (Icon-Buttons `size="icon"`). Mit Maus bleibt die Dichte. Layout hängt an
   der Breite (`phone:`), Tippflächen und Eingabe-Schrift an `touch:` (Daniel, 2026-11-13, Phase 6).
+- Kopfzeilen-Buttons am Handy: sichtbar 40 px, Trefferfläche 44 px über ein unsichtbares `::after` (`HEADER_HIT`,
+  `src/components/shell/headerHit.ts`); neue Buttons in der Kopfzeile bekommen es auch (#629).
 - Eingabefelder auf Touch mit 16 px (sonst zoomt iOS beim Fokus); Zoomen der Seite nie sperren.
 - Feste Leisten unten (Tab-Leiste, FAB, Sheets) halten `env(safe-area-inset-bottom)` frei; Sheets in
   `dvh`, ihre Aktionen bleiben über der Bildschirmtastatur.

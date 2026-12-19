@@ -57,12 +57,18 @@ function Tab({
       aria-current={current}
       // text-[11px]: mockup `.tabbar a`, below the xs step.
       className={cn(
-        'flex flex-1 flex-col items-center justify-center gap-[3px] text-[11px] font-medium',
+        'flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
         // Inactive stays muted, not the mockup's subtle: design.md keeps subtle off small text.
         current ? 'text-foreground' : 'text-muted-foreground',
       )}
     >
-      {children}
+      {/* Every tab has the 56×32 frame, so nothing moves when the pill changes tabs; only the current one fills it. */}
+      <span className="relative grid h-8 w-14 place-items-center">
+        {current && (
+          <span aria-hidden className="absolute inset-0 rounded-full bg-sidebar-accent motion-safe:animate-tab-pill" />
+        )}
+        <span className="relative grid place-items-center">{children}</span>
+      </span>
       {label}
     </Link>
   )

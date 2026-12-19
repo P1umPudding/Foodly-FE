@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { Alert, AlertDescription, AlertTitle, Button, Spinner, toast } from '@postxl/ui-components'
+import { Alert, AlertDescription, AlertTitle, Button, cn, Spinner, toast } from '@postxl/ui-components'
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
@@ -36,6 +36,7 @@ import { TagFieldContext } from '../editor/tagField'
 import { sameTag } from '../api/tags'
 import { ADD_BUTTON_LOOK } from '../components/editor/addButton'
 import type { ImageId, ImageRef, Nutrition, RecipeId, UserCategoryId } from '../api/protocol'
+import { HEADER_HIT } from '../components/shell/headerHit'
 
 export function RecipeEditor() {
   const { id } = useParams()
@@ -638,7 +639,10 @@ export function RecipeEditor() {
               onClick={() => void create()}
               aria-disabled={creating || cannotCreate}
               aria-busy={creating}
-              className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10"
+              className={cn(
+                HEADER_HIT,
+                'gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10',
+              )}
             >
               {creating && <Spinner className="size-4" />}
               Anlegen
@@ -669,7 +673,10 @@ export function RecipeEditor() {
               onClick={() => void finish()}
               aria-disabled={finishing || sizeError !== null || uploading}
               aria-busy={finishing}
-              className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10"
+              className={cn(
+                HEADER_HIT,
+                'gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 touch:h-10',
+              )}
             >
               {finishing && <Spinner className="size-4" />}
               Fertig

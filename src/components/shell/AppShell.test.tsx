@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
+import { HEADER_HIT } from './headerHit'
 import { ThemeProvider } from '../../theme/ThemeProvider'
 import { TimerProvider } from '../../timers/TimerProvider'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
@@ -409,12 +410,39 @@ describe('AppShell on the desktop', () => {
 describe('AppShell on the phone', () => {
   beforeEach(() => setViewport(375))
 
-  it('has a 56 px header below the top inset (the offset the category headers stick at)', () => {
+  it('has a 48 px header below the top inset (the offset the category headers stick at)', () => {
     renderAt('/recipes')
     const header = screen.getByRole('banner')
     expect(header.className).toContain('h-(--site-nav-h)')
     expect(header.className.split(/\s+/)).toContain('pt-[env(safe-area-inset-top)]')
     expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
+  })
+
+  it('keeps 44 px tap targets for the 40 px header buttons (#629)', () => {
+    renderAt('/recipes/1')
+    const header = within(screen.getByRole('banner'))
+    for (const name of ['Zurück', 'Timer']) {
+      const classes = header.getByRole(name === 'Zurück' ? 'link' : 'button', { name }).className.split(/\s+/)
+      expect(classes).toEqual(expect.arrayContaining(['phone:size-10', ...HEADER_HIT.split(' ')]))
+    }
+  })
+
+  it('puts a pill behind the current tab only, animated only without reduced motion (#629)', () => {
+    renderAt('/recipes')
+    const pill = (name: string) =>
+      within(mainNav()).getByRole('link', { name }).querySelector('.bg-sidebar-accent.rounded-full')
+    const recipes = within(mainNav()).getByRole('link', { name: 'Rezepte' })
+    expect(recipes.getAttribute('aria-current')).toBe('page')
+    const classes = pill('Rezepte')?.className.split(/\s+/) ?? []
+    expect(classes).toContain('motion-safe:animate-tab-pill')
+    expect(classes.filter((c) => /animate|transition/.test(c) && !c.startsWith('motion-safe:'))).toEqual([])
+    for (const name of ['Start', 'Gruppen', 'Profil']) {
+      expect(within(mainNav()).getByRole('link', { name }).getAttribute('aria-current')).toBeNull()
+      expect(pill(name)).toBeNull()
+    }
+    fireEvent.click(within(mainNav()).getByRole('link', { name: 'Start' }))
+    expect(pill('Start')).not.toBeNull()
+    expect(pill('Rezepte')).toBeNull()
   })
 
   it('opens a page from the tab bar at the top, at once (#526)', () => {
@@ -455,8 +483,9 @@ describe('AppShell on the phone', () => {
     renderAt('/recipes')
     const tab = within(mainNav()).getByRole('link', { name: 'Profil' })
     expect(tab.getAttribute('href')).toBe('/profile')
-    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-[3px]']))
-    const avatar = tab.firstElementChild!
+    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-0.5']))
+    // Inside the 56×32 pill frame (#629).
+    const avatar = tab.querySelector('.h-8.w-14 > .relative')!.firstElementChild!
     expect(avatar.className.split(/\s+/)).toEqual(expect.arrayContaining(['size-5.5', 'rounded-full']))
     expect(avatar.textContent).toBe('K')
     expect(tab.getAttribute('aria-current')).toBeNull()
@@ -469,7 +498,7 @@ describe('AppShell on the phone', () => {
       expect.arrayContaining(['tab-bar', 'bg-sidebar/92', 'backdrop-blur-[14px]']),
     )
     const tab = within(nav).getByRole('link', { name: 'Rezepte' })
-    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-[3px]']))
+    expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-[11px]', 'gap-0.5']))
     expect(tab.querySelector('svg')!.getAttribute('class')!.split(/\s+/)).toContain('size-5.5')
   })
 

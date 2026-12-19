@@ -16,3 +16,8 @@ it('sets the phone header height and the tab bar height on <html>, where the scr
   expect(rule('html[data-shell-phone]')).toContain('--site-nav-h:')
   expect(rule('html[data-shell-tabbar]')).toContain('--shell-bottom:')
 })
+
+it('makes the phone header 48 px plus the top inset (#629); the desktop keeps 60 px', () => {
+  expect(rule('html[data-shell-phone]')).toMatch(/--site-nav-h:\s*calc\(3rem \+ env\(safe-area-inset-top\)\)/)
+  expect(rule(':root')).toMatch(/--site-nav-h:\s*calc\(3\.75rem \+ env\(safe-area-inset-top\)\)/)
+})
