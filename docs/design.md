@@ -98,7 +98,7 @@ dem Shell-/Detail-Issue (Override von `--text-base` unter 761 px), weil die heut
 
 | Klasse | px | Rolle |
 |---|---|---|
-| `text-xs` | 12 | Badges, Chips, Meta unter Zeilen; das Tag-Symbol im Chip ist 14 px (`size-3.5`, `TAG_ICON_SIZE.xs`) |
+| `text-xs` | 12 | Badges, Chips, Meta unter Zeilen; das Tag-Symbol im Tag-Chip (`TagChip`, Auswahl, Filter) ist 14 px (`size-3.5`, `TAG_ICON_SIZE.xs`); in den 18-px-Symbolquadraten der Listen bleibt es 12 px (#686) |
 | `text-sm` | 13 | Sekundärtext, Labels, Toolbar |
 | `text-base` | 14 | Fließtext, Zeilentitel |
 | `text-lg font-semibold` | 15 | Abschnittstitel; Zutaten und Schritte im Detail |

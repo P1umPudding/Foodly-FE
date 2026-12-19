@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TagIcon, TagText } from './TagText'
-import { resetTagIconCache } from '../api/assets'
+import { iconUrl, resetTagIconCache } from '../api/assets'
 
 // The mode is read when the modules load, so pin REST before the imports run
 // (vi.hoisted), whatever the shell env or .env.local sets.
@@ -191,9 +191,19 @@ describe('TagIcon with symbol files (#768)', () => {
   })
 
   it('falls back for an unknown ref', () => {
-    render(<TagIcon tag={{ id: 'Vegan', svg: null, icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
+    const spy = vi.spyOn(globalThis, 'fetch')
+    expect(iconUrl('emoji:1f331')).toBeNull()
+    expect(iconUrl('fluent:1f331')).toBe('/tag-icons/fluent/1f331.svg')
+    // The backend's `icon` counts, not only the id.
+    render(<TagIcon tag={{ id: 'Vegan~x', svg: null, icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('Vegan')).toBeTruthy()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it("takes the symbol from the backend's `icon` field", () => {
+    render(<TagIcon tag={{ id: 'Vegan', svg: null, icon: 'fluent:1f331' }} alt="Vegan" />)
+    expect(screen.getByRole('img', { name: 'Vegan' }).getAttribute('src')).toBe('/tag-icons/fluent/1f331.svg')
   })
 
   it('falls back when the emoji file fails to load', () => {

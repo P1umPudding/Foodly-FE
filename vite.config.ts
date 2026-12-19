@@ -62,7 +62,9 @@ function swPrecachePlugin(): Plugin {
       hash.update(html.source)
       // tagIconsPlugin wrote the manifest in buildStart; its set hash versions the worker's icon cache (#768).
       const iconSet = JSON.parse(readFileSync(join(publicDir, 'tag-icons', 'manifest.json'), 'utf8')).set
-      if (typeof iconSet !== 'string' || !iconSet) throw new Error('sw precache: no set hash in tag-icons/manifest.json')
+      if (typeof iconSet !== 'string' || !iconSet)
+        throw new Error('sw precache: no set hash in tag-icons/manifest.json')
+      hash.update(iconSet) // a new icon set is a new worker version, with its own shell cache and toast
       const worker = join(options.dir, 'sw.js')
       const buildId = hash.digest('hex').slice(0, 12)
       writeFileSync(worker, injectPrecache(readFileSync(worker, 'utf8'), buildId, precache, iconSet))

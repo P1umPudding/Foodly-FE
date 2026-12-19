@@ -63,7 +63,8 @@ export function TagSymbol({
         aria-hidden={alt ? undefined : true}
         className={cn(className, kindClassName?.line)}
       >
-        <use ref={watchUse} href={`${src}#i`} />
+        {/* A new element per tag: React 18 can't remove the old listener from a reused one. */}
+        <use key={`${id}\u0000${svg}`} ref={watchUse} href={`${src}#i`} />
       </svg>
     )
   return (
