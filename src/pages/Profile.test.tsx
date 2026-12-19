@@ -149,6 +149,10 @@ describe('Profile', () => {
     const privacy = screen.getByRole('link', { name: 'Datenschutz' })
     expect(privacy.getAttribute('href')).toBe('/datenschutz')
     expect(screen.getByRole('link', { name: 'Abkürzungen & Mengen' }).nextElementSibling).toBe(privacy)
+    // #775, right under „Datenschutz“.
+    const licenses = screen.getByRole('link', { name: 'Über / Lizenzen' })
+    expect(licenses.getAttribute('href')).toBe('/lizenzen')
+    expect(privacy.nextElementSibling).toBe(licenses)
     expect(screen.queryByRole('link', { name: 'Verwaltung' })).toBeNull()
   })
 

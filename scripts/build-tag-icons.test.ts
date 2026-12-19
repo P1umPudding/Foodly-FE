@@ -30,6 +30,7 @@ const sources = {
   cldrDe: join(FIX, 'cldr-de.json'),
   unicodeLicense: join(FIX, 'UNICODE-LICENSE'),
   categories: join(__dirname, 'tag-icon-categories.json'),
+  licenses: join(__dirname, '../src/content/licenses.json'),
   versions: [] as string[],
 }
 

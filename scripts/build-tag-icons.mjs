@@ -36,6 +36,7 @@ export function defaultSources(root = ROOT) {
     cldrDe: join(root, 'assets/unicode/cldr-de.json'),
     unicodeLicense: join(root, 'assets/unicode/LICENSE'),
     categories: join(root, 'scripts/tag-icon-categories.json'),
+    licenses: join(root, 'src/content/licenses.json'),
     versions: ['lucide-static', '@tabler/icons', 'svgo'].map((p) => join(modules, p, 'package.json')),
   }
 }
@@ -318,27 +319,11 @@ export function buildTagIcons({
   writeFileSync(join(outDir, searchFile), searchJson)
   const searchGzip = gzipSync(searchJson).length
 
-  const licenses = [
-    { name: 'Lucide', license: 'ISC', url: 'https://lucide.dev', text: readFileSync(sources.lucideLicense, 'utf8') },
-    {
-      name: 'Tabler Icons',
-      license: 'MIT',
-      url: 'https://tabler.io/icons',
-      text: readFileSync(sources.tablerLicense, 'utf8'),
-    },
-    {
-      name: 'Fluent Emoji',
-      license: 'MIT',
-      url: 'https://github.com/microsoft/fluentui-emoji',
-      text: readFileSync(sources.fluentLicense, 'utf8'),
-    },
-    {
-      name: 'Unicode Emoji / CLDR',
-      license: 'Unicode License v3',
-      url: 'https://www.unicode.org/license.txt',
-      text: readFileSync(sources.unicodeLicense, 'utf8'),
-    },
-  ]
+  // Name, licence and link are shared with the page „Über / Lizenzen“ (src/content/licenses.json, #775).
+  const licenses = readJson(sources.licenses).map(({ id, ...meta }) => ({
+    ...meta,
+    text: readFileSync(sources[`${id}License`], 'utf8'),
+  }))
   writeFileSync(join(outDir, 'licenses.json'), JSON.stringify(licenses))
 
   checkBudgets({ iconBytes, searchGzip, categoryGzip }, budgets)
