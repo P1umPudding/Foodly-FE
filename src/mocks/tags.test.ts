@@ -34,6 +34,8 @@ describe('mock free tags (#567)', () => {
     expect(created.tags).toEqual(['Meal prep'])
     expect((await listTags()).find((t) => t.id === 'Meal prep')).toEqual({
       id: 'Meal prep',
+      name: 'Meal prep',
+      icon: null,
       svg: null,
       recipeCount: 1,
       ownCount: 1,
@@ -110,9 +112,9 @@ describe('mock tag search and global counts (#694, #714)', () => {
     expect(
       (await searchTags('veg'))
         .map((t) => t.id)
-        .slice(0, 2)
+        .slice(0, 3)
         .sort(),
-    ).toEqual(['Vegan', 'Vegetarisch'])
+    ).toEqual(['Vegan', 'Vegan~fluent:1f331', 'Vegetarisch'])
     // Schnell starts with „sch“, Italienisch only contains it.
     const sch = (await searchTags('sch')).map((t) => t.id)
     expect(sch.indexOf('Schnell')).toBeLessThan(sch.indexOf('Italienisch'))
@@ -131,6 +133,16 @@ describe('mock tag variants (#765)', () => {
     expect(vegan).toEqual(['Vegan', 'Vegan~fluent:1f331', 'Vegan~lucide:leaf'])
     expect(await searchTags('fluent')).toEqual([])
     expect(await searchTags('1f331')).toEqual([])
+  })
+
+  it('brings name, icon and the count of each variant (#771)', async () => {
+    const veg = await searchTags('veg')
+    expect(veg.find((t) => t.id === 'Vegan')).toMatchObject({ name: 'Vegan', icon: null, recipeCount: 12 })
+    expect(veg.find((t) => t.id === 'Vegan~fluent:1f331')).toMatchObject({
+      name: 'Vegan',
+      icon: 'fluent:1f331',
+      recipeCount: 42,
+    })
   })
 
   it('keeps a variant on save, matched case-insensitively, and creates a new one with its ref', async () => {

@@ -92,10 +92,10 @@ describe('TagPicker', () => {
 
     fireEvent.focus(input())
 
-    // Order as before (usage), the number at the end of the row.
+    // Order as before (usage), the number right after the name (#771).
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Vegan3, in 3 Rezepten',
-      'Vegetarisch1, in 1 Rezept',
+      'Vegan · 3, in 3 Rezepten',
+      'Vegetarisch · 1, in 1 Rezept',
       'Scharf',
       'Grillen',
     ])
@@ -418,5 +418,37 @@ describe('TagPicker with tag variants (#766)', () => {
         `„${q === 'fluent' ? 'Fluent' : q}“ hinzufügen`,
       ])
     }
+  })
+})
+
+describe('TagPicker: each variant its own row (#771)', () => {
+  it('shows symbol, name and number of each variant, searched on the name only', () => {
+    catalog.list = [
+      { id: 'Vegan~fluent:1f331', svg: null, recipeCount: 42 },
+      { id: 'Vegan', svg: null, recipeCount: 12 },
+    ]
+    render(
+      <TooltipProvider>
+        <Stateful />
+      </TooltipProvider>,
+    )
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'veg' } })
+
+    const rows = screen.getAllByRole('option')
+    expect(rows.map((o) => o.textContent)).toEqual([
+      'Vegan · 42, in 42 Rezepten',
+      'Vegan · 12, in 12 Rezepten',
+      '„Veg“ hinzufügen',
+    ])
+    // The 🌱 variant shows its emoji at 16 px, the one without a symbol the stand-in.
+    const emoji = rows[0].querySelector('img')
+    expect(emoji?.getAttribute('src')).toMatch(/tag-icons\/fluent\/1f331\.svg$/)
+    expect(emoji?.getAttribute('class')).toContain('h-4')
+    expect(rows[1].querySelector('svg.lucide-hash')?.getAttribute('class')).toContain('size-4')
+    expect(rows[0].querySelector('.tabular-nums')?.textContent).toBe(' · 42')
+
+    fireEvent.change(input(), { target: { value: 'fluent' } })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„Fluent“ hinzufügen'])
   })
 })
