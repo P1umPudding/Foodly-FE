@@ -300,7 +300,7 @@ nothing is fine.
 
 ## Linting
 
-ESLint 9 (`eslint.config.js`) checks promise and hook bugs and the conventions
+ESLint 10 (`eslint.config.js`) checks promise and hook bugs and the conventions
 that tooling can see (which rule enforces what: `docs/architecture.md` §6). All
 rules are `error`. Existing violations are counted in `eslint-suppressions.json`
 (bulk suppressions) — **never add to it** (`--suppress-all` / `--suppress-rule`

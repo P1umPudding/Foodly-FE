@@ -210,8 +210,8 @@ Altlasten in `eslint-suppressions.json`):
 
 | Regel | setzt durch |
 |---|---|
-| `react/forbid-elements` (`button`, `input`, `select`, `textarea`, `dialog`) | Controls nur aus `@postxl/ui-components` |
-| `react/forbid-dom-props` (`style`, `title`) | Tailwind statt Inline-Style; postxl `Tooltip` statt `title=""` (der `--cat-*`-Helper wird gespreizt und fällt nicht darunter) |
+| `no-restricted-syntax` gegen `button`, `input`, `select`, `textarea`, `dialog` (JSX und `createElement`) | Controls nur aus `@postxl/ui-components` |
+| `no-restricted-syntax` gegen `style`/`title` an DOM-Elementen | Tailwind statt Inline-Style; postxl `Tooltip` statt `title=""` (der `--cat-*`-Helper wird gespreizt und fällt nicht darunter) |
 | `no-restricted-syntax` gegen `as Error` | Fehlertexte nicht per Cast lesen |
 | `no-restricted-syntax` gegen Effekt-Callbacks ohne Block-Body (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, auch als `React.*`) | Ein Effekt gibt React nur bewusst eine Cleanup-Funktion zurück (#211) |
 | `no-restricted-syntax` gegen `BrowserRouter`/`MemoryRouter` ohne `useTransitions={false}` | Navigationen laufen wie in React Router 6 ohne `startTransition` (`useTransitions={false}`, App und Tests gleich, #297) |
@@ -221,6 +221,10 @@ Altlasten in `eslint-suppressions.json`):
 | `import-x/no-restricted-paths` | `src/lib`, `src/api`, `src/list`, `src/import`, `src/nutrition` importieren nichts aus `src/components`; Geteiltes gehört nach `src/lib` (Tests ausgenommen) |
 | `no-restricted-imports` (`@capacitor/*`, `@capacitor-community/*`) | Native APIs nur in `src/native/` (ADR [0005](decisions/0005-native-shell.md)); gilt für statische Importe, `import()` bleibt Konvention |
 | `no-restricted-imports` (`Tooltip`, `TooltipTrigger`, `TooltipContent` aus `@postxl/ui-components`) | Tooltips nur über `src/components/Tooltip.tsx`, der auf Touch keinen Tooltip öffnet (#519); ausgenommen der Wrapper selbst |
+
+Die beiden UI-Regeln ersetzen seit #750 `react/forbid-elements` und `react/forbid-dom-props` (eslint-plugin-react kann
+kein ESLint 10) mit gleicher Reichweite und gleichen Meldungen; eine Ausnahme heißt deshalb
+`eslint-disable-next-line no-restricted-syntax -- <Grund>` und schaltet auf der Zeile auch die übrigen Selektoren ab.
 
 Tests (`*.test.ts(x)`, `src/test/`) dürfen rohe Elemente und `style` nutzen.
 Begründete Einzelausnahme: `eslint-disable-next-line <regel> -- <grund>`.

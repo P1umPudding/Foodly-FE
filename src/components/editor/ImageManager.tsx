@@ -214,7 +214,7 @@ export function ImageManager({
 
   return (
     <div ref={block} tabIndex={-1} className="group/images flex flex-col outline-none">
-      {/* eslint-disable-next-line react/forbid-elements -- native file picker, @postxl/ui-components has no file input */}
+      {/* eslint-disable-next-line no-restricted-syntax -- native file picker, @postxl/ui-components has no file input */}
       <input
         ref={inputRef}
         id="image-upload"
@@ -370,7 +370,7 @@ function DragCard({
     <div className="relative size-full">
       <div
         data-drag-card
-        // eslint-disable-next-line react/forbid-dom-props -- the size of the slot under the finger, measured while dragging
+        // eslint-disable-next-line no-restricted-syntax -- the size of the slot under the finger, measured while dragging
         style={
           start && size
             ? {
@@ -447,7 +447,7 @@ function SortableImage({
       ref={setNodeRef}
       // Transform, not Translate: after a drop a tile that changed zones slides from its old slot's size into the new
       // one (scaled from its top-left corner); while dragging only thumbnails move, unscaled (`rowSortingStrategy`).
-      // eslint-disable-next-line react/forbid-dom-props -- dnd-kit moves the tiles by a per-frame transform
+      // eslint-disable-next-line no-restricted-syntax -- dnd-kit moves the tiles by a per-frame transform
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-image-tile
       className={cn('relative origin-top-left overflow-hidden', index === 0 ? HERO : THUMB, isDragging && 'bg-muted')}
