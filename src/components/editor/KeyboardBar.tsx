@@ -1,6 +1,8 @@
 // The bar over the on-screen keyboard (#642): on touch, „Tag einfügen“ lives here instead of in every text field. It
 // shows while a field that takes tags is focused and the keyboard is open, and stays while its own panel is open (that
 // takes the focus from the field). Built for more actions later (`actions`); today it has this one.
+// Since #760 no full-width bar: the actions float at the right over the keyboard and leave the content beside them
+// visible; later actions go first in `actions` (left of „Tag“), so the tab order follows the screen.
 // Position: `--vv-inset` lifts it over a keyboard that overlays the page (browsers); where the page shrinks for the
 // keyboard instead (e.g. an Android WebView with adjustResize) the inset stays 0 and `bottom-0` already sits on it.
 import { useRef, useState, type ReactNode } from 'react'
@@ -32,12 +34,19 @@ export function KeyboardBar() {
             setOpen(next)
           }}
           trigger={
-            <TriggerButton variant="secondary" size="sm" aria-label="Tag einfügen" className="h-8 gap-1.5 rounded-md">
+            // 40 px: a tap target on touch (docs/design.md §7). Floating, so an opaque surface (outline is see-through
+            // in dark mode) and shadow-md (shadow-sm is deliberately empty).
+            <TriggerButton
+              variant="outline"
+              size="sm"
+              aria-label="Tag einfügen"
+              className="h-10 gap-1.5 rounded-md bg-background shadow-md dark:bg-background"
+            >
               <TagGlyph aria-hidden className="size-4" />
               Tag
             </TriggerButton>
           }
-          popover={{ align: 'start', className: 'w-72 p-0', 'aria-label': 'Tag einfügen' }}
+          popover={{ align: 'end', className: 'w-72 p-0', 'aria-label': 'Tag einfügen' }}
           sheet={TAG_INSERT_SHEET}
           // Back to the field (after an insert with the caret behind the token): the trigger may be gone with the bar.
           onCloseAutoFocus={(e) => {
@@ -68,7 +77,8 @@ export function KeyboardBar() {
       onMouseDown={(e) => {
         if (e.currentTarget.contains(e.target as Node)) e.preventDefault()
       }}
-      className="fixed inset-x-0 bottom-[var(--vv-inset,0px)] z-40 flex h-11 items-center gap-2 border-t bg-background px-2"
+      // 8 px above the keyboard, right-aligned. TagTextField keeps the field in use clear of it (scroll-mb 3.5rem).
+      className="fixed right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(var(--vv-inset,0px)+0.5rem)] z-40 flex items-center justify-end gap-2"
     >
       {actions.map((a) => (
         <div key={a.key}>{a.node}</div>

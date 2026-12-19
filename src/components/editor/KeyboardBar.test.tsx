@@ -256,4 +256,36 @@ describe('KeyboardBar', () => {
     fireEvent.click(within(panel).getByRole('option', { name: 'Vegan' }))
     expect(fieldText(field)).toBe('Mit {Vegan}Salat')
   })
+
+  it('floats at the right over the keyboard: no full-width bar, a 40 px button with border and shadow (#760)', () => {
+    const { field } = setup()
+    act(() => field.focus())
+    setKeyboard(300)
+    const toolbar = bar()!
+    for (const gone of ['inset-x-0', 'border-t', 'bg-background', 'h-11'])
+      expect(toolbar.className.split(/\s+/)).not.toContain(gone)
+    expect(toolbar.className).toContain('right-[calc(0.5rem+env(safe-area-inset-right))]')
+    expect(toolbar.className).toContain('bottom-[calc(var(--vv-inset,0px)+0.5rem)]')
+    expect(toolbar.className).toContain('justify-end')
+    const button = within(toolbar).getByRole('button', { name: 'Tag einfügen' })
+    expect(button.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['h-10', 'border', 'shadow-md', 'bg-background', 'dark:bg-background']),
+    )
+  })
+
+  it('keeps every field in use clear of the floating button, also one that does not grow (#760)', () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    const { field } = setup()
+    expect(field.className).not.toContain('scroll-mb')
+    act(() => field.focus())
+    expect(field.className).toContain('touch:scroll-mb-[calc(var(--vv-inset,0px)+3.5rem)]')
+    // The keyboard opening scrolls it into view, with the keyboard's height as margin.
+    setKeyboard(300)
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(field.parentElement!.style.getPropertyValue('--vv-inset')).toBe('300px')
+    act(() => field.blur())
+    expect(field.className).not.toContain('scroll-mb')
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
 })
