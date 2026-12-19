@@ -121,6 +121,22 @@ describe('TimerProvider storage', () => {
     expect(Object.keys(localStorage)).toEqual([LEGACY_KEY])
   })
 
+  it('keeps a paused timer paused with its full time across a reload (#753)', () => {
+    const first = render(
+      <TimerProvider userId={1}>
+        <TimerList />
+      </TimerProvider>,
+    )
+    act(() => api.add({ label: 'Ei', durationMs: 10 * MIN, paused: true }))
+    first.unmount()
+    render(
+      <TimerProvider userId={1}>
+        <TimerList />
+      </TimerProvider>,
+    )
+    expect(timerItems()[0].textContent).toBe(`Ei paused ${10 * MIN}`)
+  })
+
   it('restores a running timer with the time left until endAt', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(1_000_000)
@@ -312,6 +328,34 @@ describe('TimerProvider in the background (native app)', () => {
     })
     expect(startAlarm).toHaveBeenCalledTimes(1)
     expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates a paused timer at its full duration that never rings until started (#753)', () => {
+    renderTimers()
+    act(() => api.add({ label: 'Ei', durationMs: 10_000, paused: true }))
+    expect(timerItems()[0].textContent).toBe('Ei paused 10000')
+    expect(api.timers[0].endAt).toBeNull()
+    expect(api.nextRemainingMs).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(20_000)
+    })
+    expect(timerItems()[0].textContent).toBe('Ei paused 10000')
+    expect(startAlarm).not.toHaveBeenCalled()
+    // Audio and notifications are unlocked by the creating gesture already.
+    expect(ensureNotificationPermission).toHaveBeenCalledTimes(1)
+
+    act(() => api.resume(api.timers[0].id))
+    expect(timerItems()[0].textContent).toBe('Ei running 10000')
+    act(() => {
+      vi.advanceTimersByTime(10_500)
+    })
+    expect(startAlarm).toHaveBeenCalledTimes(1)
+  })
+
+  it('still starts a timer right away without the option', () => {
+    renderTimers()
+    act(() => api.add({ label: 'Ei', durationMs: 10_000 }))
+    expect(timerItems()[0].textContent).toContain('Ei running')
   })
 
   it('asks for notification permission whenever a timer starts', () => {

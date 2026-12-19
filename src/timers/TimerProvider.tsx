@@ -24,7 +24,8 @@ type TimerApi = {
   timers: Timer[]
   alarmingIds: Set<TimerId>
   nextRemainingMs: number | null
-  add: (input: { label: string; durationMs: number }) => void
+  // paused: created at its full duration, runs on „Start“ (resume) — the recipe's time chips (#753).
+  add: (input: { label: string; durationMs: number; paused?: boolean }) => void
   pause: (id: TimerId) => void
   resume: (id: TimerId) => void
   restart: (id: TimerId) => void
@@ -240,15 +241,21 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
     persistTimers(userId, timersRef.current)
   }, [persistSig, userId])
 
-  const add = useCallback(({ label, durationMs }: { label: string; durationMs: number }) => {
-    unlockAudio()
-    const now = Date.now()
-    setTimers((prev) => [
-      ...prev,
-      { id: newId(), label, durationMs, remainingMs: durationMs, endAt: now + durationMs, status: 'running' },
-    ])
-    ensureNotificationPermission()
-  }, [])
+  // Audio and notifications are unlocked here in either case: this is the user's gesture.
+  const add = useCallback(
+    ({ label, durationMs, paused = false }: { label: string; durationMs: number; paused?: boolean }) => {
+      unlockAudio()
+      const now = Date.now()
+      setTimers((prev) => [
+        ...prev,
+        paused
+          ? { id: newId(), label, durationMs, remainingMs: durationMs, endAt: null, status: 'paused' }
+          : { id: newId(), label, durationMs, remainingMs: durationMs, endAt: now + durationMs, status: 'running' },
+      ])
+      ensureNotificationPermission()
+    },
+    [],
+  )
 
   const pause = useCallback((id: TimerId) => {
     const now = Date.now()

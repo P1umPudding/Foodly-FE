@@ -89,7 +89,11 @@ export function TimerRow({ timer }: { timer: Timer }) {
             <Square className="size-4" />
           </IconAction>
         ) : paused ? (
-          <IconAction label="Fortsetzen" onClick={() => resume(timer.id)}>
+          // Never started (a recipe's time chip, #753) or back at full time after a reload: „Start“.
+          <IconAction
+            label={timer.remainingMs === timer.durationMs ? 'Start' : 'Fortsetzen'}
+            onClick={() => resume(timer.id)}
+          >
             <Play className="size-4" />
           </IconAction>
         ) : timer.status === 'running' ? (
