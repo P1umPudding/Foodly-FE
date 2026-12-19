@@ -84,7 +84,7 @@ const ready = () => screen.findByText('Zwiebeln hacken')
 const column = () => screen.getByRole('complementary', { name: 'Zutaten' })
 const need = () => screen.queryByRole('list', { name: 'Dafür' })
 const location = () => screen.getByTestId('location')
-const next = () => screen.getByRole('button', { name: /Weiter/ })
+const next = () => screen.getByRole('button', { name: 'Weiter' })
 const subtitle = () => screen.getByText(/Schritt \d+ von \d+$/).textContent
 
 afterEach(() => {

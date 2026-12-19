@@ -185,6 +185,24 @@
   }
 }
 
+/* Cook mode (#780): the new step slides in from the side it came from (motion-safe only). */
+@theme {
+  --animate-step-from-right: step-from-right 180ms ease-out;
+  --animate-step-from-left: step-from-left 180ms ease-out;
+  @keyframes step-from-right {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+  @keyframes step-from-left {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+  }
+}
+
 /* Tab bar (#629): the active tab's pill grows from the middle when it appears; it leaves without animation. */
 @theme {
   --animate-tab-pill: tab-pill 200ms cubic-bezier(0.2, 0, 0, 1);
