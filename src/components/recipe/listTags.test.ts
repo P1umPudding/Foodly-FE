@@ -34,3 +34,14 @@ describe('pickListTags', () => {
     expect(pickListTags(['unbekannt'], byId)).toEqual({ icons: [], text: 'unbekannt', more: 0 })
   })
 })
+
+describe('pickListTags with tag variants (#765)', () => {
+  it('counts a variant with a symbol ref as a symbol, also without a catalog entry', () => {
+    expect(pickListTags(['x', 'Vegan~fluent:1f331'], byId)).toEqual({
+      icons: ['Vegan~fluent:1f331'],
+      text: null,
+      more: 1,
+    })
+    expect(pickListTags(['A~b', 'x'], {})).toEqual({ icons: [], text: 'A~b', more: 1 })
+  })
+})

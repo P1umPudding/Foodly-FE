@@ -124,3 +124,27 @@ describe('mock tag search and global counts (#694, #714)', () => {
     expect((error as ApiError).status).toBe(422)
   })
 })
+
+describe('mock tag variants (#765)', () => {
+  it('searches on the name only and finds every variant of it', async () => {
+    const vegan = (await searchTags('vegan')).map((t) => t.id)
+    expect(vegan).toEqual(expect.arrayContaining(['Vegan', 'Vegan~fluent:1f331']))
+    expect(await searchTags('fluent')).toEqual([])
+    expect(await searchTags('1f331')).toEqual([])
+  })
+
+  it('keeps a variant on save, matched case-insensitively, and creates a new one with its ref', async () => {
+    const created = (await mockRequest('recipes.create', {
+      input: input(['vegan~FLUENT:1f331', 'vegan~fluent:1f331', '#salat~lucide:salad']),
+    })) as Recipe
+    // `FLUENT` is no valid ref: a name „veganFLUENT:1f331“ (the `~` goes).
+    expect(created.tags).toEqual(['Veganfluent:1f331', 'Vegan~fluent:1f331', 'Salat~lucide:salad'])
+  })
+
+  it('creates no `svg:` variant (422)', async () => {
+    const error = await mockRequest('recipes.create', { input: input([`Neu~svg:${'ab'.repeat(32)}`]) }).catch(
+      (e: unknown) => e,
+    )
+    expect((error as ApiError).status).toBe(422)
+  })
+})

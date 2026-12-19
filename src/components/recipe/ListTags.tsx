@@ -6,7 +6,8 @@ import { cn } from '@postxl/ui-components'
 import { useTags } from '../../catalog/CatalogProvider'
 import type { TagId } from '../../api/protocol'
 import { ListTagChip, MoreTags, TextChip } from './ListTagChip'
-import { pickListTags } from './listTags'
+import { listTag, pickListTags } from './listTags'
+import { tagName } from '../../api/tags'
 
 const FADE = '[mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]'
 
@@ -68,7 +69,7 @@ export function ListTagGroup({
       {icons.map((t) => (
         <ListTagChip key={t} id={t} tag={byId[t]} />
       ))}
-      {text !== null && <ShrinkingText name={text} />}
+      {text !== null && <ShrinkingText name={tagName(listTag(text, byId))} />}
       {more > 0 && <MoreTags count={more} />}
     </span>
   )

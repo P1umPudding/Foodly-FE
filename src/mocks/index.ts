@@ -29,7 +29,7 @@ import type {
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
 import { assertRating, roleOf, sharedWithGroup } from '../api/views'
-import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength } from '../api/tags'
+import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, parseTagId, tagKey, tagLength } from '../api/tags'
 import { MY_NOTE_MAX } from '../api/myNotes'
 import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
@@ -225,6 +225,9 @@ function storeTags(entries: TagId[]): TagId[] {
     const tag = findTag(mockData.tags, entry) ?? findTag(created, name)
     if (!tag && tagLength(name) > TAG_MAX_LENGTH)
       throw new ApiError(`tag must be at most ${TAG_MAX_LENGTH} characters`, 422, 'UNPROCESSABLE', true)
+    // The operator's icons from before (#695) exist, but no variant of them can be created.
+    if (!tag && parseTagId(name).icon?.startsWith('svg:'))
+      throw new ApiError('tag icon must be lucide, tabler or fluent', 422, 'UNPROCESSABLE', true)
     const id = tag?.id ?? canonicalTagName(name)
     if (!tag) created.push({ id, svg: null })
     if (!out.includes(id)) out.push(id)
@@ -264,17 +267,18 @@ function listTags(sort: 'name' | 'usage'): Tag[] {
   )
 }
 
-// GET /tags?q=&limit= (#694): all tags of all users, visible or not, that are curated or in use. Names starting with
-// `q` first, then those containing it; within each by `recipeCount` desc, then the name. `limit` 1–50, otherwise 422.
+// GET /tags?q=&limit= (#694): all tags of all users, visible or not, that are curated or in use, matched on the name
+// only, never on a variant's symbol ref (#765), so every variant of a name comes. Names starting with `q` first, then those containing it; within each by `recipeCount` desc, then the name. `limit` 1–50, otherwise 422.
 function searchTags(q: string, limit = 10): Tag[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > 50)
     throw new ApiError('limit must be between 1 and 50', 422, 'UNPROCESSABLE', true)
   const key = tagKey(q)
   if (key === '') return listTags('name')
-  const rank = (tag: Tag) => (tagKey(tag.id).startsWith(key) ? 0 : 1)
+  const nameKey = (tag: Tag) => tagKey(parseTagId(tag.id).name)
+  const rank = (tag: Tag) => (nameKey(tag).startsWith(key) ? 0 : 1)
   return mockData.tags
     .map(withCounts)
-    .filter((tag) => (tag.svg !== null || (tag.recipeCount ?? 0) > 0) && tagKey(tag.id).includes(key))
+    .filter((tag) => (tag.svg !== null || (tag.recipeCount ?? 0) > 0) && nameKey(tag).includes(key))
     .sort(
       (a, b) =>
         rank(a) - rank(b) || (b.recipeCount ?? 0) - (a.recipeCount ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),

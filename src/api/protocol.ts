@@ -148,8 +148,11 @@ export type IngredientRef = {
 
 export type TagId = string
 export type Tag = {
-  id: TagId // gleichzeitig der name
-  svg: Hash | null
+  id: TagId // `Name` or `Name~ref` (#695); the name and symbol are parseTagId(id) when the fields below are missing
+  // Since Backend #763: the name and the symbol ref (`fluent:1f331`, `lucide:leaf`, `svg:<hash>`) split out.
+  name?: string
+  icon?: string | null
+  svg: Hash | null // the operator's icon (`/tags/:id/icon`), for `svg:` variants
   // Since backend v0.3.0 (#567): the recipes the user can see with this tag, and their own among them. Missing on tags
   // created locally (#568) and in offline caches from before.
   recipeCount?: number
