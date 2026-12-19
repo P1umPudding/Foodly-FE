@@ -54,20 +54,25 @@ export function tagOptions(
 
 // A typed name as a tag for a text token: the existing one (case-insensitively, its spelling wins), locally or among
 // the server's hits, or a new one in its canonical spelling (#714); both join the catalog. `created`: new to the
-// catalog. null: nothing to take (empty, too long, or no valid token).
+// catalog. `tag`: the catalog's entry, for its icon. null: nothing to take (empty, too long, or no valid token).
 export function takeTagName(
   list: Tag[],
   raw: string,
   add: (tag: TagId | Tag) => Tag,
   found: Tag[] = [],
-): { id: TagId; created: boolean } | null {
+): { id: TagId; created: boolean; tag: Tag } | null {
   const name = normalizeTagName(raw)
   if (name === '') return null
   const existing = findTag(list, name)
-  if (existing) return tokenizable(existing.id) ? { id: existing.id, created: false } : null
+  if (existing) return tokenizable(existing.id) ? { id: existing.id, created: false, tag: existing } : null
   const remote = findTag(found, name)
-  if (remote) return tokenizable(remote.id) ? { id: add(remote).id, created: true } : null
+  if (remote) {
+    if (!tokenizable(remote.id)) return null
+    const tag = add(remote)
+    return { id: tag.id, created: true, tag }
+  }
   const canonical = canonicalTagName(name)
   if (tagLength(canonical) > TAG_MAX_LENGTH || !tokenizable(canonical)) return null
-  return { id: add(canonical).id, created: true }
+  const tag = add(canonical)
+  return { id: tag.id, created: true, tag }
 }
