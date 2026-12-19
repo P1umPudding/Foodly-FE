@@ -139,6 +139,28 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(value('Titel')).toBe('')
   })
 
+  it('keeps the source field at a fixed, capped size so a long paste can’t widen the dialog (#785)', () => {
+    for (const width of [1200, 360]) {
+      setViewport(width)
+      const { unmount } = view()
+      openImport()
+      switchTo('Quelltext einfügen')
+      pasteSource('{"@context":"https://schema.org","recipeIngredient":"' + 'x'.repeat(6000) + '"}')
+      const field = screen.getByLabelText('Seitenquelltext einfügen')
+      const classes = field.className.split(/\s+/)
+      // postxl sizes it to its content; that class must be gone, not just outvoted.
+      expect(classes).not.toContain('field-sizing-content')
+      expect(classes).toEqual(
+        expect.arrayContaining(['field-sizing-fixed', 'max-h-[40vh]', 'min-w-0', 'overflow-y-auto', 'wrap-break-word']),
+      )
+      expect(field.closest('form')?.className.split(/\s+/)).toContain('min-w-0')
+      // Still the 6 rows; the buttons stay in the form.
+      expect(field.getAttribute('rows')).toBe('6')
+      expect(importButton().closest('form')).toBe(field.closest('form'))
+      unmount()
+    }
+  })
+
   it('points to the photo import when a pasted source has no recipe either', () => {
     view()
 

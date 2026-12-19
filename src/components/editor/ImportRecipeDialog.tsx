@@ -33,6 +33,8 @@ import { isNative } from '../../native/platform'
 import { openExternal } from '../../native/openExternal'
 import { errorMessage } from '../../lib/errorMessage'
 
+const SOURCE_FIELD = 'field-sizing-fixed max-h-[40vh] min-w-0 resize-y overflow-y-auto wrap-break-word'
+
 // Only loaded when someone scans: the scanner and its decoder stay out of the editor's chunk.
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
 const CAMERA_FAILED = 'Die Kamera ließ sich nicht öffnen.'
@@ -355,6 +357,10 @@ export function ImportRecipeDialog({
           <Textarea
             id="import-source"
             rows={6}
+            // postxl's Textarea grows with its content (`field-sizing-content`): a pasted page source pushed the
+            // dialog wide and tall (#785). Fixed size instead: 6 rows, at most 40 % of the screen, scrolls inside,
+            // long tokens (JSON, URLs) break.
+            className={SOURCE_FIELD}
             maxLength={MAX_SOURCE_LENGTH}
             placeholder={'<html> … <script type="application/ld+json"> … </html>'}
             aria-describedby={hint ? hintId : undefined}
@@ -408,7 +414,7 @@ export function ImportRecipeDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
         <DialogContent showCloseButton={false} onOpenAutoFocus={onOpenAutoFocus} onInteractOutside={onInteractOutside}>
-          <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+          <form onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
               <DialogDescription>{HINT}</DialogDescription>
@@ -432,7 +438,7 @@ export function ImportRecipeDialog({
         onOpenAutoFocus={onOpenAutoFocus}
         onInteractOutside={onInteractOutside}
       >
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-4">
           {/* Visible copy of the sheet's sr-only description, hidden from screen readers so it isn't read twice. */}
           <p aria-hidden className="text-sm text-muted-foreground">
             {HINT}
