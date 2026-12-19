@@ -3,7 +3,16 @@
 // Popover at the trigger on desktop, sheet on the phone. A tap picks and closes; there is no save button. Above the
 // grid: the search over all sections (flat hits, no bar), the style chips „Linie“/„Emoji“, „Kein Symbol“ and, on the
 // phone, a line with the name of the symbol last focused or touched (#770).
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactElement,
+} from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button, Input, cn } from '@postxl/ui-components'
 import {
@@ -82,6 +91,17 @@ const SEARCH: IconCategory = { id: '', label: 'Suche', count: 0, index: '' }
 const ONLINE_ONLY = 'Symbole gibt es nur online.'
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
+// Back online, what failed offline loads again (the rows read isOffline when they are built).
+function subscribeOnline(notify: () => void) {
+  window.addEventListener('online', notify)
+  window.addEventListener('offline', notify)
+  return () => {
+    window.removeEventListener('online', notify)
+    window.removeEventListener('offline', notify)
+  }
+}
+const useOnline = () => useSyncExternalStore(subscribeOnline, () => !isOffline())
+
 type Row =
   | { kind: 'head'; category: IconCategory }
   | { kind: 'sub'; category: IconCategory; label: string }
@@ -154,6 +174,12 @@ function buildRows(
     }
   }
   return rows
+}
+
+const searchStatus = (rows: Row[]) => {
+  const note = rows.find((r) => r.kind === 'note')
+  if (note?.kind === 'note') return note.text
+  return `${rows.reduce((n, r) => n + (r.kind === 'icons' ? r.entries.length : 0), 0)} Symbole`
 }
 
 type SearchState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; index: IconSearchEntry[] }
@@ -236,6 +262,14 @@ function IconPickerBody({
     }
   }, [attempt])
 
+  // Back online after a failed load: try again (only on that change, a failure online keeps its retry button).
+  const online = useOnline()
+  const wasOnline = useRef(online)
+  useEffect(() => {
+    if (online && !wasOnline.current && failed) setAttempt((n) => n + 1)
+    wasOnline.current = online
+  }, [online, failed])
+
   // The last style on can't be switched off: an empty grid would hide every symbol.
   const toggle = (style: IconStyle) =>
     setStyles((prev) => {
@@ -247,43 +281,53 @@ function IconPickerBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-col gap-2 px-2 pt-2">
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Symbol suchen"
-          aria-label="Symbol suchen"
-          // Desktop only: on the phone the keyboard would cover half the sheet before anything is chosen.
-          autoFocus={variant === 'popover'}
-        />
-        <div className="flex items-center gap-1.5">
-          {STYLES.map(([style, label]) => (
+      {/* Search and chips only once there is something to search and filter. */}
+      {categories && (
+        <div className="flex shrink-0 flex-col gap-2 px-2 pt-2">
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Symbol suchen"
+            aria-label="Symbol suchen"
+            // Desktop only: on the phone the keyboard would cover half the sheet before anything is chosen.
+            autoFocus={variant === 'popover'}
+          />
+          <div role="group" aria-label="Stil" className="flex items-center gap-1.5">
+            {STYLES.map(([style, label]) => (
+              <Button
+                key={style}
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-pressed={styles.has(style)}
+                onClick={() => toggle(style)}
+                // As the duration presets: the fill alone is no 3:1 state cue, so a pressed chip also gets a stronger
+                // border and weight.
+                className={cn(
+                  'touch:h-10',
+                  styles.has(style) &&
+                    'border-foreground/40 bg-sidebar-accent font-semibold hover:bg-sidebar-accent dark:border-foreground/40 dark:bg-sidebar-accent dark:hover:bg-sidebar-accent',
+                )}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {current && (
             <Button
-              key={style}
               type="button"
+              variant="ghost"
               size="sm"
-              variant={styles.has(style) ? 'secondary' : 'outline'}
-              aria-pressed={styles.has(style)}
-              onClick={() => toggle(style)}
+              className="justify-start text-muted-foreground touch:h-10"
+              onClick={() => onPick(null)}
             >
-              {label}
+              <Ban aria-hidden />
+              Kein Symbol
             </Button>
-          ))}
+          )}
         </div>
-        {current && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="justify-start text-muted-foreground"
-            onClick={() => onPick(null)}
-          >
-            <Ban aria-hidden />
-            Kein Symbol
-          </Button>
-        )}
-      </div>
+      )}
       {failed ? (
         <div className="p-3">
           {isOffline() ? (
@@ -301,7 +345,7 @@ function IconPickerBody({
           onPick={onPick}
           query={query}
           styles={styles}
-          onShow={setShown}
+          onShow={variant === 'sheet' ? setShown : undefined}
           nameLine={variant === 'sheet' ? shown : null}
         />
       )}
@@ -336,7 +380,8 @@ function IconGrid({
   onPick: (ref: string) => void
   query: string
   styles: Set<IconStyle>
-  onShow: (name: string) => void
+  // The phone's name line; on the desktop there is none to fill.
+  onShow?: (name: string) => void
   // The phone's name line under the bar (null: none, on the desktop).
   nameLine: string | null
 }) {
@@ -398,9 +443,28 @@ function IconGrid({
     if (searching && !search) loadSearch()
   }, [searching, search, loadSearch])
 
+  // Back online: failed sections and a failed search are forgotten, so they load again when wanted.
+  const online = useOnline()
+  useEffect(() => {
+    if (!online) return
+    setSearch((prev) => (prev?.status === 'error' ? null : prev))
+    setSections((prev) => {
+      const failed = [...prev].filter(([, section]) => section.status === 'error').map(([id]) => id)
+      if (failed.length === 0) return prev
+      const next = new Map(prev)
+      for (const id of failed) {
+        next.delete(id)
+        requested.current.delete(id)
+      }
+      return next
+    })
+  }, [online])
+
   const rows = useMemo(
     () => (searching ? searchRows(query, search, columns, styles) : buildRows(categories, sections, columns, styles)),
-    [searching, query, search, categories, sections, columns, styles],
+    // `online`: offline, the rows say „nur online“ instead of offering a retry (errorRow reads it).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [searching, query, search, categories, sections, columns, styles, online],
   )
   // Keys by kind: a row that turns from placeholder into error (same count) must be measured anew.
   const getItemKey = useCallback((i: number) => `${rows[i].kind}:${rows[i].category.id}:${i}`, [rows])
@@ -563,27 +627,29 @@ function IconGrid({
           aria-label="Kategorien"
           className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5"
         >
-          {categories.map((category) => {
-            const Icon = CATEGORY_ICON[category.id] ?? Shapes
-            const on = category.id === active.id
-            return (
-              <Button
-                key={category.id}
-                type="button"
-                variant="ghost"
-                size="iconSm"
-                aria-label={category.label}
-                aria-current={on || undefined}
-                onClick={() => jump(category.id)}
-                className={cn(
-                  'size-8 shrink-0 text-muted-foreground touch:size-10',
-                  on && 'bg-sidebar-accent text-foreground',
-                )}
-              >
-                <Icon aria-hidden className="size-4" />
-              </Button>
-            )
-          })}
+          {categories
+            .filter((category) => headIndex(category.id) >= 0)
+            .map((category) => {
+              const Icon = CATEGORY_ICON[category.id] ?? Shapes
+              const on = category.id === active.id
+              return (
+                <Button
+                  key={category.id}
+                  type="button"
+                  variant="ghost"
+                  size="iconSm"
+                  aria-label={category.label}
+                  aria-current={on || undefined}
+                  onClick={() => jump(category.id)}
+                  className={cn(
+                    'size-8 shrink-0 text-muted-foreground touch:size-10',
+                    on && 'bg-sidebar-accent text-foreground',
+                  )}
+                >
+                  <Icon aria-hidden className="size-4" />
+                </Button>
+              )
+            })}
         </div>
       )}
       {nameLine !== null && (
@@ -595,6 +661,10 @@ function IconGrid({
           {nameLine}
         </p>
       )}
+      {/* Hits and the empty search are announced; the grid itself is not. */}
+      <p role="status" className="sr-only">
+        {searching && search?.status === 'ready' ? searchStatus(rows) : ''}
+      </p>
       <div className={cn('relative min-h-0 flex-1', searching && 'border-t')}>
         {!searching && (
           <div
@@ -608,7 +678,7 @@ function IconGrid({
         <div ref={scroller} className="h-full overflow-y-auto px-2" data-testid="icon-picker-scroll">
           <div
             role="group"
-            aria-label="Symbole"
+            aria-label={searching ? 'Suchergebnisse' : 'Symbole'}
             onKeyDown={onKeyDown}
             className="relative w-full"
             // eslint-disable-next-line react/forbid-dom-props -- the virtual grid's full height (CLAUDE.md)
@@ -630,9 +700,9 @@ function IconGrid({
                     onPick={onPick}
                     onFocusCell={(entry) => {
                       setFocused(entry.ref)
-                      onShow(entryName(entry))
+                      onShow?.(entryName(entry))
                     }}
-                    onShow={(entry) => onShow(entryName(entry))}
+                    onShow={(entry) => onShow?.(entryName(entry))}
                     onRetry={(id) => (id === SEARCH.id ? loadSearch() : load(id))}
                   />
                 </div>
@@ -678,7 +748,7 @@ function GridRow({
         </div>
       )
     case 'note':
-      return <p className="flex h-10 items-center px-1 text-sm text-muted-foreground">{row.text}</p>
+      return <p className="h-10 truncate px-1 text-sm leading-10 text-muted-foreground">{row.text}</p>
     case 'error':
       // As tall as ROW_SIZE.error, whatever the title wraps to: the virtual grid places the next row by that.
       return (

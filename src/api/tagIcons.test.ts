@@ -72,9 +72,12 @@ describe('icon search (#770)', () => {
   ]
 
   it('finds German and English, every word, part of a word too, the names starting with the query first', () => {
-    expect(matchIcons(INDEX, 'apfel').map((e) => e.ref)).toEqual(['fluent:1f967', 'fluent:1f34e'])
+    // „Apfel“ as a word of the name before a name starting with it.
+    expect(matchIcons(INDEX, 'apfel').map((e) => e.ref)).toEqual(['fluent:1f34e', 'fluent:1f967'])
+    expect(matchIcons(INDEX, 'kuchen').map((e) => e.ref)).toEqual(['fluent:1f967'])
     expect(matchIcons(INDEX, 'Apple').map((e) => e.ref)).toEqual(['lucide:apple', 'fluent:1f34e'])
     expect(matchIcons(INDEX, 'roter  apfel').map((e) => e.ref)).toEqual(['fluent:1f34e'])
+    expect(matchIcons(INDEX, 'roter apfel')).toEqual(matchIcons(INDEX, ' Roter   Apfel '))
     expect(matchIcons(INDEX, '  ')).toEqual([])
     expect(matchIcons(INDEX, 'xyz')).toEqual([])
   })
@@ -84,5 +87,13 @@ describe('icon search (#770)', () => {
     expect(await loadIconSearch()).toEqual(INDEX)
     expect(await loadIconSearch()).toEqual(INDEX)
     expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets a failed index, so a retry fetches again', async () => {
+    serve({ 'manifest.json': MANIFEST })
+    await expect(loadIconSearch()).rejects.toThrow(/404/)
+    vi.restoreAllMocks()
+    serve({ 'manifest.json': MANIFEST, 'search.cc.json': INDEX })
+    expect(await loadIconSearch()).toEqual(INDEX)
   })
 })

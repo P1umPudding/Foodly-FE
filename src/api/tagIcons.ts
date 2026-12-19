@@ -60,18 +60,28 @@ export function loadIconSearch(): Promise<IconSearchEntry[]> {
   return search
 }
 
-// Every word of the query in the keywords (in any order, also as part of a word: „apfel“ finds „Apfelkuchen“); hits
-// whose name starts with the query first, then in index order.
+// Every word of the query in the keywords (en + de, the names included; also as part of a word: „apfel“ finds
+// „Apfelkuchen“). Ranked by the name: the query as the whole name, as one of its words, at its start, at the start of
+// one of its words; then a keyword starting with it; then the rest. Ties keep the index order.
 export function matchIcons(index: IconSearchEntry[], query: string): IconSearchEntry[] {
-  const q = query.trim().toLowerCase()
-  const words = q.split(/\s+/).filter(Boolean)
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
-  const hits = index.filter((e) => words.every((w) => e.k.includes(w) || e.l.toLowerCase().includes(w)))
-  const leading = (e: IconSearchEntry) => (e.l.toLowerCase().startsWith(q) ? 0 : 1)
-  return hits
-    .map((e, i) => ({ e, i }))
-    .sort((a, b) => leading(a.e) - leading(b.e) || a.i - b.i)
-    .map(({ e }) => e)
+  const q = words.join(' ')
+  const rank = (e: IconSearchEntry) => {
+    const name = e.l.toLowerCase()
+    if (name === q) return 0
+    const parts = name.split(/[\s-]+/)
+    if (parts.includes(q)) return 1
+    if (name.startsWith(q)) return 2
+    if (parts.some((p) => p.startsWith(q))) return 3
+    if (e.k.split(' ').some((k) => k.startsWith(words[0]))) return 4
+    return 5
+  }
+  const hits: { e: IconSearchEntry; r: number; i: number }[] = []
+  index.forEach((e, i) => {
+    if (words.every((w) => e.k.includes(w))) hits.push({ e, r: rank(e), i })
+  })
+  return hits.sort((a, b) => a.r - b.r || a.i - b.i).map((h) => h.e)
 }
 
 // Tests only: the module keeps its loads for the session.

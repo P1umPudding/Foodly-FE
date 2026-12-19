@@ -276,7 +276,7 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
   const search = (text: string) =>
     fireEvent.change(screen.getByRole('searchbox', { name: 'Symbol suchen' }), { target: { value: text } })
   const hits = () =>
-    [...screen.getByRole('group', { name: 'Symbole' }).querySelectorAll('[data-ref]')].map((el) =>
+    [...screen.getByRole('group', { name: 'Suchergebnisse' }).querySelectorAll('[data-ref]')].map((el) =>
       el.getAttribute('data-ref'),
     )
 
@@ -295,18 +295,36 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
     expect(await screen.findByRole('group', { name: 'Kategorien' })).toBeTruthy()
   })
 
-  it('says so when nothing matches', async () => {
+  it('says so when nothing matches, and announces it', async () => {
     open()
     await cell('Roter Apfel')
     search('xyz')
-    expect(await screen.findByText('Kein Symbol für „xyz“.')).toBeTruthy()
+    const grid = await screen.findByRole('group', { name: 'Suchergebnisse' })
+    expect(await within(grid).findByText('Kein Symbol für „xyz“.')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Kein Symbol für „xyz“.')
+    search('apfel')
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('1 Symbole'))
+  })
+
+  it('drops a loaded section without symbols in the chosen style, its pill too', async () => {
+    loaders.loadIconCategory.mockImplementation((id) =>
+      Promise.resolve(id === 'essen-trinken' ? FOOD.slice(0, 4) : entries(id, 3)),
+    )
+    open()
+    await cell('Roter Apfel')
+    fireEvent.click(screen.getByRole('button', { name: 'Emoji' })) // only „Linie“ left: the food section has none
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Essen & Trinken' })).toBeNull())
+    expect(
+      within(screen.getByRole('group', { name: 'Kategorien' })).queryByRole('button', { name: 'Essen & Trinken' }),
+    ).toBeNull()
   })
 
   it('filters by style; the last style on stays on (AC 2)', async () => {
     open()
     await cell('Roter Apfel')
-    const line = screen.getByRole('button', { name: 'Linie' })
-    const emoji = screen.getByRole('button', { name: 'Emoji' })
+    const styles = screen.getByRole('group', { name: 'Stil' })
+    const line = within(styles).getByRole('button', { name: 'Linie' })
+    const emoji = within(styles).getByRole('button', { name: 'Emoji' })
     expect(line.getAttribute('aria-pressed')).toBe('true')
     expect(emoji.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(emoji)
@@ -360,12 +378,16 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
       expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
     })
 
-    it('and when the search index is', async () => {
-      loaders.loadIconSearch.mockRejectedValue(new TypeError('offline'))
+    it('and when the search index is; back online, it loads', async () => {
+      loaders.loadIconSearch.mockRejectedValueOnce(new TypeError('offline'))
       open()
       await cell('Roter Apfel')
       search('apfel')
       expect(await screen.findByText('Symbole gibt es nur online.')).toBeTruthy()
+      online.mockReturnValue(true)
+      act(() => void window.dispatchEvent(new Event('online')))
+      await waitFor(() => expect(hits()).toEqual(['fluent:1f34e']))
+      expect(loaders.loadIconSearch).toHaveBeenCalledTimes(2)
     })
   })
 
