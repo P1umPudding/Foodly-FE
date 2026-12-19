@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../../api'
 import type { Group, MealPlanEntry, Recipe } from '../../api/protocol'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
-import { NOT_VISIBLE_TO_GROUP, PlanEntryDialog, type PlanEntryPreset } from './PlanEntryDialog'
+import { NOT_VISIBLE, NOT_VISIBLE_TO_GROUP, PlanEntryDialog, type PlanEntryPreset } from './PlanEntryDialog'
 
 const network = vi.hoisted(() => ({ offline: false }))
 vi.mock('../../hooks/useOffline', () => ({ useOffline: () => network.offline }))
@@ -147,6 +147,16 @@ describe('PlanEntryDialog', () => {
     // Back to „Ich“: the list is the user's own again.
     fireEvent.click(screen.getByRole('radio', { name: 'Ich' }))
     await waitFor(() => expect(search).toHaveBeenLastCalledWith({ sort: { field: 'name', order: 'asc' } }, 1))
+  })
+
+  it('says so when the user can no longer see the recipe (422 in the personal plan)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes], cursor: null })
+    vi.spyOn(foodly.mealPlan, 'create').mockRejectedValue(new ApiError('not visible', 422, 'RECIPE_NOT_VISIBLE', true))
+    const { onSaved } = renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Pfannkuchen' }))
+    fireEvent.click(submit())
+    expect((await screen.findByRole('alert')).textContent).toBe(NOT_VISIBLE)
+    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('clears an error on a change and starts the recipe over when a group is chosen', async () => {

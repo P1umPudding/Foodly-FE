@@ -315,8 +315,10 @@ function myGroup(id: GroupId): Group {
 // Rule 4: the caller must see the recipe; in a group plan every person of the group must.
 function unplanableRecipe(recipeId: RecipeId, groupId: GroupId | null): ApiError | null {
   const recipe = mockData.recipes.find((r) => r.id === recipeId && roleOf(r, CURRENT_USER_ID) !== 'other')
-  if (!recipe) return new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
-  if (groupId !== null && !sharedWithGroup(recipe, myGroup(groupId)))
+  // Like the backend, an unknown recipe gets the same 422, so ids are not confirmed.
+  if (groupId === null)
+    return recipe ? null : new ApiError('you cannot see this recipe', 422, 'RECIPE_NOT_VISIBLE', true)
+  if (!recipe || !sharedWithGroup(recipe, myGroup(groupId)))
     return new ApiError('not everyone in the group can see this recipe', 422, 'RECIPE_NOT_VISIBLE_TO_GROUP', true)
   return null
 }

@@ -293,7 +293,8 @@ export type RecognizedRecipe = { name: string; ingredients: string[]; steps: str
 export type Meal = 'breakfast' | 'lunch' | 'dinner'
 export type MealPlanEntryId = number
 // `date` is the user's local calendar day, `YYYY-MM-DD`. `groupId` null = the personal plan. Exactly one of `recipe`
-// and `text` is set. `recipe.name` null: the caller can no longer see the recipe („Kein Zugriff“).
+// and `text` is set. `recipe.name` null: the caller can no longer see the recipe („Kein Zugriff“). `servings` only on
+// recipe entries, 0.01–9999.99 with two decimals. `createdBy` null: that user was deleted.
 export type MealPlanEntry = {
   id: MealPlanEntryId
   groupId: GroupId | null
@@ -302,12 +303,13 @@ export type MealPlanEntry = {
   position: number
   servings: number | null
   text: string | null
-  createdBy: UserId
+  createdBy: UserId | null
   recipe: { id: RecipeId; name: string | null; mainImage: ImageRef | null } | null
 }
 // Both days inclusive, at most 62 days (422 beyond).
 export type MealPlanRange = { from: string; to: string }
-// POST /meal-plan/entries: a recipe or a free text (1–120 characters). Without `groupId` the entry is personal.
+// POST /meal-plan/entries: a recipe or a free text (1–120 characters). Without `groupId` the entry is personal. A recipe
+// the plan may not hold answers 422 RECIPE_NOT_VISIBLE (personal) or RECIPE_NOT_VISIBLE_TO_GROUP.
 export type MealPlanEntryInput = {
   groupId?: GroupId
   date: string

@@ -93,9 +93,8 @@ There's no server code and no secrets in the repo.
     searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
-  - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663): its REST calls (`mealPlanRest`) and the plan rules
-    (order, positions, moving, copying) the mock and the REST stub share; `mealPlanStub.ts` is the stub until
-    Backend #658 (ADR 0003, `'mealPlan'`). Plan dates are local calendar days (`src/planner/dates.ts`, never
+  - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
+    (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
   - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602; the ingredient analysis
     `ingredientTexts`/`ingredientUsage`, #705, Backend #703) and `isAdminOnly` (403 `ADMIN_ONLY`); `me.isAdmin` comes

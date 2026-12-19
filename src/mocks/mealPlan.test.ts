@@ -73,6 +73,34 @@ describe('mock meal plan writes', () => {
     ).rejects.toMatchObject({ status: 404 })
   })
 
+  it('answers like the backend for a recipe the caller can’t see and for servings', async () => {
+    await expect(
+      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', recipeId: 999 } }),
+    ).rejects.toMatchObject({ status: 422, code: 'RECIPE_NOT_VISIBLE' })
+    await expect(
+      mockRequest('mealPlan.create', { input: { groupId: 1, date: day(2), meal: 'lunch', recipeId: 999 } }),
+    ).rejects.toMatchObject({ status: 422, code: 'RECIPE_NOT_VISIBLE_TO_GROUP' })
+    await expect(
+      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', text: 'Reste', servings: 2 } }),
+    ).rejects.toMatchObject({ status: 422 })
+    await expect(
+      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 10000 } }),
+    ).rejects.toMatchObject({ status: 422 })
+    const rounded = (await mockRequest('mealPlan.create', {
+      input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 2.345 },
+    })) as MealPlanEntry
+    expect(rounded.servings).toBe(2.35)
+    const text = (await mockRequest('mealPlan.create', {
+      input: { date: day(2), meal: 'lunch', text: 'Reste' },
+    })) as MealPlanEntry
+    await expect(mockRequest('mealPlan.update', { id: text.id, patch: { servings: 2 } })).rejects.toMatchObject({
+      status: 422,
+    })
+    await expect(mockRequest('mealPlan.update', { id: text.id, patch: { servings: null } })).resolves.toMatchObject({
+      servings: null,
+    })
+  })
+
   it('moves an entry to the end of the target meal and edits it', async () => {
     const [target] = (await list(1, 1)).filter((e) => e.meal === 'lunch' && e.groupId === null)
     const source = (await list(2, 2)).find((e) => e.text === 'Essen gehen') as MealPlanEntry
