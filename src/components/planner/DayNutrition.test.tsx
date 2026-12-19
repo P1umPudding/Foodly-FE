@@ -146,6 +146,15 @@ describe('DayNutrition', () => {
     expect(getRecipe).not.toHaveBeenCalled()
   })
 
+  it('loads once a recipe is planned on a day that had none', async () => {
+    const getRecipe = stubRecipes()
+    const { rerender } = render(<DayNutrition entries={[entry({ text: 'Reste' })]} />)
+    expect(getRecipe).not.toHaveBeenCalled()
+    rerender(<DayNutrition entries={[entry({ text: 'Reste' }), planned(1, 'Linsensuppe', 2)]} />)
+    expect(await screen.findByText('Nährwerte: ca. 500 kcal pro Person · 1.000 kcal gesamt')).toBeTruthy()
+    expect(getRecipe).toHaveBeenCalledTimes(1)
+  })
+
   it('holds its place while the recipes load', () => {
     vi.spyOn(foodly, 'getRecipe').mockReturnValue(new Promise(() => {}))
     render(<DayNutrition entries={[planned(1, 'Linsensuppe', 2)]} />)

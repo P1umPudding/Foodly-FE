@@ -70,7 +70,8 @@ export function DayMeals({
           </div>
         )
       })}
-      <DayNutrition entries={day.meals.flatMap((m) => m.entries)} />
+      {/* Keyed by day: the month list reuses this component for the selected day, whose row starts closed and unseen. */}
+      <DayNutrition key={day.iso} entries={day.meals.flatMap((m) => m.entries)} />
     </div>
   )
 }

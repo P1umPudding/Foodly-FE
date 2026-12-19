@@ -1,7 +1,7 @@
 // „Nährwerte: ca. 1.850 kcal pro Person · 6.400 kcal gesamt“ under a planner day's meals (#777), folded open into the
 // recipe page's table with the columns „pro Person“ and „gesamt“. The recipes load once the day is on screen (or when
 // it is opened); until then the row holds its place with a placeholder of the same height.
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button, Collapse, CollapseContent, CollapseTrigger } from '@postxl/ui-components'
 import type { MealPlanEntry } from '../../api/protocol'
@@ -12,24 +12,24 @@ import { NutrientTable } from '../recipe/NutrientTable'
 
 const ROW = 'flex min-h-8 items-center gap-1.5 text-xs'
 
-function useOnScreen<T extends Element>(): [RefObject<T>, boolean] {
-  const ref = useRef<T>(null)
+// A callback ref: the row may render nothing at first (no recipes yet) and get its element later.
+function useOnScreen(): [(el: Element | null) => void, boolean] {
+  const [el, setEl] = useState<Element | null>(null)
   const [seen, setSeen] = useState(false)
   useEffect(() => {
-    const el = ref.current
     if (!el || seen) return
     const io = new IntersectionObserver((records) => {
       if (records.some((r) => r.isIntersecting)) setSeen(true)
     })
     io.observe(el)
     return () => io.disconnect()
-  }, [seen])
-  return [ref, seen]
+  }, [el, seen])
+  return [setEl, seen]
 }
 
 function summary(sum: DaySum): string {
   const kcal = sum.keys.includes('kcal')
-  if (!kcal) return 'Nährwerte'
+  if (!kcal) return 'Nährwerte (ca.)'
   const parts = [
     ...(sum.perPerson ? [`${formatKcal(sum.perPerson.kcal ?? 0)} pro Person`] : []),
     `${formatKcal(sum.total.kcal ?? 0)} gesamt`,
@@ -39,7 +39,7 @@ function summary(sum: DaySum): string {
 
 export function DayNutrition({ entries }: { entries: MealPlanEntry[] }) {
   const ids = dayRecipeIds(entries)
-  const [ref, onScreen] = useOnScreen<HTMLDivElement>()
+  const [ref, onScreen] = useOnScreen()
   const [open, setOpen] = useState(false)
   const recipeOf = usePlanRecipes(ids, onScreen || open)
   const catalog = useIngredients()
