@@ -9,7 +9,7 @@ import { groupingCategories, inSelectedCategory } from '../list/filter'
 import { hasDisplayableImages } from '../list/rowData'
 import { buildSearchQuery } from '../list/query'
 import { matchesSearch } from '../list/search'
-import { byFrequency, recipeIngredientIds, recipeTagIds, usedIngredients } from '../list/counts'
+import { byFrequency, recipeIngredientIds, usedIngredients } from '../list/counts'
 import { canViewRecipe } from '../api/views'
 import { isFacetActive, isFilterActive } from '../list/state'
 import { loadCollapsed, saveCollapsed } from '../list/persistence'
@@ -85,9 +85,8 @@ export function RecipeList() {
       ? usedIngredientList
       : [...ingredientCatalog].sort((a, b) => a.name.localeCompare(b.name, 'de'))
   // Most used on the loaded recipes first (mockup). REST previews carry no sections, so there the ingredients keep
-  // the alphabetical fallback; tags come with every preview.
+  // the alphabetical fallback. Tags sort themselves by name in the filter (variants side by side, #774).
   const ingredientOptions = byFrequency(ingredientFallback, accessibleRecipes, recipeIngredientIds, (i) => i.id)
-  const tagOptions = byFrequency(tagList, accessibleRecipes, recipeTagIds, (t) => t.id)
 
   // The server (or the mock) applies tag/ingredient/duration/role/collab facets and
   // sorting. The client narrows the loaded set by category selection and free-text
@@ -247,7 +246,7 @@ export function RecipeList() {
             set={set}
             categories={categories}
             categoriesStatus={categoriesCatalog.status}
-            tags={tagOptions}
+            tags={tagList}
             tagsStatus={tags.status}
             onRetryTags={tags.retry}
             ingredients={ingredientOptions}
