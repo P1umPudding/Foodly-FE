@@ -702,8 +702,9 @@ type ChipActions = {
 }
 
 // The chip's face, rendered into the span renderValue made: the menu trigger itself, so the menu needs no anchor.
-// `{X}` of a tag with an icon shows icon and name („als Symbol“); `{!X}` and tags without an icon show the name
-// („als Wort“, as TagText); a tag the catalog doesn't know is outlined dashed.
+// `{X}` of a tag with an icon shows only the icon („als Symbol“, as TagText, #758), its name in the label and, on the
+// desktop, in a tooltip; while the icon loads or when it is broken, the name. `{!X}` and tags without an icon show the
+// name („als Wort“); a tag the catalog doesn't know is outlined dashed.
 function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: ChipActions; disabled: boolean }) {
   const { byId } = useTags()
   const token = chip.getAttribute(CHIP) ?? ''
@@ -726,23 +727,29 @@ function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: Ch
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <span
-          role="button"
-          tabIndex={disabled ? -1 : 0}
-          aria-label={label}
-          onKeyDown={onKeyDown}
-          className={cn(
-            'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
-            FOCUS_RING,
-            tag ? 'bg-muted' : 'border border-dashed border-border-strong',
-          )}
-        >
-          {asSymbol && <TagIcon tag={tag} alt="" size="sm" />}
-          {asSymbol && ' '}
-          {id}
-        </span>
-      </DropdownMenuTrigger>
+      {/* Kept closed for other chips (their name is visible) rather than left out, so the trigger keeps its place in
+          the tree. */}
+      <Tooltip open={asSymbol ? undefined : false}>
+        {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs (see RecipeDetail). */}
+        <DropdownMenuTrigger asChild disabled={disabled}>
+          <TooltipTrigger asChild>
+            <span
+              role="button"
+              tabIndex={disabled ? -1 : 0}
+              aria-label={label}
+              onKeyDown={onKeyDown}
+              className={cn(
+                'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
+                FOCUS_RING,
+                tag ? 'bg-muted' : 'border border-dashed border-border-strong',
+              )}
+            >
+              {asSymbol ? <TagIcon tag={tag} alt="" size="sm" fallback={id} /> : id}
+            </span>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        {asSymbol && <TooltipContent>{id}</TooltipContent>}
+      </Tooltip>
       <DropdownMenuContent align="start">
         {tag && (
           <>
