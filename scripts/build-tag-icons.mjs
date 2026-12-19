@@ -1,10 +1,10 @@
 // Tag icons (#767, spec docs/superpowers/specs/2026-12-18-tag-symbole-design.md, „Icon-Assets (FE)“): builds
 // public/tag-icons/ from Lucide and Tabler outline (npm) and the vendored Fluent Emoji Flat, plus content-hashed indexes
 // for the picker. Runs as a Vite plugin at buildStart (dev, build, --mode native), never under Vitest; a stamp of the
-// inputs' hash skips the work when nothing changed. Budgets abort the build (see BUDGETS).
+// inputs' hash (outside the output) skips the work when nothing changed and the output is complete. Budgets abort the build (see BUDGETS).
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { optimize } from 'svgo'
@@ -168,7 +168,7 @@ export function countFiles(dir) {
 // Hash of everything the output depends on: this script, the mapping, the package versions and every vendored file.
 export function inputHash(sources) {
   const hash = createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url)))
-  for (const [key, value] of Object.entries(sources).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [key, value] of Object.entries(sources).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     for (const path of Array.isArray(value) ? value : [value]) {
       hash.update(key)
       if (!existsSync(path)) continue
@@ -180,6 +180,24 @@ export function inputHash(sources) {
     }
   }
   return hash.digest('hex').slice(0, 16)
+}
+
+// The manifest and every file it points at exist (a folder deleted by hand or an aborted run means: rebuild).
+function outputComplete(outDir) {
+  const manifestFile = join(outDir, 'manifest.json')
+  if (!existsSync(manifestFile)) return false
+  try {
+    const manifest = readJson(manifestFile)
+    const indexes = [manifest.search, manifest.licenses, ...manifest.categories.map((c) => c.index)]
+    const icons = manifest.categories.reduce((sum, c) => sum + c.count, 0)
+    // One SVG per icon, each in exactly one category, plus the indexes and the manifest.
+    return (
+      indexes.every((file) => typeof file === 'string' && existsSync(join(outDir, file))) &&
+      countFiles(outDir) === icons + indexes.length + 1
+    )
+  } catch {
+    return false
+  }
 }
 
 const label = (name) => name.replace(/-/g, ' ')
@@ -198,16 +216,12 @@ export function buildTagIcons({
   sources = defaultSources(),
   outDir = join(ROOT, 'public/tag-icons'),
   budgets = BUDGETS,
+  // Outside `outDir`, so it isn't shipped (Pages, APK, live-update ZIP).
+  stampFile = join(ROOT, 'node_modules/.cache/foodly-tag-icons.stamp'),
   force = false,
 } = {}) {
-  const stampFile = join(outDir, '.stamp')
   const hash = inputHash(sources)
-  if (
-    !force &&
-    existsSync(stampFile) &&
-    readFileSync(stampFile, 'utf8') === hash &&
-    existsSync(join(outDir, 'manifest.json'))
-  )
+  if (!force && existsSync(stampFile) && readFileSync(stampFile, 'utf8') === hash && outputComplete(outDir))
     return { skipped: true, hash }
 
   const mapping = readJson(sources.categories)
@@ -232,7 +246,7 @@ export function buildTagIcons({
   }
 
   const tablerMeta = readJson(sources.tablerMeta)
-  for (const [name, meta] of Object.entries(tablerMeta).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, meta] of Object.entries(tablerMeta).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     // Brand icons are trademarks, not food symbols.
     if (meta.category === 'Brand' || !meta.styles?.outline) continue
     const file = join(sources.tablerIcons, `${name}.svg`)
@@ -248,7 +262,7 @@ export function buildTagIcons({
   }
 
   const fluentMeta = readJson(sources.fluentMeta)
-  for (const [slug, meta] of Object.entries(fluentMeta).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [slug, meta] of Object.entries(fluentMeta).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const file = join(sources.fluentIcons, `${slug}.svg`)
     if (!existsSync(file)) continue
     const unicode = emoji.get(slug)
@@ -330,6 +344,7 @@ export function buildTagIcons({
   checkBudgets({ iconBytes, searchGzip, categoryGzip }, budgets)
   const manifest = { set: hash, categories, search: searchFile, licenses: 'licenses.json' }
   writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest))
+  mkdirSync(dirname(stampFile), { recursive: true })
   writeFileSync(stampFile, hash)
   return { skipped: false, hash, icons: icons.length, files: countFiles(outDir), iconBytes, searchGzip, categoryGzip }
 }
@@ -341,7 +356,7 @@ export function tagIconsPlugin() {
   return {
     name: 'foodly-tag-icons',
     configResolved(config) {
-      outDir = config.build.outDir
+      outDir = resolve(config.root, config.build.outDir)
       command = config.command
     },
     buildStart() {

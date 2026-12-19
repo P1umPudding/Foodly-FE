@@ -36,7 +36,6 @@ describe('precacheList', () => {
     const publicFiles = [
       'icons/icon-192.png',
       'tag-icons/manifest.json',
-      'tag-icons/.stamp',
       'tag-icons/lucide/apple.svg',
       'tag-icons/fluent/1f34e.svg',
       'tag-icons/index/kochen.0123456789.json',

@@ -37,9 +37,13 @@ let outDir: string
 beforeEach(() => {
   outDir = mkdtempSync(join(tmpdir(), 'tag-icons-'))
 })
-afterEach(() => rmSync(outDir, { recursive: true, force: true }))
+afterEach(() => {
+  rmSync(outDir, { recursive: true, force: true })
+  rmSync(`${outDir}.stamp`, { force: true })
+})
 
-const build = (over: Partial<Parameters<typeof buildTagIcons>[0]> = {}) => buildTagIcons({ sources, outDir, ...over })
+const build = (over: Partial<Parameters<typeof buildTagIcons>[0]> = {}) =>
+  buildTagIcons({ sources, outDir, stampFile: `${outDir}.stamp`, ...over })
 const read = (file: string) => readFileSync(join(outDir, file), 'utf8')
 const manifest = () =>
   JSON.parse(read('manifest.json')) as {
@@ -145,9 +149,16 @@ describe('output', () => {
 
   it('skips a second run without changes, and rebuilds when an input changes', () => {
     expect(build().skipped).toBe(false)
-    const stamp = read('.stamp')
+    const stamp = readFileSync(`${outDir}.stamp`, 'utf8')
+    expect(existsSync(join(outDir, '.stamp'))).toBe(false)
     expect(build()).toMatchObject({ skipped: true, hash: stamp })
     expect(build({ force: true }).skipped).toBe(false)
+    // Output deleted by hand (one icon, or an index): the stamp alone doesn't skip.
+    rmSync(join(outDir, 'fluent/1f34e.svg'))
+    expect(build().skipped).toBe(false)
+    rmSync(join(outDir, JSON.parse(read('manifest.json')).categories[0].index))
+    expect(build().skipped).toBe(false)
+    expect(build().skipped).toBe(true)
     const changed = join(outDir, '..', `${outDir.split('/').pop()}-cldr.json`)
     writeFileSync(changed, JSON.stringify({ '🍎': { tts: 'Apfel', k: [] } }))
     try {

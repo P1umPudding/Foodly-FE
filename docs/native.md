@@ -282,7 +282,7 @@ Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
   ersetzt mit jedem Upload den ganzen Stand, also liegt nur das letzte Bundle online.
 - **Tag-Symbole (#767):** `dist/tag-icons/` (Lucide, Tabler, Fluent Emoji, rund 9 000 Dateien, siehe
   `scripts/build-tag-icons.mjs`) liegt in APK und Bundle-ZIP. Das ZIP wächst dadurch um rund 4,4 MB. Budget laut Spec:
-  höchstens +4 MB, deshalb gibt es ein Folge-Issue. Die 25-MiB-Prüfung von `build-apk.sh` bleibt weit darunter.
+  höchstens +4 MB, deshalb gibt es das Folge-Issue #793. Die 25-MiB-Prüfung von `build-apk.sh` bleibt weit darunter.
 - **Nur Release-Builds:** `build-apk.sh` setzt `VITE_BUNDLE_VERSION` (die Version des Bundles, das gerade läuft). Ein
   Build von Hand (`npm run cap:sync`, Android Studio) hat sie nicht und wird nie durch ein Bundle vom Server ersetzt.
 - **Beim Start**, im Hintergrund nach dem ersten Rendern: `version.json` lesen (nur HTTPS, `bundleUrl` ebenso). Ist

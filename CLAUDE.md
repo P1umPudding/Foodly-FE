@@ -149,7 +149,7 @@ There's no server code and no secrets in the repo.
   never `/api` or images; a new version waits for the „Neue Version verfügbar“ toast (`UpdateToast`) or the next
   start (`docs/native.md`, Web-App installieren; `docs/decisions/0008-pwa-app-shell-cache.md`).
 - `scripts/build-tag-icons.mjs` — tag icons (#767): a Vite plugin (dev, build, native; never under Vitest, skipped by a
-  stamp when its inputs are unchanged) builds `public/tag-icons/` (gitignored) from `lucide-static`, `@tabler/icons`
+  stamp in `node_modules/.cache` when its inputs are unchanged and the output is complete) builds `public/tag-icons/` (gitignored) from `lucide-static`, `@tabler/icons`
   (outline, no Brand) and the vendored `assets/fluent-emoji/`, `assets/lucide/`, `assets/unicode/`, with content-hashed
   indexes (`manifest.json`). Budgets abort the build: > 15 000 files in `dist`, > 12 MB under `tag-icons/`, search index
   > 400 KB gzip, a category index > 200 KB gzip (`docs/architecture.md`, „Tag-Symbole“). The service worker never
