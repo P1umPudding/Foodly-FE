@@ -20,13 +20,14 @@ const TEXTS: Record<string, string> = { lucide, tabler, fluent, unicode }
 
 // Without the indentation all lines share (Fluent's file is indented by four spaces) and the blank lines around it.
 export function flushLeft(text: string): string {
-  const lines = text.replace(/\r\n/g, '\n').trim().split('\n')
-  const indents = lines.filter((line) => line.trim()).map((line) => /^ */.exec(line)?.[0].length ?? 0)
-  // trim() took the first line's indentation already; the rest decides.
-  const indent = Math.min(...indents.slice(1), Infinity)
-  return indent === Infinity || indent === 0
-    ? lines.join('\n')
-    : lines.map((line, i) => (i === 0 ? line : line.slice(indent))).join('\n')
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')
+  const indent = Math.min(...lines.filter((line) => line.trim()).map((line) => /^ */.exec(line)![0].length))
+  if (!Number.isFinite(indent)) return ''
+  return lines
+    .map((line) => line.slice(indent).trimEnd())
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '')
 }
 
 export const licenses: License[] = meta.map((entry) => ({ ...entry, text: flushLeft(TEXTS[entry.id] ?? '') }))
+// An entry without a text import above shows an empty text: Licenses.test checks every one has some.

@@ -10,6 +10,7 @@ vi.mock('../native/platform', async (actual) => ({
 }))
 vi.mock('../native/openExternal', () => ({ openExternal: m.openExternal }))
 
+import { flushLeft, licenses } from '../content/licenses'
 import { Licenses } from './Licenses'
 
 afterEach(() => {
@@ -39,7 +40,7 @@ describe('Licenses (#775)', () => {
     ])
     within(entry('Lucide')).getByText('Lizenz: ISC, Teile MIT (Feather)')
     within(entry('Unicode Emoji / CLDR')).getByText('Lizenz: Unicode License v3')
-    const link = within(entry('Tabler Icons')).getByRole('link', { name: /^tabler\.io\s*\(neuer Tab\)$/ })
+    const link = within(entry('Tabler Icons')).getByRole('link', { name: /^tabler\.io\/icons\s*\(neuer Tab\)$/ })
     expect(link.getAttribute('href')).toBe('https://tabler.io/icons')
     expect(link.getAttribute('target')).toBe('_blank')
   })
@@ -70,5 +71,20 @@ describe('Licenses (#775)', () => {
     renderPage()
     fireEvent.click(within(entry('Fluent Emoji')).getByRole('link'))
     expect(m.openExternal).toHaveBeenCalledWith('https://github.com/microsoft/fluentui-emoji')
+  })
+
+  it('has a text for every entry of licenses.json', () => {
+    expect(licenses).toHaveLength(4)
+    for (const entry of licenses) expect(entry.text.length, entry.id).toBeGreaterThan(200)
+  })
+})
+
+describe('flushLeft', () => {
+  it('drops the shared indentation, CR line ends and the blank lines around', () => {
+    expect(flushLeft('\r\n    MIT License\r\n\r\n      indented\r\n    Copyright\r\n\r\n')).toBe(
+      'MIT License\n\n  indented\nCopyright',
+    )
+    expect(flushLeft('Title\n\ttab')).toBe('Title\n    tab')
+    expect(flushLeft('  \n ')).toBe('')
   })
 })

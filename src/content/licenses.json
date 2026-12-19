@@ -11,6 +11,6 @@
     "id": "unicode",
     "name": "Unicode Emoji / CLDR",
     "license": "Unicode License v3",
-    "url": "https://www.unicode.org/license.txt"
+    "url": "https://cldr.unicode.org"
   }
 ]

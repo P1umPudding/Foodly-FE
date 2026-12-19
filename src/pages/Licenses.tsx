@@ -13,7 +13,8 @@ import { openExternal } from '../native/openExternal'
 
 const TEXT_LINK = 'font-medium text-foreground underline underline-offset-4'
 
-const host = (url: string) => new URL(url).host
+// The address without the scheme: „github.com“ alone would not say which project.
+const linkText = (url: string) => url.replace(/^https:\/\//, '').replace(/\/$/, '')
 
 function LicenseEntry({ entry }: { entry: License }) {
   const [open, setOpen] = useState(false)
@@ -40,7 +41,7 @@ function LicenseEntry({ entry }: { entry: License }) {
           }
           className={TEXT_LINK}
         >
-          {host(entry.url)}
+          {linkText(entry.url)}
           <span className="sr-only"> (neuer Tab)</span>
         </a>
       </p>
