@@ -34,10 +34,10 @@ describe('TagFilter', () => {
   it('moves a selected tag to the top', () => {
     const set = vi.fn()
     render(<Stateful set={set} />)
-    expect(checkboxLabels()[0]).toBe('schnell')
+    expect(checkboxLabels()[0]).toBe('günstig')
     fireEvent.click(screen.getByRole('checkbox', { name: 'vegan' }))
     expect(set).toHaveBeenCalledWith({ tags: ['vegan'] })
-    expect(checkboxLabels()).toEqual(['vegan', 'schnell', 'günstig', 'vegetarisch', 'scharf'])
+    expect(checkboxLabels()).toEqual(['vegan', 'günstig', 'scharf', 'schnell', 'vegetarisch'])
     expect(screen.getByRole('checkbox', { name: 'vegan' })).toHaveProperty('checked', true)
   })
 
@@ -61,10 +61,10 @@ describe('TagFilter, order and hint', () => {
     expect(screen.getByText('Mehrere = Rezept hat alle.')).toBeTruthy()
   })
 
-  it('keeps the unselected order from when it opened (toggling refetches the frequencies)', () => {
+  it('keeps the unselected order from when it opened (toggling refetches the list)', () => {
     const { rerender } = render(<TagFilter tags={tags} selected={[]} set={() => {}} />)
     rerender(<TagFilter tags={[...tags].reverse()} selected={['vegan']} set={() => {}} />)
-    expect(checkboxLabels()).toEqual(['vegan', 'schnell', 'günstig', 'vegetarisch', 'scharf'])
+    expect(checkboxLabels()).toEqual(['vegan', 'günstig', 'scharf', 'schnell', 'vegetarisch'])
   })
 
   it('shows at most 40 tags without a search', () => {
@@ -82,7 +82,7 @@ describe('TagFilter, icons', () => {
     ] as Tag[]
     render(<TagFilter tags={withIcon} selected={[]} set={() => {}} />)
 
-    expect(checkboxLabels()).toEqual(['vegan', 'scharf'])
+    expect(checkboxLabels()).toEqual(['scharf', 'vegan'])
     const icon = (name: string) =>
       Array.from(screen.getByRole<HTMLInputElement>('checkbox', { name }).labels ?? [])
         .map((label) => label.querySelector('img'))
@@ -98,7 +98,7 @@ describe('TagFilter with tag variants (#766)', () => {
     render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331', svg: null }, ...tags]} selected={[]} set={set} />)
     const search = screen.getByPlaceholderText('Tag suchen')
     fireEvent.change(search, { target: { value: 'veg' } })
-    expect(checkboxLabels()).toEqual(['Vegan', 'vegan', 'vegetarisch'])
+    expect(checkboxLabels()).toEqual(['vegan', 'Vegan', 'vegetarisch'])
     fireEvent.click(screen.getByRole('checkbox', { name: 'Vegan' }))
     expect(set).toHaveBeenCalledWith({ tags: ['Vegan~fluent:1f331'] })
   })
@@ -109,5 +109,33 @@ describe('TagFilter with tag variants (#766)', () => {
       fireEvent.change(screen.getByPlaceholderText('Tag suchen'), { target: { value: q } })
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
     }
+  })
+})
+
+describe('TagFilter lists every variant on its own (#774)', () => {
+  const variants: Tag[] = [
+    { id: 'Vegan~lucide:leaf', svg: null },
+    { id: 'Scharf', svg: null },
+    { id: 'Vegan~fluent:1f331', svg: null },
+    { id: 'Vegan', svg: 'vegan' },
+    { id: 'Apfel', svg: null },
+  ]
+  it('sorts by name, the variant without a symbol first, then by ref, each labelled with the name', () => {
+    render(<TagFilter tags={variants} selected={[]} set={() => {}} />)
+    expect(checkboxLabels()).toEqual(['Apfel', 'Scharf', 'Vegan', 'Vegan', 'Vegan'])
+  })
+
+  it('selects exactly the one variant', () => {
+    const set = vi.fn()
+    render(<TagFilter tags={variants} selected={[]} set={set} />)
+    const [plain, fluent, lucide] = screen.getAllByRole('checkbox', { name: 'Vegan' })
+    fireEvent.click(plain)
+    fireEvent.click(fluent)
+    fireEvent.click(lucide)
+    expect(set.mock.calls.map(([patch]) => patch.tags)).toEqual([
+      ['Vegan'],
+      ['Vegan~fluent:1f331'],
+      ['Vegan~lucide:leaf'],
+    ])
   })
 })

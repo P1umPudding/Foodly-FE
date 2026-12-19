@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { normalizeText } from '../../../list/search'
 import type { ListState } from '../../../list/state'
 import type { Tag } from '../../../api/protocol'
-import { hasTagSymbol, tagName } from '../../../api/tags'
+import { hasTagSymbol, tagIconRef, tagName } from '../../../api/tags'
 import { SearchInput } from '../SearchInput'
 import { TagIcon } from '../../TagText'
 import { FilterCheckRow, FilterHint, NoMatches } from './FilterCheckRow'
@@ -11,8 +11,14 @@ import { toggle } from './toggle'
 
 const MAX_TAGS = 40
 
-// Multi-select (AND). No match counts: the list is filtered server-side and loads page by page. `tags` come most
-// used first.
+// Multi-select (AND). No match counts: the list is filtered server-side and loads page by page. Every variant of a tag
+// is its own option, with its symbol and name, and filters exactly its id (#774, spec Flow D). Sorted by name, so
+// variants of one name stand together: the one without a symbol first, then by ref.
+const byNameThenVariant = (a: Tag, b: Tag) =>
+  tagName(a).localeCompare(tagName(b), 'de') ||
+  (tagIconRef(a) ?? '').localeCompare(tagIconRef(b) ?? '') ||
+  a.id.localeCompare(b.id)
+
 export function TagFilter({
   tags,
   selected,
@@ -24,7 +30,7 @@ export function TagFilter({
 }) {
   const [query, setQuery] = useState('')
   const q = normalizeText(query.trim())
-  const ordered = useOrderAtOpen(tags, (t) => t.id)
+  const ordered = useOrderAtOpen([...tags].sort(byNameThenVariant), (t) => t.id)
   // The search narrows selected items too (as before); they stay on top among the matches.
   // Shown and searched is the name, never a variant's symbol ref (#766).
   const matches = q === '' ? ordered : ordered.filter((t) => normalizeText(tagName(t)).includes(q))
@@ -43,7 +49,7 @@ export function TagFilter({
               checked={selected.includes(t.id)}
               onToggle={() => set({ tags: toggle(selected, t.id) })}
             >
-              {hasTagSymbol(t) && <TagIcon tag={t} alt="" size="sm" />}
+              {hasTagSymbol(t) && <TagIcon tag={t} alt="" size="xs" />}
               <span className="truncate">{tagName(t)}</span>
             </FilterCheckRow>
           ))}
