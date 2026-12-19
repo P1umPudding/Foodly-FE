@@ -2,6 +2,21 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.7.0 — 19.12.2026
+
+**Neu**
+- Planer läuft gegen das echte Backend (`/meal-plan`): Einträge werden auf dem Server gespeichert und mit der Gruppe
+  geteilt, nicht mehr nur im Browser (#673).
+- Planer: Nährwerte pro Tag, pro Person und gesamt (#777).
+- Navigation: Planer in Seitenleiste und Tab-Leiste; am Handy liegen die Gruppen jetzt im Profil (#672).
+- Editor: Tag-Chips „als Symbol“ zeigen nur das Symbol, der Name steht im Tooltip (#758); beim Einfügen lässt sich
+  zwischen „Symbol“ und „Wort“ umschalten (#759).
+
+**Verbessert**
+- Handy: aktiver Tab mit Pill, Kopfzeile 48 px (#629).
+- Tags: Überall erscheint der Tag-Name statt der ID, auch in der Suche; Vorbereitung für Tags mit eigenem Symbol
+  (#765, #766, Epic #695).
+
 ## 0.6.0 — 18.12.2026
 
 **Neu**
