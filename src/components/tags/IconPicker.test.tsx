@@ -428,3 +428,14 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
     expect(screen.queryByTestId('icon-picker-name')).toBeNull()
   })
 })
+
+describe('IconPicker opened by its caller (#772)', () => {
+  it('opens with `open`, hands back the pick and reports the close', async () => {
+    const onPick = vi.fn()
+    const onOpenChange = vi.fn()
+    render(<IconPicker trigger={<span />} open onOpenChange={onOpenChange} onPick={onPick} />)
+    fireEvent.click(await cell('Roter Apfel'))
+    expect(onPick).toHaveBeenCalledWith(expect.stringMatching(/^fluent:/))
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+  })
+})

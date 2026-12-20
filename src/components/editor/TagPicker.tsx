@@ -11,12 +11,14 @@ import {
   normalizeTagName,
   parseTagId,
   sameTag,
+  tagIdFor,
   tagLength,
   tagName,
 } from '../../api/tags'
 import { tagOptions, type TagOption } from './tagOptions'
 import { useTagSearch } from './useTagSearch'
 import { TagOptionList } from './TagOptionList'
+import { VariantIconPicker } from './VariantIconPicker'
 import { similarTag } from '../../lib/similarTag'
 import type { Tag, TagId } from '../../api/protocol'
 
@@ -49,6 +51,8 @@ export function TagPicker({
   const [hint, setHint] = useState<{ created: TagId; similar: TagId } | null>(null)
   // Focus handed back after removing a chip shouldn't pop the suggestions open.
   const skipOpen = useRef(false)
+  // The name „mit Symbol …“ was picked for: the symbol picker is open (#772).
+  const [symbolFor, setSymbolFor] = useState<string | null>(null)
 
   const chosen = (id: TagId) => value.some((v) => sameTag(v, id))
   const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
@@ -103,6 +107,10 @@ export function TagPicker({
       choose(option)
       setQuery('')
       setActive(-1)
+    } else if (option.kind === 'symbol') {
+      setSymbolFor(option.name)
+      setOpen(false)
+      setActive(-1)
     } else {
       const { tags } = takeText(option.name, value)
       commit(tags, '')
@@ -155,6 +163,14 @@ export function TagPicker({
     } else if (e.key === 'Backspace' && query === '' && value.length > 0) {
       remove(value[value.length - 1])
     }
+  }
+
+  // The new variant, offline too: its id is name and ref, nothing the server hands out.
+  const takeVariant = (name: string, ref: string) => {
+    const id = addToCatalog(tagIdFor(name, ref)).id
+    if (!chosen(id)) onChange([...value, id])
+    setQuery('')
+    setHint(null)
   }
 
   const remove = (id: TagId) => {
@@ -255,6 +271,16 @@ export function TagPicker({
             className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 rounded-md border bg-popover text-popover-foreground shadow-md"
           />
         )}
+        <VariantIconPicker
+          name={symbolFor}
+          onPick={takeVariant}
+          onClose={() => setSymbolFor(null)}
+          // Back into the field, picked or not, without popping the suggestions open.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            keepFocus()
+          }}
+        />
         {/* Outside the listbox (only options belong in there); a live region, so typing into nothing is announced. */}
         <p role="status" id={hintId} className="absolute inset-x-0 top-full z-20">
           {noMatch && (
