@@ -85,7 +85,7 @@ function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
   )
 }
 
-const input = () => screen.getByRole('combobox')
+const input = () => screen.getByRole<HTMLInputElement>('combobox')
 const chip = (name: string) => screen.getByRole('button', { name: `${name} entfernen` }).parentElement!
 const chips = () => screen.queryAllByRole('button', { name: / entfernen$/ }).map((b) => b.getAttribute('aria-label'))
 
