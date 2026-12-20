@@ -61,15 +61,18 @@ export function ImportRecipeDialog({
   open,
   onClose,
   onImported,
+  initialUrl,
 }: {
   open: boolean
   onClose: () => void
   onImported: (imported: ImportedDraft) => void
+  // A link shared to Foodly (#645): filled in and fetched right away, as if typed and sent.
+  initialUrl?: string
 }) {
   const isDesktop = useIsDesktop()
   const { byId: tagsById } = useTags()
   const { byId: ingredientsById } = useIngredients()
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(initialUrl ?? '')
   const [mode, setMode] = useState<Mode>('url')
   const [source, setSource] = useState('')
   const [busy, setBusy] = useState(false)
@@ -151,6 +154,13 @@ export function ImportRecipeDialog({
       }
     }
   }
+
+  // Once per opening; StrictMode's second run aborts the first fetch (the unmount effect above) and starts again.
+  const startedFrom = useRef(initialUrl)
+  useEffect(() => {
+    if (startedFrom.current) void fromUrl(startedFrom.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the link the dialog opened with
+  }, [])
 
   // A scanned link goes straight into the import; a site that refuses the browser leads to pasting, as when typed.
   const importScanned = (link: string) => {

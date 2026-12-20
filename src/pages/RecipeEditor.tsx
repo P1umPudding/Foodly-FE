@@ -124,6 +124,11 @@ export function RecipeEditor() {
     () => isNew && copyOf === null && new URLSearchParams(location.search).get('import') === 'url',
   )
   const importedOnce = useRef(false)
+  // A link shared to Foodly (#645, /share) comes along and is fetched at once.
+  const [sharedUrl] = useState(() => {
+    const url = new URLSearchParams(location.search).get('url')?.trim() ?? ''
+    return /^https?:\/\/\S+$/i.test(url) ? url : undefined
+  })
   // The source's image (#394) follows the import: loading holds Anlegen, a failure leaves a hint in the image block.
   const [imageImport, setImageImport] = useState<ImageImport>(null)
   const imageAbort = useRef<AbortController | null>(null)
@@ -707,7 +712,7 @@ export function RecipeEditor() {
         }}
       />
 
-      {importOpen && <ImportRecipeDialog open onClose={closeImport} onImported={onImported} />}
+      {importOpen && <ImportRecipeDialog open onClose={closeImport} onImported={onImported} initialUrl={sharedUrl} />}
       {/* Touch: „Tag einfügen“ over the keyboard while a text field is focused (#642). */}
       <KeyboardBar />
     </Page>

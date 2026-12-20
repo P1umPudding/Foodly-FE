@@ -1,8 +1,8 @@
 // „Rezept aus Foto“ (#359): choose or take a photo, let the backend read it (a placeholder until Backend #28, see
 // foodly.recognizeRecipe), check the recognised fields next to the photo, then hand them to the editor as an unsaved
 // draft. In REST mode the stub recognises nothing, so the fields are a plain form for typing the recipe in by hand.
-import { useEffect, useState, type ChangeEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import {
   Alert,
   AlertDescription,
@@ -24,7 +24,8 @@ import { SAFE_BOTTOM } from '../components/editor/layout'
 import { Page } from '../components/shell/Page'
 import { TouchSwitch } from '../components/TouchSwitch'
 import { importedState } from '../editor/imported'
-import { handOverPhoto } from '../editor/photoHandoff'
+import { handedPhoto, handOverPhoto, releasePhoto } from '../editor/photoHandoff'
+import { readSharedPhoto } from '../editor/sharedPhoto'
 import { draftFromFields, type RecognizedFields } from '../editor/recognized'
 import { errorMessage } from '../lib/errorMessage'
 import { isNative } from '../native/platform'
@@ -43,6 +44,7 @@ export function RecipeFromPhoto() {
   // Off by default: a camera photo is often several MB, and not every recipe wants its cookbook page as the image (#400).
   const [usePhoto, setUsePhoto] = useState(false)
   const preview = usePreviewUrl(photo)
+  const { state } = useLocation()
 
   const recognize = async (image: Blob) => {
     setPhoto(image)
@@ -62,6 +64,18 @@ export function RecipeFromPhoto() {
       setPhase('error')
     }
   }
+
+  // A photo shared to Foodly (#645) starts the recognition by itself. Per id, not per mount: a second share while this
+  // page is open arrives as new state on the same page. Once per id (StrictMode runs effects twice).
+  const sharedId = readSharedPhoto(state)
+  const takenShare = useRef<string | null>(null)
+  useEffect(() => {
+    if (sharedId === null || takenShare.current === sharedId) return
+    takenShare.current = sharedId
+    const shared = handedPhoto(sharedId)
+    releasePhoto(sharedId)
+    if (shared !== null) void recognize(shared)
+  }, [sharedId])
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]

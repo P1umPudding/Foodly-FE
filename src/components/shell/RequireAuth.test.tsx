@@ -96,6 +96,30 @@ describe('RequireAuth', () => {
 })
 
 describe('RedirectIfSignedIn', () => {
+  // #645: something shared to Foodly belongs to whoever shares it now, so it survives an explicit sign-out too.
+  const SHARE = '/share?text=Schau+mal+https%3A%2F%2Fexample.org%2Fr'
+  it('keeps a share in next while signed out', () => {
+    renderAuthRoutes(SHARE)
+    expect(location()).toBe(`login /login?next=${encodeURIComponent(SHARE)}`)
+  })
+
+  it('keeps a share in next after an explicit sign-out too', async () => {
+    seedSession()
+    spyCatalogs()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(204))
+    renderAuthRoutes(SHARE)
+    await screen.findByText(`app ${SHARE}`)
+    await act(() => foodly.auth.signOut())
+    expect(location()).toBe(`login /login?next=${encodeURIComponent(SHARE)}`)
+  })
+
+  it('follows next back to the share with the same parameters', async () => {
+    seedSession()
+    spyCatalogs()
+    renderAuthRoutes(`/login?next=${encodeURIComponent(SHARE)}`)
+    expect(await screen.findByText(`app ${SHARE}`)).toBeTruthy()
+  })
+
   it('sends a signed-in user from /login to /recipes', async () => {
     seedSession()
     spyCatalogs()
