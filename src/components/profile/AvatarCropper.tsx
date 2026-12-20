@@ -128,7 +128,7 @@ export function AvatarCropper({
           src={src}
           alt=""
           draggable={false}
-          // eslint-disable-next-line react/forbid-dom-props -- continuous drag position, see the file header
+          // eslint-disable-next-line no-restricted-syntax -- continuous drag position, see the file header
           style={placement}
           className="pointer-events-none absolute top-(--crop-t) left-(--crop-l) h-auto w-(--crop-w) max-w-none"
         />

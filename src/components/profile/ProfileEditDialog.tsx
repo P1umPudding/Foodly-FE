@@ -224,7 +224,7 @@ export function ProfileEditDialog({
     </Button>
   ) : (
     <>
-      {/* eslint-disable-next-line react/forbid-elements -- native file picker, @postxl/ui-components has no file input */}
+      {/* eslint-disable-next-line no-restricted-syntax -- native file picker, @postxl/ui-components has no file input */}
       <input
         id={fileId}
         type="file"
