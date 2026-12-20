@@ -70,6 +70,22 @@ it('opens „Rezept aus Foto“ with a shared photo and recognises it, also a se
   share({ kind: 'image', photo: second })
   await waitFor(() => expect(recognize).toHaveBeenCalledTimes(2))
   expect(recognize).toHaveBeenLastCalledWith(second)
+  // The second photo's result, not the first one's fields.
+  await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Kürbissuppe'))
+})
+
+it('drops a result that arrives after a newer photo was shared', async () => {
+  let finishFirst!: (r: { name: string; ingredients: string[]; steps: string[] }) => void
+  vi.spyOn(foodly, 'recognizeRecipe')
+    .mockReturnValueOnce(new Promise((r) => (finishFirst = r)))
+    .mockResolvedValueOnce({ name: 'Kürbissuppe', ingredients: [], steps: [] })
+  renderApp()
+  share({ kind: 'image', photo: new Blob(['a'], { type: 'image/jpeg' }) })
+  await screen.findByRole('img', { name: 'Rezeptfoto' })
+  share({ kind: 'image', photo: new Blob(['b'], { type: 'image/jpeg' }) })
+  await waitFor(() => expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Kürbissuppe'))
+  await act(async () => finishFirst({ name: 'Linsensuppe', ingredients: [], steps: [] }))
+  expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe('Kürbissuppe')
 })
 
 it('says so when the photo could not be taken over', () => {

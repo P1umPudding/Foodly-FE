@@ -31,6 +31,7 @@ public class ShareTargetPlugin extends Plugin {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private JSObject pending = null;
+    private long photoCounter = 0;
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
@@ -38,6 +39,8 @@ public class ShareTargetPlugin extends Plugin {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         // Reopened from recents: Android hands over the original share again.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        // Done with: an activity rebuilt while the app runs must not see the same share again.
+        getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
         String type = intent.getType();
         if (type != null && type.startsWith("image/")) {
             Uri uri = streamOf(intent);
@@ -51,8 +54,6 @@ public class ShareTargetPlugin extends Plugin {
             share.put("subject", intent.getStringExtra(Intent.EXTRA_SUBJECT));
             deliver(share);
         }
-        // Done with: an activity rebuilt while the app runs must not see the same share again.
-        getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
     @PluginMethod
@@ -81,11 +82,13 @@ public class ShareTargetPlugin extends Plugin {
     private JSObject copyImage(Uri uri) {
         JSObject share = new JSObject();
         File dir = new File(getContext().getCacheDir(), "shared");
-        // One shared photo at a time: the previous one is no longer needed.
-        File target = new File(dir, "shared-photo");
+        // A file per share: a newer photo must not overwrite one the web side may still be reading. Older ones go.
+        File target = new File(dir, "shared-photo-" + System.currentTimeMillis() + "-" + (++photoCounter));
         ContentResolver resolver = getContext().getContentResolver();
         try {
             if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("no cache dir");
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - 60_000) f.delete();
             long total = 0;
             try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(target)) {
                 if (in == null) throw new Exception("no stream");
