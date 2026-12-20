@@ -130,6 +130,10 @@ export function Profile() {
               <span className="flex-1">Datenschutz</span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>
+            <Link to="/lizenzen" className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}>
+              <span className="flex-1">Über / Lizenzen</span>
+              <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+            </Link>
             {me?.isAdmin && (
               <Link to="/admin" className={cn(ROW, 'font-medium hover:bg-hover focus-visible:ring-ring', FOCUS_RING)}>
                 <span className="flex-1">Verwaltung</span>

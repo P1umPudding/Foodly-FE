@@ -252,10 +252,37 @@ sonst „Update auf <versionName>“), das
 Nutzer öffnet und installiert sie. Kein eigener Installer (kein `REQUEST_INSTALL_PACKAGES`, kein FileProvider, kein
 nativer Code). Offline oder bei einem Fehler steht ein Hinweis darunter, kein Dialog.
 
+**Neue Web-Stände (#794).** In einem Release-Build (mit `VITE_BUNDLE_VERSION`) kennt die Prüfung auch das Live-Update
+(unten). Sie vergleicht `bundleVersion` mit dem laufenden Bundle, `foodly.liveUpdate.staged` und dem Bundle, das das
+Plugin für den nächsten Start vorgemerkt hat (`getNextBundle`), und entscheidet so (`decideAppUpdate` in
+`src/api/appRelease.ts`):
+
+- **Hülle zu alt:** APK wie oben.
+- **Neuer Web-Stand, noch nicht geladen:** „Neue Version <versionName> wird geladen …“. Der Download startet sofort, über
+  denselben Weg wie beim Start (`downloadLiveBundle` in `src/api/liveUpdate.ts`). Läuft der des Starts noch, hängt sich
+  das Tippen an ihn an.
+- **Geladen und vorgemerkt:** „Version <versionName> ist bereit.“ und „Jetzt neu starten“. Der Knopf wartet auf
+  Speichervorgänge, die noch laufen (`allPendingSaves`, höchstens 10 s), und schaltet dann sofort um (`reload`). Ohne
+  Tippen wird die Version wie bisher beim nächsten Start aktiv. Weil der Nutzer selbst tippt, gilt der Schutz von
+  Kochmodus und Editor hier nicht, der gilt nur fürs automatische Umschalten.
+- **Download gescheitert:** „Update konnte nicht geladen werden. Später noch einmal versuchen.“ Jedes Tippen ist ein
+  neuer Versuch und zählt mit zu den 3 Versuchen pro Version (unten). Nach dem letzten Versuch, bei falscher sha256 oder
+  nach einem Rollback (`staged` gesetzt, nichts vorgemerkt) lädt die App die Version nicht mehr von selbst. Dann steht
+  zusätzlich „APK herunterladen“ da. Nach einem Rollback hilft das nur, wenn der Fehler vorübergehend war, etwa ein
+  erstes Rendern über 10 s.
+- **Nichts Neueres:** „Foodly ist aktuell (Version <Release-Version des laufenden Bundles>).“
+
+Liefern das Plugin oder die Preferences keine Antwort, entscheidet die Prüfung wie vor dem Live-Update. Debug- und
+Hand-Builds ohne `VITE_BUNDLE_VERSION` verhalten sich wie vorher.
+
 - **Automatisch:** beim Start höchstens einmal pro Kalendertag (`foodly.appUpdateCheckedAt` in Preferences); nur eine
   Antwort des Servers zählt, offline oder nach einem Fehler prüft der nächste Start erneut. Bei einer neuen Version der
-  Toast „Neue App-Version verfügbar“ mit „Ansehen“ (ins Profil), das dann gleich „Update auf …“ zeigt. Sonst bleibt
-  die Prüfung still (kein Hinweis im Profil). Liegt noch keine APK auf dem Server, gilt die App als aktuell.
+  Toast „Neue App-Version verfügbar“ mit „Ansehen“ (ins Profil), das dann gleich „Update auf …“ zeigt. Den Toast gibt
+  es auch für einen neuen Web-Stand und für einen, den die App nicht mehr von selbst lädt (#794). Die automatische
+  Prüfung wartet auf den Download des Starts (`atStartDownload`), damit ein Start eine Version nie zweimal lädt. Nur
+  wenn der Start nichts oder eine andere Version geladen hat (seine `version.json` scheiterte, oder ein Deploy kam
+  dazwischen), lädt sie selbst. Sonst bleibt die Prüfung still (kein Hinweis im Profil). Liegt noch keine APK auf dem
+  Server, gilt die App als aktuell.
 - **Lesen erlaubt:** Die App läuft unter `https://localhost` ohne CSP; `version.json` erlaubt jeden Origin
   (`Access-Control-Allow-Origin: *`, `src/securityHeaders.ts`), also reicht `fetch`, kein `CapacitorHttp`.
 - **Cloudflare-Challenge:** Beantwortet `foodly.kolja-kempe.com` Anfragen aus der App mit einer Challenge (`403`, ohne
@@ -280,6 +307,11 @@ Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
 - **Server:** `scripts/build-apk.sh` legt den Web-Teil des nativen Builds als `/app/bundle-<versionCode>.zip` neben die
   APK. `version.json` bekommt `bundleVersion` (= `versionCode`), `bundleUrl`, `bundleSha256` und `minShellVersion`. Pages
   ersetzt mit jedem Upload den ganzen Stand, also liegt nur das letzte Bundle online.
+- **Tag-Symbole (#767, #793):** `dist/tag-icons/` (Lucide und Tabler als Sprites, ein File je Set und erstes Zeichen des Namens;
+  Fluent Emoji einzeln; zusammen rund 1 700 Dateien, siehe `scripts/build-tag-icons.mjs`) liegt in APK und Bundle-ZIP.
+  Das ZIP wächst dadurch um rund 2,1 MB (gemessen 19.12.2026: 1 085 130 → 3 219 434 Byte mit `cd dist && zip -qr -X`).
+  Budget laut Spec: höchstens +4 MB; das Build-Skript schätzt den Anteil von `tag-icons/` am ZIP und bricht darüber ab.
+  Die 25-MiB-Prüfung von `build-apk.sh` bleibt weit darunter.
 - **Nur Release-Builds:** `build-apk.sh` setzt `VITE_BUNDLE_VERSION` (die Version des Bundles, das gerade läuft). Ein
   Build von Hand (`npm run cap:sync`, Android Studio) hat sie nicht und wird nie durch ein Bundle vom Server ersetzt.
 - **Beim Start**, im Hintergrund nach dem ersten Rendern: `version.json` lesen (nur HTTPS, `bundleUrl` ebenso). Ist
@@ -295,7 +327,8 @@ Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
   sie kein zweites Mal, ob sie lief, zurückgesetzt oder wegen der sha256 verworfen wurde; erst eine neuere Version.
 - **Hülle zu alt** (`minShellVersion` > installierte Hülle): kein Live-Update; „Nach Updates suchen“ (oben) bietet
   die APK an.
-- **Offline oder bei Fehlern** (Netz, Challenge, kaputte `version.json`, Download) passiert nichts, ohne Meldung. Der
+- **Offline oder bei Fehlern** (Netz, Challenge, kaputte `version.json`, Download) passiert beim Start nichts, ohne
+  Meldung. „Nach Updates suchen“ zeigt den Stand (#794, oben). Der
   Download läuft nativ (OkHttp), eine Cloudflare-Challenge auf `/app/*` verhindert ihn genauso wie die Prüfung oben.
 - **Versionsanzeige:** Unten im Profil steht „App <versionName der APK> · Web <Version des laufenden Bundles>“; nach
   einem Live-Update unterscheiden sich beide.
@@ -431,7 +464,7 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
   - „Update auf …“: Der Browser lädt `foodly.apk`. Download öffnen, „Installieren“ bestätigen (beim ersten Mal die
     Erlaubnis für den Browser geben).
   - Nach dem Update: weiter angemeldet, Timer, Offline-Rezept und Theme sind da; unten im Profil die neue
-    `versionName`; „Nach Updates suchen“ meldet „Foodly ist aktuell.“
+    `versionName`; „Nach Updates suchen“ meldet „Foodly ist aktuell (Version …).“
 
 ### Live-Updates (Android, #563, Owner am Gerät)
 
@@ -446,6 +479,10 @@ deployt; `/app/*` ohne Cloudflare-Challenge.
 - [ ] Rollback: ein absichtlich kaputtes Bundle C veröffentlichen (z. B. Release, dessen `main.tsx` vor `render()`
       wirft). Zweimal starten wie oben: beim zweiten Start steht der Splash ~10 s, dann läuft wieder B. Weitere Starts
       laden C nicht erneut. Danach C durch einen heilen Release D ersetzen; D kommt wie B an.
+- [ ] Nach Updates suchen (#794): Release B veröffentlichen, App A starten und sofort Profil → „Nach Updates suchen“:
+      „Neue Version B wird geladen …“, dann „Version B ist bereit.“. „Jetzt neu starten“ schaltet sofort auf B um.
+      Danach meldet die Prüfung „Foodly ist aktuell (Version B).“. Mit `/app/bundle-*.zip` hinter einer Challenge:
+      Fehlertext, beim dritten Versuch zusätzlich „APK herunterladen“.
 - [ ] Hülle zu alt: Release mit erhöhtem `android/shell-version`: kein Live-Update, „Nach Updates suchen“ bzw. der
       Toast bietet die APK an; nach deren Installation „App E · Web E“.
 - [ ] Offline starten: nichts passiert, keine Meldung.

@@ -63,7 +63,7 @@ function Probe() {
 
 function TimerLabels() {
   const { timers } = useTimers()
-  return <p data-testid="timers">{timers.map((t) => `${t.label}=${t.durationMs}`).join('|')}</p>
+  return <p data-testid="timers">{timers.map((t) => `${t.label}=${t.durationMs} ${t.status}`).join('|')}</p>
 }
 
 // `entries`: the history before cook mode, if any; the last entry is the cook page.
@@ -88,7 +88,7 @@ function renderCook(cookPath = '/recipes/5/cook', entries: string[] = []) {
 
 const location = () => screen.getByTestId('location').textContent
 const subtitle = () => screen.getByText(/Schritt \d+ von \d+$/).textContent
-const next = () => screen.getByRole('button', { name: /Weiter/ })
+const next = () => screen.getByRole('button', { name: 'Weiter' })
 const back = () => screen.getByRole('button', { name: 'Zurück' })
 
 beforeEach(() => {
@@ -119,7 +119,7 @@ describe('CookMode', () => {
     fireEvent.click(next())
     fireEvent.click(next())
     // Step 3: "Danach" announces the second section.
-    expect(screen.getByText('Danach').parentElement?.textContent).toBe('DanachTeig · Mehl sieben')
+    expect(screen.getByText('Danach').parentElement?.textContent).toContain('DanachTeig · Mehl sieben')
     fireEvent.click(next())
     expect(subtitle()).toBe('Teig · Schritt 4 von 5')
     expect(screen.getByRole('progressbar', { name: 'Fortschritt' }).getAttribute('aria-valuenow')).toBe('4')
@@ -141,7 +141,7 @@ describe('CookMode', () => {
 
     for (let i = 0; i < 4; i++) fireEvent.click(next())
     expect(subtitle()).toContain('Schritt 5 von 5')
-    expect(screen.queryByRole('button', { name: /Weiter/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Weiter' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Fertig' })).toBeTruthy()
     expect(screen.queryByText('Danach')).toBeNull()
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
@@ -272,15 +272,15 @@ describe('CookMode', () => {
     )
   })
 
-  it('starts a timer labelled with the recipe and step with the chip duration, next to a visible timer button', async () => {
+  it('creates a paused timer labelled with the recipe and step with the chip duration, next to a visible timer button (#753)', async () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(TWO_SECTIONS))
     renderCook()
     await screen.findByText('Zwiebeln hacken')
     expect(screen.getByRole('button', { name: 'Timer' })).toBeTruthy()
     fireEvent.click(next())
     fireEvent.click(next())
-    fireEvent.click(screen.getByRole('button', { name: /^Timer starten/ }))
-    expect(screen.getByTestId('timers').textContent).toBe('Lasagne · Schritt 3=1200000')
+    fireEvent.click(screen.getByRole('button', { name: /^Timer:/ }))
+    expect(screen.getByTestId('timers').textContent).toBe('Lasagne · Schritt 3=1200000 paused')
   })
 
   it('shows "x / y" instead of dots above 12 steps', async () => {
@@ -317,8 +317,8 @@ describe('CookMode', () => {
     expect(document.title).toBe('Kochen: Lasagne Vegan · Foodly')
     fireEvent.click(next())
     fireEvent.click(next())
-    fireEvent.click(screen.getByRole('button', { name: /^Timer starten/ }))
-    expect(screen.getByTestId('timers').textContent).toBe('Lasagne Vegan · Schritt 3=1200000')
+    fireEvent.click(screen.getByRole('button', { name: /^Timer:/ }))
+    expect(screen.getByTestId('timers').textContent).toBe('Lasagne Vegan · Schritt 3=1200000 paused')
   })
 
   it('shows a step skeleton while loading', () => {
@@ -372,7 +372,7 @@ describe('CookMode', () => {
     expect(screen.getByRole('link', { name: 'Zum Rezept' }).getAttribute('href')).toBe('/recipes/5')
     expect(screen.getByRole('link', { name: 'Bearbeiten' }).getAttribute('href')).toBe('/recipes/5/edit')
     expect(screen.queryByRole('progressbar')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Weiter/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Weiter' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Zurück' })).toBeNull()
   })
 
@@ -473,5 +473,114 @@ describe('CookMode without the Wake Lock API', () => {
     renderCook()
     await screen.findByText('Zwiebeln hacken')
     expect(screen.queryByRole('button', { name: 'Bildschirm anlassen' })).toBeNull()
+  })
+})
+
+describe('CookMode paging by swipe and „Danach“ (#780)', () => {
+  const area = () => screen.getByRole('main')
+  // A touch from (200, 300) to (200 + dx, 300 + dy) on `target` (default: the step area).
+  const swipe = (dx: number, dy = 0, { pointerType = 'touch', target = area() as HTMLElement } = {}) => {
+    const at = (x: number, y: number) => ({ pointerId: 1, pointerType, isPrimary: true, clientX: x, clientY: y })
+    fireEvent.pointerDown(target, at(200, 300))
+    fireEvent.pointerUp(target, at(200 + dx, 300 + dy))
+  }
+  const openCook = async () => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe(TWO_SECTIONS))
+    renderCook()
+    await screen.findByText('Zwiebeln hacken')
+  }
+
+  it('swipes left to the next step and right back; the step area keeps vertical scrolling', async () => {
+    await openCook()
+    expect(area().className).toContain('touch-pan-y')
+    swipe(-80)
+    expect(subtitle()).toBe('Soße · Schritt 2 von 5')
+    swipe(-80, 20)
+    expect(subtitle()).toBe('Soße · Schritt 3 von 5')
+    swipe(90)
+    expect(subtitle()).toBe('Soße · Schritt 2 von 5')
+  })
+
+  it('stays on the first and the last step', async () => {
+    await openCook()
+    swipe(80)
+    expect(subtitle()).toBe('Soße · Schritt 1 von 5')
+    for (let i = 0; i < 6; i++) swipe(-80)
+    expect(subtitle()).toBe('Teig · Schritt 5 von 5')
+  })
+
+  it('ignores short and mostly vertical moves, the mouse and a cancelled touch', async () => {
+    await openCook()
+    swipe(-40)
+    swipe(-80, 70)
+    swipe(-80, 0, { pointerType: 'mouse' })
+    fireEvent.pointerDown(area(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 300 })
+    fireEvent.pointerCancel(area(), { pointerId: 1, pointerType: 'touch', isPrimary: true })
+    fireEvent.pointerUp(area(), { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 100, clientY: 300 })
+    expect(subtitle()).toBe('Soße · Schritt 1 von 5')
+  })
+
+  it('pages on with a tap on „Danach“, a focusable button named after where it leads', async () => {
+    await openCook()
+    const after = screen.getByRole('button', { name: /^Weiter zu Schritt 2:\s*Danach\s*Anbraten$/ })
+    after.focus()
+    expect(document.activeElement).toBe(after)
+    fireEvent.click(after)
+    expect(subtitle()).toBe('Soße · Schritt 2 von 5')
+    // The preview it was is gone: focus moves on to „Weiter“.
+    expect(document.activeElement).toBe(next())
+  })
+
+  it('keeps the time chip’s tap, and a swipe that starts on it does not start it', async () => {
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe([section(1, null, ['20 Minuten köcheln', 'Abgießen'])]))
+    renderCook()
+    const chip = await screen.findByRole('button', { name: /^Timer(?: starten)?:/ })
+    // A right swipe on step 1 pages nowhere, so the chip stays mounted; the browser may still make a click from the
+    // swipe's touch (detail 1): swallowed.
+    swipe(80, 0, { target: chip })
+    fireEvent.click(chip, { detail: 1 })
+    expect(subtitle()).toBe('Schritt 1 von 2')
+    expect(screen.getByTestId('timers').textContent).toBe('')
+
+    // A plain tap (no move) still creates its timer.
+    fireEvent.pointerDown(chip, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(chip, { pointerId: 2, pointerType: 'touch', isPrimary: true, clientX: 12, clientY: 11 })
+    fireEvent.click(chip, { detail: 1 })
+    expect(screen.getByTestId('timers').textContent).toContain('Lasagne · Schritt 1')
+  })
+
+  it('moves focus from a time chip to „Weiter“ when ←/→ page', async () => {
+    await openCook()
+    fireEvent.click(next())
+    fireEvent.click(next())
+    screen.getByRole('button', { name: /^Timer(?: starten)?:/ }).focus()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(subtitle()).toBe('Teig · Schritt 4 von 5')
+    expect(document.activeElement).toBe(next())
+  })
+
+  it('lets a keyboard click through right after a swipe', async () => {
+    await openCook()
+    swipe(-80)
+    // Enter on a button clicks with detail 0.
+    fireEvent.click(screen.getByRole('button', { name: /^Weiter zu Schritt 3/ }))
+    expect(subtitle()).toBe('Soße · Schritt 3 von 5')
+  })
+
+  it('does not page from a touch that starts while the timer panel is open', async () => {
+    await openCook()
+    fireEvent.click(screen.getByRole('button', { name: 'Timer' }))
+    await screen.findByRole('dialog', { name: 'Timer' })
+    swipe(-80)
+    expect(subtitle()).toBe('Soße · Schritt 1 von 5')
+  })
+
+  it('slides the new step in from the side it came from, only without reduced motion', async () => {
+    await openCook()
+    expect(screen.getByTestId('cook-step').className).not.toContain('animate')
+    swipe(-80)
+    expect(screen.getByTestId('cook-step').className).toContain('motion-safe:animate-step-from-right')
+    fireEvent.click(back())
+    expect(screen.getByTestId('cook-step').className).toContain('motion-safe:animate-step-from-left')
   })
 })

@@ -33,7 +33,7 @@ import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { registerTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'
 import { getTagInsertMode, setTagInsertMode, useTagInsertMode, type TagInsertMode } from '../../editor/tagInsertMode'
-import { useVisualViewportInset } from '../../hooks/useVisualViewportInset'
+import { useKeyboardOpen, useVisualViewportInset } from '../../hooks/useVisualViewportInset'
 import { reducedMotion } from '../../lib/reducedMotion'
 import { TAG_TOKEN, tagTokenRanges, tokenTag } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
@@ -91,7 +91,9 @@ const DISABLED = 'aria-disabled:pointer-events-none aria-disabled:cursor-not-all
 // Scrolled into view it stays clear of the keyboard and the bar over it (#642): `scrollIntoView` only knows the page,
 // not the keyboard overlaying it, hence the inset in the margin.
 const EXPANDED =
-  'min-h-[calc(4lh+1rem+2px)] max-h-[calc((100dvh-var(--vv-inset,0px))/2)] overflow-y-auto touch:scroll-mb-[calc(var(--vv-inset,0px)+3rem)]'
+  'min-h-[calc(4lh+1rem+2px)] max-h-[calc((100dvh-var(--vv-inset,0px))/2)] overflow-y-auto touch:scroll-mb-[calc(var(--vv-inset,0px)+3.5rem)]'
+// The margin alone, for the fields that don't grow (#760).
+const CLEAR_OF_KEYBOARD = 'touch:scroll-mb-[calc(var(--vv-inset,0px)+3.5rem)]'
 const AT_REST = 'max-h-[calc(3lh+1rem+2px)] overflow-hidden'
 const FADED = '[mask-image:linear-gradient(to_bottom,black_calc(100%-1lh),transparent)]'
 const RESIZE = 'transition-[color,box-shadow,min-height,max-height] duration-200 ease-out'
@@ -192,9 +194,31 @@ export function TagTextField({
     observer.observe(el)
     return () => observer.disconnect()
   }, [expands, active, value])
+  const refocus = () => {
+    const el = fieldRef.current
+    if (!el) return false
+    // Read before focusing: the focus event tracks the browser's own caret (where it left the field) over it (#687).
+    const { start, end } = selection.current ?? { start: value.length, end: value.length }
+    el.focus()
+    setOffsets(el, start, end)
+    return true
+  }
+  // Touch: no button in the field; the keyboard bar's „Tag einfügen“ works on the focused field (#642). Not inside a
+  // dialog (the ingredient sheet): its modal layer keeps the bar out of reach, so the field keeps its own button.
+  const coarse = useCoarsePointer()
+  const [inDialog, setInDialog] = useState(false)
+  useLayoutEffect(() => {
+    setInDialog(rootRef.current?.closest('[role="dialog"]') != null)
+  }, [])
+  const touch = coarse && !inDialog
+  // On touch every field in use keeps clear of the keyboard and the „Tag“ button floating over it (#760), not only the
+  // growing ones: a single-line field's caret sits at its right end, right under the button. Only while the keyboard
+  // is open, like the button: with a hardware keyboard nothing floats and the page must not jump.
+  const keyboard = useKeyboardOpen()
+  const clears = touch && focused && !disabled && keyboard
   // Growing, and the keyboard opening, must not push the field out of sight. After the resize transition.
   useEffect(() => {
-    if (!expands || !active) return
+    if (expands ? !active : !clears) return
     const show = () => fieldRef.current?.scrollIntoView?.({ block: 'nearest' })
     const timer = window.setTimeout(show, reducedMotion() ? 0 : 200)
     const vv = window.visualViewport
@@ -203,16 +227,16 @@ export function TagTextField({
       window.clearTimeout(timer)
       vv?.removeEventListener('resize', show)
     }
-  }, [expands, active, value])
+  }, [expands, active, clears, value])
   // The keyboard's height, for the upper limit (the keyboard overlays the page, see useVisualViewportInset); followed
   // only by the field in use.
   const insetRef = useVisualViewportInset<HTMLDivElement>()
   const setRoot = useCallback(
     (el: HTMLDivElement | null) => {
       rootRef.current = el
-      insetRef(expands && active ? el : null)
+      insetRef((expands ? active : clears) ? el : null)
     },
-    [expands, active, insetRef],
+    [expands, active, clears, insetRef],
   )
   // The `#` that Escape closed: it stays closed until no `#` is active any more or another one is.
   const [dismissed, setDismissed] = useState<number | null>(null)
@@ -566,24 +590,6 @@ export function TagTextField({
     e.clipboardData.setData('text/plain', value.slice(sel.start, sel.end))
     if (cut && !locked()) edit(value.slice(0, sel.start) + value.slice(sel.end), sel.start)
   }
-
-  const refocus = () => {
-    const el = fieldRef.current
-    if (!el) return false
-    // Read before focusing: the focus event tracks the browser's own caret (where it left the field) over it (#687).
-    const { start, end } = selection.current ?? { start: value.length, end: value.length }
-    el.focus()
-    setOffsets(el, start, end)
-    return true
-  }
-  // Touch: no button in the field; the keyboard bar's „Tag einfügen“ works on the focused field (#642). Not inside a
-  // dialog (the ingredient sheet): its modal layer keeps the bar out of reach, so the field keeps its own button.
-  const coarse = useCoarsePointer()
-  const [inDialog, setInDialog] = useState(false)
-  useLayoutEffect(() => {
-    setInDialog(rootRef.current?.closest('[role="dialog"]') != null)
-  }, [])
-  const touch = coarse && !inDialog
   const barTarget = useRef<TagInsertTarget | null>(null)
   barTarget.current = {
     insert: (name) => {
@@ -629,6 +635,7 @@ export function TagTextField({
           DISABLED,
           expands && (active ? EXPANDED : cn(AT_REST, clipped && FADED)),
           expands && !reducedMotion() && RESIZE,
+          !expands && clears && CLEAR_OF_KEYBOARD,
           className,
           !disabled && !touch && 'pr-8',
         )}

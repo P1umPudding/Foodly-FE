@@ -509,7 +509,7 @@ export function Lightbox({
             onTransitionEnd={(e) => {
               if (e.target === e.currentTarget) endMotion()
             }}
-            // eslint-disable-next-line react/forbid-dom-props -- per-frame drag and slide offset (CLAUDE.md)
+            // eslint-disable-next-line no-restricted-syntax -- per-frame drag and slide offset (CLAUDE.md)
             style={trackTransform(slide, drag, n)}
             className={cn(
               'flex size-full',
@@ -529,7 +529,7 @@ export function Lightbox({
                       The lightbox shows the original image (/images/{hash}, there are no smaller variants); should
                       variants come, zooming must load the original. */}
                   <div
-                    // eslint-disable-next-line react/forbid-dom-props -- per-frame zoom and pan (CLAUDE.md)
+                    // eslint-disable-next-line no-restricted-syntax -- per-frame zoom and pan (CLAUDE.md)
                     style={current && isZoomed(zoom.z) ? zoomTransform(zoom.z) : undefined}
                     className={cn(
                       'grid size-full place-items-center',

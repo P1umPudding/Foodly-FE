@@ -23,6 +23,11 @@ gilt: nichts Neues im alten Stil bauen.
 - **Keine Akzentfarbe.** `primary` ist die Textfarbe (dunkel auf hell, hell auf dunkel). Farbe kommt **nur** aus
   Kategorien – als Punkt, Chip, Kachel-Tönung oder 2-px-Linie. Statusfarben (`destructive`, `success`, `warning`,
   `star`) nur für ihre Bedeutung.
+  - **Ausnahme Tag-Symbole (#695/#768):** Emoji aus Fluent Emoji **Flat** dürfen farbig sein, aber nur als Symbol eines
+    Tags (Chip, Text-Token, Auswahl), nie als Fläche oder Hintergrund und in keinem anderen Stil (3D, Color, High
+    Contrast). Linien-Symbole (Lucide, Tabler) haben keine eigene Farbe, sie zeichnen in der Textfarbe
+    (`<svg><use href="…"/></svg>` auf ein Symbol im Sprite). Im dunklen Modus nehmen wir in Kauf, dass fast schwarze Emoji (z. B. 🍳, 🎱)
+    schwach zu sehen sind; sie bekommen keine Aufhellung und keinen Hintergrund.
 - **Ohne Bilder vollständig.** Jede Ansicht muss ohne Rezeptfotos fertig aussehen (heute der Normalfall, B1). Fotos
   sind ein Bonus, nie Träger von Struktur.
 - **Handy und Desktop, Hell und Dunkel sind gleichwertig.** Jeder UI-PR wird in allen vier Kombinationen geprüft.
@@ -93,7 +98,7 @@ dem Shell-/Detail-Issue (Override von `--text-base` unter 761 px), weil die heut
 
 | Klasse | px | Rolle |
 |---|---|---|
-| `text-xs` | 12 | Badges, Chips, Meta unter Zeilen |
+| `text-xs` | 12 | Badges, Chips, Meta unter Zeilen; das Tag-Symbol im Tag-Chip (`TagChip`, Auswahl, Filter) ist 14 px (`size-3.5`, `TAG_ICON_SIZE.xs`); in den 18-px-Symbolquadraten der Listen bleibt es 12 px (#686) |
 | `text-sm` | 13 | Sekundärtext, Labels, Toolbar |
 | `text-base` | 14 | Fließtext, Zeilentitel |
 | `text-lg font-semibold` | 15 | Abschnittstitel; Zutaten und Schritte im Detail |
@@ -251,10 +256,16 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
   auf dem Handy ein `DropdownMenu`.
 - Horizontal scrollen nur für die Filterleiste und Chip-Reihen, nie für Inhalt.
 - Kein Hover-only: alles, was ein Tooltip erklärt, braucht ein Label oder ist selbsterklärend.
-- Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (außer `focus-visible` bei Tastatur) (Kolja,
-  2026-12-15, #519). Tooltips laufen über `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag
-  bleibt nicht hinterlegt (postxl-Einträge über die Regel in `styles.css`, eigene `focus:`-Klassen mit
-  `touch:[&:focus:not(:focus-visible)]:`-Gegenstück; Tastaturfokus bleibt sichtbar).
+- Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (Kolja, 2026-12-15, #519). Tooltips laufen über
+  `src/components/Tooltip.tsx`; ein angetippter Menü- oder Select-Eintrag bleibt nicht hinterlegt (postxl-Einträge über
+  die Regel in `styles.css`, eigene `focus:`-Klassen mit `touch:[&:focus:not(:focus-visible)]:`-Gegenstück; ein
+  Eintrag mit Tastaturfokus bleibt hinterlegt).
+- Auf Touch kein Fokusring, auch nicht bei `focus-visible`; Eingabefelder behalten ihren Rahmen (Kolja,
+  2026-12-18, #761). Nach dem Tippen auf der Bildschirmtastatur zählt der Browser einen von Radix gesetzten Fokus als
+  Tastaturfokus. Eine globale Regel in `styles.css` (`@media (pointer: coarse)`, `:focus` außer Textfeldern) nullt Ring
+  und Outline, keine Einzelkorrekturen; Schatten bleiben. Checkbox, Radio, Datei- und Farbwähler zählen als Bedienelemente
+  (der Ring, den ein verstecktes Datei- oder Farbfeld an Label oder Farbfeld zeichnet, fällt mit weg). Bewusst in Kauf
+  genommen: Mit externer Tastatur am Handy oder Tablet zeigen Bedienelemente keinen Fokus.
 
 ## 8. Text und Ton
 

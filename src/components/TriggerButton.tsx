@@ -17,7 +17,7 @@ export const TriggerButton = forwardRef<HTMLButtonElement, TriggerButtonProps>(f
   ref,
 ) {
   return (
-    // eslint-disable-next-line react/forbid-elements -- the one ref-forwarding stand-in for the postxl Button (see above)
+    // eslint-disable-next-line no-restricted-syntax -- the one ref-forwarding stand-in for the postxl Button (see above)
     <button
       ref={ref}
       type={type}

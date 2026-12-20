@@ -75,6 +75,18 @@ describe('applyQuery', () => {
     expect(out.map((r) => r.id)).toEqual([1])
   })
 
+  it('filters a tag variant by exactly its id (#774)', () => {
+    const variants = [
+      recipe({ id: 1, tags: ['Vegan'] }),
+      recipe({ id: 2, tags: ['Vegan~fluent:1f331'] }),
+      recipe({ id: 3, tags: ['Vegan~lucide:leaf'] }),
+    ]
+    const ids = (tag: string) => applyQuery(variants, { filters: { tags: [tag] } }, 1).map((r) => r.id)
+    expect(ids('Vegan~fluent:1f331')).toEqual([2])
+    expect(ids('Vegan')).toEqual([1])
+    expect(ids('Vegan~lucide:leaf')).toEqual([3])
+  })
+
   it('filters by maxWorkTime (unknown excluded)', () => {
     const out = applyQuery(recipes, { filters: { maxWorkTime: 20 } }, 1)
     expect(out.map((r) => r.id)).toEqual([2])

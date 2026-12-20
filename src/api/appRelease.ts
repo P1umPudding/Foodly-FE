@@ -44,9 +44,14 @@ export interface LatestApp {
   minShellVersion: number
 }
 
+// The live cases (#794): a newer web bundle for this shell, still to download, queued for the next start, or one this
+// app no longer gets by itself (given up after failed downloads, wrong sha256, rolled back): then the APK is the way.
 export type AppUpdate =
-  | { status: 'current' }
+  | { status: 'current'; versionName: string | null }
   | { status: 'available'; versionName: string; apkUrl: string; installedVersionName: string | null }
+  | { status: 'live-download'; versionName: string; bundle: LiveBundle; apkUrl: string }
+  | { status: 'live-ready'; versionName: string; bundleVersion: number }
+  | { status: 'live-failed'; versionName: string; apkUrl: string; apkFallback: boolean }
   | { status: 'offline' }
 
 export interface ReleaseUrls {
@@ -88,6 +93,18 @@ export interface InstalledApp {
   /** versionCode of the installed APK. */
   build: number
   versionName: string | null
+  /** Release version of the running web bundle (after a live update that bundle's), for „Foodly ist aktuell“. */
+  runningVersion?: string | null
+}
+
+// The live-update state of a release build (#794); absent in debug and hand-synced builds, which never take a bundle.
+export interface LiveState {
+  /** bundleVersion of the running web bundle. */
+  active: number
+  /** foodly.liveUpdate.staged: also written when a version was given up or had the wrong sha256. */
+  staged: number | null
+  /** The bundle the plugin switches to at the next start (getNextBundle), null when none is ready. */
+  next: number | null
 }
 
 // Offline is a state, not a failure: the profile shows a hint. A failed request while the device reports a connection
@@ -96,6 +113,7 @@ export async function checkAppUpdate(
   installed: InstalledApp,
   urls: ReleaseUrls,
   loadLatest: () => Promise<unknown>,
+  live?: LiveState,
 ): Promise<AppUpdate> {
   if (!navigator.onLine) return { status: 'offline' }
   let data: unknown
@@ -104,20 +122,44 @@ export async function checkAppUpdate(
   } catch (error) {
     if (!navigator.onLine) return { status: 'offline' }
     // No APK on the server (yet): nothing newer than the installed app.
-    if (error instanceof AppNotReleasedError) return { status: 'current' }
+    if (error instanceof AppNotReleasedError) return current(installed)
     throw error
   }
-  const latest = parseLatestApp(data)
-  // Since live updates (#563) a newer web bundle reaches the app without a new APK; the APK is only offered when the
+  return decideAppUpdate(parseLatestApp(data), parseLiveBundle(data), installed, urls, live)
+}
+
+const current = (installed: InstalledApp): AppUpdate => ({
+  status: 'current',
+  versionName: installed.runningVersion ?? installed.versionName,
+})
+
+export function decideAppUpdate(
+  latest: LatestApp,
+  bundle: LiveBundle | null,
+  installed: InstalledApp,
+  urls: ReleaseUrls,
+  live?: LiveState,
+): AppUpdate {
+  // Since live updates (#563) a newer web bundle reaches the app without a new APK; the APK is offered when the
   // current bundle needs a newer shell than the installed one.
-  return latest.minShellVersion > installed.build
-    ? {
-        status: 'available',
-        versionName: latest.versionName,
-        apkUrl: urls.apkUrl,
-        installedVersionName: installed.versionName,
-      }
-    : { status: 'current' }
+  if (latest.minShellVersion > installed.build) {
+    return {
+      status: 'available',
+      versionName: latest.versionName,
+      apkUrl: urls.apkUrl,
+      installedVersionName: installed.versionName,
+    }
+  }
+  if (!live || !bundle || bundle.bundleVersion <= live.active) return current(installed)
+  const { versionName } = latest
+  // ≥: a release rolled back on the server leaves the newer, queued bundle ready.
+  if (live.next !== null && live.next >= bundle.bundleVersion)
+    return { status: 'live-ready', versionName, bundleVersion: bundle.bundleVersion }
+  // staged without a queued bundle: given up, wrong sha256 or rolled back. runLiveUpdate never tries it again.
+  if (live.staged !== null && live.staged >= bundle.bundleVersion) {
+    return { status: 'live-failed', versionName, apkUrl: urls.apkUrl, apkFallback: true }
+  }
+  return { status: 'live-download', versionName, bundle, apkUrl: urls.apkUrl }
 }
 
 // „Update: 0.5.0 → 0.6.0“ (#736) from installed APK to new one. A version.json or an installed APK from before release

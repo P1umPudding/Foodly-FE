@@ -56,13 +56,14 @@ function TimerChip({ match, timerLabel, variant }: { match: DurationMatch; timer
 
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     // The label names the step, so two equal spans in one step count as the same timer.
-    const running = timers.some(
+    const exists = timers.some(
       (t) =>
         t.label === timerLabel &&
         t.durationMs === match.durationMs &&
         (t.status === 'running' || t.status === 'paused'),
     )
-    if (!running) add({ label: timerLabel, durationMs: match.durationMs })
+    // Created paused at its full duration (#753): it runs on „Start“ in the panel.
+    if (!exists) add({ label: timerLabel, durationMs: match.durationMs, paused: true })
     panel?.setOpen(true, e.currentTarget)
   }
 
@@ -74,7 +75,7 @@ function TimerChip({ match, timerLabel, variant }: { match: DurationMatch; timer
       onClick={onClick}
       data-timer-chip
       // Built from the visible text, so speech input can name the chip by what it shows (WCAG 2.5.3).
-      aria-label={`Timer starten: ${short}`}
+      aria-label={`Timer: ${short}`}
       className={cn(
         'relative mx-px gap-1 rounded-sm bg-card px-2 py-0 font-semibold text-foreground shadow-none hover:bg-hover hover:text-foreground dark:border-border dark:bg-card dark:hover:bg-hover',
         // 40 px tap area on touch (design.md §7) around the 24 px chip. It reaches into the line above and below; no

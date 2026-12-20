@@ -565,8 +565,9 @@ describe('TagTextField · Chips (#570)', () => {
   it('shows a variant chip by its name and copies its token (#766)', () => {
     const { field } = setup('a {Vegan~fluent:1f331} {!Vegan~lucide:leaf}')
     expect(chipNames()).toEqual(['Tag Vegan, als Symbol', 'Tag Vegan, als Wort'])
-    // No symbol files yet (#767/#768): the symbol chip shows the name as its fallback.
-    expect(field.textContent).toBe('a Vegan Vegan')
+    // The symbol chip shows the emoji (#768), the word chip the name.
+    expect(field.textContent).toBe('a  Vegan')
+    expect(field.querySelector('img')?.getAttribute('src')).toBe('/tag-icons/fluent/1f331.svg')
     caretAt(field, 0, 22)
     const copy = clipboard({})
     fireEvent.copy(field, { clipboardData: copy })

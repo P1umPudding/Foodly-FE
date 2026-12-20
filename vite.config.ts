@@ -11,6 +11,8 @@ import { buildBase, nativeEnvError, nativeEnvWarnings } from './src/nativeBuild'
 import { headersFile } from './src/securityHeaders'
 import { injectPrecache, precacheList } from './src/swPrecache'
 import { hasModuleSideEffects } from './src/treeshake'
+import { vendorChunk } from './src/vendorChunks'
+import { tagIconsPlugin } from './scripts/build-tag-icons.mjs'
 
 // Tests run in one fixed time zone with a daylight-saving change (the planer's local calendar days, #663). Set here,
 // before the workers start: a worker thread can't change the zone of the process it shares.
@@ -33,7 +35,7 @@ function securityHeadersPlugin(apiUrl: string | undefined): Plugin {
   }
 }
 
-// Fills BUILD_ID and PRECACHE into dist/sw.js (#539, public/sw.js). The build id hashes every precached file, so any
+// Fills BUILD_ID, PRECACHE and ICON_SET into dist/sw.js (#539, public/sw.js). The build id hashes every precached file, so any
 // change to the shell installs a new worker and a new cache. Web builds only, like the headers.
 function swPrecachePlugin(): Plugin {
   let publicDir = ''
@@ -59,8 +61,14 @@ function swPrecachePlugin(): Plugin {
       const html = bundle['index.html']
       if (html?.type !== 'asset') throw new Error('sw precache: no index.html in the build')
       hash.update(html.source)
+      // tagIconsPlugin wrote the manifest in buildStart; its set hash versions the worker's icon cache (#768).
+      const iconSet = JSON.parse(readFileSync(join(publicDir, 'tag-icons', 'manifest.json'), 'utf8')).set
+      if (typeof iconSet !== 'string' || !iconSet)
+        throw new Error('sw precache: no set hash in tag-icons/manifest.json')
+      hash.update(iconSet) // a new icon set is a new worker version, with its own shell cache and toast
       const worker = join(options.dir, 'sw.js')
-      writeFileSync(worker, injectPrecache(readFileSync(worker, 'utf8'), hash.digest('hex').slice(0, 12), precache))
+      const buildId = hash.digest('hex').slice(0, 12)
+      writeFileSync(worker, injectPrecache(readFileSync(worker, 'utf8'), buildId, precache, iconSet))
     },
   }
 }
@@ -132,6 +140,8 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       editorOnlyDndKitPlugin(),
+      // public/tag-icons/ for dev, build and native (#767); skipped under Vitest and when its inputs are unchanged.
+      tagIconsPlugin(),
       ...(mode === 'native' ? [] : [securityHeadersPlugin(env.VITE_API_URL), swPrecachePlugin()]),
     ],
     // Dev-only: proxy REST calls to the backend so the browser talks same-origin.
@@ -142,10 +152,13 @@ export default defineConfig(({ mode }) => {
       proxy: { '/api': { target: 'http://localhost:8080', changeOrigin: true } },
     },
     preview: previewServer,
-    // Bundle size is set aside for now (owner decision, #368): the limit is generous on purpose, see #368.
+    // The limit is generous on purpose (#368) and stays; the libraries the entry loads go into their own chunks (#751).
     build: {
       chunkSizeWarningLimit: 800,
-      rollupOptions: { treeshake: { moduleSideEffects: hasModuleSideEffects } },
+      rollupOptions: {
+        treeshake: { moduleSideEffects: hasModuleSideEffects },
+        output: { manualChunks: (id, { getModuleInfo }) => vendorChunk(id, getModuleInfo) },
+      },
     },
     test: {
       environment: 'jsdom',

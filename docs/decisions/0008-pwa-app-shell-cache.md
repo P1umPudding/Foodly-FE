@@ -19,6 +19,9 @@ Reload ohne Netz zeigte die Fehlerseite des Browsers.
 - Updates: Eine neue Version installiert sich im Hintergrund in `foodly-<Build-ID>` und wartet, kein automatisches
   `skipWaiting`. Die App zeigt „Neue Version verfügbar“ mit „Neu laden“; der Klick schickt `SKIP_WAITING`, und jeder
   offene Tab lädt beim Wechsel des Controllers neu. Beim Aktivieren löscht der Worker alle älteren `foodly-*`-Caches.
+- Nachtrag #768 (Spec Tag-Symbole): Tag-Symbole unter `tag-icons/` beantwortet der Worker cache-first aus einem
+  eigenen Cache `foodly-icons-v<Set-Hash>`, gefüllt beim Abruf, nie precacht. `activate` behält den Icon-Cache des
+  aktuellen Sets und löscht ältere.
 - `index.html` und `sw.js` mit `Cache-Control: no-cache`, gehashte Assets `immutable`; CSP mit `worker-src 'self'`.
 - Nicht aktiv im Dev-Server und in der Capacitor-Hülle (die bringt ihre Dateien selbst mit).
 

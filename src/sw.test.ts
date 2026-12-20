@@ -28,6 +28,7 @@ function fakeCaches(initial: Record<string, Record<string, Response>> = {}) {
 
 function startWorker({
   buildId = 'b2',
+  iconSet = 's2',
   precache = ['./', 'assets/index-abc.js', 'icons/icon-192.png'],
   caches = fakeCaches(),
   fetch = vi.fn((input: string | { url: string }) =>
@@ -41,7 +42,7 @@ function startWorker({
     skipWaiting: vi.fn(),
     clients: { claim: vi.fn(() => Promise.resolve()) },
   }
-  const source = injectPrecache(swSource, buildId, precache)
+  const source = injectPrecache(swSource, buildId, precache, iconSet)
   new Function('self', 'caches', 'fetch', source)(self, caches, fetch)
 
   const lifecycle = async (type: string) => {
@@ -88,6 +89,55 @@ describe('public/sw.js', () => {
     await worker.lifecycle('activate')
     expect([...caches.store.keys()].sort()).toEqual(['foodly-b2', 'other-app'])
     expect(worker.self.clients.claim).toHaveBeenCalled()
+  })
+
+  it('keeps the icon cache of the current set on activate and deletes older sets (#768)', async () => {
+    const caches = fakeCaches({ 'foodly-b2': {}, 'foodly-icons-vs1': {}, 'foodly-icons-vs2': {} })
+    const worker = startWorker({ caches })
+    await worker.lifecycle('activate')
+    expect([...caches.store.keys()].sort()).toEqual(['foodly-b2', 'foodly-icons-vs2'])
+  })
+
+  it('serves tag icons from the icon cache (#768)', async () => {
+    const leaf = `${BASE}tag-icons/lucide/l.svg`
+    const caches = fakeCaches({ 'foodly-icons-vs2': { [leaf]: new Response('cached leaf') } })
+    const worker = startWorker({ caches })
+    await expect(worker.request('tag-icons/lucide/l.svg#i-leaf')!.then((r) => r.text())).resolves.toBe('cached leaf')
+    expect(worker.fetch).not.toHaveBeenCalled()
+  })
+
+  it('fills the icon cache from the network, only with real icon files (#768)', async () => {
+    const svg = { 'content-type': 'image/svg+xml' }
+    const fetch = vi.fn((input: string | { url: string }) => {
+      const url = typeof input === 'string' ? input : input.url
+      if (url.endsWith('missing.svg')) return Promise.resolve(new Response('nope', { status: 404, headers: svg }))
+      // The host's SPA fallback: index.html with 200 for a file that doesn't exist.
+      if (url.endsWith('gone.svg'))
+        return Promise.resolve(new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }))
+      return Promise.resolve(new Response(`net:${url}`, { headers: svg }))
+    })
+    const caches = fakeCaches()
+    const worker = startWorker({ caches, fetch })
+    const apple = `${BASE}tag-icons/fluent/1f34e.svg`
+    await expect(worker.request('tag-icons/fluent/1f34e.svg')!.then((r) => r.text())).resolves.toBe(`net:${apple}`)
+    await expect(worker.request('tag-icons/lucide/missing.svg')!.then((r) => r.status)).resolves.toBe(404)
+    await expect(worker.request('tag-icons/lucide/gone.svg')!.then((r) => r.status)).resolves.toBe(200)
+    await Promise.resolve()
+    expect([...caches.store.get('foodly-icons-vs2')!.keys()]).toEqual([apple])
+    expect(caches.store.has('foodly-b2')).toBe(false)
+  })
+
+  it('still answers an icon when the cache is full (#768)', async () => {
+    const caches = fakeCaches()
+    const open = caches.open
+    caches.open = (name: string) =>
+      open(name).then((cache) => ({
+        ...cache,
+        put: () => Promise.reject(new DOMException('full', 'QuotaExceededError')),
+      }))
+    const fetch = vi.fn(() => Promise.resolve(new Response('leaf', { headers: { 'content-type': 'image/svg+xml' } })))
+    const worker = startWorker({ caches, fetch })
+    await expect(worker.request('tag-icons/lucide/leaf.svg')!.then((r) => r.text())).resolves.toBe('leaf')
   })
 
   it('serves precached assets cache-first', async () => {

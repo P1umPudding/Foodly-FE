@@ -2,6 +2,24 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.8.0 — 20.12.2026
+
+**Neu**
+- Tags mit eigenem Symbol (Epic #695): Symbol-Quellen und Build mit Budgets (#767), Anzeige mit Offline-Cache und
+  Farbregel (#768), Linien-Symbole als Sprites (#793), Symbol-Picker mit Raster, Kategorien und Tastatur (#769),
+  Tag-Filter zeigt Varianten einzeln mit Symbol (#774), Seite „Über / Lizenzen“ im Profil (#775).
+- Kochmodus: Wischen vor/zurück und Tipp auf „Danach“ blättern die Schritte (#780).
+- „Nach Updates suchen“ erkennt neue Web-Stände (Live-Update) und bietet „Jetzt neu starten“ (#794).
+
+**Verbessert**
+- Timer-Chip legt den Timer pausiert an, gestartet wird im Panel (#753).
+- Editor am Handy: Der Tag-Button schwebt rechts über der Tastatur (#760).
+- Touch: kein Fokusring mehr auf Bedienelementen, Eingabefelder behalten ihn (#761).
+- Import: Quelltext-Feld mit fester Größe (#785).
+
+**Technik**
+- npm-audit-Warnungen behoben (#749), ESLint 10 (#750), Vendor-Chunks, kein Chunk über 800 kB (#751).
+
 ## 0.7.0 — 19.12.2026
 
 **Neu**

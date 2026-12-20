@@ -1,0 +1,5 @@
+{
+  "1f34e": { "cldr": "red apple", "glyph": "🍎", "group": "Food & Drink", "keywords": ["apple", "fruit"] },
+  "1f468-200d-1f373": { "cldr": "man cook", "glyph": "👨‍🍳", "group": "People & Body", "keywords": ["chef"] },
+  "1f374": { "cldr": "fork and knife", "glyph": "🍴", "group": "Food & Drink", "keywords": ["cutlery"] }
+}

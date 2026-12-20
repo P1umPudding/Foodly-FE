@@ -93,8 +93,11 @@ There's no server code and no secrets in the repo.
     `Name~ref` with a symbol (#695): `parseTagId` splits it (at the first `~` before a valid ref, `TAG_ICON_REF`), `tagIdFor`
     builds it; normalising, spelling and the 40-character limit apply to the name only, and shown is the name
     (`tagName`). A token with a ref renders without a catalog entry (`tokenTag` in `src/lib/tagTokens.ts`). `foodly.searchTags`
-    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
-    (the route needs the bearer, `<img>` can't send it). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
+    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `tagIcons.ts` — the symbol picker's catalogue (#769): `manifest.json` and the per-category indexes under `tag-icons/`,
+    each loaded once, a failed load forgotten for a retry. `assets.ts` — image/icon URLs; tag icons load as cached blobs
+    (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
+    `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
+    `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
@@ -148,6 +151,13 @@ There's no server code and no secrets in the repo.
   start): the worker precaches the app shell (list + build id filled in by `src/swPrecache.ts` via the Vite plugin),
   never `/api` or images; a new version waits for the „Neue Version verfügbar“ toast (`UpdateToast`) or the next
   start (`docs/native.md`, Web-App installieren; `docs/decisions/0008-pwa-app-shell-cache.md`).
+- `scripts/build-tag-icons.mjs` — tag icons (#767): a Vite plugin (dev, build, native; never under Vitest, skipped by a
+  stamp in `node_modules/.cache` when its inputs are unchanged and the output is complete) builds `public/tag-icons/` (gitignored; line icons as sprites, #793) from `lucide-static`, `@tabler/icons`
+  (outline, no Brand) and the vendored `assets/fluent-emoji/`, `assets/lucide/`, `assets/unicode/`, with content-hashed
+  indexes (`manifest.json`). Budgets abort the build: > 15 000 files in `dist`, > 12 MB under `tag-icons/`, search index
+  > 400 KB gzip, a category index > 200 KB gzip, > 4 MB added to the live-update ZIP (`docs/architecture.md`, „Tag-Symbole“). The service worker never
+  precaches `tag-icons/`; it caches them on demand in `foodly-icons-v<set>` (the manifest's `set` hash, injected like
+  the build id) and keeps that cache on activate while the set is the same (#768).
 - `src/mocks/` — mock responder + JSON data (`src/mocks/data/`), used only for
   `VITE_MOCK=1` (`bootstrap()` doesn't load it in REST mode).
 - `src/catalog/` — `CatalogProvider` (tags, users, ingredients as `byId`
@@ -291,7 +301,7 @@ nothing is fine.
 
 ## Linting
 
-ESLint 9 (`eslint.config.js`) checks promise and hook bugs and the conventions
+ESLint 10 (`eslint.config.js`) checks promise and hook bugs and the conventions
 that tooling can see (which rule enforces what: `docs/architecture.md` §6). All
 rules are `error`. Existing violations are counted in `eslint-suppressions.json`
 (bulk suppressions) — **never add to it** (`--suppress-all` / `--suppress-rule`
@@ -329,8 +339,9 @@ restating its name and signature. Don't do that.
   controlled one (`open` set) is left alone (#519). The shared `TooltipProvider`
   (postxl) lives once at the app root (`src/App.tsx`); individual tooltips just
   need the trigger/content wrapper, not their own provider.
-- **Touch: no hover or focus highlight** (except `focus-visible` rings for the
-  keyboard, `docs/design.md` §7). Tailwind's `hover:` only fires on `(hover: hover)`;
+- **Touch: no hover or focus highlight**, not even `focus-visible` rings (`docs/design.md` §7, #761): one
+  unlayered rule in `styles.css` zeroes ring and outline of every focused element on touch except text fields (and the label or
+  swatch a hidden file/colour input draws its ring on), so components need no `touch:` ring fixes. Tailwind's `hover:` only fires on `(hover: hover)`;
   an own `focus:bg-*`/`focus:text-*` on a menu or select entry gets a
   `touch:[&:focus:not(:focus-visible)]:*` counterpart that keeps the resting look. postxl's own entry
   fill is dropped centrally by one rule in `styles.css`.
@@ -349,7 +360,8 @@ restating its name and signature. Don't do that.
   per-frame `transform`/`transition` while they are sorted, and its drag card the size of the slot under the finger, #643; `useRubberBand` moves the shell's `<main>` by
   `transform` while a finger pulls past the page's end on touch, #628; the `Lightbox` moves its image track by `transform`
   while a finger drags it and while it slides to the next image, #613, and scales and moves the shown image while it is
-  zoomed, #614.) Tailwind covers almost every
+  zoomed, #614; the symbol picker's virtual grid (`components/tags/IconPicker.tsx`, `@tanstack/react-virtual`) sets its
+  full height and each row's `transform`, #769.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

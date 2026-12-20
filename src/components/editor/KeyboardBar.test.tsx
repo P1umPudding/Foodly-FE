@@ -1,7 +1,7 @@
 // „Tag einfügen“ over the keyboard on touch (#642): the bar shows only while a field that takes tags is focused and
 // the keyboard is open, inserts at the field's caret and leaves the focus in the field.
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { Input, TooltipProvider } from '@postxl/ui-components'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KeyboardBar } from './KeyboardBar'
@@ -255,5 +255,66 @@ describe('KeyboardBar', () => {
     const panel = await screen.findByRole('dialog', { name: 'Tag einfügen' })
     fireEvent.click(within(panel).getByRole('option', { name: 'Vegan' }))
     expect(fieldText(field)).toBe('Mit {Vegan}Salat')
+  })
+
+  it('floats at the right over the keyboard: no full-width bar, a 40 px button with border and shadow (#760)', () => {
+    const { field } = setup()
+    act(() => field.focus())
+    setKeyboard(300)
+    const toolbar = bar()!
+    for (const gone of ['inset-x-0', 'border-t', 'bg-background', 'h-11'])
+      expect(toolbar.className.split(/\s+/)).not.toContain(gone)
+    expect(toolbar.className).toContain('right-[calc(0.5rem+env(safe-area-inset-right))]')
+    expect(toolbar.className).toContain('bottom-[calc(var(--vv-inset,0px)+0.5rem)]')
+    expect(toolbar.className).toContain('justify-end')
+    const button = within(toolbar).getByRole('button', { name: 'Tag einfügen' })
+    expect(button.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['h-10', 'border', 'shadow-md', 'bg-background', 'dark:bg-background']),
+    )
+  })
+
+  it('keeps every field in use clear of the floating button, also one that does not grow (#760)', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const { field } = setup()
+      act(() => field.focus())
+      // A hardware keyboard: no button floats, so the field keeps its place.
+      expect(field.className).not.toContain('scroll-mb')
+      setKeyboard(300)
+      expect(field.className).toContain('touch:scroll-mb-[calc(var(--vv-inset,0px)+3.5rem)]')
+      expect(field.parentElement!.style.getPropertyValue('--vv-inset')).toBe('300px')
+      // The keyboard opening scrolls it into view, with the keyboard's height as margin.
+      await vi.waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' }))
+      act(() => field.blur())
+      expect(field.className).not.toContain('scroll-mb')
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it('keeps no extra margin on a disabled field or with a fine pointer (#760)', () => {
+    function Disabled() {
+      return <TagTextField aria-label="Gesperrt" value="Salat" onValueChange={() => {}} disabled />
+    }
+    render(
+      <TooltipProvider>
+        <Disabled />
+        <KeyboardBar />
+      </TooltipProvider>,
+    )
+    const locked = screen.getByRole('textbox', { name: 'Gesperrt' })
+    act(() => locked.focus())
+    setKeyboard(300)
+    expect(locked.className).not.toContain('scroll-mb')
+    cleanup()
+
+    setCoarsePointer(false)
+    setViewport(1200)
+    setKeyboard(0)
+    const { field } = setup()
+    act(() => field.focus())
+    setKeyboard(300)
+    expect(field.className).not.toContain('scroll-mb')
   })
 })

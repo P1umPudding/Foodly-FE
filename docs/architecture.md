@@ -137,13 +137,21 @@ werden hier nicht wiederholt.
 - Einstiegs-Chunk und `@postxl/ui-components` (#309): postxl kommt als eine vorgebündelte Datei ohne PURE-Annotationen und
   lässt sich nicht tree-shaken; ungenutzte Komponenten bleiben im Einstieg. Den Code von postxl beim Build umschreiben ist
   ausgeschlossen (gilt als Patch). Ungenutzte postxl-Abhängigkeiten, die nur ihr eigener Top-Level-Code im Einstieg hält,
-  kommen in die Liste in `src/treeshake.ts` (Kriterien dort). `chunkSizeWarningLimit` in `vite.config.ts` liegt knapp
-  über der Einstiegsgröße und warnt, wenn sie wächst. React Router 7 (#333, Begründung #334) gehört ebenfalls in den
-  Einstieg: sein Kern ist ein einziges Modul, das Foodly fast vollständig nutzt. Ihn in einen eigenen, immer geladenen
-  Vendor-Chunk auszulagern hilft nicht, weil der erste Seitenaufruf gleich viel lädt und die Warnung ihren Sinn verlöre.
-  Wächst der Einstieg durch eine Abhängigkeit, die er wirklich braucht, und lässt er sich nicht sinnvoll verkleinern,
-  kommt das Limit knapp über die neue Größe; die Begründung steht hier. Stand #334: Limit 710 kB, Einstieg 704,26 kB,
-  mit den nativen PRs #336/#337 708,34 kB (Web) bzw. 708,73 kB (Native).
+  kommen in die Liste in `src/treeshake.ts` (Kriterien dort). React Router 7 (#333, Begründung #334) gehört ebenfalls
+  zum Start: sein Kern ist ein einziges Modul, das Foodly fast vollständig nutzt.
+- Vendor-Chunks (#751, ersetzt die Regel „Limit knapp über die Einstiegsgröße“ aus #334): Der Einstieg war auf 971 kB
+  gewachsen, vor allem durch Bibliotheken. Weil postxl ein Modul ist, landet jeder postxl-Export, den irgendein Chunk
+  braucht (z. B. `Calendar` im Planer mit `react-day-picker` und `date-fns`), samt Abhängigkeiten im Einstieg. Das Limit
+  von 800 kB wird nicht mehr angehoben. Stattdessen legt `output.manualChunks` (`src/vendorChunks.ts`) alle Bibliotheken,
+  die der Einstieg statisch erreicht, in `vendor-react` (React, React DOM, Scheduler, React Router) und `vendor` (alle
+  übrigen). Beim ersten Aufruf lädt der Browser damit gleich viel, aber in drei Dateien; schneller wird der Start
+  dadurch nicht, auch nicht nach einem Deploy: Der Service Worker lädt bei einer neuen Version alle Shell-Dateien neu
+  (`cache: 'reload'`), nur ohne ihn hilft der HTTP-Cache (`/assets/*` ist `immutable`, unveränderte Vendor-Chunks
+  behalten ihren Hash). Weniger Code beim Start bräuchte PURE-Annotationen in postxl (upstream). Bibliotheken, die nur lazy Seiten importieren
+  (jsQR, die dnd-kit-Kopie des Editors, Capacitor), bleiben in deren Chunks. Die Warnung meldet sich jetzt nur, wenn der
+  App-Code des Einstiegs oder eine der beiden Vendor-Gruppen über 800 kB wächst; was beim Start insgesamt geladen wird
+  (Stand #751 rund 976 kB), überwacht sie nicht mehr. Stand #751: Einstieg
+  315 kB, `vendor` 480 kB, `vendor-react` 182 kB (roh, Web).
 - Kein Data Router (`createBrowserRouter`) → kein `useBlocker`; Verlassen-Schutz via
   `beforeunload` + Flush bei Unmount. Lesezugriffe (`getRecipe`, `searchRecipes`) warten auf den
   noch laufenden Unmount-Save (`src/api/pendingSaves.ts`, max. 10 s); Requests deshalb in Effects
@@ -210,8 +218,8 @@ Altlasten in `eslint-suppressions.json`):
 
 | Regel | setzt durch |
 |---|---|
-| `react/forbid-elements` (`button`, `input`, `select`, `textarea`, `dialog`) | Controls nur aus `@postxl/ui-components` |
-| `react/forbid-dom-props` (`style`, `title`) | Tailwind statt Inline-Style; postxl `Tooltip` statt `title=""` (der `--cat-*`-Helper wird gespreizt und fällt nicht darunter) |
+| `no-restricted-syntax` gegen `button`, `input`, `select`, `textarea`, `dialog` (JSX und `createElement`) | Controls nur aus `@postxl/ui-components` |
+| `no-restricted-syntax` gegen `style`/`title` an DOM-Elementen | Tailwind statt Inline-Style; postxl `Tooltip` statt `title=""` (der `--cat-*`-Helper wird gespreizt und fällt nicht darunter) |
 | `no-restricted-syntax` gegen `as Error` | Fehlertexte nicht per Cast lesen |
 | `no-restricted-syntax` gegen Effekt-Callbacks ohne Block-Body (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, auch als `React.*`) | Ein Effekt gibt React nur bewusst eine Cleanup-Funktion zurück (#211) |
 | `no-restricted-syntax` gegen `BrowserRouter`/`MemoryRouter` ohne `useTransitions={false}` | Navigationen laufen wie in React Router 6 ohne `startTransition` (`useTransitions={false}`, App und Tests gleich, #297) |
@@ -221,6 +229,10 @@ Altlasten in `eslint-suppressions.json`):
 | `import-x/no-restricted-paths` | `src/lib`, `src/api`, `src/list`, `src/import`, `src/nutrition` importieren nichts aus `src/components`; Geteiltes gehört nach `src/lib` (Tests ausgenommen) |
 | `no-restricted-imports` (`@capacitor/*`, `@capacitor-community/*`) | Native APIs nur in `src/native/` (ADR [0005](decisions/0005-native-shell.md)); gilt für statische Importe, `import()` bleibt Konvention |
 | `no-restricted-imports` (`Tooltip`, `TooltipTrigger`, `TooltipContent` aus `@postxl/ui-components`) | Tooltips nur über `src/components/Tooltip.tsx`, der auf Touch keinen Tooltip öffnet (#519); ausgenommen der Wrapper selbst |
+
+Die beiden UI-Regeln ersetzen seit #750 `react/forbid-elements` und `react/forbid-dom-props` (eslint-plugin-react kann
+kein ESLint 10) mit gleicher Reichweite und gleichen Meldungen; eine Ausnahme heißt deshalb
+`eslint-disable-next-line no-restricted-syntax -- <Grund>` und schaltet auf der Zeile auch die übrigen Selektoren ab.
 
 Tests (`*.test.ts(x)`, `src/test/`) dürfen rohe Elemente und `style` nutzen.
 Begründete Einzelausnahme: `eslint-disable-next-line <regel> -- <grund>`.
@@ -254,6 +266,43 @@ alles wie bisher.
   eine alte Sitzung aus `localStorage` wird übernommen. Details: [`native.md`](native.md).
 - `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
   (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
+
+### Tag-Symbole (Build, #767)
+
+`scripts/build-tag-icons.mjs` läuft als Vite-Plugin (`buildStart`, auch `dev` und `--mode native`, nie unter Vitest)
+und schreibt `public/tag-icons/` (gitignored): Lucide und Tabler (outline, ohne „Brand“) als Sprites
+`lucide/<erstes-zeichen>.svg`, `tabler/<erstes-zeichen>.svg` (#793), Fluent als `fluent/<codepoints>.svg` (Flat,
+ohne FE0F), dazu `manifest.json` → `index/<kategorie>.<hash>.json`, `search.<hash>.json` (en + de), `licenses.json`,
+die Liste der Sprites und die Zahl der Emoji (für die Vollständigkeitsprüfung). Im Sprite ist jedes Linien-Symbol ein
+`<symbol id="i-<name>">` mit `viewBox 0 0 24 24`, Strich 2 und `stroke="currentColor"`. Welches Sprite, ergibt sich aus dem
+Namen allein (`lineSpriteChunk`, `lineSymbolId`), damit `iconUrl` ohne Index auskommt. Die Sprites sind ungleich groß
+(bis rund 250 KB roh, 30 KB gzip, Tabler „c“); jedes wird einmal geladen und deckt dann alle seine Symbole ab.
+`assets.ts` liest beim ersten Symbol eines Sprites dessen IDs (`<symbol id>`): fehlt die ID (unbekannter oder
+umbenannter Name, veraltetes Sprite), fällt das Symbol auf den Namen zurück, denn `<use>` meldet dafür keinen Fehler.
+Quellen: npm `lucide-static`, `@tabler/icons` (Versionen fest), vendort `assets/fluent-emoji/`, `assets/lucide/`
+(Kategorien), `assets/unicode/` (`emoji-test.txt`, CLDR `de`). Kategorien: `scripts/tag-icon-categories.json`. Ein
+Stempel (`node_modules/.cache/foodly-tag-icons.stamp`, Hash der Eingaben) überspringt einen Lauf ohne Änderung, solange die Ausgabe vollständig ist. Der erste Lauf (auch beim ersten `npm run dev`) dauert rund 15 s. **Budgets (Abbruch):** mehr als 15 000
+Dateien in `dist`, mehr als 12 MB unter `tag-icons/`, Suchindex über 400 KB gzip, eine Kategorie-JSON über 200 KB gzip,
+mehr als 4 000 000 Byte Anteil von `tag-icons/` am Live-Update-ZIP (geschätzt wie `zip -r -X`: Header je Eintrag plus
+Deflate, `zipBytes`). Das Budget gilt nur für `tag-icons/`; was sonst ins ZIP wächst (JS-Chunks), deckt es nicht ab.
+`precacheList` nimmt `tag-icons/` nie auf.
+
+**Anzeige und Offline (#768):** `iconUrl(ref)` in `src/api/assets.ts` macht aus `lucide:`/`tabler:`/`fluent:` die URL
+unter `tag-icons/` (gleiche Herkunft, ohne Bearer), bei Linien-Symbolen das Symbol im Sprite
+(`lucide/l.svg#i-leaf`). Nur dort wird die Quelle eines Symbols aufgelöst; `TagSymbol` (`components/TagText.tsx`)
+zeichnet Linien-Symbole als `<svg><use href="…"/></svg>` in der Textfarbe und Emoji als `<img loading="lazy">`, ein Fehler fällt auf den
+Namen zurück. `public/sw.js` beantwortet `tag-icons/` cache-first aus `foodly-icons-v<set>` (`set` aus
+`manifest.json`, vom Plugin `foodly:sw-precache` eingesetzt) und füllt den Cache beim Abruf, nur mit `200`-Antworten vom Typ SVG oder JSON: ein Sprite, einmal geladen, deckt
+alle seine Symbole auch offline ab.
+`activate` löscht ältere Icon-Caches und behält den des aktuellen Sets.
+
+**Picker (#769):** `components/tags/IconPicker.tsx` (`onPick(ref | null)`, `current?`) in `ResponsivePanel`. Die Abschnitte
+kommen aus `manifest.json` (`src/api/tagIcons.ts`, `loadIconCategories`/`loadIconCategory`), jeder Index lädt erst,
+wenn eine seiner Platzhalter-Zeilen sichtbar ist (oder per Leiste angesprungen wird). Das Raster ist eine Liste von
+Zeilen (Kopf, Unterkopf, 40er-Zellen, Skeleton, Fehler) in `@tanstack/react-virtual`; Höhe und Zeilenlage setzt es per
+`style` (Inline-Ausnahme, CLAUDE.md). „Essen & Trinken“ gliedert sich nach Unicode-Untergruppen, die Linien-Symbole
+stehen dort zuletzt, damit der erste Blick keine Sprites braucht. Tests rendern die Virtualisierung mit
+`src/test/virtualLayout.ts` (`stubLayout`).
 
 ## 7. Tests
 
