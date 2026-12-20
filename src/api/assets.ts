@@ -36,6 +36,9 @@ export function iconUrl(ref: string): string | null {
   return publicUrl(`tag-icons/${set}/${name[0]}.svg#i-${name}`)
 }
 
+// A file of the icon build (manifest, indexes), for src/api/tagIcons.ts.
+export const tagIconFileUrl = (path: string) => publicUrl(`tag-icons/${path}`)
+
 const staticIcon = (tag: Tag) => {
   const ref = tag.svg === null ? tagIconRef(tag) : null
   return ref ? iconUrl(ref) : null

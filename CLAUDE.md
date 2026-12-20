@@ -93,7 +93,8 @@ There's no server code and no secrets in the repo.
     `Name~ref` with a symbol (#695): `parseTagId` splits it (at the first `~` before a valid ref, `TAG_ICON_REF`), `tagIdFor`
     builds it; normalising, spelling and the 40-character limit apply to the name only, and shown is the name
     (`tagName`). A token with a ref renders without a catalog entry (`tokenTag` in `src/lib/tagTokens.ts`). `foodly.searchTags`
-    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `assets.ts` — image/icon URLs; tag icons load as cached blobs
+    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `tagIcons.ts` — the symbol picker's catalogue (#769): `manifest.json` and the per-category indexes under `tag-icons/`,
+    each loaded once, a failed load forgotten for a retry. `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
     `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
     `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
@@ -359,7 +360,8 @@ restating its name and signature. Don't do that.
   per-frame `transform`/`transition` while they are sorted, and its drag card the size of the slot under the finger, #643; `useRubberBand` moves the shell's `<main>` by
   `transform` while a finger pulls past the page's end on touch, #628; the `Lightbox` moves its image track by `transform`
   while a finger drags it and while it slides to the next image, #613, and scales and moves the shown image while it is
-  zoomed, #614.) Tailwind covers almost every
+  zoomed, #614; the symbol picker's virtual grid (`components/tags/IconPicker.tsx`, `@tanstack/react-virtual`) sets its
+  full height and each row's `transform`, #769.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

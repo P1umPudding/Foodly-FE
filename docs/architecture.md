@@ -284,6 +284,14 @@ Namen zurück. `public/sw.js` beantwortet `tag-icons/` cache-first aus `foodly-i
 alle seine Symbole auch offline ab.
 `activate` löscht ältere Icon-Caches und behält den des aktuellen Sets.
 
+**Picker (#769):** `components/tags/IconPicker.tsx` (`onPick(ref | null)`, `current?`) in `ResponsivePanel`. Die Abschnitte
+kommen aus `manifest.json` (`src/api/tagIcons.ts`, `loadIconCategories`/`loadIconCategory`), jeder Index lädt erst,
+wenn eine seiner Platzhalter-Zeilen sichtbar ist (oder per Leiste angesprungen wird). Das Raster ist eine Liste von
+Zeilen (Kopf, Unterkopf, 40er-Zellen, Skeleton, Fehler) in `@tanstack/react-virtual`; Höhe und Zeilenlage setzt es per
+`style` (Inline-Ausnahme, CLAUDE.md). „Essen & Trinken“ gliedert sich nach Unicode-Untergruppen, die Linien-Symbole
+stehen dort zuletzt, damit der erste Blick keine Sprites braucht. Tests rendern die Virtualisierung mit
+`src/test/virtualLayout.ts` (`stubLayout`).
+
 ## 7. Tests
 
 - Vitest + Testing Library, jsdom (`vite.config.ts`, Stubs in `src/test/setup.ts`).
