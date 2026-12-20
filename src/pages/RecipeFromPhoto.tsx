@@ -46,12 +46,16 @@ export function RecipeFromPhoto() {
   const preview = usePreviewUrl(photo)
   const { state } = useLocation()
 
+  // Only the latest photo's result counts: a photo shared while another is still being read replaces it (#645).
+  const latest = useRef(0)
   const recognize = async (image: Blob) => {
+    const run = ++latest.current
     setPhoto(image)
     setPhase('recognizing')
     setError(null)
     try {
       const result = await foodly.recognizeRecipe(image)
+      if (run !== latest.current) return
       // What the user already typed wins: a new photo (or the REST stub's empty result) must not wipe it.
       setFields((f) => ({
         name: f.name || result.name,
@@ -60,6 +64,7 @@ export function RecipeFromPhoto() {
       }))
       setPhase('review')
     } catch (e) {
+      if (run !== latest.current) return
       setError(errorMessage(e, 'unbekannter Fehler'))
       setPhase('error')
     }
@@ -74,7 +79,10 @@ export function RecipeFromPhoto() {
     takenShare.current = sharedId
     const shared = handedPhoto(sharedId)
     releasePhoto(sharedId)
-    if (shared !== null) void recognize(shared)
+    if (shared === null) return
+    // A new shared photo is a new recipe: the fields of the previous one would otherwise win over its result.
+    setFields(EMPTY)
+    void recognize(shared)
   }, [sharedId])
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
