@@ -3,6 +3,7 @@
 // that there is one. So a share from the cold start, which arrives before anyone listens, is fetched right away, later
 // ones on the event. Web and iOS: a no-op (the installed web app uses share_target and /share instead).
 import { platform } from './platform'
+import type { RawShare } from './shareTargetPlugin'
 
 export type SharedItem =
   | { kind: 'text'; text: string }
@@ -10,29 +11,10 @@ export type SharedItem =
   // The photo couldn't be read or is too large; the plugin says which.
   | { kind: 'error'; reason: 'too-large' | 'unreadable' }
 
-type RawShare = {
-  kind?: 'text' | 'image' | 'error'
-  text?: string | null
-  subject?: string | null
-  path?: string
-  mimeType?: string | null
-  reason?: string
-}
+let plugin: Promise<typeof import('./shareTargetPlugin')> | null = null
+const loadPlugin = () => (plugin ??= import('./shareTargetPlugin'))
 
-interface ShareTargetPlugin {
-  consume(): Promise<RawShare>
-  addListener(event: 'shareReceived', handler: () => void): Promise<{ remove: () => Promise<void> }>
-}
-
-type Core = typeof import('@capacitor/core')
-let core: Promise<{ plugin: ShareTargetPlugin; Capacitor: Core['Capacitor'] }> | null = null
-const loadPlugin = () =>
-  (core ??= import('@capacitor/core').then(({ registerPlugin, Capacitor }) => ({
-    plugin: registerPlugin<ShareTargetPlugin>('ShareTarget'),
-    Capacitor,
-  })))
-
-async function toItem(raw: RawShare, Capacitor: Core['Capacitor']): Promise<SharedItem | null> {
+async function toItem(raw: RawShare, fileUrl: (path: string) => string): Promise<SharedItem | null> {
   if (raw.kind === 'text') {
     // Some apps put the link only into the subject.
     const text = [raw.text, raw.subject].filter((t): t is string => typeof t === 'string' && t !== '').join('\n')
@@ -40,7 +22,7 @@ async function toItem(raw: RawShare, Capacitor: Core['Capacitor']): Promise<Shar
   }
   if (raw.kind === 'image' && raw.path) {
     try {
-      const response = await fetch(Capacitor.convertFileSrc(`file://${raw.path}`))
+      const response = await fetch(fileUrl(raw.path))
       if (!response.ok) return { kind: 'error', reason: 'unreadable' }
       const blob = await response.blob()
       return { kind: 'image', photo: raw.mimeType ? new Blob([blob], { type: raw.mimeType }) : blob }
@@ -57,13 +39,13 @@ export function onShare(handler: (item: SharedItem) => void): () => void {
   let disposed = false
   let handle: { remove: () => Promise<void> } | null = null
   void loadPlugin()
-    .then(async ({ plugin, Capacitor }) => {
+    .then(async ({ ShareTarget, fileUrl }) => {
       const take = async () => {
         if (disposed) return
-        const item = await toItem(await plugin.consume(), Capacitor)
+        const item = await toItem(await ShareTarget.consume(), fileUrl)
         if (item !== null && !disposed) handler(item)
       }
-      const h = await plugin.addListener('shareReceived', () => void take().catch(() => {}))
+      const h = await ShareTarget.addListener('shareReceived', () => void take().catch(() => {}))
       if (disposed) void h.remove()
       else handle = h
       await take()

@@ -14,7 +14,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { convertFileSrc: (path: string) => `https://localhost/_capacitor_file_${path.replace('file://', '')}` },
 }))
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+const flush = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 async function load(platform: 'android' | 'ios' | null) {
   vi.resetModules()
