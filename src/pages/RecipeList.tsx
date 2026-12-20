@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigationType } from 'react-router'
+import { useLocation, useNavigationType } from 'react-router'
 import { Button } from '@postxl/ui-components'
+import { NewRecipeMenu } from '../components/NewRecipeMenu'
+import { TriggerButton } from '../components/TriggerButton'
 import { Search, UtensilsCrossed } from 'lucide-react'
 import { useRecipeSearch } from '../hooks/useRecipeSearch'
 import { useCategories, useCurrentUserId, useTags, useIngredients } from '../catalog/CatalogProvider'
@@ -322,9 +324,13 @@ export function RecipeList() {
             title="Noch keine Rezepte"
             description="Leg dein erstes Rezept an."
             action={
-              <Button asChild variant="outline" size="sm">
-                <Link to="/recipes/new">Neues Rezept</Link>
-              </Button>
+              <NewRecipeMenu
+                trigger={
+                  <TriggerButton variant="outline" size="sm">
+                    Neues Rezept
+                  </TriggerButton>
+                }
+              />
             }
           />
         )}
