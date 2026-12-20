@@ -692,9 +692,7 @@ export function TagTextField({
           }}
           onClose={() => setSymbolFor(null)}
           // Back to the caret: behind the new token, or in the `#word` when nothing was picked.
-          onCloseAutoFocus={(e) => {
-            if (refocus()) e.preventDefault()
-          }}
+          onRefocus={refocus}
         />
       )}
       {expanded && (
@@ -928,10 +926,10 @@ export function TagInsertPanel({
         onPick={(name, ref) => onTake(tagIdFor(name, ref))}
         onClose={() => setSymbolFor(null)}
         // Not picked: back to the search. Picked, this panel closes too and its own close moves the focus.
-        onCloseAutoFocus={(e) => {
-          if (!search.current) return
-          e.preventDefault()
+        onRefocus={(picked) => {
+          if (picked || !search.current) return false
           search.current.focus()
+          return true
         }}
         anchorClassName="absolute top-0 left-0"
       />

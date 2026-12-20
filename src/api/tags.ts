@@ -78,7 +78,8 @@ export function findTag<T extends Pick<Tag, 'id'>>(tags: Iterable<T>, name: stri
 export function newTagId(tags: Iterable<Pick<Tag, 'id' | 'name'>>, raw: string, ref: string | null = null): TagId {
   const { name, icon } = parseTagId(normalizeTagName(raw))
   const key = tagKey(name)
-  for (const tag of tags) if (tagKey(tagName(tag)) === key) return tagIdFor(tagName(tag), ref ?? icon)
+  // Normalised: a tag from before may hold „Low  Carb“, the backend would store the new one as „Low Carb“.
+  for (const tag of tags) if (tagKey(tagName(tag)) === key) return tagIdFor(normalizeTagName(tagName(tag)), ref ?? icon)
   return tagIdFor(canonicalName(name), ref ?? icon)
 }
 

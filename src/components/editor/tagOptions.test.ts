@@ -136,6 +136,14 @@ describe('„mit Symbol …“ (#772)', () => {
   })
 })
 
+describe('the spelling of a new name follows a same-named variant (#772)', () => {
+  it('„hinzufügen“ shows what goes in, normalised', () => {
+    expect(ids(tagOptions([{ id: 'BBQ~lucide:flame', svg: null }], 'bbq'))).toEqual(['BBQ~lucide:flame', '+BBQ'])
+    expect(symbol([{ id: 'Low  Carb', svg: null }], 'low carb')).toEqual({ kind: 'symbol', name: 'Low Carb' })
+  })
+  const symbol = (tags: Tag[], q: string) => tagOptions(tags, q).find((o) => o.kind === 'symbol')
+})
+
 describe('takeTagName with a variant (#772)', () => {
   it('takes the spelling of a variant with the same name, else the canonical one', () => {
     const add = vi.fn((tag: TagId | Tag) => ({ id: typeof tag === 'string' ? tag : tag.id, svg: null }))

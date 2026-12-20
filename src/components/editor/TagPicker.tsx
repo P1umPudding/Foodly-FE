@@ -8,6 +8,7 @@ import {
   TAG_MAX_LENGTH,
   canonicalTagName,
   findTag,
+  newTagId,
   normalizeTagName,
   parseTagId,
   sameTag,
@@ -85,7 +86,8 @@ export function TagPicker({
       return { ok: true, tags: [...current, local ? local.id : addToCatalog(existing).id] }
     }
     if (current.some((v) => sameTag(v, name))) return { ok: true, tags: current }
-    const canonical = canonicalTagName(name)
+    // The spelling of a same-named variant, else canonical (#714, #772).
+    const canonical = newTagId([...list, ...found], name)
     if (tagLength(canonical) > TAG_MAX_LENGTH) return { ok: false, tags: current }
     const tag = addToCatalog(canonical)
     const similar = similarTag(
@@ -167,8 +169,10 @@ export function TagPicker({
 
   // The new variant, offline too: its id is name and ref, nothing the server hands out.
   const takeVariant = (name: string, ref: string) => {
-    const id = addToCatalog(tagIdFor(name, ref)).id
-    if (!chosen(id)) onChange([...value, id])
+    const id = tagIdFor(name, ref)
+    // A server hit of just this variant joins with its numbers, as a picked hit does.
+    const taken = addToCatalog(findTag(list, id) ?? findTag(found, id) ?? id).id
+    if (!chosen(taken)) onChange([...value, taken])
     setQuery('')
     setHint(null)
   }
@@ -276,9 +280,9 @@ export function TagPicker({
           onPick={takeVariant}
           onClose={() => setSymbolFor(null)}
           // Back into the field, picked or not, without popping the suggestions open.
-          onCloseAutoFocus={(e) => {
-            e.preventDefault()
+          onRefocus={() => {
             keepFocus()
+            return true
           }}
         />
         {/* Outside the listbox (only options belong in there); a live region, so typing into nothing is announced. */}

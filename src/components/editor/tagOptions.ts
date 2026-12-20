@@ -58,9 +58,10 @@ export function tagOptions(
   const remote = found.filter(
     (t, i) => usable(t.id) && nameKey(t).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
   )
-  const name = newTagId([], typed)
+  const name = newTagId([...list, ...found], typed)
   const creatable = !findTag(list, typed) && !findTag(found, typed) && usable(name) && tagLength(name) <= TAG_MAX_LENGTH
-  // Also for a name that exists: a variant takes its spelling. Not for a typed ref (`Vegan~lucide:leaf`), that's a tag.
+  // Also for a name that exists: a variant takes its spelling. Not for a typed ref (`Vegan~lucide:leaf`): that's a
+  // tag of its own.
   const variant = tagName({ id: newTagId([...list, ...found], typed) })
   const symbolic =
     !parseTagId(typed).icon && (!tokenOnly || tokenizable(variant)) && tagLength(variant) <= TAG_MAX_LENGTH
