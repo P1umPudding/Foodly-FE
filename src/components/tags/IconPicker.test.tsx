@@ -4,13 +4,15 @@ import { IconPicker } from './IconPicker'
 import { TriggerButton } from '../TriggerButton'
 import { setViewport } from '../../test/viewport'
 import { stubLayout } from '../../test/virtualLayout'
-import type { IconCategory, IconEntry } from '../../api/tagIcons'
+import type { IconCategory, IconEntry, IconSearchEntry } from '../../api/tagIcons'
 
 const loaders = vi.hoisted(() => ({
   loadIconCategories: vi.fn<() => Promise<IconCategory[]>>(),
   loadIconCategory: vi.fn<(id: string) => Promise<IconEntry[]>>(),
+  loadIconSearch: vi.fn<() => Promise<IconSearchEntry[]>>(),
 }))
-vi.mock('../../api/tagIcons', () => loaders)
+// The loaders mocked, matchIcons real.
+vi.mock('../../api/tagIcons', async (actual) => ({ ...(await actual<object>()), ...loaders }))
 
 const category = (id: string, label: string, count: number): IconCategory => ({
   id,
@@ -36,12 +38,19 @@ const FOOD: IconEntry[] = [
   ...entries('food', 80),
 ]
 
+const SEARCH: IconSearchEntry[] = [
+  { ref: 'fluent:1f34e', l: 'Roter Apfel', k: 'red apple apple fruit roter apfel apfel obst' },
+  { ref: 'lucide:apple', l: 'apple', k: 'apple fruit food' },
+  { ref: 'fluent:1f955', l: 'Karotte', k: 'carrot karotte möhre gemüse' },
+]
+
 let layout: ReturnType<typeof stubLayout>
 
 beforeEach(() => {
   setViewport(1024)
   layout = stubLayout()
   loaders.loadIconCategories.mockResolvedValue(CATEGORIES)
+  loaders.loadIconSearch.mockResolvedValue(SEARCH)
   loaders.loadIconCategory.mockImplementation((id) =>
     Promise.resolve(id === 'essen-trinken' ? FOOD : entries(id, CATEGORIES.find((c) => c.id === id)!.count)),
   )
@@ -229,7 +238,9 @@ describe('IconPicker', () => {
 
     it('gives a failed one-row section the full height of an error row', async () => {
       loaders.loadIconCategory.mockImplementation((id) =>
-        id === 'kochen' ? Promise.reject(new Error('offline')) : Promise.resolve(id === 'essen-trinken' ? FOOD : []),
+        id === 'kochen'
+          ? Promise.reject(new Error('offline'))
+          : Promise.resolve(id === 'essen-trinken' ? FOOD : entries(id, 3)),
       )
       open()
       await cell('Roter Apfel')
@@ -258,5 +269,162 @@ describe('IconPicker', () => {
     open()
     expect(await screen.findByRole('dialog', { name: 'Symbol wählen' })).toBeTruthy()
     expect(await cell('Roter Apfel')).toBeTruthy()
+  })
+})
+
+describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
+  const search = (text: string) =>
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Symbol suchen' }), { target: { value: text } })
+  const hits = () =>
+    [...screen.getByRole('group', { name: 'Suchergebnisse' }).querySelectorAll('[data-ref]')].map((el) =>
+      el.getAttribute('data-ref'),
+    )
+
+  it('finds „apfel“ and „apple“ across all sections, flat, without the bar; the index loads on the first search (AC 1)', async () => {
+    open()
+    await cell('Roter Apfel')
+    expect(loaders.loadIconSearch).not.toHaveBeenCalled()
+    search('apfel')
+    await waitFor(() => expect(hits()).toEqual(['fluent:1f34e']))
+    expect(screen.queryByRole('group', { name: 'Kategorien' })).toBeNull()
+    expect(screen.queryByTestId('icon-picker-sticky')).toBeNull()
+    search('apple')
+    await waitFor(() => expect(hits()).toEqual(['lucide:apple', 'fluent:1f34e']))
+    expect(loaders.loadIconSearch).toHaveBeenCalledTimes(1)
+    search('')
+    expect(await screen.findByRole('group', { name: 'Kategorien' })).toBeTruthy()
+  })
+
+  it('says so when nothing matches, and announces it', async () => {
+    open()
+    await cell('Roter Apfel')
+    search('xyz')
+    const grid = await screen.findByRole('group', { name: 'Suchergebnisse' })
+    expect(await within(grid).findByText('Kein Symbol für „xyz“.')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Kein Symbol für „xyz“.')
+    search('apfel')
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('1 Symbole'))
+  })
+
+  it('drops a loaded section without symbols in the chosen style, its pill too', async () => {
+    loaders.loadIconCategory.mockImplementation((id) =>
+      Promise.resolve(id === 'essen-trinken' ? FOOD.slice(0, 4) : entries(id, 3)),
+    )
+    open()
+    await cell('Roter Apfel')
+    fireEvent.click(screen.getByRole('button', { name: 'Emoji' })) // only „Linie“ left: the food section has none
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Essen & Trinken' })).toBeNull())
+    expect(
+      within(screen.getByRole('group', { name: 'Kategorien' })).queryByRole('button', { name: 'Essen & Trinken' }),
+    ).toBeNull()
+  })
+
+  it('filters by style; the last style on stays on (AC 2)', async () => {
+    open()
+    await cell('Roter Apfel')
+    const styles = screen.getByRole('group', { name: 'Stil' })
+    const line = within(styles).getByRole('button', { name: 'Linie' })
+    const emoji = within(styles).getByRole('button', { name: 'Emoji' })
+    expect(line.getAttribute('aria-pressed')).toBe('true')
+    expect(emoji.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(emoji)
+    expect(emoji.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Roter Apfel' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'food 0' })).toBeTruthy()
+    fireEvent.click(line)
+    expect(line.getAttribute('aria-pressed')).toBe('true')
+    search('apple')
+    await waitFor(() => expect(hits()).toEqual(['lucide:apple']))
+    fireEvent.click(emoji)
+    fireEvent.click(line)
+    await waitFor(() => expect(hits()).toEqual(['fluent:1f34e']))
+  })
+
+  it('offers „Kein Symbol“ only with a current symbol, and it picks none (AC 3)', async () => {
+    open()
+    await cell('Roter Apfel')
+    expect(screen.queryByRole('button', { name: 'Kein Symbol' })).toBeNull()
+  })
+
+  it('„Kein Symbol“ calls onPick(null) and closes (AC 3)', async () => {
+    const { onPick } = open({ current: 'fluent:1f955' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Kein Symbol' }))
+    expect(onPick).toHaveBeenCalledWith(null)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  describe('offline (AC 4)', () => {
+    let online: ReturnType<typeof vi.spyOn>
+    beforeEach(() => {
+      online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    })
+    afterEach(() => online.mockRestore())
+
+    it('names a section out of reach „only online“ and keeps cached ones pickable', async () => {
+      loaders.loadIconCategory.mockImplementation((id) =>
+        id === 'essen-trinken' ? Promise.resolve(FOOD) : Promise.reject(new TypeError('offline')),
+      )
+      open()
+      expect(await cell('Roter Apfel')).toBeTruthy()
+      fireEvent.click(within(screen.getByRole('group', { name: 'Kategorien' })).getByRole('button', { name: 'Kochen' }))
+      expect((await screen.findAllByText('Symbole gibt es nur online.')).length).toBeGreaterThan(0)
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('says so when the catalogue itself is out of reach', async () => {
+      loaders.loadIconCategories.mockRejectedValue(new TypeError('offline'))
+      open()
+      expect(await screen.findByText('Symbole gibt es nur online.')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+    })
+
+    it('and when the search index is; back online, it loads', async () => {
+      loaders.loadIconSearch.mockRejectedValueOnce(new TypeError('offline'))
+      open()
+      await cell('Roter Apfel')
+      search('apfel')
+      expect(await screen.findByText('Symbole gibt es nur online.')).toBeTruthy()
+      online.mockReturnValue(true)
+      act(() => void window.dispatchEvent(new Event('online')))
+      await waitFor(() => expect(hits()).toEqual(['fluent:1f34e']))
+      expect(loaders.loadIconSearch).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('retries a failed search online', async () => {
+    loaders.loadIconSearch.mockRejectedValueOnce(new Error('500'))
+    open()
+    await cell('Roter Apfel')
+    search('apfel')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Die Suche konnte nicht geladen werden')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Erneut versuchen' }))
+    await waitFor(() => expect(hits()).toEqual(['fluent:1f34e']))
+  })
+
+  it('focuses the search on the desktop only', async () => {
+    open()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Symbol suchen' })))
+  })
+
+  it('names the focused or touched symbol in a line on the phone, not on the desktop', async () => {
+    setViewport(390)
+    open()
+    const apple = await cell('Roter Apfel')
+    expect(document.activeElement).not.toBe(screen.getByRole('searchbox', { name: 'Symbol suchen' }))
+    const line = screen.getByTestId('icon-picker-name')
+    expect(line.textContent).toBe('')
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Birne' }))
+    expect(line.textContent).toBe('Birne')
+    const carrot = screen.getByRole('button', { name: 'Karotte' })
+    act(() => carrot.focus())
+    expect(line.textContent).toBe('Karotte')
+    expect(apple).toBeTruthy()
+  })
+
+  it('has no name line on the desktop', async () => {
+    open()
+    await cell('Roter Apfel')
+    expect(screen.queryByTestId('icon-picker-name')).toBeNull()
   })
 })
