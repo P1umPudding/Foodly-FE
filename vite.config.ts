@@ -11,6 +11,7 @@ import { buildBase, nativeEnvError, nativeEnvWarnings } from './src/nativeBuild'
 import { headersFile } from './src/securityHeaders'
 import { injectPrecache, precacheList } from './src/swPrecache'
 import { hasModuleSideEffects } from './src/treeshake'
+import { vendorChunk } from './src/vendorChunks'
 import { tagIconsPlugin } from './scripts/build-tag-icons.mjs'
 
 // Tests run in one fixed time zone with a daylight-saving change (the planer's local calendar days, #663). Set here,
@@ -151,10 +152,13 @@ export default defineConfig(({ mode }) => {
       proxy: { '/api': { target: 'http://localhost:8080', changeOrigin: true } },
     },
     preview: previewServer,
-    // Bundle size is set aside for now (owner decision, #368): the limit is generous on purpose, see #368.
+    // The limit is generous on purpose (#368) and stays; the libraries the entry loads go into their own chunks (#751).
     build: {
       chunkSizeWarningLimit: 800,
-      rollupOptions: { treeshake: { moduleSideEffects: hasModuleSideEffects } },
+      rollupOptions: {
+        treeshake: { moduleSideEffects: hasModuleSideEffects },
+        output: { manualChunks: (id, { getModuleInfo }) => vendorChunk(id, getModuleInfo) },
+      },
     },
     test: {
       environment: 'jsdom',
