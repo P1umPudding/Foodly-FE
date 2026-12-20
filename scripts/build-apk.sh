@@ -67,8 +67,24 @@ shell_bump=$(git log -1 --format=%H -- android/shell-version) || die "git log fa
 [ -n "$shell_bump" ] || die "android/shell-version is not committed"
 shell_changes=$(git diff --name-only "$shell_bump" HEAD -- android capacitor.config.ts ':!android/shell-version') ||
   die "git diff failed"
-plugin_changes=$(git diff "$shell_bump" HEAD -- package.json |
-  grep -E '^[-+][[:space:]]*"@(capacitor|capacitor-community|capgo)/') || true
+# Only the plugins the APK ships (dependencies and devDependencies), not overrides and not @capacitor/cli, a build tool
+# that never lands in the APK (#814).
+plugin_changes=$(node -e '
+  const { execFileSync } = require("node:child_process")
+  const plugins = (rev) => {
+    const pkg = JSON.parse(execFileSync("git", ["show", `${rev}:package.json`], { encoding: "utf8" }))
+    const found = new Map()
+    for (const field of ["dependencies", "devDependencies"])
+      for (const [name, version] of Object.entries(pkg[field] ?? {}))
+        if (/^@(capacitor|capacitor-community|capgo)\//.test(name) && name !== "@capacitor/cli")
+          found.set(name, field === "dependencies" ? version : `${version} (devDependencies)`)
+    return found
+  }
+  const [before, after] = [plugins(process.argv[1]), plugins("HEAD")]
+  for (const name of [...new Set([...before.keys(), ...after.keys()])].sort())
+    if (before.get(name) !== after.get(name))
+      console.log(`package.json: ${name} ${before.get(name) ?? "(new)"} -> ${after.get(name) ?? "(removed)"}`)
+' "$shell_bump") || die "could not compare the Capacitor plugins in package.json"
 if [ -n "$shell_changes$plugin_changes" ]; then
   echo "$prog: changed since android/shell-version was last raised:" >&2
   printf '%s\n%s\n' "$shell_changes" "$plugin_changes" | sed '/^$/d; s/^/    /' >&2
