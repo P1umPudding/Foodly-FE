@@ -336,9 +336,12 @@ Hülle ändert (Plugins, Rechte, `android/`, `capacitor.config.ts`).
   mit dem Bundle aus der APK.
 
 **`minShellVersion` pflegen.** `android/shell-version` ist ein Zähler (1, 2, …). Bei **jeder** Änderung an `android/`,
-an `capacitor.config.ts` oder an einem Capacitor-Plugin in `package.json` (`@capacitor/*`, `@capacitor-community/*`,
-`@capgo/*`) im selben Commit um eins erhöhen. `build-apk.sh` bricht ab, wenn sich eine dieser Dateien seit dem letzten
-Erhöhen geändert hat, und nennt sie. `minShellVersion` rechnet das Skript selbst aus: der `versionCode` des ersten
+an `capacitor.config.ts` oder an einem Capacitor-Plugin in `package.json` im selben Commit um eins erhöhen. Als Plugin
+zählt jeder Eintrag in `dependencies` oder `devDependencies`, dessen Name mit `@capacitor/`, `@capacitor-community/` oder
+`@capgo/` beginnt (neu, entfernt oder andere Version), außer `@capacitor/cli`: das ist nur ein Build-Werkzeug und landet
+nicht in der APK. Einträge unter `overrides` zählen nicht, auch nicht mit `@capacitor/cli` als Schlüssel.
+`build-apk.sh` bricht ab, wenn sich eine dieser Dateien oder eines dieser Plugins seit dem letzten Erhöhen geändert
+hat, und nennt sie. `minShellVersion` rechnet das Skript selbst aus: der `versionCode` des ersten
 Commits auf der ersten Elternlinie (bei `production` die Release-Merges), der die letzte Erhöhung enthält. Jede ältere
 APK hat einen kleineren `versionCode`, auch wenn `production` mehr Merge-Commits hat als `main` seither Commits.
 
