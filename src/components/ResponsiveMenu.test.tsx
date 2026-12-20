@@ -6,7 +6,6 @@ import { ResponsiveMenu, type MenuItem } from './ResponsiveMenu'
 import { setViewport } from '../test/viewport'
 
 const Trigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<'button'>>(function Trigger(props, ref) {
-  // eslint-disable-next-line no-restricted-syntax -- a bare ref-forwarding trigger for the test
   return <button ref={ref} type="button" {...props} />
 })
 

@@ -4,20 +4,27 @@ import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router'
 import { Camera, FilePlus, Link } from 'lucide-react'
 import { ResponsiveMenu } from './ResponsiveMenu'
+import { guardLeave } from '../editor/leaveGuard'
 
 export const NEW_RECIPE_IMPORT_URL = '/recipes/new?import=url'
 
 export function NewRecipeMenu({ trigger, align }: { trigger: ReactElement; align?: 'start' | 'end' }) {
   const navigate = useNavigate()
+  // The entries are no links, so the editor's click listener can't hold them: they ask the leave guard themselves
+  // (a draft at risk, photos still uploading; the desktop sidebar stays visible in the editor).
+  const go = (to: string) => {
+    const proceed = () => void navigate(to)
+    if (!guardLeave(proceed)) proceed()
+  }
   return (
     <ResponsiveMenu
       trigger={trigger}
       title="Neues Rezept"
       align={align}
       items={[
-        { label: 'Leer anlegen', icon: FilePlus, onSelect: () => void navigate('/recipes/new') },
-        { label: 'Aus Link', icon: Link, onSelect: () => void navigate(NEW_RECIPE_IMPORT_URL) },
-        { label: 'Aus Foto', icon: Camera, onSelect: () => void navigate('/recipes/new/photo') },
+        { label: 'Leer anlegen', icon: FilePlus, onSelect: () => go('/recipes/new') },
+        { label: 'Aus Link', icon: Link, onSelect: () => go(NEW_RECIPE_IMPORT_URL) },
+        { label: 'Aus Foto', icon: Camera, onSelect: () => go('/recipes/new/photo') },
       ]}
     />
   )
