@@ -17,6 +17,7 @@ import { PlannerSkeleton } from './components/planner/PlannerSkeleton'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
 import { NotFound } from './pages/NotFound'
+import { Share } from './pages/Share'
 import { RootRoute } from './pages/RootRoute'
 import { RecipeList } from './pages/RecipeList'
 import { RecipeDetail } from './pages/RecipeDetail'
@@ -265,6 +266,8 @@ export default function App() {
                 </LazyRoute>
               }
             />
+            {/* „Teilen an Foodly“ (#645): share_target of the web app, shared text in the Android app. */}
+            <Route path="/share" element={<Share />} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route element={<BareLayout />}>

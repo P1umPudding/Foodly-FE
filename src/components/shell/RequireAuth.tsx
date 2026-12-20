@@ -12,6 +12,7 @@ import type { LoginState } from '../auth/loginState'
 import { AppShell } from './AppShell'
 import { AppToaster } from './AppToaster'
 import { AppUpdateToast } from './AppUpdateToast'
+import { NativeShareListener } from './NativeShareListener'
 import { OfflineSync } from './OfflineSync'
 import { UpdateToast } from './UpdateToast'
 
@@ -21,8 +22,9 @@ export function RequireAuth() {
   if (!session) {
     const end = foodly.auth.sessionEnd()
     // Signed out in this tab on purpose: the next person shouldn't land on this page after signing in.
-    // (A sign-out in another tab still keeps next: its reason isn't shared between tabs.)
-    if (end?.reason === 'signed-out') return <Navigate to="/login" replace />
+    // (A sign-out in another tab still keeps next: its reason isn't shared between tabs.) Something shared to Foodly
+    // (#645) belongs to whoever is sharing it now, so /share keeps it.
+    if (end?.reason === 'signed-out' && pathname !== '/share') return <Navigate to="/login" replace />
     const next = new URLSearchParams({ next: pathname + search + hash })
     const state: LoginState | undefined = end?.reason === 'expired' ? { expired: true, email: end.email } : undefined
     return <Navigate to={`/login?${next.toString()}`} replace state={state} />
@@ -36,6 +38,7 @@ export function RequireAuth() {
         <Outlet />
         <AppToaster />
         <OfflineSync />
+        <NativeShareListener />
         <UpdateToast />
         <AppUpdateToast />
       </CatalogProvider>

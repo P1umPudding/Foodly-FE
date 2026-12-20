@@ -151,6 +151,24 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(navigate).toHaveBeenCalledWith('/recipes/new', { replace: true })
   })
 
+  it('fills in and fetches a link shared to Foodly right away (#645)', async () => {
+    locationSearch = '?import=url&url=' + encodeURIComponent('https://www.example.org/carbonara?x=1')
+    const fetchPage = vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)
+    view()
+
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+    expect(fetchPage).toHaveBeenCalledWith('https://www.example.org/carbonara?x=1', expect.any(AbortSignal))
+  })
+
+  it('ignores a shared value that is no web address', () => {
+    locationSearch = '?import=url&url=' + encodeURIComponent('javascript:alert(1)')
+    const fetchPage = vi.spyOn(foodly, 'fetchRecipePage')
+    view()
+    expect(value('Webadresse des Rezepts')).toBe('')
+    expect(fetchPage).not.toHaveBeenCalled()
+  })
+
   it('stays in the editor after a successful import', async () => {
     locationKey = 'opened-from-list'
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)

@@ -140,6 +140,27 @@ System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>`. Ein abgebrochenes Menü i
 Toast „Link kopiert“; das Plugin wird dort nie geladen. App Links / Universal Links (der Link öffnet die App) sind
 nicht Teil davon.
 
+## Teilen an Foodly (#645)
+
+Aus anderen Apps lässt sich ein Link, ein Text mit Link oder ein Foto an Foodly teilen.
+
+- **Android-App:** `MainActivity` hat zwei `intent-filter` für `ACTION_SEND` (`text/plain`, `image/*`). Das eigene
+  Plugin `ShareTargetPlugin.java` liest den Intent (Kaltstart und laufende App, beides über `handleOnNewIntent`) und
+  hält den letzten Share bereit, bis das Web ihn mit `consume()` abholt. Ein Foto kopiert es im Hintergrund nach
+  `cacheDir/shared/` (höchstens 20 MB). Adapter: `src/native/shareTarget.ts`, eingebunden über `NativeShareListener`
+  (nur angemeldet; ein Share vom Kaltstart wartet bis nach dem Login). Text → `/share?text=…`, Foto → „Rezept aus Foto“
+  mit diesem Bild. Ein eigenes Plugin statt eines Community-Plugins: Es liest nur einen Intent, bringt keine neue
+  Abhängigkeit mit, und die Hülle hängt an keiner fremden Version.
+- **Neue Hülle:** `android/shell-version` ist 3. Ein Live-Update mit diesem Web-Stand braucht die neue APK. Die
+  Hüllenprüfung in `build-apk.sh` sieht nur Capacitor-Plugins aus `package.json`, ein Plugin in der App nicht. Ändert
+  sich `ShareTargetPlugin.java`, muss `shell-version` deshalb von Hand steigen. Eine ältere Hülle ohne Plugin stört nicht,
+  der Adapter bleibt dann still.
+- **Web-App (installiert):** `share_target` im Manifest (`GET ./share`, `url`, `text`, `title`). Nur Links, keine
+  Dateien: Der Service Worker verarbeitet bewusst nichts.
+- **`/share`:** zieht die erste Adresse aus `url`, `text` oder `title` und öffnet den URL-Import mit ihr
+  (`/recipes/new?import=url&url=…`, der Abruf startet sofort). Ohne Link erscheinen ein Hinweis und das Menü „Neues
+  Rezept“. Abgemeldet geht es zum Login und danach zurück zu `/share` mit denselben Parametern.
+
 ## Kamera (Rezept aus Foto, QR-Code)
 
 `src/native/camera.ts` (`@capacitor/camera`, #359): „Foto aufnehmen“ in „Rezept aus Foto“ fragt nativ nach Kamera oder
@@ -489,6 +510,21 @@ deployt; `/app/*` ohne Cloudflare-Challenge.
 - [ ] Hülle zu alt: Release mit erhöhtem `android/shell-version`: kein Live-Update, „Nach Updates suchen“ bzw. der
       Toast bietet die APK an; nach deren Installation „App E · Web E“.
 - [ ] Offline starten: nichts passiert, keine Meldung.
+
+### Teilen an Foodly (#645, Owner am Gerät)
+
+Mit einer APK ab `shell-version` 3:
+
+- [ ] Chrome → Teilen → Foodly: Der Import öffnet sich mit der Adresse und lädt sofort. Einmal bei laufender App,
+      einmal mit beendeter App (Kaltstart).
+- [ ] Chefkoch-App → Teilen → Foodly (Text mit Link): Der Import startet mit dem Link.
+- [ ] Galerie → ein Foto teilen → Foodly: „Rezept aus Foto“ öffnet sich mit dem Foto, die Erkennung läuft. Ein zweites
+      Foto bei offener Seite ersetzt das erste.
+- [ ] Ein Text ohne Link: Hinweis „Kein Link gefunden“ mit dem Menü „Neues Rezept“.
+- [ ] Abgemeldet teilen: Erst kommt der Login, danach startet der Import.
+- [ ] Mit einem geänderten neuen Rezept offen teilen: Erst kommt „Entwurf verwerfen?“.
+- [ ] Nach dem Import die App aus „Zuletzt verwendet“ wieder öffnen: Der Import startet nicht noch einmal.
+- [ ] PWA: In Android Chrome installieren. Die Web-App erscheint im Teilen-Menü, Teilen eines Links öffnet den Import.
 
 ## Web-App installieren (PWA)
 
