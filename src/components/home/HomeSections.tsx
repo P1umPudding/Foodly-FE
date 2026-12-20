@@ -1,9 +1,9 @@
 // The start page's sections report their state here, so the page knows when it has nothing to show without
 // knowing which sections exist (D2–D4 add sections without touching this logic).
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
 import { UtensilsCrossed } from 'lucide-react'
-import { Button } from '@postxl/ui-components'
+import { NewRecipeMenu } from '../NewRecipeMenu'
+import { TriggerButton } from '../TriggerButton'
 import { EmptyState } from '../StateCard'
 
 export type SectionState = 'loading' | 'error' | 'empty' | 'ready'
@@ -56,9 +56,13 @@ export function NothingToShow() {
       title="Noch nichts zu sehen"
       description="Hier erscheinen deine Kategorien und die zuletzt bearbeiteten Rezepte."
       action={
-        <Button asChild variant="outline" size="sm">
-          <Link to="/recipes/new">Neues Rezept</Link>
-        </Button>
+        <NewRecipeMenu
+          trigger={
+            <TriggerButton variant="outline" size="sm">
+              Neues Rezept
+            </TriggerButton>
+          }
+        />
       }
     />
   )

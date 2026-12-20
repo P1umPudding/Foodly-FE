@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
@@ -41,6 +41,12 @@ function Counter() {
   )
 }
 
+// Shows the query too: „Aus Link“ opens the import in the editor via ?import=url (#644).
+function EditorPage() {
+  const { search } = useLocation()
+  return <p>editor page{search}</p>
+}
+
 function renderAt(entry: string) {
   return render(
     <ThemeProvider>
@@ -51,7 +57,8 @@ function renderAt(entry: string) {
               <Routes>
                 <Route path="/" element={<p>start page</p>} />
                 <Route path="/recipes" element={<Counter />} />
-                <Route path="/recipes/new" element={<p>editor page</p>} />
+                <Route path="/recipes/new" element={<EditorPage />} />
+                <Route path="/recipes/new/photo" element={<p>photo page</p>} />
                 <Route path="/recipes/:id/edit" element={<p>editor page</p>} />
                 <Route path="/recipes/:id" element={<p>detail page</p>} />
                 <Route path="/categories" element={<p>categories page</p>} />
@@ -97,7 +104,7 @@ describe('AppShell on the desktop', () => {
     renderAt('/recipes')
     const side = within(sidebar())
     expect(side.getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('page')
-    expect(side.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
+    expect(side.getByRole('button', { name: 'Neues Rezept' }).getAttribute('aria-haspopup')).toBe('menu')
     const destinations = within(mainNav())
       .getAllByRole('link')
       .map((l) => l.textContent)
@@ -336,10 +343,23 @@ describe('AppShell on the desktop', () => {
     expect(screen.queryByRole('navigation', { name: 'Kategorien' })).toBeNull()
   })
 
-  it('opens the editor from "Neues Rezept"', () => {
+  // #644: a dropdown with every way to start a recipe.
+  it.each([
+    ['Leer anlegen', 'editor page'],
+    ['Aus Link', 'editor page?import=url'],
+    ['Aus Foto', 'photo page'],
+  ])('opens the „Neues Rezept“ menu from the sidebar; „%s“ leads on', async (entry, page) => {
     renderAt('/recipes')
-    fireEvent.click(within(sidebar()).getByRole('link', { name: 'Neues Rezept' }))
-    screen.getByText('editor page')
+    fireEvent.keyDown(within(sidebar()).getByRole('button', { name: 'Neues Rezept' }), { key: 'Enter' })
+    const menu = await screen.findByRole('menu')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto'])
+    fireEvent.click(within(menu).getByRole('menuitem', { name: entry }))
+    await screen.findByText(page)
   })
 
   it('leads to the profile page from the name at the bottom', () => {
@@ -487,7 +507,7 @@ describe('AppShell on the phone', () => {
 
   it('has a 52 px "+" with the mockup shadow', () => {
     renderAt('/recipes')
-    const fab = screen.getByRole('link', { name: 'Neues Rezept' })
+    const fab = screen.getByRole('button', { name: 'Neues Rezept' })
     expect(fab.className).toContain('size-13')
     expect(fab.className).toContain('shadow-[0_6px_20px_rgb(0_0_0/0.22)]')
     expect(fab.className).not.toContain('size-14')
@@ -548,12 +568,32 @@ describe('AppShell on the phone', () => {
     expect(within(mainNav()).getByRole('link', { name: 'Profil' }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('shows tab bar and "+" button on the list; "+" opens the editor', () => {
+  it('shows tab bar and "+" button on the list; "+" opens the editor', async () => {
     renderAt('/recipes')
     expect(screen.queryByRole('complementary', { name: 'Seitenleiste' })).toBeNull()
     expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('page')
-    fireEvent.click(screen.getByRole('link', { name: 'Neues Rezept' }))
-    screen.getByText('editor page')
+    fireEvent.click(screen.getByRole('button', { name: 'Neues Rezept' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Neues Rezept' })
+    fireEvent.click(within(sheet).getByRole('menuitem', { name: 'Leer anlegen' }))
+    await screen.findByText('editor page')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // #644: the "+" opens a sheet with every way to start a recipe.
+  it.each([
+    ['Aus Link', 'editor page?import=url'],
+    ['Aus Foto', 'photo page'],
+  ])('opens the „Neues Rezept“ sheet from the "+"; „%s“ leads on', async (entry, page) => {
+    renderAt('/')
+    fireEvent.click(screen.getByRole('button', { name: 'Neues Rezept' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Neues Rezept' })
+    expect(
+      within(sheet)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto'])
+    fireEvent.click(within(sheet).getByRole('menuitem', { name: entry }))
+    await screen.findByText(page)
   })
 
   it('shows Start active, the wordmark and the "+" button on /', () => {
@@ -563,7 +603,7 @@ describe('AppShell on the phone', () => {
     const banner = within(screen.getByRole('banner'))
     banner.getByText('Foodly')
     expect(banner.queryByText('Start')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
+    expect(screen.getByRole('button', { name: 'Neues Rezept' }).getAttribute('aria-haspopup')).toBe('dialog')
   })
 
   it('has four tabs, Start, Rezepte, Planer, Profil (#672)', () => {
@@ -608,7 +648,7 @@ describe('AppShell on the phone', () => {
     const tab = within(mainNav()).getByRole('link', { name: 'Rezepte' })
     expect(tab.getAttribute('aria-current')).toBe('location')
     expect(tab.className).toContain('text-foreground')
-    expect(screen.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
+    expect(screen.getByRole('button', { name: 'Neues Rezept' }).getAttribute('aria-haspopup')).toBe('dialog')
   })
 
   it.each(['/recipes/new', '/recipes/5/edit'])(
@@ -617,7 +657,7 @@ describe('AppShell on the phone', () => {
       renderAt(path)
       screen.getByText('editor page')
       expect(screen.queryByRole('navigation', { name: 'Hauptnavigation' })).toBeNull()
-      expect(screen.queryByRole('link', { name: 'Neues Rezept' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Neues Rezept' })).toBeNull()
       // The page reaches the bottom edge: no tab-bar padding, no tab-bar inset for fixed bars.
       expect(screen.getByRole('main').parentElement!.className.split(/\s+/)).not.toContain('pb-(--shell-bottom)')
       expect(document.documentElement.hasAttribute('data-shell-phone')).toBe(true)
@@ -631,14 +671,14 @@ describe('AppShell on the phone', () => {
     const bar = mainNav().className.split(/\s+/)
     expect(bar).toContain('h-[calc(4rem+env(safe-area-inset-bottom))]')
     expect(bar).toContain('pb-[env(safe-area-inset-bottom)]')
-    const fab = screen.getByRole('link', { name: 'Neues Rezept' }).className.split(/\s+/)
+    const fab = screen.getByRole('button', { name: 'Neues Rezept' }).className.split(/\s+/)
     expect(fab).toContain('bottom-[calc(5rem+env(safe-area-inset-bottom))]')
   })
 
   it('keeps the tab bar, its padding and inset on the list (#218)', () => {
     renderAt('/recipes')
     mainNav()
-    screen.getByRole('link', { name: 'Neues Rezept' })
+    screen.getByRole('button', { name: 'Neues Rezept' })
     expect(screen.getByRole('main').parentElement!.className.split(/\s+/)).toContain('pb-(--shell-bottom)')
     expect(document.documentElement.hasAttribute('data-shell-tabbar')).toBe(true)
   })
@@ -649,7 +689,7 @@ describe('AppShell on the phone', () => {
     // still inside the "Rezepte" section, but not that page
     expect(within(mainNav()).getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('location')
     mainNav()
-    expect(screen.queryByRole('link', { name: 'Neues Rezept' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Neues Rezept' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Profil & Einstellungen' })).toBeNull()
   })
 })

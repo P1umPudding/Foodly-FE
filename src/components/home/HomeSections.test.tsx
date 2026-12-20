@@ -43,7 +43,10 @@ describe('NothingToShow', () => {
     // One action at most (design.md §5): only "Neues Rezept"; the list is one click away in the navigation.
     expect(within(card).queryByRole('link', { name: 'Alle Rezepte' })).toBeNull()
     expect(within(card).getByText('Noch nichts zu sehen')).toBeTruthy()
-    expect(within(card).getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toBe('/recipes/new')
+    // #644: the „Neues Rezept“ menu, not a plain link.
+    expect(within(card).getByRole('button', { name: 'Neues Rezept' }).getAttribute('aria-haspopup')).toMatch(
+      /^(menu|dialog)$/,
+    )
   })
 
   it('shows the card when every section is empty', () => {

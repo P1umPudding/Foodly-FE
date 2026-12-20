@@ -84,11 +84,6 @@ afterEach(() => {
 })
 
 describe('RecipeEditor · new', () => {
-  it('offers to start from a photo', () => {
-    view()
-    expect(screen.getByRole('link', { name: 'Foto' }).getAttribute('href')).toBe('/recipes/new/photo')
-  })
-
   it('starts from a handed-over draft and creates it from there', async () => {
     const { draftFromFields } = await import('../editor/recognized')
     locationState = {
