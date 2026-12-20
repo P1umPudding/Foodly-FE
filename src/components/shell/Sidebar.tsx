@@ -3,7 +3,7 @@
 // below it and a 64 px icon rail (docs/design/redesign §1.6).
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Button, buttonVariants, cn } from '@postxl/ui-components'
+import { buttonVariants, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { Skeleton } from '../Skeleton'
 import { PanelLeftClose, PanelLeftOpen, Plus, Settings } from 'lucide-react'
@@ -13,6 +13,7 @@ import { SHELL_NAV_STATE, NAV_DESTINATIONS, categoryPageHref, currentFor, isCate
 import { navItemClass } from './navItem'
 import { ProfileLink } from './ProfileLink'
 import { TriggerButton } from '../TriggerButton'
+import { NewRecipeMenu } from '../NewRecipeMenu'
 import { FOCUS_RING } from '../focusRing'
 import { useNavState } from './useNavState'
 import { Brand } from './BrandMark'
@@ -114,12 +115,18 @@ export function Sidebar({
       </div>
 
       <WithTip collapsed={collapsed} label="Neues Rezept">
-        <Button asChild className={cn('mb-3 w-full gap-1.5 touch:h-10', collapsed && 'px-0')}>
-          <Link to="/recipes/new" aria-label={collapsed ? 'Neues Rezept' : undefined}>
-            <Plus className="size-4" />
-            {!collapsed && 'Neues Rezept'}
-          </Link>
-        </Button>
+        <NewRecipeMenu
+          align="start"
+          trigger={
+            <TriggerButton
+              aria-label={collapsed ? 'Neues Rezept' : undefined}
+              className={cn('mb-3 w-full gap-1.5 touch:h-10', collapsed && 'px-0')}
+            >
+              <Plus className="size-4" />
+              {!collapsed && 'Neues Rezept'}
+            </TriggerButton>
+          }
+        />
       </WithTip>
 
       <nav aria-label="Hauptnavigation" className="flex flex-col gap-0.5">

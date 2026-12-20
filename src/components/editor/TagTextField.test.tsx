@@ -750,7 +750,7 @@ describe('TagTextField · server search (#700)', () => {
     expect(search).toHaveBeenLastCalledWith('pas', 10)
     // The exact name is the server's: no „hinzufügen“ for „pastagericht“.
     type(field, 'Dazu #pastagericht')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Pastagericht3, in 3 Rezepten'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Pastagericht · 3, in 3 Rezepten'])
     fireEvent.keyDown(field, { key: 'Enter' })
 
     expect(fieldText(field)).toBe('Dazu {Pastagericht}')

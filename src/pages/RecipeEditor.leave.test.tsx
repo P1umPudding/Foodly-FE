@@ -1,10 +1,13 @@
 // "Entwurf verwerfen?" (#400): leaving a new recipe that isn't created yet asks first, through a real router.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes, useNavigate, type InitialEntry } from 'react-router'
 import { TooltipProvider, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { RecipeEditorRoute } from '../App'
+import { NewRecipeMenu } from '../components/NewRecipeMenu'
+import { TriggerButton } from '../components/TriggerButton'
+import { setViewport } from '../test/viewport'
 import { foodly } from '../api'
 import type { ImageRef, Recipe } from '../api/protocol'
 import { guardLeave } from '../editor/leaveGuard'
@@ -77,6 +80,7 @@ async function renderAt(entries: InitialEntry[]) {
       <MemoryRouter useTransitions={false} initialEntries={entries} initialIndex={entries.length - 1}>
         <Link to="/elsewhere">elsewhere</Link>
         <Link to="/recipes/new">new recipe</Link>
+        <NewRecipeMenu trigger={<TriggerButton>Neues Rezept</TriggerButton>} />
         <a href="/elsewhere" target="_blank" onClick={(e) => e.preventDefault()}>
           new tab
         </a>
@@ -257,6 +261,18 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
     ctrlClick.preventDefault()
     fireEvent(screen.getByText('elsewhere'), ctrlClick)
     expect(dialog()).toBeNull()
+  })
+
+  // #644: the menu's entries are no links; they ask the guard themselves.
+  it('the „Neues Rezept“ menu on a draft at risk asks first, and leaves on „Verwerfen“', async () => {
+    setViewport(1200)
+    await renderAt(['/recipes', imported])
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Neues Rezept' }), { key: 'Enter' })
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Leer anlegen' }))
+    expect(dialog()).toBeTruthy()
+    expect(title()).toBe('Linsensuppe')
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    await waitFor(() => expect(title()).toBe(''))
   })
 
   it('„Neues Rezept“ on a draft at risk asks too: it would start over', async () => {

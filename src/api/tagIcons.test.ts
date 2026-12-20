@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadIconCategories, loadIconCategory, resetIconCatalog } from './tagIcons'
+import { loadIconCategories, loadIconCategory, loadIconSearch, matchIcons, resetIconCatalog } from './tagIcons'
 
 const MANIFEST = {
   set: 's1',
@@ -60,5 +60,40 @@ describe('tag icon catalogue (#769)', () => {
   it('rejects an unknown section', async () => {
     serve({ 'manifest.json': MANIFEST })
     await expect(loadIconCategory('gibt-es-nicht')).rejects.toThrow(/no icon category/)
+  })
+})
+
+describe('icon search (#770)', () => {
+  const INDEX = [
+    { ref: 'lucide:apple', l: 'apple', k: 'apple fruit food' },
+    { ref: 'fluent:1f34e', l: 'Roter Apfel', k: 'red apple apple fruit roter apfel apfel obst' },
+    { ref: 'fluent:1f967', l: 'Apfelkuchen', k: 'pie apfelkuchen kuchen' },
+    { ref: 'fluent:1f955', l: 'Karotte', k: 'carrot karotte' },
+  ]
+
+  it('finds German and English, every word, part of a word too, the names starting with the query first', () => {
+    // „Apfel“ as a word of the name before a name starting with it.
+    expect(matchIcons(INDEX, 'apfel').map((e) => e.ref)).toEqual(['fluent:1f34e', 'fluent:1f967'])
+    expect(matchIcons(INDEX, 'kuchen').map((e) => e.ref)).toEqual(['fluent:1f967'])
+    expect(matchIcons(INDEX, 'Apple').map((e) => e.ref)).toEqual(['lucide:apple', 'fluent:1f34e'])
+    expect(matchIcons(INDEX, 'roter  apfel').map((e) => e.ref)).toEqual(['fluent:1f34e'])
+    expect(matchIcons(INDEX, 'roter apfel')).toEqual(matchIcons(INDEX, ' Roter   Apfel '))
+    expect(matchIcons(INDEX, '  ')).toEqual([])
+    expect(matchIcons(INDEX, 'xyz')).toEqual([])
+  })
+
+  it('loads the index through the manifest, once', async () => {
+    const spy = serve({ 'manifest.json': MANIFEST, 'search.cc.json': INDEX })
+    expect(await loadIconSearch()).toEqual(INDEX)
+    expect(await loadIconSearch()).toEqual(INDEX)
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets a failed index, so a retry fetches again', async () => {
+    serve({ 'manifest.json': MANIFEST })
+    await expect(loadIconSearch()).rejects.toThrow(/404/)
+    vi.restoreAllMocks()
+    serve({ 'manifest.json': MANIFEST, 'search.cc.json': INDEX })
+    expect(await loadIconSearch()).toEqual(INDEX)
   })
 })

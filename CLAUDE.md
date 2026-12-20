@@ -93,8 +93,8 @@ There's no server code and no secrets in the repo.
     `Name~ref` with a symbol (#695): `parseTagId` splits it (at the first `~` before a valid ref, `TAG_ICON_REF`), `tagIdFor`
     builds it; normalising, spelling and the 40-character limit apply to the name only, and shown is the name
     (`tagName`). A token with a ref renders without a catalog entry (`tokenTag` in `src/lib/tagTokens.ts`). `foodly.searchTags`
-    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `tagIcons.ts` — the symbol picker's catalogue (#769): `manifest.json` and the per-category indexes under `tag-icons/`,
-    each loaded once, a failed load forgotten for a retry. `assets.ts` — image/icon URLs; tag icons load as cached blobs
+    searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `tagIcons.ts` — the symbol picker's catalogue (#769): `manifest.json`, the per-category indexes and the search index
+    (`loadIconSearch`, `matchIcons`, #770) under `tag-icons/`, each loaded once, a failed load forgotten for a retry. `assets.ts` — image/icon URLs; tag icons load as cached blobs
     (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
     `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
     `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
@@ -141,6 +141,9 @@ There's no server code and no secrets in the repo.
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
   `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
+  `shareTarget.ts`: „Teilen an Foodly“ (#645), what another app shared to the Android app, from the app's own
+  `ShareTargetPlugin.java` (`NativeShareListener` sends text to `/share`, a photo to „Rezept aus Foto“; the web app
+  reaches `/share` through `share_target` in `manifest.webmanifest`);
   `network.ts`: Wi-Fi vs. mobile for the offline sync, natively from `@capacitor/network` (anything but Wi-Fi =
   mobile), on the web from `navigator.connection` (no type = Wi-Fi)). Lint
   forbids `@capacitor/*` (and `@capgo/*`) imports elsewhere. See
@@ -187,7 +190,9 @@ There's no server code and no secrets in the repo.
   header and tab bar stay; the native overscroll effect stays off, #564/#628). `useSocketStatus` belongs to the future live editing: `ConnectionDot`
   (not rendered in the shell today) shows connected whenever the mock responder
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
-- `src/components/` — shared UI, plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
+- `src/components/` — shared UI (`ResponsivePanel`/`ResponsiveMenu`: desktop popover/dropdown, phone sheet;
+  `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
+  Aus Foto, #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind

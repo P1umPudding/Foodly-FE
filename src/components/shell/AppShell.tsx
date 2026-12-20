@@ -3,7 +3,9 @@
 // all rely on window scrolling.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigationType } from 'react-router'
-import { Button, cn } from '@postxl/ui-components'
+import { cn } from '@postxl/ui-components'
+import { NewRecipeMenu } from '../NewRecipeMenu'
+import { TriggerButton } from '../TriggerButton'
 import { Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
@@ -160,15 +162,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Moving or resizing this button? The phone bottom padding of RecipeList's and CategoryPage's wrappers
             and of Home must still clear its top edge (#74). It never shows in the editor, so it can assume the tab bar. */}
           {!isDesktop && (pathname === '/recipes' || pathname === '/' || isCategoryPage(pathname)) && (
-            <Button
-              asChild
-              size="icon"
-              className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 size-13 rounded-full shadow-[0_6px_20px_rgb(0_0_0/0.22)]"
-            >
-              <Link to="/recipes/new" aria-label="Neues Rezept">
-                <Plus className="size-6" />
-              </Link>
-            </Button>
+            <NewRecipeMenu
+              trigger={
+                <TriggerButton
+                  size="icon"
+                  aria-label="Neues Rezept"
+                  className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 size-13 rounded-full shadow-[0_6px_20px_rgb(0_0_0/0.22)]"
+                >
+                  <Plus className="size-6" />
+                </TriggerButton>
+              }
+            />
           )}
         </div>
       </PageHeaderContext.Provider>

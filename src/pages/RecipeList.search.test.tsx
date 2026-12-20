@@ -550,7 +550,10 @@ describe('RecipeList (result count and empty states)', () => {
     renderList()
 
     await waitFor(() => screen.getByText('Noch keine Rezepte'))
-    expect(screen.getByRole('link', { name: 'Neues Rezept' }).getAttribute('href')).toMatch(/\/recipes\/new$/)
+    // #644: the „Neues Rezept“ menu, not a plain link.
+    expect(screen.getByRole('button', { name: 'Neues Rezept' }).getAttribute('aria-haspopup')).toMatch(
+      /^(menu|dialog)$/,
+    )
     expect(screen.queryByText('Keine Rezepte gefunden')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Filter zurücksetzen' })).toBeNull()
     const icon = emptyStateIcon('Noch keine Rezepte')

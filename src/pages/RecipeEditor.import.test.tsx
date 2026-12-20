@@ -1,5 +1,5 @@
 // "Aus URL importieren" (#358) in the new-recipe editor: the page's schema.org/Recipe fills the draft, and imported
-// nutrition goes out with the create (Anlegen).
+// nutrition goes out with the create (Anlegen). „Neues Rezept“ → „Aus Link“ opens it via `?import=url` (#644).
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,11 +17,19 @@ import { fieldText } from '../test/tagField'
 
 const navigate = vi.fn()
 let locationState: unknown = null
+let locationSearch = '?import=url'
+let locationKey = 'default'
 
 vi.mock('react-router', () => ({
   useParams: () => ({}),
   useNavigate: () => navigate,
-  useLocation: () => ({ key: 'default', pathname: '/recipes/new', search: '', hash: '', state: locationState }),
+  useLocation: () => ({
+    key: locationKey,
+    pathname: '/recipes/new',
+    search: locationSearch,
+    hash: '',
+    state: locationState,
+  }),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))
 
@@ -52,7 +60,6 @@ const view = () =>
     </TooltipProvider>,
   )
 
-const openImport = () => fireEvent.click(screen.getByRole('button', { name: 'URL' }))
 const typeUrl = (url: string) =>
   fireEvent.change(screen.getByLabelText('Webadresse des Rezepts'), { target: { value: url } })
 const value = (label: string) => {
@@ -75,6 +82,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   navigate.mockReset()
   locationState = null
+  locationSearch = '?import=url'
+  locationKey = 'default'
 })
 
 describe('RecipeEditor · Aus URL importieren', () => {
@@ -82,7 +91,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     const fetchPage = vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)
     view()
 
-    openImport()
     typeUrl('https://www.example.org/rezepte/carbonara?ref=x')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
@@ -101,7 +109,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new ImportError('blocked'))
     view()
 
-    openImport()
     typeUrl('https://www.example.org/r')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
@@ -113,20 +120,69 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(screen.getByDisplayValue('https://www.example.org/r')).toBeTruthy()
   })
 
-  it('offers URL and photo in one row on an editor that started empty', () => {
+  it('offers no import of its own on an empty new recipe: that lives in the „Neues Rezept“ menu now (#644)', () => {
+    locationSearch = ''
     view()
-    const row = screen.getByTestId('new-recipe-options')
-    expect(row.textContent).toContain('Neues Rezept aus …')
-    expect(screen.getAllByTestId('new-recipe-options')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'URL' })).toBeTruthy()
-    expect(screen.getByText('Foto')).toBeTruthy()
+    expect(screen.getByLabelText('Titel')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('Neues Rezept aus …')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'URL' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /import/i })).toBeNull()
+  })
+
+  it('does not open the import on a copy, even with ?import=url', () => {
+    vi.spyOn(foodly, 'getRecipe').mockReturnValue(new Promise(() => {}))
+    locationSearch = '?import=url&copyOf=5'
+    view()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('goes back to where the menu was opened when the import is cancelled', () => {
+    locationKey = 'opened-from-list'
+    view()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(navigate).toHaveBeenCalledWith(-1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stays on an empty new recipe when a cancelled import has no app history behind it', () => {
+    view()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(navigate).toHaveBeenCalledWith('/recipes/new', { replace: true })
+  })
+
+  it('fills in and fetches a link shared to Foodly right away (#645)', async () => {
+    locationSearch = '?import=url&url=' + encodeURIComponent('https://www.example.org/carbonara?x=1')
+    const fetchPage = vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)
+    view()
+
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+    expect(fetchPage).toHaveBeenCalledWith('https://www.example.org/carbonara?x=1', expect.any(AbortSignal))
+  })
+
+  it('ignores a shared value that is no web address', () => {
+    locationSearch = '?import=url&url=' + encodeURIComponent('javascript:alert(1)')
+    const fetchPage = vi.spyOn(foodly, 'fetchRecipePage')
+    view()
+    expect(value('Webadresse des Rezepts')).toBe('')
+    expect(fetchPage).not.toHaveBeenCalled()
+  })
+
+  it('stays in the editor after a successful import', async () => {
+    locationKey = 'opened-from-list'
+    vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)
+    view()
+    typeUrl('https://www.example.org/carbonara')
+    fireEvent.click(importButton())
+    await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('says so when the page has no recipe, and keeps the dialog open', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(none)
     view()
 
-    openImport()
     typeUrl('https://www.example.org/ueber-uns')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
 
@@ -143,7 +199,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     for (const width of [1200, 360]) {
       setViewport(width)
       const { unmount } = view()
-      openImport()
       switchTo('Quelltext einfügen')
       pasteSource('{"@context":"https://schema.org","recipeIngredient":"' + 'x'.repeat(6000) + '"}')
       const field = screen.getByLabelText('Seitenquelltext einfügen')
@@ -164,7 +219,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
   it('points to the photo import when a pasted source has no recipe either', () => {
     view()
 
-    openImport()
     switchTo('Quelltext einfügen')
     pasteSource(none)
     fireEvent.click(importButton())
@@ -178,8 +232,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
   it('says it works with most recipe sites, not a fixed list', () => {
     view()
 
-    openImport()
-
     expect(screen.getByRole('dialog').textContent).toContain(
       'Funktioniert mit den meisten Rezeptseiten, z. B. Chefkoch, Lecker und vielen Food-Blogs.',
     )
@@ -189,7 +241,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new Error('Netzwerkfehler.'))
     view()
 
-    openImport()
     typeUrl('https://www.example.org/r')
     fireEvent.click(importButton())
 
@@ -202,7 +253,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 42 } as Recipe)
     view()
 
-    openImport()
     typeUrl('https://www.example.org/linsen')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
     await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
@@ -225,7 +275,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 43 } as Recipe)
     view()
 
-    openImport()
     typeUrl('https://www.example.org/linsen')
     fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
     await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
@@ -238,7 +287,6 @@ describe('RecipeEditor · Aus URL importieren', () => {
 
   it('takes only a web address from the field as the source of a pasted page', async () => {
     view()
-    openImport()
     typeUrl('kein link')
     switchTo('Quelltext einfügen')
     expect(screen.queryByText(/^Quelle:/)).toBeNull()
@@ -249,14 +297,15 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(screen.getByDisplayValue('https://www.example.org/rezepte/carbonara')).toBeTruthy()
   })
 
-  it('starts from a URL import handed over in the router state, without the options row', () => {
+  it('starts from an import handed over in the router state', () => {
+    locationSearch = ''
     locationState = {
       imported: structuredClone(importedFromRecipe(extractRecipe(chefkoch), null, { tags: [], ingredients: [] })),
     }
     view()
 
     expect(value('Titel')).toBe('Spaghetti Carbonara')
-    expect(screen.queryByTestId('new-recipe-options')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
@@ -275,7 +324,6 @@ function serverCantFetch() {
 describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('opens on the address, with the focus in its field', async () => {
     view()
-    openImport()
 
     expect(segment('Adresse').getAttribute('aria-checked')).toBe('true')
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts')))
@@ -284,7 +332,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('imports by address again after a look at the source field', async () => {
     const fetchPage = vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(chefkoch)
     view()
-    openImport()
     typeUrl('https://www.example.org/carbonara')
 
     switchTo('Quelltext einfügen')
@@ -301,7 +348,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
 
   it('keeps both inputs when switching', () => {
     view()
-    openImport()
     typeUrl('https://www.example.org/r')
     switchTo('Quelltext einfügen')
     pasteSource('<html>quelle</html>')
@@ -315,7 +361,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('switches to pasting with a hint and a link when the browser may not fetch the page (mock mode)', async () => {
     const fetchSpy = vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new ImportError('blocked'))
     view()
-    openImport()
     typeUrl('https://www.eatsmarter.de/rezepte/linsensuppe')
     fireEvent.click(importButton())
 
@@ -344,7 +389,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('switches to pasting with a hint and a link when the server could not fetch the page', async () => {
     serverCantFetch()
     view()
-    openImport()
     typeUrl('https://www.eatsmarter.de/rezepte/linsensuppe')
     fireEvent.click(importButton())
 
@@ -369,7 +413,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
       }),
     )
     view()
-    openImport()
     typeUrl('http://10.0.0.1/rezept')
     fireEvent.click(importButton())
 
@@ -380,7 +423,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('moves to the source field again on a second refusal of the same address', async () => {
     serverCantFetch()
     view()
-    openImport()
     typeUrl('https://www.example.org/r')
     fireEvent.click(importButton())
     await screen.findByLabelText('Seitenquelltext einfügen')
@@ -397,7 +439,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('drops the hint once the address changes', async () => {
     serverCantFetch()
     view()
-    openImport()
     typeUrl('https://www.example.org/r')
     fireEvent.click(importButton())
     await screen.findByLabelText('Seitenquelltext einfügen')
@@ -413,7 +454,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('stays on the address for other errors', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockRejectedValue(new ImportError('http'))
     view()
-    openImport()
     typeUrl('https://www.example.org/r')
     fireEvent.click(importButton())
 
@@ -427,7 +467,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
 
   it('uses the typed address as the source of a pasted page', async () => {
     view()
-    openImport()
     typeUrl('https://www.example.org/meine-carbonara')
     switchTo('Quelltext einfügen')
 
@@ -444,7 +483,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
     setViewport(390)
     serverCantFetch()
     view()
-    openImport()
 
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Webadresse des Rezepts')))
     typeUrl('https://www.example.org/r')
@@ -458,7 +496,6 @@ describe('RecipeEditor · Import · Adresse oder Quelltext', () => {
   it('locks the switcher while the page loads', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockReturnValue(new Promise<string>(() => {}))
     view()
-    openImport()
     typeUrl('https://www.example.org/r')
     fireEvent.click(importButton())
 
@@ -472,7 +509,6 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
   const importFrom = async (page: string) => {
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(page)
     view()
-    openImport()
     typeUrl('https://www.example.org/carbonara')
     fireEvent.click(importButton())
     await waitFor(() => expect(value('Titel')).toBe('Spaghetti Carbonara'))
@@ -524,7 +560,6 @@ describe('RecipeEditor · Import · Bild der Quelle', () => {
   it('takes the image from a pasted page source too', async () => {
     const importImage = vi.spyOn(foodly, 'importImage').mockReturnValue(new Promise(() => {}))
     view()
-    openImport()
     switchTo('Quelltext einfügen')
     pasteSource(chefkoch)
     fireEvent.click(importButton())

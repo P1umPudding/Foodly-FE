@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle, Button, cn, Spinner, toast } from 
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from '../components/editor/layout'
 import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
-import { AlertTriangle, Camera, Link2, Plus } from 'lucide-react'
+import { AlertTriangle, Plus } from 'lucide-react'
 import { foodly } from '../api'
 import { errorMessage } from '../lib/errorMessage'
 import { isRemovedConflict, isStaleError, STALE_RECIPE_TEXT } from '../api/offline/conflicts'
@@ -118,7 +118,17 @@ export function RecipeEditor() {
   const [startDraft, setStartDraft] = useState(draft)
   // Sent once with Anlegen (the create body); the editor never edits it, so later saves leave it alone.
   const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(incoming?.nutrition ?? null)
-  const [importOpen, setImportOpen] = useState(0)
+  // „Neues Rezept“ → „Aus Link“ (#644) opens the URL import on top of an empty new recipe. The parameter stays in the
+  // URL: replacing the entry would remount the editor (RecipeEditorRoute keys per entry) and drop the imported draft.
+  const [importOpen, setImportOpen] = useState(
+    () => isNew && copyOf === null && new URLSearchParams(location.search).get('import') === 'url',
+  )
+  const importedOnce = useRef(false)
+  // A link shared to Foodly (#645, /share) comes along and is fetched at once.
+  const [sharedUrl] = useState(() => {
+    const url = new URLSearchParams(location.search).get('url')?.trim() ?? ''
+    return /^https?:\/\/\S+$/i.test(url) ? url : undefined
+  })
   // The source's image (#394) follows the import: loading holds Anlegen, a failure leaves a hint in the image block.
   const [imageImport, setImageImport] = useState<ImageImport>(null)
   const imageAbort = useRef<AbortController | null>(null)
@@ -147,6 +157,7 @@ export function RecipeEditor() {
     }
   }
   const onImported = (imported: ImportedDraft) => {
+    importedOnce.current = true
     stopImageImport()
     setDraft(draftFromImported(imported))
     setImportedNutrition(imported.nutrition ?? null)
@@ -340,6 +351,14 @@ export function RecipeEditor() {
   const leaveToDetail = () => {
     if (openedFromDetail && hasAppHistory()) void navigate(-1)
     else void navigate(`/recipes/${recipeId}`, { replace: true })
+  }
+
+  // Whoever cancels „Aus Link“ didn't want an empty recipe: back to where the menu was opened.
+  const closeImport = () => {
+    setImportOpen(false)
+    if (importedOnce.current) return
+    if (hasAppHistory()) void navigate(-1)
+    else void navigate('/recipes/new', { replace: true })
   }
 
   const [uploading, setUploading] = useState(false)
@@ -560,7 +579,6 @@ export function RecipeEditor() {
               `phone:items-stretch`: the desktop `items-start` would shrink that flow's blocks to their content (#407). */}
           <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
             <div className="flex flex-col gap-[18px] phone:contents">
-              {isNew && incoming === null && copyOf === null && <StartFrom onUrl={() => setImportOpen((n) => n + 1)} />}
               <BasicsCard
                 draft={draft}
                 onChange={patch}
@@ -694,9 +712,7 @@ export function RecipeEditor() {
         }}
       />
 
-      {importOpen > 0 && (
-        <ImportRecipeDialog key={importOpen} open onClose={() => setImportOpen(0)} onImported={onImported} />
-      )}
+      {importOpen && <ImportRecipeDialog open onClose={closeImport} onImported={onImported} initialUrl={sharedUrl} />}
       {/* Touch: „Tag einfügen“ over the keyboard while a text field is focused (#642). */}
       <KeyboardBar />
     </Page>
@@ -707,24 +723,4 @@ function copySourceId(search: string): RecipeId | null {
   const id = Number(new URLSearchParams(search).get('copyOf'))
   // Negative: a recipe created offline, still under its temp id (copyRecipe resolves it).
   return Number.isInteger(id) && id !== 0 ? id : null
-}
-
-// Ways to start a new recipe from something that already exists. The URL import (#358) goes next to the photo.
-// The one row of ways to start a new recipe from elsewhere: photo (#359) and URL (#358).
-function StartFrom({ onUrl }: { onUrl: () => void }) {
-  return (
-    <div data-testid="new-recipe-options" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <span>Neues Rezept aus …</span>
-      <Button asChild variant="outline" size="sm">
-        <Link to="/recipes/new/photo">
-          <Camera aria-hidden />
-          Foto
-        </Link>
-      </Button>
-      <Button variant="outline" size="sm" onClick={onUrl}>
-        <Link2 aria-hidden />
-        URL
-      </Button>
-    </div>
-  )
 }

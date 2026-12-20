@@ -303,6 +303,11 @@ Zeilen (Kopf, Unterkopf, 40er-Zellen, Skeleton, Fehler) in `@tanstack/react-virt
 `style` (Inline-Ausnahme, CLAUDE.md). „Essen & Trinken“ gliedert sich nach Unicode-Untergruppen, die Linien-Symbole
 stehen dort zuletzt, damit der erste Blick keine Sprites braucht. Tests rendern die Virtualisierung mit
 `src/test/virtualLayout.ts` (`stubLayout`).
+Über dem Raster (#770): die Suche (`loadIconSearch` beim ersten Tippen, `matchIcons`: jedes Wort in den Stichwörtern
+en + de, Namen mit dem Suchanfang zuerst; Treffer flach, ohne Leiste und Kopf), die Stil-Chips „Linie“/„Emoji“
+(`aria-pressed`, der letzte bleibt an; ein geladener Abschnitt ohne Treffer im Stil fällt weg), „Kein Symbol“ (nur mit
+`current`, `onPick(null)`) und am Handy eine Namenszeile (fokussiertes oder zuletzt berührtes Symbol). Offline wird
+aus einem Ladefehler „Symbole gibt es nur online.“; was der Service Worker schon hat, bleibt wählbar.
 
 ## 7. Tests
 

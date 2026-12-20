@@ -61,27 +61,37 @@ export const TagOptionList = forwardRef<
 
 const usage = (n: number) => `in ${n} ${n === 1 ? 'Rezept' : 'Rezepten'}`
 
-// The number of recipes with the tag (`recipeCount`, #641), over all users since #694; a server hit brings its own (#700).
-// None for a tag not saved yet or without uses, not even a 0. On touch the tooltip never opens (Tooltip, #519).
+// One variant per row (#771): its symbol, the name, then `· N`, the recipes with it (`recipeCount`, global since #694; a
+// server hit brings its own, #700), so same-named variants tell apart by symbol and use. No number for a tag not saved
+// yet or without uses, not even a 0. On touch the tooltip never opens (Tooltip, #519).
 function TagRow({ tag }: { tag: Tag }) {
   const count = tag.recipeCount ?? 0
   return (
     <>
-      <TagIcon tag={tag} alt="" size="sm" hashFallback />
-      <span className="min-w-0 truncate">{tagName(tag)}</span>
-      {count > 0 && (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span aria-hidden className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">
-                {count}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{usage(count)}</TooltipContent>
-          </Tooltip>
-          <span className="sr-only">, {usage(count)}</span>
-        </>
-      )}
+      {/* While a symbol loads or when it fails, an empty square keeps the names in line. */}
+      <TagIcon
+        tag={tag}
+        alt=""
+        size="option"
+        hashFallback
+        fallback={<span aria-hidden className="size-4 shrink-0" />}
+      />
+      <span className="flex min-w-0 items-baseline">
+        <span className="min-w-0 truncate">{tagName(tag)}</span>
+        {count > 0 && (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span aria-hidden className="shrink-0 whitespace-pre text-muted-foreground tabular-nums">
+                  {` · ${count}`}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{usage(count)}</TooltipContent>
+            </Tooltip>
+            <span className="sr-only">, {usage(count)}</span>
+          </>
+        )}
+      </span>
     </>
   )
 }

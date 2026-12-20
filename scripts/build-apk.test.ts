@@ -233,7 +233,7 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
       const result = buildApk()
       expect(result.status, file).not.toBe(0)
       expect(result.stderr).toContain('raise android/shell-version')
-      expect(result.stderr).toContain(file === 'package.json' ? '"@capacitor/app": "8.2.0"' : file)
+      expect(result.stderr).toContain(file === 'package.json' ? 'package.json: @capacitor/app 8.1.2 -> 8.2.0' : file)
       writeFileSync(join(dir, 'android/shell-version'), `${file.length}\n`)
       git('add', '-A')
       commit('raise shell-version')
@@ -249,6 +249,49 @@ describe('build-apk.sh', { timeout: 15_000 }, () => {
     git('add', '-A')
     commit('react')
     expect(buildApk().status).toBe(0)
+  })
+
+  it('lets overrides and @capacitor/cli through, even under @capacitor/cli as a key (#814)', () => {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify(
+        {
+          ...pkg,
+          devDependencies: { '@capacitor/cli': '8.0.1' },
+          overrides: { '@capacitor/cli': { tar: '^8.1.10' }, '@capacitor/app': { foo: '1.0.0' } },
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+    git('add', '-A')
+    commit('overrides')
+    const result = buildApk()
+    expect(result.status, result.stderr).toBe(0)
+  })
+
+  it('names added, removed and devDependencies plugins (#814)', () => {
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify(
+        {
+          version: '0.5.0',
+          dependencies: { '@capacitor/core': '8.0.0', '@capacitor-community/keep-awake': '6.0.0', react: '^18.3.1' },
+          devDependencies: { '@capgo/capacitor-updater': '7.0.0' },
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+    git('add', '-A')
+    commit('plugins')
+    const result = buildApk()
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('package.json: @capacitor/app 8.1.2 -> (removed)')
+    expect(result.stderr).toContain('package.json: @capacitor/core (new) -> 8.0.0')
+    expect(result.stderr).toContain('package.json: @capacitor-community/keep-awake (new) -> 6.0.0')
+    expect(result.stderr).toContain('package.json: @capgo/capacitor-updater (new) -> 7.0.0 (devDependencies)')
   })
 
   it('takes minShellVersion from the first release commit with the shell change, not from main', () => {

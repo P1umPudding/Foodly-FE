@@ -101,6 +101,7 @@ export function routeTitle(pathname: string): string {
   if (pathname === '/profile') return 'Profil & Einstellungen'
   if (pathname === '/glossary') return 'Abkürzungen & Mengen'
   if (pathname === '/admin') return 'Verwaltung'
+  if (pathname === '/share') return 'Teilen'
   return ''
 }
 
