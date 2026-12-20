@@ -681,7 +681,7 @@ function IconGrid({
             aria-label={searching ? 'Suchergebnisse' : 'Symbole'}
             onKeyDown={onKeyDown}
             className="relative w-full"
-            // eslint-disable-next-line react/forbid-dom-props -- the virtual grid's full height (CLAUDE.md)
+            // eslint-disable-next-line no-restricted-syntax -- the virtual grid's full height (CLAUDE.md)
             style={{ height: virtualizer.getTotalSize() }}
           >
             {items.map((item) => {
@@ -690,7 +690,7 @@ function IconGrid({
                 <div
                   key={item.key}
                   className="absolute top-0 left-0 w-full"
-                  // eslint-disable-next-line react/forbid-dom-props -- each row's place in the virtual grid (CLAUDE.md)
+                  // eslint-disable-next-line no-restricted-syntax -- each row's place in the virtual grid (CLAUDE.md)
                   style={{ transform: `translateY(${item.start}px)` }}
                 >
                   <GridRow
