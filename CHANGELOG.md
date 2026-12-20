@@ -2,6 +2,18 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.9.0 — 20.12.2026
+
+**Neu**
+- „Teilen an Foodly“: Ein Link oder Foto aus einer anderen App (Android) startet den Rezept-Import (#645).
+- „Neues Rezept“ öffnet ein Menü: Leer · Aus Link · Aus Foto (#644).
+- Symbol-Picker: Suche, Stil-Filter, „Kein Symbol“ und Zustände (#770).
+- Tag-Suche zeigt Varianten mit Symbol und Anzahl (#771).
+
+**Technik**
+- build-apk: Die Hüllen-Prüfung zählt nur noch Capacitor-Plugins in dependencies/devDependencies (#814).
+- Native Hülle Version 3 (Share-Target): 0.9.0 kommt in der Android-App als neue APK, nicht als Live-Update.
+
 ## 0.8.0 — 20.12.2026
 
 **Neu**
