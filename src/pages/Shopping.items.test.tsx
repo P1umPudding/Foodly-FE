@@ -146,6 +146,12 @@ describe('ticking', () => {
     expect(names('Milchprodukte & Eier')).toEqual(['Butter', 'Milch'])
   })
 
+  it('ticks with a click on the row’s text', async () => {
+    await renderPage()
+    await act(async () => void fireEvent.click(screen.getByText('ungesalzen')))
+    expect(names('Erledigt')).toEqual(['Butter', 'Milch'])
+  })
+
   it('takes the tick back and says so when it fails', async () => {
     const toastError = vi.spyOn(toast, 'error')
     vi.mocked(foodly.shopping.updateItem).mockRejectedValue(new Error('kaputt'))
