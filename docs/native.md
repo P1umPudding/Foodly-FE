@@ -140,6 +140,17 @@ System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>`. Ein abgebrochenes Menü i
 Toast „Link kopiert“; das Plugin wird dort nie geladen. App Links / Universal Links (der Link öffnet die App) sind
 nicht Teil davon.
 
+## Rezepte exportieren (Filesystem, #646)
+
+Der WebView kennt keine Downloads. `src/native/cacheFile.ts` (`@capacitor/filesystem`) schreibt die Export-Datei nach
+`Cache/exports/` und `shareNativeFile` (`src/native/share.ts`) öffnet damit das System-Teilen-Menü („In Drive
+speichern“, „Dateien“, Messenger …). Die Datei geht in 1,5-MB-Stücken als Base64 über die Brücke. Frühere Exporte löscht
+erst der nächste Export, nicht das Schließen des Menüs: Die empfangende App liest dann womöglich noch.
+
+- **Neue Hülle:** `android/shell-version` ist 4. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
+- **iOS:** Vor einer Abgabe im App Store braucht das Plugin einen Eintrag in `PrivacyInfo.xcprivacy`
+  (`NSPrivacyAccessedAPICategoryFileTimestamp`, Grund `C617.1`). Die Datei gibt es noch nicht.
+
 ## Teilen an Foodly (#645)
 
 Aus anderen Apps lässt sich ein Link, ein Text mit Link oder ein Foto an Foodly teilen.
@@ -151,7 +162,7 @@ Aus anderen Apps lässt sich ein Link, ein Text mit Link oder ein Foto an Foodly
   (nur angemeldet; ein Share vom Kaltstart wartet bis nach dem Login). Text → `/share?text=…`, Foto → „Rezept aus Foto“
   mit diesem Bild. Ein eigenes Plugin statt eines Community-Plugins: Es liest nur einen Intent, bringt keine neue
   Abhängigkeit mit, und die Hülle hängt an keiner fremden Version.
-- **Neue Hülle:** `android/shell-version` ist 3. Ein Live-Update mit diesem Web-Stand braucht die neue APK. Die
+- **Neue Hülle:** seit `android/shell-version` 3. Ein Live-Update mit diesem Web-Stand braucht die neue APK. Die
   Hüllenprüfung in `build-apk.sh` sieht nur Capacitor-Plugins aus `package.json`, ein Plugin in der App nicht. Ändert
   sich `ShareTargetPlugin.java`, muss `shell-version` deshalb von Hand steigen. Eine ältere Hülle ohne Plugin stört nicht,
   der Adapter bleibt dann still.
@@ -510,6 +521,16 @@ deployt; `/app/*` ohne Cloudflare-Challenge.
 - [ ] Hülle zu alt: Release mit erhöhtem `android/shell-version`: kein Live-Update, „Nach Updates suchen“ bzw. der
       Toast bietet die APK an; nach deren Installation „App E · Web E“.
 - [ ] Offline starten: nichts passiert, keine Meldung.
+
+### Rezepte exportieren (#646, Owner am Gerät)
+
+Mit einer APK ab `shell-version` 4:
+
+- [ ] Profil → Daten → „Rezepte exportieren“, eigene mit Bildern: Fortschritt läuft, danach öffnet sich das Teilen-Menü.
+- [ ] Die Datei in Drive bzw. „Dateien“ speichern und am Rechner öffnen: ZIP mit `foodly-export.json` und `images/`.
+- [ ] Rezept → ⋯ → „Als Datei exportieren“: Nur dieses Rezept ist gewählt; per Messenger teilen kommt an.
+- [ ] Teilen-Menü abbrechen: keine Fehlermeldung.
+- [ ] Ein großer Export (alle Rezepte mit Bildern) läuft durch, ohne dass die App abstürzt.
 
 ### Teilen an Foodly (#645, Owner am Gerät)
 

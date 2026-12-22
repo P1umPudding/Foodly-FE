@@ -3,16 +3,16 @@ import { rest, collectPages } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
-import { registerMockUserImage, resetTagIconCache } from './assets'
+import { imageType, recipeImageSrc, registerMockUserImage, resetTagIconCache } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { mealPlanRest } from './mealPlan'
 import { SHOPPING_UNCHANGED, shoppingRest } from './shopping'
 import { adminRest, type AdminPage } from './admin'
-import { assertRating } from './views'
+import { assertRating, canViewRecipe } from './views'
 import { findTag, tagKey, tagName } from './tags'
-import { ApiError, NetworkError } from './http'
+import { ApiError, NetworkError, apiError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
@@ -99,6 +99,7 @@ import type {
   GroupId,
   GroupInput,
   Hash,
+  ImageRef,
   Ingredient,
   PaginatedRecipes,
   MyNoteWire,
@@ -506,7 +507,11 @@ function pendingSaveForEither(id: RecipeId): Promise<void> | null {
 // older (or doesn't exist yet) and would replace the local edits.
 // `opened: false` for reads that aren't a visit (the refetch after a rating): they refresh an existing copy but don't
 // move it up the LRU order or add one.
-async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } = {}): Promise<Recipe> {
+// `fromServer`: no answer from the cache when the network fails.
+async function readRecipe(
+  id: RecipeId,
+  { opened = true, fromServer = false }: { opened?: boolean; fromServer?: boolean } = {},
+): Promise<Recipe> {
   const userId = currentUserId()
   if (userId !== null && offlineEnabled()) {
     const loading = ensureQueueLoaded(userId)
@@ -519,6 +524,7 @@ async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } 
     }
     id = resolved
   }
+  if (fromServer) return live.getRecipe(id)
   return offlineRead(
     () => live.getRecipe(id),
     (userId) => readCachedRecipe(userId, id),
@@ -786,6 +792,47 @@ export const foodly = {
     ),
 
   getRecipe: (id: RecipeId): Promise<Recipe> => afterSave(pendingSaveForEither(id), () => readRecipe(id)),
+  // For the export (#646): straight from the server, so a dropped connection fails instead of quietly answering with an
+  // old or partial cache. Not a visit either: a long export must not push the opened recipes out of the cache.
+  getRecipeForExport: (id: RecipeId): Promise<Recipe> =>
+    afterSave(pendingSaveForEither(id), () => readRecipe(id, { fromServer: true })),
+  // Every recipe the user can see (previews), by name. Changes still waiting for upload count: a recipe created offline
+  // joins at the end, one deleted offline is left out.
+  listRecipesForExport: (): Promise<Recipe[]> =>
+    afterSave(allPendingSaves(), async () => {
+      const all: Recipe[] = []
+      for (let page: number | null = 1; page !== null; ) {
+        const result: PaginatedRecipes = await live.searchRecipes({ sort: { field: 'name', order: 'asc' } }, page)
+        all.push(...result.items)
+        page = result.cursor
+      }
+      markReachable(true)
+      const userId = currentUserId()
+      const visible = all.filter((r) => canViewRecipe(r, userId))
+      if (userId === null || !offlineEnabled()) return visible
+      await ensureQueueLoaded(userId)
+      const pending = pendingRecipeIds()
+      if (pending.size === 0) return visible
+      const local = (await listCachedRecipes(userId)).filter((r) => pending.has(r.id))
+      const localIds = new Set(local.map((r) => r.id))
+      return [
+        ...visible.filter((r) => !pending.has(r.id) || localIds.has(r.id)),
+        ...local.filter((r) => isTempId(r.id)),
+      ]
+    }),
+  // The image file itself, typed by its content. null: the server no longer has it (404) or it is no image.
+  getRecipeImage: async (image: ImageRef, signal?: AbortSignal): Promise<Blob | null> => {
+    const failed = (e: unknown): never => {
+      throw signal?.aborted ? e : new NetworkError(e)
+    }
+    const res = await fetch(recipeImageSrc(image), { signal }).catch(failed)
+    if (res.status === 404) return null
+    if (!res.ok) throw await apiError(res)
+    const data = await res.arrayBuffer().catch(failed)
+    // The mock's images are SVG files from public/; the backend only stores raster images.
+    const type = imageType(res.headers.get('content-type') ?? '', new Uint8Array(data), { svg: USE_MOCKS })
+    return type ? new Blob([data], { type }) : null
+  },
 
   // Resolves to the recipe with the new rating. Offline (or behind queued changes) the rating waits in the queue.
   setMyRating: (id: RecipeId, rating: number): Promise<Recipe> =>

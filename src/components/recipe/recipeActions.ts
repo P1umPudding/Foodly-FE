@@ -1,6 +1,6 @@
-// Which actions the recipe detail's header ⋯ menu would hold. An ⋯ needs at least two (design.md §3, #520): with
-// exactly one, the page shows that action as an icon button instead.
-export type RecipeAction = 'check' | 'wake' | 'plan' | 'copy' | 'offline' | 'leave' | 'delete'
+// Which actions the recipe detail's header ⋯ menu holds. Always at least two (design.md §3, #520): everyone exports
+// (#646), and deletes or leaves.
+export type RecipeAction = 'check' | 'wake' | 'plan' | 'copy' | 'offline' | 'export' | 'leave' | 'delete'
 
 export function recipeMenuActions({
   isDesktop,
@@ -23,6 +23,7 @@ export function recipeMenuActions({
     actions.push('plan', 'copy')
   }
   if (offlineEnabled) actions.push('offline')
+  actions.push('export')
   // The owner deletes; everyone else can only take the recipe off their own list (#544).
   actions.push(owner ? 'delete' : 'leave')
   return actions

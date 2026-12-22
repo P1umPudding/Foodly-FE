@@ -63,10 +63,11 @@ async function renderDetail(r: Recipe) {
   await waitFor(() => screen.getByRole('heading', { name: r.name }))
 }
 
-// On desktop without offline mode Löschen is the owner's only extra action, so it stands as its own button instead
-// of an ⋯ with one entry (#520; with more entries it sits behind ⋯, see RecipeDetail.offline.test.tsx).
+// Löschen sits behind ⋯, next to „Als Datei exportieren“ (#646).
+const menuButton = () => screen.getByRole('button', { name: 'Weitere Aktionen' })
 async function openDialog() {
-  fireEvent.click(screen.getByRole('button', { name: 'Rezept löschen' }))
+  fireEvent.keyDown(menuButton(), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
   return within(await screen.findByRole('alertdialog'))
 }
 
@@ -77,18 +78,12 @@ afterEach(() => {
 })
 
 describe('RecipeDetail delete', () => {
-  it('shows the owner a „Rezept löschen“ button, not an ⋯ with one entry', async () => {
-    await renderDetail(recipe({ owner: 1 }))
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    await openDialog()
-  })
-
-  it('returns focus to the button when the dialog closes', async () => {
+  it('returns focus to ⋯ when the dialog closes', async () => {
     await renderDetail(recipe())
     const dialog = await openDialog()
     fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rezept löschen' })))
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()))
   })
 
   it.each([
@@ -96,8 +91,9 @@ describe('RecipeDetail delete', () => {
     ['a viewer', { owner: 2, viewers: [1] }],
   ])('hides the action from %s', async (_, over) => {
     await renderDetail(recipe(over))
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Rezept löschen' })).toBeNull()
+    fireEvent.keyDown(menuButton(), { key: 'Enter' })
+    await screen.findByRole('menuitem', { name: 'Als Datei exportieren' })
+    expect(screen.queryByRole('menuitem', { name: 'Löschen' })).toBeNull()
   })
 
   it('cancelling does not delete', async () => {
