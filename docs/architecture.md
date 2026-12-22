@@ -34,6 +34,9 @@ werden hier nicht wiederholt.
 - Export (`src/export/`, #646): Rezepte als Foodly-ZIP oder schema.org. Formate, Feldzuordnung und Typ-Guard:
   [`decisions/0010-recipe-file-format.md`](decisions/0010-recipe-file-format.md). Er liest über
   `foodly.listRecipesForExport`/`getRecipeForExport` direkt vom Server, nie aus dem Offline-Cache.
+- Import aus Datei (`src/import/recipeFile.ts`, #647): ein Rezept wird ein Entwurf im Editor, mehrere legt
+  `importRecipes` nacheinander über `foodly.createRecipeOnline` an (nie über die Offline-Warteschlange). IDs aus der
+  Datei zählen nicht, Zutaten und Tags werden über Namen gefunden.
 - Offline-Speicher (`src/api/offline`, #354/#355): gerätelokal (IndexedDB +
   Einstellungen in `localStorage`). Bei aktivem Offline-Modus schreiben
   `getRecipe`, `searchRecipes` und die Katalog-Reads in `foodly.*` durch und

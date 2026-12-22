@@ -1,0 +1,135 @@
+// Export (#646) → import (#647): the same recipe comes out, in both formats.
+import { describe, expect, it, vi } from 'vitest'
+import type { CreateRecipe, ImageRef, Ingredient, Recipe, Tag } from '../api/protocol'
+import { toCreateRecipe, toDraft } from '../editor/draft'
+import { exportRecipes, type ExportFormat } from '../export/exportRecipes'
+import { catalog as exportCatalog, image, recipe as fixture } from '../export/testRecipes'
+import { importRecipes } from './importRecipes'
+import { readRecipeFile } from './recipeFile'
+
+const tag = (id: string): Tag => ({ id, svg: null })
+const SAME_SERVER = {
+  tags: [tag('Vegan'), tag('Suppe~fluent:1f372')],
+  ingredients: [{ id: 7, name: 'Linse' }] as Ingredient[],
+}
+const jpeg = (n: number) => new Blob([new Uint8Array([0xff, 0xd8, 0xff, n])], { type: 'image/jpeg' })
+
+// Uploading the same bytes gives the same image, as on the server.
+const uploadImage = async (file: Blob): Promise<ImageRef> => image(new Uint8Array(await file.arrayBuffer())[3])
+
+async function roundTrip(recipe: Recipe, format: ExportFormat, catalog = SAME_SERVER): Promise<CreateRecipe> {
+  const { file } = await exportRecipes({
+    ids: [recipe.id],
+    format,
+    images: true,
+    catalog: { ...exportCatalog, ingredients: { 7: { id: 7, name: 'Linse' } as Ingredient } },
+    userId: 1,
+    source: { getRecipe: () => Promise.resolve(recipe), getImage: ({ id }) => Promise.resolve(jpeg(id)) },
+    onProgress: () => {},
+    signal: new AbortController().signal,
+  })
+  const createRecipe = vi.fn((_: CreateRecipe) => Promise.resolve(recipe))
+  const outcome = await importRecipes({
+    recipes: await readRecipeFile(file),
+    catalog,
+    target: { createRecipe, uploadImage, importImage: vi.fn(), deleteImage: vi.fn() },
+    isOffline: () => false,
+    onProgress: () => {},
+    signal: new AbortController().signal,
+  })
+  expect(outcome).toEqual({ imported: 1, missingImages: 0, failed: [], remaining: [] })
+  return createRecipe.mock.calls[0][0]
+}
+const asCreated = (recipe: Recipe): CreateRecipe => ({
+  ...toCreateRecipe(toDraft(recipe)),
+  nutrition: recipe.nutrition,
+})
+
+describe('round trip', () => {
+  it('Foodly: everything but the rating', async () => {
+    const recipe = fixture()
+    expect(await roundTrip(recipe, 'foodly')).toEqual(asCreated(recipe))
+  })
+
+  it('Foodly: a size in words keeps its nutrition, which is the whole recipe’s', async () => {
+    const recipe = fixture({ sizeNumber: null, sizeText: '26 cm Springform' })
+    expect(await roundTrip(recipe, 'foodly')).toEqual(asCreated(recipe))
+  })
+
+  it('Foodly on another server: names count, not ids', async () => {
+    const body = await roundTrip(
+      fixture({ tags: ['Vegan', 'Suppe~fluent:1f372', `Eigen~svg:${'a'.repeat(64)}`] }),
+      'foodly',
+      {
+        tags: [tag('vegan'), tag('Suppe')],
+        ingredients: [
+          { id: 7, name: 'Zucker' },
+          { id: 99, name: 'Hülsenfrucht', aliases: ['Linse'] },
+        ] as Ingredient[],
+      },
+    )
+    // „Suppe“ with its symbol stays a tag of its own; the operator's symbol doesn't exist here.
+    expect(body.tags).toEqual(['vegan', 'Suppe~fluent:1f372', 'Eigen'])
+    expect(body.name).toBe('Linsen {vegan}')
+    expect(body.sections[0].ingredients.map(({ ingredient, text }) => [ingredient, text])).toEqual([
+      [99, 'rot'],
+      [null, '{vegan} Brühe'],
+    ])
+  })
+
+  it('Foodly: an unknown ingredient becomes text, a token without its tag plain words', async () => {
+    const recipe = fixture({ tags: [], notes: ['{Vegan} und {Pilz~lucide:leaf}'] })
+    const body = await roundTrip(recipe, 'foodly', { tags: [], ingredients: [] })
+    expect(body.sections[0].ingredients[0]).toMatchObject({
+      ingredient: null,
+      text: 'Linse rot',
+      amount: '500',
+      unit: 'g',
+    })
+    expect(body.notes).toEqual(['Vegan und {Pilz~lucide:leaf}'])
+  })
+
+  it('Foodly: less than one portion, which the server refuses, becomes a size in words', async () => {
+    const body = await roundTrip(fixture({ sizeNumber: 0.5, sizeText: 'Blech' }), 'foodly')
+    expect(body).toMatchObject({ sizeNumber: null, sizeText: '0.5 Blech' })
+    expect(body).not.toHaveProperty('nutrition')
+  })
+
+  it('schema.org: the same up to the losses in docs/decisions/0010', async () => {
+    const recipe = fixture()
+    const body = await roundTrip(recipe, 'schema')
+    const same = asCreated(recipe)
+    expect(body).toEqual({
+      ...same,
+      name: 'Linsen Vegan',
+      time: null,
+      sizeText: 'Vegan Teller',
+      nutrition: { ...recipe.nutrition, carbs: 40.13 },
+      sections: [
+        {
+          name: null,
+          ingredients: [
+            same.sections[0].ingredients[0],
+            { ingredient: null, text: 'Vegan Brühe', amount: '1', amountPrefix: null, unit: 'l' },
+            { ingredient: null, text: 'Petersilie', amount: null, amountPrefix: null, unit: null },
+          ],
+          steps: ['Linsen Vegan waschen.', 'Kochen.'],
+        },
+        { name: 'Topping', ingredients: [], steps: ['Hacken und streuen.'] },
+      ],
+    })
+  })
+
+  it('schema.org: a source without an address, a plain portion count, new tags', async () => {
+    const body = await roundTrip(
+      fixture({ source: 'Omas Kochbuch', sizeNumber: 1.125, sizeText: null, tags: ['Schnell', 'VEGAN'] }),
+      'schema',
+    )
+    expect(body).toMatchObject({
+      source: 'Omas Kochbuch',
+      sizeNumber: 1.125,
+      sizeText: null,
+      tags: ['Schnell', 'Vegan'],
+    })
+  })
+})

@@ -347,6 +347,7 @@ describe('AppShell on the desktop', () => {
   it.each([
     ['Leer anlegen', 'editor page'],
     ['Aus Link', 'editor page?import=url'],
+    ['Aus Datei', 'editor page?import=file'],
     ['Aus Foto', 'photo page'],
   ])('opens the „Neues Rezept“ menu from the sidebar; „%s“ leads on', async (entry, page) => {
     renderAt('/recipes')
@@ -357,7 +358,7 @@ describe('AppShell on the desktop', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto'])
+    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto', 'Aus Datei'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: entry }))
     await screen.findByText(page)
   })
@@ -582,6 +583,7 @@ describe('AppShell on the phone', () => {
   // #644: the "+" opens a sheet with every way to start a recipe.
   it.each([
     ['Aus Link', 'editor page?import=url'],
+    ['Aus Datei', 'editor page?import=file'],
     ['Aus Foto', 'photo page'],
   ])('opens the „Neues Rezept“ sheet from the "+"; „%s“ leads on', async (entry, page) => {
     renderAt('/')
@@ -591,7 +593,7 @@ describe('AppShell on the phone', () => {
       within(sheet)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto'])
+    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto', 'Aus Datei'])
     fireEvent.click(within(sheet).getByRole('menuitem', { name: entry }))
     await screen.findByText(page)
   })
