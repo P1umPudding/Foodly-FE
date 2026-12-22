@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { TooltipProvider } from '@postxl/ui-components'
+import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../api'
 import type { ShoppingList } from '../api/protocol'
@@ -287,6 +287,23 @@ describe('managing lists', () => {
     act(() => goBack())
     await title('Baumarkt')
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('reports a delete that fails after Back closed its dialog', async () => {
+    const toastError = vi.spyOn(toast, 'error')
+    let fail: (e: Error) => void = () => {}
+    vi.spyOn(foodly.shopping, 'remove').mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    renderPage()
+    await title('Baumarkt')
+    fireEvent.click(within(column()).getByRole('link', { name: /Woche/ }))
+    await title('Woche')
+    openMenu('Woche')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
+    act(() => goBack())
+    await title('Baumarkt')
+    await act(async () => fail(new Error('kaputt')))
+    expect(toastError).toHaveBeenCalledWith('„Woche“ wurde nicht gelöscht: kaputt')
   })
 
   it('says when the groups failed, and offers them after a retry', async () => {

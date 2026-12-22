@@ -1,6 +1,6 @@
 // „Neue Liste“ (name and whose list it is) and „Liste umbenennen“, in the shell of GroupEditDialog: dialog on the
 // desktop, bottom sheet on the phone. Whose list it is can't change later. The caller keys it per opening.
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -17,6 +17,7 @@ import {
   Sheet,
   SheetClose,
   Spinner,
+  toast,
 } from '@postxl/ui-components'
 import { ApiError, foodly } from '../../api'
 import { SHOPPING_LIST_NAME_MAX } from '../../api/shopping'
@@ -70,6 +71,11 @@ export function ShoppingListDialog({
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
+  // Browser Back closes the dialog even mid-request (Shopping); a failure then needs a toast to be seen.
+  const isOpen = useRef(open)
+  useEffect(() => {
+    isOpen.current = open
+  }, [open])
   const problem = nameProblem(name)
   const shownProblem = problem === 'tooLong' || touched ? problem : null
   const title = list ? 'Liste umbenennen' : 'Neue Liste'
@@ -106,12 +112,14 @@ export function ShoppingListDialog({
       onSaved(saved)
     } catch (err) {
       if (list && err instanceof ApiError && err.status === 404) onGone?.()
-      else
-        setError(
+      else {
+        const message =
           err instanceof ApiError && err.status === 404
             ? 'Diese Gruppe gibt es nicht mehr.'
-            : errorMessage(err, 'Speichern fehlgeschlagen'),
-        )
+            : errorMessage(err, 'Speichern fehlgeschlagen')
+        if (!isOpen.current) toast.error(`„${list?.name ?? trimmed}“ wurde nicht gespeichert: ${message}`)
+        setError(message)
+      }
     } finally {
       inFlight.current = false
       setPending(false)
