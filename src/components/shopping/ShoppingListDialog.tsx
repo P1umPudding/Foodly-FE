@@ -24,6 +24,7 @@ import type { Group, ShoppingList } from '../../api/protocol'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import type { RequestState } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { nameProblem, type NameProblem } from '../../shopping/lists'
 import { BottomSheet } from '../BottomSheet'
@@ -48,7 +49,7 @@ export function ShoppingListDialog({
   onClose: () => void
   /** null: create a new one */
   list: Pick<ShoppingList, 'id' | 'name'> | null
-  groups: Group[]
+  groups: RequestState<Group[]> & { reload: () => void }
   onSaved: (list: ShoppingList) => void
   /** Rename only: the server no longer knows the list. */
   onGone?: () => void
@@ -140,16 +141,27 @@ export function ShoppingListDialog({
           </p>
         )}
       </div>
-      {!list && groups.length > 0 && (
+      {!list && groups.data && groups.data.length > 0 && (
         <Field label="Für">
           <PlanFilter
             label="Für"
             value={owner}
-            groups={groups}
+            groups={groups.data}
             withAll={false}
             onChange={(next) => setOwner(next === 'all' ? 'me' : next)}
           />
         </Field>
+      )}
+      {!list && groups.status === 'loading' && (
+        <p className="text-sm text-muted-foreground">Gruppen werden geladen …</p>
+      )}
+      {!list && groups.status === 'error' && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <p>Gruppen konnten nicht geladen werden. Die Liste wäre nur für dich.</p>
+          <Button type="button" variant="outline" size="sm" className="touch:h-10" onClick={groups.reload}>
+            Erneut versuchen
+          </Button>
+        </div>
       )}
       {offline && (
         <p id={offlineHintId} className="text-sm text-muted-foreground">

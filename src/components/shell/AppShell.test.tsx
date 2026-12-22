@@ -154,7 +154,8 @@ describe('AppShell on the desktop', () => {
   it('makes Einkauf current on a list’s page (#823)', () => {
     renderAt('/shopping/3')
     const shopping = within(mainNav()).getByRole('link', { name: 'Einkauf' })
-    expect(shopping.getAttribute('href')).toBe('/shopping')
+    // Not /shopping: that forwards back here and would cost a second Back.
+    expect(shopping.getAttribute('href')).toBe('/shopping/3')
     expect(shopping.getAttribute('aria-current')).toBe('location')
   })
 

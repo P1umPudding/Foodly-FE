@@ -1,13 +1,17 @@
 // The phone's title: the open list's name with ▾, which opens a sheet with every list and „Neue Liste“.
-import { useRef, useState } from 'react'
+import { useRef, useState, type Ref } from 'react'
 import { Button, Sheet, SheetTrigger } from '@postxl/ui-components'
 import { ChevronDown, Plus } from 'lucide-react'
-import type { Group, ShoppingListId, ShoppingListSummary } from '../../api/protocol'
+import type { Group, ShoppingListId } from '../../api/protocol'
+import type { useShoppingLists } from '../../shopping/useShoppingLists'
 import { BottomSheet } from '../BottomSheet'
+import { ErrorState } from '../StateCard'
 import { TriggerButton } from '../TriggerButton'
 import { ShoppingListRows } from './ShoppingListRows'
+import { ListsSkeleton } from './ShoppingSkeleton'
 
 export function ListSwitcher({
+  triggerRef,
   name,
   lists,
   groups,
@@ -15,8 +19,9 @@ export function ListSwitcher({
   offline,
   onNew,
 }: {
+  triggerRef: Ref<HTMLButtonElement>
   name: string
-  lists: ShoppingListSummary[]
+  lists: ReturnType<typeof useShoppingLists>
   groups: Group[]
   current: ShoppingListId | null
   offline: boolean
@@ -29,6 +34,7 @@ export function ListSwitcher({
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <TriggerButton
+          ref={triggerRef}
           variant="bare"
           aria-label={`${name}, Liste wechseln`}
           className="flex min-h-11 max-w-full items-center gap-1 text-left"
@@ -48,7 +54,13 @@ export function ListSwitcher({
         }}
       >
         <div className="flex flex-col gap-3">
-          <ShoppingListRows lists={lists} groups={groups} current={current} onSelect={() => setOpen(false)} />
+          {lists.status === 'loading' && <ListsSkeleton />}
+          {lists.status === 'error' && (
+            <ErrorState compact title="Listen konnten nicht geladen werden" onRetry={lists.reload} />
+          )}
+          {lists.status === 'ready' && (
+            <ShoppingListRows lists={lists.data} groups={groups} current={current} onSelect={() => setOpen(false)} />
+          )}
           <Button
             variant="outline"
             className="h-11 gap-1.5"

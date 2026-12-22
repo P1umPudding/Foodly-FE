@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../api'
@@ -42,7 +42,11 @@ const notFound = () => new ApiError('Shopping list not found', 404, 'NOT_FOUND',
 
 let server: ShoppingList[]
 
+let goBack: () => void
+
 function Location() {
+  const navigate = useNavigate()
+  goBack = () => void navigate(-1)
   return <output data-testid="path">{useLocation().pathname}</output>
 }
 const path = () => screen.getByTestId('path').textContent
@@ -272,6 +276,37 @@ describe('managing lists', () => {
     await screen.findByText('Diese Liste gibt es nicht mehr')
   })
 
+  it('closes a dialog about the list that Back leaves', async () => {
+    renderPage()
+    await title('Baumarkt')
+    fireEvent.click(within(column()).getByRole('link', { name: /Woche/ }))
+    await title('Woche')
+    openMenu('Woche')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
+    await screen.findByRole('alertdialog')
+    act(() => goBack())
+    await title('Baumarkt')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('says when the groups failed, and offers them after a retry', async () => {
+    vi.mocked(foodly.listGroups).mockRejectedValueOnce(new Error('kaputt'))
+    const dialog = await openNew()
+    await dialog.findByText(/Gruppen konnten nicht geladen werden/)
+    fireEvent.click(dialog.getByRole('button', { name: 'Erneut versuchen' }))
+    await dialog.findByRole('radio', { name: 'WG' })
+  })
+
+  it('puts focus on „Neue Liste“ after deleting, though the next list is still loading', async () => {
+    vi.spyOn(foodly.shopping, 'remove').mockResolvedValue(undefined)
+    await openAction('Löschen')
+    vi.mocked(foodly.shopping.get).mockReturnValue(new Promise(() => {}))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Neue Liste' })))
+    expect(path()).toBe('/shopping/4')
+  })
+
   it.each([
     ['deleted here', () => Promise.resolve()],
     ['already deleted by someone else (404)', () => Promise.reject(notFound())],
@@ -311,5 +346,50 @@ describe('on the phone', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Neue Liste' })
     await act(async () => {})
     expect(document.activeElement).not.toBe(within(dialog).getByRole('textbox', { name: 'Name' }))
+  })
+
+  const openSwitcher = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: `${name}, Liste wechseln` }))
+    return within(await screen.findByRole('dialog', { name: 'Einkaufslisten' }))
+  }
+
+  it('reports failed lists in the sheet and retries them', async () => {
+    vi.mocked(foodly.shopping.lists).mockRejectedValueOnce(new Error('kaputt'))
+    renderPage('/shopping/4')
+    const sheet = await openSwitcher('Baumarkt')
+    await sheet.findByText('Listen konnten nicht geladen werden')
+    fireEvent.click(sheet.getByRole('button', { name: 'Erneut versuchen' }))
+    await sheet.findByRole('link', { name: /Woche/ })
+  })
+
+  it('still switches when the open list fails, keeping focus on the title', async () => {
+    vi.mocked(foodly.shopping.get).mockRejectedValueOnce(new ApiError('HTTP 500', 500))
+    renderPage('/shopping/4')
+    await screen.findByText('Liste konnte nicht geladen werden')
+    const sheet = await openSwitcher('Baumarkt')
+    vi.mocked(foodly.shopping.get).mockReturnValueOnce(new Promise(() => {}))
+    fireEvent.click(sheet.getByRole('link', { name: /Woche/ }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Woche, Liste wechseln' })),
+    )
+    screen.getByTestId('shopping-list-skeleton')
+  })
+
+  it('offers the other lists from a list that is gone', async () => {
+    renderPage('/shopping/99')
+    await screen.findByText('Diese Liste gibt es nicht mehr')
+    const sheet = await openSwitcher('Einkaufslisten')
+    sheet.getByRole('link', { name: /Baumarkt/ })
+  })
+
+  it('returns focus to the title after cancelling „Neue Liste“', async () => {
+    renderPage('/shopping/4')
+    const sheet = await openSwitcher('Baumarkt')
+    fireEvent.click(sheet.getByRole('button', { name: 'Neue Liste' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Neue Liste' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Baumarkt, Liste wechseln' })),
+    )
   })
 })
