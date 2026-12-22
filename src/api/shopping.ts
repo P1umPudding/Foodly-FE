@@ -63,14 +63,15 @@ function checkedOptional(field: string, value: string | null | undefined, max: n
   return trimmed === '' ? null : trimmed
 }
 
-const roundAmount = (amount: number) => Math.round(amount * 1000) / 1000
+// What the column stores (three decimals).
+export const roundAmount = (amount: number) => Math.round(amount * 1000) / 1000
 const fitsAmount = (amount: number) => amount > 0 && amount < AMOUNT_LIMIT
 
 function checkedAmount(amount: number | null | undefined): number | null {
   if (amount === null || amount === undefined) return null
-  const stored = roundAmount(amount)
-  if (!fitsAmount(stored)) throw shoppingUnprocessable('amount must be greater than 0 and below 1000000000')
-  return stored
+  if (!fitsAmount(roundAmount(amount)))
+    throw shoppingUnprocessable('amount must be greater than 0 and below 1000000000')
+  return amount
 }
 
 export type Quantity = { amount: number | null; unit: string | null }
@@ -100,6 +101,7 @@ export function mergedQuantity(a: Quantity, b: Quantity): Quantity | null {
   return fitsAmount(sum.amount) ? sum : null
 }
 
+// The amount stays unrounded for the merge, as in the backend: 200 g + 1/3 kg = 533.333 g.
 export function checkedItemInput(input: ShoppingItemInput) {
   if (input.mealPlanEntryId !== undefined && input.recipeId === undefined)
     throw shoppingUnprocessable("items.mealPlanEntryId needs the entry's recipeId")
@@ -116,7 +118,9 @@ export function checkedItemInput(input: ShoppingItemInput) {
 export function checkedItemPatch(patch: ShoppingItemPatch) {
   return {
     ...(patch.name !== undefined && { name: checkedName(patch.name, SHOPPING_ITEM_NAME_MAX) }),
-    ...(patch.amount !== undefined && { amount: checkedAmount(patch.amount) }),
+    ...(patch.amount !== undefined && {
+      amount: patch.amount === null ? null : roundAmount(checkedAmount(patch.amount) as number),
+    }),
     ...(patch.unit !== undefined && { unit: checkedOptional('unit', patch.unit, SHOPPING_UNIT_MAX) }),
     ...(patch.note !== undefined && { note: checkedOptional('note', patch.note, SHOPPING_NOTE_MAX) }),
   }

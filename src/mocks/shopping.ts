@@ -24,6 +24,7 @@ import {
   checkedItemPatch,
   checkedName,
   mergedQuantity,
+  roundAmount,
   shoppingUnprocessable,
 } from '../api/shopping'
 import { roleOf } from '../api/views'
@@ -114,10 +115,12 @@ export function createShoppingMock(data: Data, me: UserId) {
       ...list,
       items: items.map((item) => ({
         ...item,
-        sources: item.sources.map((source) => {
-          const recipe = recipeOf(source.recipeId)
-          return { ...source, recipeName: recipe && roleOf(recipe, me) !== 'other' ? recipe.name : null }
-        }),
+        sources: item.sources
+          .map((source) => {
+            const recipe = recipeOf(source.recipeId)
+            return { ...source, recipeName: recipe && roleOf(recipe, me) !== 'other' ? recipe.name : null }
+          })
+          .sort((a, b) => a.recipeId - b.recipeId || (a.mealPlanEntryId ?? 0) - (b.mealPlanEntryId ?? 0)),
       })),
     }
   }
@@ -164,6 +167,7 @@ export function createShoppingMock(data: Data, me: UserId) {
     if (!target) {
       target = {
         ...checked,
+        amount: checked.amount === null ? null : roundAmount(checked.amount),
         id: nextId++,
         position: items.reduce((max, i) => Math.max(max, i.position + 1), 0),
         category: ingredient?.category ?? 'sonstiges',
@@ -194,6 +198,8 @@ export function createShoppingMock(data: Data, me: UserId) {
   }
 
   function updateItem(list: MockShoppingList, itemId: unknown, patch: ShoppingItemPatch) {
+    if (patch.position !== undefined && (!Number.isInteger(patch.position) || patch.position < 0))
+      throw shoppingUnprocessable('position must be 0 or greater')
     const item = findItem(list, itemId)
     const before = JSON.stringify(list.items)
     Object.assign(item, checkedItemPatch(patch))

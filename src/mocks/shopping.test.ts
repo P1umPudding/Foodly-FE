@@ -86,6 +86,14 @@ describe('merging', () => {
     expect(list.items[1].note).toBe('mild')
   })
 
+  it('converts before it rounds, and lists the sources by recipe', async () => {
+    const { id } = await create()
+    await add(id, { ...butter, amount: 200, unit: 'g', recipeId: 9 })
+    const list = await add(id, { ...butter, amount: 1 / 3, unit: 'kg', recipeId: 2 })
+    expect(lines(list)).toEqual([['Butter', 533.333, 'g']])
+    expect(list.items[0].sources.map((s) => s.recipeId)).toEqual([2, 9])
+  })
+
   it('keeps pieces and grams, an amount and none, free text and a checked item as lines of their own', async () => {
     const { id } = await create()
     const first = await add(id, { ...butter, amount: 100, unit: 'g' })
@@ -146,6 +154,10 @@ describe('changing items', () => {
     expect(list.items.map((i) => i.position)).toEqual(list.items.map((_, i) => i))
     const last = await patch(1, 6, { amount: null, note: null, position: 99 })
     expect(last.items[last.items.length - 1]).toMatchObject({ id: 6, amount: null, note: null })
+  })
+
+  it('refuses a negative position', async () => {
+    await expect(patch(1, 1, { position: -1 })).rejects.toMatchObject({ status: 422 })
   })
 
   it('removes one item, and with clearChecked only the checked ones', async () => {
