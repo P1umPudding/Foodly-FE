@@ -36,7 +36,7 @@ export function ShoppingItemRow({
         checkIcon="check"
         aria-label={item.name}
         aria-describedby={`${id}-details`}
-        className="shrink-0 gap-0"
+        className="relative z-10 shrink-0 gap-0"
       />
       {/* after: spreads the label over the row, so a tap beside the text ticks too. */}
       <Label
