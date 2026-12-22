@@ -31,10 +31,15 @@ export const shoppingRest = {
   rename: (id: ShoppingListId, name: string): Promise<ShoppingList> =>
     rest.put<ShoppingList>(`/shopping-lists/${id}`, { name }),
   remove: (id: ShoppingListId): Promise<void> => rest.del(`/shopping-lists/${id}`),
-  get: async (id: ShoppingListId, version?: number): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> =>
+  get: async (
+    id: ShoppingListId,
+    version?: number,
+    signal?: AbortSignal,
+  ): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> =>
     version === undefined
       ? rest.get<ShoppingList>(`/shopping-lists/${id}`)
-      : ((await rest.getIfChanged<ShoppingList>(`/shopping-lists/${id}`, `"${version}"`)) ?? SHOPPING_UNCHANGED),
+      : ((await rest.getIfChanged<ShoppingList>(`/shopping-lists/${id}`, `"${version}"`, signal)) ??
+        SHOPPING_UNCHANGED),
   addItems: (id: ShoppingListId, items: ShoppingItemInput[]): Promise<ShoppingList> =>
     rest.post<ShoppingList>(`/shopping-lists/${id}/items`, { items }),
   updateItem: (id: ShoppingListId, itemId: ShoppingItemId, patch: ShoppingItemPatch): Promise<ShoppingList> =>

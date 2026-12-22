@@ -466,7 +466,7 @@ describe('others’ changes (#825)', () => {
     type(dialog.getByRole('combobox', { name: 'Name' }), 'Bro')
     change((items) => items.map((i) => (i.id === 1 ? { ...i, checked: true, checkedBy: 2 } : i)))
     await poll()
-    expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3)
+    expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3, expect.any(AbortSignal))
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Butter', hidden: true }).checked).toBe(true)
     expect(dialog.getByRole<HTMLInputElement>('combobox', { name: 'Name' }).value).toBe('Bro')
   })
@@ -480,7 +480,7 @@ describe('others’ changes (#825)', () => {
     const rendered = vi.spyOn(items, 'sectionItems')
     vi.mocked(foodly.shopping.get).mockResolvedValue(SHOPPING_UNCHANGED as never)
     await poll()
-    expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3)
+    expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3, expect.any(AbortSignal))
     expect(rendered).not.toHaveBeenCalled()
     expect(mutations).toEqual([])
     expect(list.isConnected).toBe(true)
@@ -502,6 +502,28 @@ describe('others’ changes (#825)', () => {
     await act(async () => void fireEvent.click(box('Butter')))
     await act(async () => answer())
     expect(box('Butter').checked).toBe(true)
+  })
+
+  it('keeps the focus on a row someone else ticks, and moves it off one they remove', async () => {
+    await renderPage()
+    box('Butter').focus()
+    change((items) => items.map((i) => (i.id === 1 ? { ...i, checked: true, checkedBy: 2 } : i)))
+    await poll()
+    expect(names('Erledigt')).toContain('Butter')
+    expect(document.activeElement).toBe(box('Butter'))
+    change((items) => items.filter((i) => i.id !== 1))
+    await poll()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel' }))
+  })
+
+  it('says so when the ticked items are gone before „Entfernen“', async () => {
+    await renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Erledigte entfernen' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    change((items) => items.filter((i) => !i.checked))
+    await poll()
+    dialog.getByText('Es ist nichts mehr abgehakt.')
+    expect(dialog.getByRole('button', { name: 'Entfernen' }).getAttribute('aria-disabled')).toBe('true')
   })
 
   it('shows the gone state once the list is deleted', async () => {

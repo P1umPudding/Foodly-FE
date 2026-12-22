@@ -659,11 +659,19 @@ const mealPlan = {
 
 // With the known `version` an unchanged list answers SHOPPING_UNCHANGED (304) instead of the list, for the polling.
 function getShoppingList(id: ShoppingListId): Promise<ShoppingList>
-function getShoppingList(id: ShoppingListId, version: number): Promise<ShoppingList | typeof SHOPPING_UNCHANGED>
-function getShoppingList(id: ShoppingListId, version?: number): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
+function getShoppingList(
+  id: ShoppingListId,
+  version: number,
+  signal?: AbortSignal,
+): Promise<ShoppingList | typeof SHOPPING_UNCHANGED>
+function getShoppingList(
+  id: ShoppingListId,
+  version?: number,
+  signal?: AbortSignal,
+): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
   return USE_MOCKS
     ? socket.request<ShoppingList | typeof SHOPPING_UNCHANGED>('shopping.get', { id, version })
-    : shoppingRest.get(id, version)
+    : shoppingRest.get(id, version, signal)
 }
 
 const shopping = {

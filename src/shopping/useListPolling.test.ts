@@ -37,12 +37,12 @@ it('asks every 5 s with the shown version, and stops on leaving', async () => {
   await pass(4_999)
   expect(get()).not.toHaveBeenCalled()
   await pass(1)
-  expect(get()).toHaveBeenLastCalledWith(4, 1)
+  expect(get()).toHaveBeenLastCalledWith(4, 1, expect.any(AbortSignal))
   expect(onNewer).not.toHaveBeenCalled()
   rerender({ shown: list(7) })
   get().mockResolvedValueOnce(list(8) as never)
   await pass(5_000)
-  expect(get()).toHaveBeenLastCalledWith(4, 7)
+  expect(get()).toHaveBeenLastCalledWith(4, 7, expect.any(AbortSignal))
   expect(onNewer).toHaveBeenCalledWith(list(8))
   unmount()
   await pass(60_000)
@@ -55,7 +55,7 @@ it('does not ask without a list, and switches to another one', async () => {
   expect(get()).not.toHaveBeenCalled()
   rerender({ shown: list(3, 9) })
   await pass(5_000)
-  expect(get()).toHaveBeenLastCalledWith(9, 3)
+  expect(get()).toHaveBeenLastCalledWith(9, 3, expect.any(AbortSignal))
 })
 
 it('pauses while hidden and asks at once on return and on `online`', async () => {
@@ -73,17 +73,37 @@ it('pauses while hidden and asks at once on return and on `online`', async () =>
   expect(get()).toHaveBeenCalledTimes(3)
 })
 
-it('runs one request at a time; a return meanwhile asks right after it', async () => {
+it('runs one request at a time; coming back drops a hanging one and asks at once', async () => {
   let answer: () => void = () => {}
-  get().mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(SHOPPING_UNCHANGED as never))) as never)
+  get().mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(list(2) as never))) as never)
   start()
   await pass(5_000)
-  window.dispatchEvent(new Event('online'))
   await pass(10_000)
   expect(get()).toHaveBeenCalledTimes(1)
-  answer()
+  window.dispatchEvent(new Event('online'))
   await pass(0)
   expect(get()).toHaveBeenCalledTimes(2)
+  expect(
+    get()
+      .mock.calls.map((c) => (c as unknown[])[2] as AbortSignal)
+      .map((signal) => signal.aborted),
+  ).toEqual([true, false])
+  answer()
+  await pass(4_999)
+  expect(onNewer).not.toHaveBeenCalled()
+  expect(get()).toHaveBeenCalledTimes(2)
+})
+
+it('ignores an answer after leaving, and does not go on', async () => {
+  let answer: () => void = () => {}
+  get().mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(list(2) as never))) as never)
+  const { unmount } = start()
+  await pass(5_000)
+  unmount()
+  answer()
+  await pass(60_000)
+  expect(get()).toHaveBeenCalledTimes(1)
+  expect(onNewer).not.toHaveBeenCalled()
 })
 
 it('goes on after a request that never settles', async () => {
