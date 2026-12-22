@@ -6,6 +6,7 @@ import type { ShoppingItem, UserId } from '../../api/protocol'
 import { useUser } from '../../catalog/CatalogProvider'
 import { itemQuantity, sourceNames } from '../../shopping/items'
 import { ROW_DIVIDER } from '../rowDivider'
+import { TagText } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 
@@ -47,7 +48,11 @@ export function ShoppingItemRow({
           <span className={cn('wrap-anywhere', item.checked && 'text-muted-foreground line-through')}>{item.name}</span>
           <span id={`${id}-details`} className="flex flex-col text-xs wrap-anywhere text-muted-foreground">
             {quantity && <span className="sr-only">{quantity}</span>}
-            {names.length > 0 && <span>für {names.join(', ')}</span>}
+            {names.length > 0 && (
+              <span>
+                für <TagText value={names.join(', ')} />
+              </span>
+            )}
             {item.note && <span>{item.note}</span>}
             {shared && item.checked && item.checkedBy !== null && <CheckedBy userId={item.checkedBy} />}
           </span>
