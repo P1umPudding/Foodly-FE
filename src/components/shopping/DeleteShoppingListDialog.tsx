@@ -1,5 +1,5 @@
 // Confirm deleting a shopping list (pattern: DeleteGroupDialog).
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -17,6 +17,7 @@ import {
 import { ApiError, foodly } from '../../api'
 import type { ShoppingList } from '../../api/protocol'
 import { useOffline } from '../../hooks/useOffline'
+import { useStillOpen } from '../../hooks/useStillOpen'
 import { errorMessage } from '../../lib/errorMessage'
 
 export function DeleteShoppingListDialog({
@@ -36,11 +37,7 @@ export function DeleteShoppingListDialog({
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
-  // Browser Back closes the dialog even mid-request (Shopping); a failure then needs a toast to be seen.
-  const isOpen = useRef(open)
-  useEffect(() => {
-    isOpen.current = open
-  }, [open])
+  const stillOpen = useStillOpen(open)
   const offline = useOffline()
   const offlineHintId = useId()
 
@@ -62,7 +59,7 @@ export function DeleteShoppingListDialog({
       onDeleted()
     } catch (e) {
       const message = errorMessage(e, 'Löschen fehlgeschlagen')
-      if (!isOpen.current) toast.error(`„${list.name}“ wurde nicht gelöscht: ${message}`)
+      if (!stillOpen.current) toast.error(`„${list.name}“ wurde nicht gelöscht: ${message}`)
       setError(message)
       setPending(false)
       inFlight.current = false
