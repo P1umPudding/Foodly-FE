@@ -6,13 +6,16 @@ import { isNative } from '../../native/platform'
 import { loadPref, savePref, withBridgeTimeout } from '../../native/storage'
 
 export type Transfer = 'wifi' | 'mobile'
-export type ImageMode = 'off' | 'wifi' | 'always'
+export type SaveMode = 'off' | 'wifi' | 'always'
+export type ImageMode = SaveMode
 
 export type OfflineSettings = {
   enabled: boolean
   download: Transfer
   upload: Transfer
   images: ImageMode
+  // On which connection opened shopping lists are stored (#827); waiting ticks upload on any.
+  shoppingLists: SaveMode
   limitMb: number
   // Unpinned recipes kept offline; null = all the user can see. The storage limit still wins.
   maxRecipes: number | null
@@ -29,13 +32,14 @@ export const DEFAULT_OFFLINE_SETTINGS: OfflineSettings = {
   download: 'wifi',
   upload: 'wifi',
   images: 'wifi',
+  shoppingLists: 'always',
   limitMb: 1000,
   maxRecipes: 50,
 }
 
 const KEY = 'foodly.offline.settings'
 const TRANSFERS: readonly string[] = ['wifi', 'mobile']
-const IMAGE_MODES: readonly string[] = ['off', 'wifi', 'always']
+const SAVE_MODES: readonly string[] = ['off', 'wifi', 'always']
 
 export function clampLimit(mb: number): number {
   if (!Number.isFinite(mb)) return DEFAULT_OFFLINE_SETTINGS.limitMb
@@ -75,7 +79,8 @@ function parseSettings(json: string | null): OfflineSettings {
     enabled: typeof r.enabled === 'boolean' ? r.enabled : d.enabled,
     download: pick(r.download, TRANSFERS, d.download),
     upload: pick(r.upload, TRANSFERS, d.upload),
-    images: pick(r.images, IMAGE_MODES, d.images),
+    images: pick(r.images, SAVE_MODES, d.images),
+    shoppingLists: pick(r.shoppingLists, SAVE_MODES, d.shoppingLists),
     limitMb: typeof r.limitMb === 'number' ? clampLimit(r.limitMb) : d.limitMb,
     maxRecipes:
       r.maxRecipes === null || (typeof r.maxRecipes === 'number' && MAX_RECIPES_STEPS.includes(r.maxRecipes))

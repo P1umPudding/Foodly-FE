@@ -1,7 +1,7 @@
 // „Einkauf“ (Phase 11, #823): one shopping list, personal or a group's, beside the column of all lists (desktop) or
 // under a title that switches between them (phone). /shopping forwards to the list opened last, otherwise to the first.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import {
   Button,
   DropdownMenu,
@@ -28,13 +28,13 @@ import { EmptyState, ErrorState } from '../components/StateCard'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { TriggerButton } from '../components/TriggerButton'
 import { useIsDesktop } from '../hooks/useIsDesktop'
-import { useOffline } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
 import { userErrorText } from '../lib/errorMessage'
 import { listToOpen, rememberLastList } from '../shopping/lists'
 import { useListPolling } from '../shopping/useListPolling'
 import { useShoppingList } from '../shopping/useShoppingList'
 import { useShoppingLists } from '../shopping/useShoppingLists'
+import { useOnReconnect, useShoppingOffline } from '../shopping/useShoppingOffline'
 
 // `list` outlives `open`, so a closing dialog keeps its list during the exit animation; `key` is new per opening.
 type DialogState = { kind: 'new' | 'rename' | 'delete'; list: ShoppingList | null; open: boolean; key: number }
@@ -45,7 +45,7 @@ export function Shopping() {
   const isDesktop = useIsDesktop()
   const navigate = useNavigate()
   const userId = useCurrentUserId()
-  const offline = useOffline()
+  const { offline, keepsLists } = useShoppingOffline()
   const offlineHintId = useId()
   const listsHeadingId = useId()
 
@@ -56,6 +56,19 @@ export function Shopping() {
   const list = useShoppingList(id, userId)
   useListPolling(list.data, list.put, list.markGone)
   const gone = list.status === 'gone' || (idParam !== undefined && id === null)
+
+  // What could not be loaded without network.
+  const { status: listsStatus, reload: reloadLists } = lists
+  const { status: listStatus, reload: reloadList } = list
+  const { status: groupsStatus, reload: reloadGroups } = groupsRequest
+  useOnReconnect(
+    offline,
+    useCallback(() => {
+      if (listsStatus === 'error') reloadLists()
+      if (listStatus === 'error') reloadList()
+      if (groupsStatus === 'error') reloadGroups()
+    }, [listsStatus, reloadLists, listStatus, reloadList, groupsStatus, reloadGroups]),
+  )
 
   const { put: putSummary, drop } = lists
   useEffect(() => {
@@ -205,6 +218,14 @@ export function Shopping() {
         action={newListButton}
       />
     )
+  ) : list.status === 'error' && offline ? (
+    <EmptyState
+      icon={ShoppingCart}
+      title="Diese Liste ist offline nicht verfügbar"
+      description={
+        keepsLists ? 'Sie wurde auf diesem Gerät noch nicht geöffnet.' : 'Sie lädt, sobald du wieder Netz hast.'
+      }
+    />
   ) : list.status === 'error' ? (
     <ErrorState
       title="Liste konnte nicht geladen werden"
@@ -216,6 +237,8 @@ export function Shopping() {
       key={list.data.id}
       list={list.data}
       groups={groups}
+      offline={offline}
+      canTick={!offline || keepsLists}
       actions={list}
       onFocusLost={() => content.current?.focus()}
     />
@@ -229,7 +252,16 @@ export function Shopping() {
       {!showsHeader && <h1 className="sr-only">Einkauf</h1>}
       {offline && (
         <p id={offlineHintId} className="mb-4 text-sm text-muted-foreground">
-          Listen und Artikel lassen sich offline nicht ändern.
+          {keepsLists ? (
+            'Offline kannst du abhaken. Listen und Artikel lassen sich erst mit Netz wieder ändern.'
+          ) : (
+            <>
+              Offline kannst du hier nichts abhaken. Dafür muss Foodly Einkaufslisten auf dem Gerät speichern:{' '}
+              <Link to="/profile" className="font-medium text-foreground underline underline-offset-4">
+                Offline-Einstellungen
+              </Link>
+            </>
+          )}
         </p>
       )}
       <div className="flex gap-8">

@@ -1,6 +1,6 @@
 // One shopping list. A 404 is its own state, `gone` (deleted, or the user left the group), not an error to retry.
 // Ticks show at once: they lie over the server's answer until their request has settled.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from '@postxl/ui-components'
 import { ApiError, foodly } from '../api'
 import type { ShoppingItem, ShoppingItemId, ShoppingList, ShoppingListId } from '../api/protocol'
@@ -59,6 +59,9 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
       s.data?.id === data.id && data.version >= s.data.version ? { key: s.key, status: 'ready', data, error: null } : s,
     )
   }, [])
+  useEffect(() => {
+    return foodly.shopping.onListAnswer(put)
+  }, [put])
   const markGone = useCallback(
     (goneId: ShoppingListId) =>
       setState((s) => (s.data?.id === goneId ? { key: s.key, status: 'gone', data: null, error: null } : s)),
@@ -91,7 +94,9 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
         let sent: boolean | undefined
         while (sent !== wanted.current.get(item.id)) {
           sent = wanted.current.get(item.id)
-          put(await foodly.shopping.updateItem(listId, item.id, { checked: sent }))
+          const answer = await foodly.shopping.setChecked(listId, item, sent === true)
+          // Otherwise it waits in the offline queue, which shows it from now on (`queued`).
+          if (answer) put(answer)
         }
         return true
       } catch (e) {
@@ -115,7 +120,11 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     [saveTick],
   )
   // „Erledigte entfernen“ deletes what the server has ticked, so it must first know every tick shown here.
-  const ticksSaved = useCallback(async () => (await Promise.all(saving.current.values())).every(Boolean), [])
+  const ticksSaved = useCallback(async () => {
+    const saved = (await Promise.all(saving.current.values())).every(Boolean)
+    return (await foodly.offline.uploadTicks()) && saved
+  }, [])
+  const queued = useSyncExternalStore(foodly.offline.subscribeTicks, foodly.offline.queuedTicks)
 
   const shown = state.key === key ? state : loading(key)
   const data = useMemo(() => {
@@ -123,13 +132,13 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     const items = shown.data.items
       .filter((i) => !removed.has(i.id))
       .map((i) => {
-        const checked = ticks.get(i.id)
+        const checked = ticks.get(i.id) ?? queued.get(i.id)
         return checked === undefined || checked === i.checked
           ? i
           : { ...i, checked, checkedBy: checked ? userId : null }
       })
     return { ...shown.data, items }
-  }, [shown.data, ticks, removed, userId])
+  }, [shown.data, ticks, queued, removed, userId])
 
   return {
     status: shown.status,

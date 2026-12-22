@@ -3,4 +3,5 @@
 export * from './cache'
 export * from './db'
 export * from './settings'
+export * from './shoppingLists'
 export * from './status'

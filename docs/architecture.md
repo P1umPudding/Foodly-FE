@@ -62,6 +62,13 @@ werden hier nicht wiederholt.
   (Warteschlange und `latestBase`). Fotos, Kopieren und Kategorien
   anlegen/ändern/sortieren/löschen sind offline gesperrt; die Bedienelemente sind
   dann deaktiviert mit Hinweis (`useOffline`).
+  Einkaufslisten (#827, `offline/shoppingLists.ts`, Store `shopping`): jede Antwort zu einer geöffneten Liste wird
+  gespeichert, sofern „Einkaufslisten speichern“ (Aus · Nur WLAN · Immer) es erlaubt; ohne Netz kommen Übersicht und
+  Liste von dort. Offline geht nur das Abhaken. Bei gespeicherten Listen läuft **jeder** Haken durch die Warteschlange,
+  auch mit Netz (`foodly.shopping.setChecked`): je Artikel wartet nur der letzte Zustand, Haken gehen vor
+  Rezept-Änderungen und auf jeder Verbindung hinaus (`uploadTicks`), auch wenn „Hochladen“ auf „Nur WLAN“ steht. Ein 404
+  (Artikel oder Liste gelöscht) entfällt ohne Konflikt-Eintrag. Die Seite legt wartende Haken über jede Server-Antwort
+  (`queuedTicks`), das Polling (#825) überdeckt sie also nicht.
 
 ## 2. Typen: `protocol.ts` vs. View-Modelle
 

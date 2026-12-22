@@ -177,7 +177,7 @@ describe('states', () => {
     network.offline = true
     renderPage()
     await title('Baumarkt')
-    const hint = screen.getByText('Listen und Artikel lassen sich offline nicht ändern.')
+    const hint = screen.getByText(/^Offline kannst du hier nichts abhaken\./)
     const add = screen.getByRole('button', { name: 'Neue Liste' })
     expect(add.getAttribute('aria-disabled')).toBe('true')
     expect(add.getAttribute('aria-describedby')).toBe(hint.id)

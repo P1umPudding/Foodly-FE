@@ -262,7 +262,7 @@ export function readCachedImage(hash: string): Promise<CachedImage | undefined> 
   return offlineGet<CachedImage>('images', hash)
 }
 
-// „Belegter Speicher“ as „Rezepte“ and „Bilder“ (#640). Per device, like the limit: the store holds one user at a time.
+// „Belegter Speicher“ as „Rezepte“, „Bilder“ (#640) and „Einkaufslisten“ (#827). Per device, like the limit: the store holds one user at a time.
 export function storageBreakdown(): Promise<OfflineUsage> {
   return offlineUsage()
 }
@@ -305,7 +305,8 @@ async function keysWithPendingOps(): Promise<Set<string>> {
   const keys = new Set<string>()
   for (const { key, value } of queues)
     for (const op of value)
-      if (op.kind !== 'categoryRecipes') keys.add(recipeKey(Number(key), op.kind === 'create' ? op.tempId : op.id))
+      if (op.kind !== 'categoryRecipes' && op.kind !== 'shoppingCheck')
+        keys.add(recipeKey(Number(key), op.kind === 'create' ? op.tempId : op.id))
   return keys
 }
 

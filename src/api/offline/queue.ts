@@ -3,7 +3,17 @@
 // consecutive edits of one recipe collapse into one op. A recipe created offline gets a negative temp id until the
 // server assigns the real one, which an alias map then resolves everywhere.
 import { isBareHttpStatus, NetworkError, userErrorText } from '../http'
-import type { CreateRecipe, Ingredient, Recipe, RecipeId, TagId, UserCategory, UserCategoryId } from '../protocol'
+import type {
+  CreateRecipe,
+  Ingredient,
+  Recipe,
+  RecipeId,
+  ShoppingItemId,
+  ShoppingListId,
+  TagId,
+  UserCategory,
+  UserCategoryId,
+} from '../protocol'
 import {
   renameCachedRecipe,
   cacheRecipe,
@@ -26,6 +36,15 @@ export type QueuedOp =
   | { seq: number; kind: 'delete'; id: RecipeId; name?: string }
   | { seq: number; kind: 'categoryRecipes'; categoryId: UserCategoryId; recipeIds: RecipeId[] }
   | { seq: number; kind: 'rating'; id: RecipeId; rating: number | null }
+  // A tick on a shopping list (#827). The name is for a conflict entry.
+  | {
+      seq: number
+      kind: 'shoppingCheck'
+      listId: ShoppingListId
+      itemId: ShoppingItemId
+      checked: boolean
+      name: string
+    }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 export type NewOp = DistributiveOmit<QueuedOp, 'seq'>
@@ -34,7 +53,7 @@ export const isTempId = (id: RecipeId) => id < 0
 
 function recipeOf(op: NewOp): RecipeId | null {
   if (op.kind === 'create') return op.tempId
-  if (op.kind === 'categoryRecipes') return null
+  if (op.kind === 'categoryRecipes' || op.kind === 'shoppingCheck') return null
   return op.id
 }
 
@@ -57,6 +76,11 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
   if (op.kind === 'rating') {
     const rating = ops.find((o) => o.kind === 'rating' && o.id === op.id && idle(o))
     if (rating) return ops.map((o) => (o === rating ? { ...o, rating: op.rating } : o))
+    return append(ops)
+  }
+  if (op.kind === 'shoppingCheck') {
+    const tick = ops.find((o) => o.kind === 'shoppingCheck' && o.itemId === op.itemId && idle(o))
+    if (tick) return ops.map((o) => (o === tick ? { ...o, checked: op.checked } : o))
     return append(ops)
   }
   if (op.kind === 'categoryRecipes') {
@@ -89,7 +113,7 @@ function rewriteTempId(ops: QueuedOp[], tempId: RecipeId, realId: RecipeId): Que
   const swap = (id: RecipeId) => (id === tempId ? realId : id)
   return ops.map((o) => {
     if (o.kind === 'categoryRecipes') return { ...o, recipeIds: o.recipeIds.map(swap) }
-    if (o.kind === 'create') return o
+    if (o.kind === 'create' || o.kind === 'shoppingCheck') return o
     return { ...o, id: swap(o.id) }
   })
 }
@@ -125,6 +149,22 @@ const conflictListeners = new Set<() => void>()
 const stateListeners = new Set<() => void>()
 const eventListeners = new Set<(event: QueueEvent) => void>()
 const tempIdListeners = new Set<(userId: number, tempId: RecipeId, realId: RecipeId) => void>()
+
+// The waiting ticks by item, replaced only when they change: a useSyncExternalStore snapshot like the conflicts.
+let ticks: ReadonlyMap<ShoppingItemId, boolean> = new Map()
+const tickListeners = new Set<() => void>()
+function setOps(next: QueuedOp[]) {
+  ops = next
+  const waiting = new Map(next.flatMap((o) => (o.kind === 'shoppingCheck' ? [[o.itemId, o.checked] as const] : [])))
+  if (waiting.size === ticks.size && [...waiting].every(([id, checked]) => ticks.get(id) === checked)) return
+  ticks = waiting
+  tickListeners.forEach((fn) => fn())
+}
+export const queuedTicks = () => ticks
+export function subscribeTicks(fn: () => void): () => void {
+  tickListeners.add(fn)
+  return () => tickListeners.delete(fn)
+}
 
 function setState(next: Partial<QueueState>) {
   const merged = { ...state, ...next }
@@ -173,7 +213,7 @@ export function ensureQueueLoaded(userId: number): Promise<void> | null {
       offlineGet<Conflict[]>('meta', conflictsKey(userId)),
     ])
     if (startedIn !== generation) return
-    ops = stored ?? []
+    setOps(stored ?? [])
     setConflicts(storedConflicts ?? [])
     aliases = new Map(Object.entries(storedAliases ?? {}).map(([temp, real]) => [Number(temp), real]))
     loadedFor = userId
@@ -190,7 +230,7 @@ export function resetQueueState(): void {
   generation++
   loading = null
   loadedFor = null
-  ops = []
+  setOps([])
   aliases = new Map()
   inFlight = null
   ownStamps.clear()
@@ -240,7 +280,7 @@ export function pendingRecipeIds(): Set<RecipeId> {
 
 async function store(userId: number, next: QueuedOp[]) {
   await offlinePut('queue', queueKey(userId), next)
-  ops = next
+  setOps(next)
   setState({ pending: next.length })
 }
 
@@ -249,7 +289,7 @@ async function store(userId: number, next: QueuedOp[]) {
 // Resolves the recipe id the op was queued under.
 // An update's base goes through our own stamps here too, for an upload that finished in the same window.
 function withAliases(op: NewOp): NewOp {
-  if (op.kind === 'create') return op
+  if (op.kind === 'create' || op.kind === 'shoppingCheck') return op
   if (op.kind === 'categoryRecipes') return { ...op, recipeIds: op.recipeIds.map(resolveRecipeId) }
   const id = resolveRecipeId(op.id)
   if (op.kind !== 'update') return { ...op, id }
@@ -291,10 +331,11 @@ export type UploadDeps = {
   updateRecipe: (id: RecipeId, input: CreateRecipe, baseUpdatedAt?: string) => Promise<Recipe>
   deleteRecipe: (id: RecipeId) => Promise<void>
   setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]) => Promise<unknown>
+  checkItem?: (listId: ShoppingListId, itemId: ShoppingItemId, checked: boolean) => Promise<unknown>
   setRating?: (id: RecipeId, rating: number | null) => Promise<unknown>
   // Rejected for good, so the op becomes a conflict entry and the upload moves on. Default: an ApiError 4xx.
   isConflict?: (e: unknown) => boolean
-  // A delete whose recipe is already gone did what it should.
+  // A delete whose recipe is already gone did what it should; a tick on a deleted item or list has nothing left to do.
   isGone?: (e: unknown) => boolean
   // The HTTP status kept with a conflict entry. Default: an ApiError's status.
   statusOf?: (e: unknown) => number | undefined
@@ -310,6 +351,8 @@ function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
       return deps.deleteRecipe(op.id)
     case 'categoryRecipes':
       return deps.setCategoryRecipes(op.categoryId, op.recipeIds)
+    case 'shoppingCheck':
+      return deps.checkItem ? deps.checkItem(op.listId, op.itemId, op.checked) : Promise.resolve()
     case 'rating':
       return deps.setRating ? deps.setRating(op.id, op.rating) : Promise.resolve()
   }
@@ -317,16 +360,27 @@ function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
 
 let flushing: Promise<boolean> | null = null
 let dirty = false
+// Ticks upload on any connection, the rest only where „Hochladen“ allows it (#827). A run for ticks widens when a full
+// upload is asked for meanwhile.
+export type UploadScope = 'all' | 'ticks'
+let running: UploadScope = 'all'
+// What the shown failure is about, so a run that only sends ticks doesn't clear a recipe's.
+let failedKind: QueuedOp['kind'] | null = null
 
-// Strictly in order. A rejection (4xx, see isConflictError) turns the op into a conflict entry and the run goes on.
+// Ticks first: they depend on nothing, and a stuck recipe change must not hold them up in the shop.
+const nextOp = () => ops.find((o) => o.kind === 'shoppingCheck') ?? (running === 'all' ? ops[0] : undefined)
+
+// Strictly in order, ticks ahead. A rejection (4xx, see isConflictError) turns the op into a conflict entry and the run goes on.
 // Any other failure stops the run and keeps that op and all after it: a network error counts as still waiting,
 // anything else (5xx, an expired session) is shown as failed until a later run gets through.
 // Resolves whether anything was uploaded. A call during a run asks for one more pass instead of being dropped.
-export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
+export function flushQueue(userId: number, deps: UploadDeps, scope: UploadScope = 'all'): Promise<boolean> {
   if (flushing) {
     dirty = true
+    if (scope === 'all') running = 'all'
     return flushing
   }
+  running = scope
   flushing = (async () => {
     await ensureQueueLoaded(userId)
     const startedIn = generation
@@ -335,7 +389,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
       dirty = false
       for (;;) {
         const head = await serial(async () => {
-          const op = ops[0]
+          const op = nextOp()
           inFlight = op?.seq ?? null
           return op
         })
@@ -345,7 +399,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
           result = await send(head, deps)
         } catch (e) {
           if (!(e instanceof NetworkError)) {
-            if (head.kind === 'delete' && (deps.isGone ?? isGoneError)(e)) {
+            if ((head.kind === 'delete' || head.kind === 'shoppingCheck') && (deps.isGone ?? isGoneError)(e)) {
               markReachable(true)
               sent.push(head.kind)
               await uploaded(userId, head, undefined, startedIn)
@@ -361,6 +415,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
           const network = e instanceof NetworkError
           markReachable(!network)
           // Shown after "Hochladen fehlgeschlagen:", so a bare status gets a short word, not the full server sentence.
+          if (!network) failedKind = head.kind
           if (!network) setState({ failed: isBareHttpStatus(e) ? 'Serverfehler' : (userErrorText(e) ?? String(e)) })
           if (sent.length) emit({ type: 'uploaded', kinds: sent })
           return sent.length > 0
@@ -370,7 +425,7 @@ export function flushQueue(userId: number, deps: UploadDeps): Promise<boolean> {
         await uploaded(userId, head, result, startedIn)
       }
     } while (dirty)
-    setState({ failed: null })
+    if (running === 'all' || failedKind === 'shoppingCheck') setState({ failed: null })
     if (sent.length) emit({ type: 'uploaded', kinds: sent })
     return sent.length > 0
   })().finally(() => {

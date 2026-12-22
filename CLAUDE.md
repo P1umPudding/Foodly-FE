@@ -125,7 +125,8 @@ There's no server code and no secrets in the repo.
     from `rest.ts`, never on HTTP errors); `cache.ts` keeps the `maxRecipes` (setting, default 50, or all) most recently opened recipes plus pins within
     the limit, `sync.ts` refreshes them and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
     order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
-    on). Components use `foodly.offline.*` (`docs/architecture.md` §1).
+    on). `shoppingLists.ts` keeps opened shopping lists; ticks (`shoppingCheck`) go through the
+    queue ahead of everything else and on any connection (`uploadTicks`, #827). Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response
     correlation, events), **reserved for future live editing** and never
     connected today. Its `{ id, type, payload }` envelope is unused today; the
@@ -185,7 +186,7 @@ There's no server code and no secrets in the repo.
   `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
   amounts, #824),
   `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
-  `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
+  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and

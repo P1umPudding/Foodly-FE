@@ -10,11 +10,11 @@ const modeSwitch = () => screen.getByRole('switch', { name: 'Offline-Modus' })
 const slider = () => screen.getByRole('slider', { name: 'Speicher-Limit' })
 const field = () => screen.getByRole('textbox', { name: 'Speicher-Limit in MB' }) as HTMLInputElement
 const usage = () => screen.getByTestId('offline-usage')
-const EMPTY = 'Rezepte 0 MB·Bilder 0 MB'
+const EMPTY = 'Rezepte 0 MB·Bilder 0 MB·Einkaufslisten 0 MB'
 const enable = () => localStorage.setItem(KEY, JSON.stringify({ enabled: true }))
 // Lets the usage read (IndexedDB) settle when its row is hidden and can't be awaited.
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
-const HINT = 'Rezepte auf diesem Gerät speichern, damit du sie ohne Netz öffnen und bearbeiten kannst.'
+const HINT = 'Rezepte und Einkaufslisten auf diesem Gerät speichern, damit du sie ohne Netz nutzen kannst.'
 
 afterEach(async () => {
   cleanup()
@@ -183,7 +183,7 @@ describe('OfflineSettings', () => {
   it('#549: „Cache leeren“ stays reachable with offline mode off while the store holds data', async () => {
     await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
     render(<OfflineSettings />)
-    await waitFor(() => expect(usage().textContent).toBe('Rezepte 0,3 MB·Bilder 0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe('Rezepte 0,3 MB·Bilder 0 MB·Einkaufslisten 0 MB'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Cache leeren' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Cache leeren?' })
@@ -209,7 +209,7 @@ describe('OfflineSettings', () => {
     await offlinePut('recipes', '1', { id: 1, name: 'x'.repeat(300_000) })
     fireEvent.click(modeSwitch())
     expect(screen.queryByRole('group', { name: 'Laden' })).toBeNull()
-    await waitFor(() => expect(usage().textContent).toBe('Rezepte 0,3 MB·Bilder 0 MB'))
+    await waitFor(() => expect(usage().textContent).toBe('Rezepte 0,3 MB·Bilder 0 MB·Einkaufslisten 0 MB'))
     screen.getByRole('button', { name: 'Cache leeren' })
   })
 })
@@ -506,5 +506,64 @@ describe('#640: Rezepte und Bilder getrennt, „Nur Bilder löschen“', () => {
     expect(await offlineKeys('images')).toEqual([])
     expect(await offlineGet('recipes', '1:1')).toBeUndefined()
     expect(JSON.parse(localStorage.getItem(KEY)!).images).toBe('always')
+  })
+})
+
+describe('#827: Einkaufslisten', () => {
+  const row = () => within(screen.getByRole('group', { name: 'Einkaufslisten speichern' }))
+  const mode = () =>
+    row()
+      .getAllByRole('radio')
+      .find((r) => r.getAttribute('aria-checked') === 'true')?.textContent
+  const keep = () => offlinePut('shopping', '1:4', { userId: 1, list: { id: 4, name: 'x'.repeat(200_000), items: [] } })
+
+  it('offers three modes, „Immer“ by default also for settings stored before', async () => {
+    enable()
+    render(<OfflineSettings />)
+    expect(mode()).toBe('Immer')
+    for (const [name, value] of [
+      ['Nur WLAN', 'wifi'],
+      ['Aus', 'off'],
+      ['Immer', 'always'],
+    ]) {
+      fireEvent.click(row().getByRole('radio', { name }))
+      expect(JSON.parse(localStorage.getItem(KEY)!).shoppingLists).toBe(value)
+    }
+    await settle()
+  })
+
+  it('shows their size apart and deletes only them', async () => {
+    enable()
+    vi.spyOn(foodly.auth, 'session').mockReturnValue({ userId: 1 } as ReturnType<typeof foodly.auth.session>)
+    await keep()
+    await offlinePut('recipes', '1:1', { name: 'Suppe' })
+    await offlinePutImage('a', { type: 'image/png', data: new ArrayBuffer(10) })
+    render(<OfflineSettings />)
+    await waitFor(() => expect(screen.getByTestId('offline-usage-shopping').textContent).toBe('Einkaufslisten 0,2 MB'))
+    fireEvent.click(screen.getByRole('button', { name: 'Nur Einkaufslisten löschen' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    dialog.getByText(/auf dem Server bleiben sie unverändert/)
+    fireEvent.click(dialog.getByRole('button', { name: 'Einkaufslisten löschen' }))
+    await waitFor(() => expect(screen.getByTestId('offline-usage-shopping').textContent).toBe('Einkaufslisten 0 MB'))
+    expect(await offlineKeys('shopping')).toEqual([])
+    expect(await offlineKeys('recipes')).toEqual(['1:1'])
+    expect(await offlineKeys('images')).toEqual(['a'])
+    expect(screen.queryByRole('button', { name: 'Nur Einkaufslisten löschen' })).toBeNull()
+    vi.restoreAllMocks()
+  })
+
+  it('locks „Aus“ and deleting while ticks wait, and says why', async () => {
+    enable()
+    await keep()
+    const ticks = new Map([[7, true]])
+    vi.spyOn(foodly.offline, 'queuedTicks').mockReturnValue(ticks)
+    render(<OfflineSettings />)
+    const hint = screen.getByText('„Aus“ und Löschen erst nach dem Hochladen möglich (1 Haken wartet).')
+    fireEvent.click(row().getByRole('radio', { name: 'Aus' }))
+    expect(mode()).toBe('Immer')
+    const clear = await screen.findByRole<HTMLButtonElement>('button', { name: 'Nur Einkaufslisten löschen' })
+    expect(clear.disabled).toBe(true)
+    expect(clear.getAttribute('aria-describedby')).toBe(hint.id)
+    vi.restoreAllMocks()
   })
 })

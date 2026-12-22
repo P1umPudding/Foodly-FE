@@ -4,7 +4,6 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } fr
 import { Button } from '@postxl/ui-components'
 import { CalendarDays, Plus, ShoppingCart, type LucideIcon } from 'lucide-react'
 import type { Group, ShoppingItem, ShoppingItemId, ShoppingList } from '../../api/protocol'
-import { useOffline } from '../../hooks/useOffline'
 import { recipeCount, sectionItems } from '../../shopping/items'
 import type { useShoppingList } from '../../shopping/useShoppingList'
 import { EmptyState } from '../StateCard'
@@ -23,11 +22,16 @@ const itemBox = (id: ShoppingItemId | string) => `input[data-item="${id}"], [dat
 export function ShoppingItems({
   list,
   groups,
+  offline,
+  canTick,
   actions,
   onFocusLost,
 }: {
   list: ShoppingList
   groups: Group[]
+  /** Nothing but ticking works. */
+  offline: boolean
+  canTick: boolean
   actions: Pick<
     ReturnType<typeof useShoppingList>,
     'put' | 'markGone' | 'dropItem' | 'itemGone' | 'setChecked' | 'ticksSaved'
@@ -35,7 +39,6 @@ export function ShoppingItems({
   /** A dialog closed because the whole list is gone, and this component with it. */
   onFocusLost: () => void
 }) {
-  const offline = useOffline()
   const { open, done } = sectionItems(list.items)
   const recipes = recipeCount(list.items)
 
@@ -87,6 +90,7 @@ export function ShoppingItems({
         item={item}
         shared={list.groupId !== null}
         offline={offline}
+        canTick={canTick}
         onToggle={() => toggle(item)}
         onEdit={() => openDialog('item', item)}
       />
