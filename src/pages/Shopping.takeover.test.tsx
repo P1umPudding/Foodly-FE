@@ -7,6 +7,7 @@ import { ApiError, foodly } from '../api'
 import { NetworkError } from '../api/http'
 import type { MealPlanEntry, Recipe, RecipeIngredient, ShoppingList } from '../api/protocol'
 import { toSummary } from '../shopping/lists'
+import { forgetDoubts } from '../shopping/sendItems'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 import { Shopping } from './Shopping'
 
@@ -93,6 +94,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 16, 9, 30))
   localStorage.clear()
+  forgetDoubts()
   network.offline = false
   setViewport(1200)
   setCoarsePointer(false)
@@ -221,7 +223,7 @@ describe('when sending fails', () => {
   const many = recipe(
     3,
     'Buffet',
-    Array.from({ length: 250 }, (_, i) => line(i, { text: `Zutat ${i}` })),
+    Array.from({ length: 202 }, (_, i) => line(i, { text: `Zutat ${i}` })),
   )
   const openSuppe = async () => {
     await previewPlan([planned(9, { recipe: { id: 5, name: 'Suppe', mainImage: null } })])
@@ -231,30 +233,63 @@ describe('when sending fails', () => {
   it('says how many are on the list and sends only the rest again', async () => {
     vi.mocked(foodly.getRecipe).mockResolvedValue(many)
     await previewPlan([planned(9, { recipe: { id: 3, name: 'Buffet', mainImage: null } })])
-    await screen.findByRole('group', { name: 'Vorschau' })
+    await screen.findByText('Zutat 201')
     add()
       .mockResolvedValueOnce(server)
       .mockRejectedValueOnce(new ApiError('kaputt', 400, 'BAD_REQUEST'))
-    click('250 Artikel hinzufügen')
-    expect((await screen.findByRole('alert')).textContent).toContain('200 von 250 Artikeln sind schon hinzugefügt.')
-    expect(tick('Zutat 0').disabled).toBe(true)
-    click('50 Artikel hinzufügen')
-    await screen.findByText('250 Artikel hinzugefügt')
-    expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 50, 50])
+    // By text: a role query over 200 rows takes seconds.
+    fireEvent.click(screen.getByText('202 Artikel hinzufügen'))
+    await screen.findByText(/200 von 202 Artikeln sind schon hinzugefügt\./)
+    expect(screen.getAllByText('schon hinzugefügt')).toHaveLength(200)
+    fireEvent.click(screen.getByText('2 Artikel hinzufügen'))
+    await screen.findByText('202 Artikel hinzugefügt')
+    expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 2, 2])
   })
 
-  it('never repeats a broken-off request by itself and asks when the list changed', async () => {
+  it('says when the list is full', async () => {
     await openSuppe()
-    add().mockImplementationOnce(async () => {
-      server = { ...server, version: server.version + 1 }
-      throw new NetworkError('weg')
-    })
+    add().mockRejectedValueOnce(new ApiError('a list holds at most 500 items', 422, 'UNPROCESSABLE', true))
+    click('1 Artikel hinzufügen')
+    expect((await screen.findByRole('alert')).textContent).toBe('Die Liste ist voll, höchstens 500 Artikel.')
+  })
+
+  it('never repeats a broken-off request by itself, and asks even after closing the dialog', async () => {
+    await openSuppe()
+    add().mockRejectedValueOnce(new NetworkError('weg'))
+    click('1 Artikel hinzufügen')
+    expect((await screen.findByRole('alert')).textContent).toContain('Vielleicht ist ein Teil schon auf der Liste.')
+    expect(add()).toHaveBeenCalledTimes(1)
+    click('Abbrechen')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // It was stored after all.
+    server = { ...server, version: server.version + 1, name: 'WG neu' }
+    click('Aus dem Plan')
+    click('Weiter')
+    await screen.findByRole('group', { name: 'Vorschau' })
     click('1 Artikel hinzufügen')
     await screen.findByRole('button', { name: 'Liste ansehen' })
     expect(add()).toHaveBeenCalledTimes(1)
+    // The page behind already shows the list the person is to judge.
+    screen.getByRole('heading', { level: 1, name: 'WG neu', hidden: true })
     click('Trotzdem hinzufügen')
     await screen.findByText('1 Artikel hinzugefügt')
     expect(add()).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends an amount that rounds to 0 without it, along with the others', async () => {
+    recipes[5] = recipe(5, 'Suppe', [
+      line(1, { amount: '0,0001', text: 'Safran' }),
+      line(2, { amount: '3', text: 'Möhren' }),
+    ])
+    await openSuppe()
+    recipes[5] = suppe
+    click('2 Artikel hinzufügen')
+    await waitFor(() => expect(add()).toHaveBeenCalled())
+    expect(add().mock.calls[0][1]).toEqual([
+      { name: 'Safran', recipeId: 5, mealPlanEntryId: 9 },
+      { name: 'Möhren', amount: 3, recipeId: 5, mealPlanEntryId: 9 },
+    ])
   })
 })
 

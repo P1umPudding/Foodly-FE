@@ -2,13 +2,14 @@
 // the list to put it on. Without any list it creates a personal one.
 import { useId, useState } from 'react'
 import { Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@postxl/ui-components'
-import { ApiError, foodly } from '../../api'
+import { foodly } from '../../api'
 import type { Recipe, ShoppingListId } from '../../api/protocol'
 import { SHOPPING_LIST_NAME_MAX } from '../../api/shopping'
 import { useCurrentUserId } from '../../catalog/CatalogProvider'
 import { useRequest } from '../../hooks/useRequest'
 import { userErrorText } from '../../lib/errorMessage'
 import { listToOpen, nameProblem } from '../../shopping/lists'
+import { maybeStored } from '../../shopping/sendItems'
 import { useShoppingLists } from '../../shopping/useShoppingLists'
 import { TakeoverDialog } from '../shopping/TakeoverDialog'
 import { Skeleton } from '../Skeleton'
@@ -40,7 +41,11 @@ export function RecipeToListDialog({
   const problem = nameProblem(name)
 
   const resolve = async () => {
-    if (listId !== null) return listId
+    if (listId !== null) {
+      // From now on this one: the preselection may change under the dialog (another tab opens another list).
+      setChosen(listId)
+      return listId
+    }
     try {
       const created = await foodly.shopping.create({ name: name.trim() })
       lists.put(created)
@@ -48,7 +53,7 @@ export function RecipeToListDialog({
       return created.id
     } catch (e) {
       // Without an answer it may exist all the same: a second try must not create another one.
-      if (!(e instanceof ApiError)) lists.reload()
+      if (maybeStored(e)) lists.reload()
       throw e
     }
   }

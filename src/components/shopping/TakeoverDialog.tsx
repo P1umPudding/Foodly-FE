@@ -14,7 +14,7 @@ import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, weekRange } from '../../planner/dates'
 import type { PlanFilter } from '../../planner/urlState'
 import { loadPlanSources, rangeProblem, type PlanSources } from '../../shopping/planSources'
-import { sendItems, startSending } from '../../shopping/sendItems'
+import { sendItems } from '../../shopping/sendItems'
 import { servingsFactor, takeoverGroups, type TakeoverRow, type TakeoverSource } from '../../shopping/takeover'
 import { AdminFormDialog } from '../admin/AdminFormDialog'
 import { PlanSourceFields, RecipeSourceFields } from './TakeoverSourceFields'
@@ -40,7 +40,7 @@ export function TakeoverDialog({
   groups = [],
   plan: presetPlan = 'me',
   target,
-  onAdded,
+  onList,
   onListGone,
   onCloseAutoFocus,
 }: {
@@ -51,15 +51,15 @@ export function TakeoverDialog({
   groups?: Group[]
   plan?: PlanFilter
   target: TakeoverTarget
-  /** On the list's own page: shows the answer. Without it the toast leads to the list. */
-  onAdded?: (list: ShoppingList) => void
+  /** On the list's own page: shows its newest state. Without it the toast leads to the list. */
+  onList?: (list: ShoppingList) => void
   onListGone: (id: ShoppingListId) => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const kind = typeof source === 'string' ? source : 'fixed'
   const navigate = useNavigate()
   const coarse = useCoarsePointer()
-  const { byId: catalog } = useIngredients()
+  const { byId: catalog, status: catalogStatus } = useIngredients()
   const { byId: tags } = useTags()
   const stillOpen = useStillOpen(open)
 
@@ -81,7 +81,9 @@ export function TakeoverDialog({
   // Only what the person changed: the default (all but the pantry) may still change while the catalog loads.
   const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(new Map())
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set())
-  const [doubt, setDoubt] = useState<{ since: number | null; ask: boolean }>({ since: null, ask: false })
+  // A request broke off: the target stays until that is settled. `ask`: the list changed since, the person decides.
+  const [unsure, setUnsure] = useState(false)
+  const [ask, setAsk] = useState(false)
   const [sending, setSending] = useState(false)
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
@@ -152,8 +154,8 @@ export function TakeoverDialog({
     inFlight.current = true
     setSending(true)
     setError(null)
-    const confirmed = doubt.ask
-    setDoubt((d) => ({ ...d, ask: false }))
+    const confirmed = ask
+    setAsk(false)
     const report = (message: string) => {
       if (stillOpen.current) setError(message)
       else toast.error(message)
@@ -162,14 +164,15 @@ export function TakeoverDialog({
       const listId = await target.resolve()
       const result = await sendItems(
         listId,
-        { ...startSending(toSend.map((row) => row.input)), doubtSince: doubt.since },
+        toSend.map((row) => row.input),
         { confirmed },
       )
       const added = sent.size + result.added
+      // Also after a failure: the page then shows what the person has to judge.
+      if (result.list) onList?.(result.list)
       if (result.status === 'done') {
-        onAdded?.(result.list)
         // On the list's own page there is nothing to go to, unless the person has left it meanwhile.
-        const here = onAdded !== undefined && stillOpen.current
+        const here = onList !== undefined && stillOpen.current
         toast.success(
           `${articles(added)} hinzugefügt`,
           here ? undefined : { action: { label: 'Ansehen', onClick: () => void navigate(`/shopping/${listId}`) } },
@@ -180,14 +183,15 @@ export function TakeoverDialog({
       if (result.reason === 'gone') {
         // Whatever was on it is gone with it.
         setSent(new Set())
-        setDoubt({ since: null, ask: false })
+        setUnsure(false)
         report(result.message)
         onListGone(listId)
         return
       }
       setSent(new Set([...sent, ...toSend.slice(0, result.added).map((row) => row.key)]))
-      setDoubt({ since: result.doubtSince, ask: result.reason === 'changed' })
-      const partly = added > 0 ? `${added} von ${articles(added + result.rest.length)}n sind schon hinzugefügt. ` : ''
+      setUnsure(result.reason === 'unsure' || result.reason === 'changed')
+      setAsk(result.reason === 'changed')
+      const partly = added > 0 ? `${added} von ${articles(sent.size + toSend.length)}n sind schon hinzugefügt. ` : ''
       report(partly + result.message)
     } catch (e) {
       report(errorMessage(e, 'Hinzufügen fehlgeschlagen'))
@@ -197,7 +201,7 @@ export function TakeoverDialog({
     }
   }
 
-  const locked = sending || sent.size > 0 || doubt.since !== null
+  const locked = sending || sent.size > 0 || unsure
   const sourceReady = kind === 'recipe' ? recipe !== null : rangeProblem(range) === null
 
   return (
@@ -211,14 +215,14 @@ export function TakeoverDialog({
           ? loading
             ? 'Wird geladen …'
             : 'Weiter'
-          : doubt.ask
+          : ask
             ? 'Trotzdem hinzufügen'
             : `${articles(toSend.length)} hinzufügen`
       }
       submitDisabled={onPreview ? toSend.length === 0 || !target.ready : loading || !sourceReady}
       offlineHint="Zutaten übernehmen ist offline nicht möglich."
       pending={sending}
-      error={doubt.ask ? null : error}
+      error={ask ? null : error}
       onSubmit={() => void (onPreview ? send() : load())}
       onOpenAutoFocus={(e) => {
         e.preventDefault()
@@ -262,6 +266,11 @@ export function TakeoverDialog({
               disabled={sending}
               onToggle={(row) => setTicks(new Map(ticks).set(row.key, !isTicked(row)))}
             />
+            {catalogStatus === 'error' && (
+              <p className="text-sm text-muted-foreground">
+                Der Zutatenkatalog fehlt gerade, deshalb sind Vorräte nicht vorab abgewählt.
+              </p>
+            )}
             {loaded !== null && loaded.noAccess > 0 && (
               <p className="text-sm text-muted-foreground">{noAccessText(loaded.noAccess)}</p>
             )}
@@ -290,7 +299,7 @@ export function TakeoverDialog({
         <p role="status" className="text-sm empty:hidden">
           {notice}
         </p>
-        {doubt.ask && error && (
+        {ask && error && (
           <Alert variant="destructive" role="alert">
             <AlertDescription className="flex flex-col items-start gap-2">
               {error}
@@ -301,7 +310,7 @@ export function TakeoverDialog({
                 className="touch:h-10"
                 onClick={() => {
                   onClose()
-                  if (!onAdded) void target.resolve().then((id) => navigate(`/shopping/${id}`))
+                  if (!onList) void target.resolve().then((id) => navigate(`/shopping/${id}`))
                 }}
               >
                 Liste ansehen
@@ -323,6 +332,8 @@ function nothingToTake(kind: 'recipe' | 'plan' | 'fixed', { planned, sources, no
   if (!empty) return null
   if (kind === 'recipe') return 'Dieses Rezept hat keine Zutaten.'
   if (planned === 0) return 'In diesem Zeitraum ist nichts geplant.'
-  if (sources.length > 0) return 'Die geplanten Rezepte haben keine Zutaten.'
-  return noAccess > 0 ? noAccessText(noAccess) : 'In diesem Zeitraum sind nur Freitexte geplant, keine Rezepte.'
+  if (sources.length === 0 && noAccess === 0) return 'In diesem Zeitraum sind nur Freitexte geplant, keine Rezepte.'
+  return [sources.length > 0 && 'Die geplanten Rezepte haben keine Zutaten.', noAccess > 0 && noAccessText(noAccess)]
+    .filter(Boolean)
+    .join(' ')
 }

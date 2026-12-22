@@ -195,7 +195,7 @@ export function ShoppingItems({
           groups={groups}
           plan={list.groupId ?? 'me'}
           target={{ ready: true, resolve: () => Promise.resolve(list.id) }}
-          onAdded={actions.put}
+          onList={actions.put}
           onListGone={() => actions.markGone(list.id)}
           onCloseAutoFocus={restoreFocus}
         />
