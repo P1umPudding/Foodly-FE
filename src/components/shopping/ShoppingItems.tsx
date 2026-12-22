@@ -19,9 +19,15 @@ type DialogState = { kind: 'item' | 'clear'; item: ShoppingItem | null; open: bo
 export function ShoppingItems({
   list,
   actions,
+  onFocusLost,
 }: {
   list: ShoppingList
-  actions: Pick<ReturnType<typeof useShoppingList>, 'put' | 'markGone' | 'dropItem' | 'itemGone' | 'setChecked'>
+  actions: Pick<
+    ReturnType<typeof useShoppingList>,
+    'put' | 'markGone' | 'dropItem' | 'itemGone' | 'setChecked' | 'ticksSaved'
+  >
+  /** A dialog closed because the whole list is gone, and this component with it. */
+  onFocusLost: () => void
 }) {
   const offline = useOffline()
   const { open, done } = sectionItems(list.items)
@@ -29,6 +35,7 @@ export function ShoppingItems({
 
   const root = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const clearButton = useRef<HTMLButtonElement>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const openings = useRef(0)
   const openDialog = (kind: DialogState['kind'], item: ShoppingItem | null) =>
@@ -37,7 +44,9 @@ export function ShoppingItems({
   const restoreFocus = (e: Event) => {
     e.preventDefault()
     const edited = dialog?.item && root.current?.querySelector<HTMLElement>(`[data-edit-item="${dialog.item.id}"]`)
-    ;(edited || addButton.current)?.focus()
+    const target = edited || (dialog?.kind === 'clear' && clearButton.current) || addButton.current
+    if (target) target.focus()
+    else onFocusLost()
   }
 
   // A ticked row moves to another section, which drops its focus; the keyboard goes on with the row after it.
@@ -53,7 +62,7 @@ export function ShoppingItems({
     const order = [...open.flatMap((s) => s.items), ...done]
     const at = order.findIndex((i) => i.id === item.id)
     nextFocus.current = (order[at + 1] ?? order[at - 1] ?? item).id
-    void actions.setChecked(list.id, item, !item.checked)
+    actions.setChecked(list.id, item, !item.checked)
   }
   const rows = (items: ShoppingItem[]) =>
     items.map((item) => (
@@ -111,7 +120,8 @@ export function ShoppingItems({
         <Section
           title="Erledigt"
           action={
-            <Button
+            <TriggerButton
+              ref={clearButton}
               variant="ghost"
               size="sm"
               disabled={offline}
@@ -119,7 +129,7 @@ export function ShoppingItems({
               onClick={() => openDialog('clear', null)}
             >
               Erledigte entfernen
-            </Button>
+            </TriggerButton>
           }
         >
           {rows(done)}
@@ -146,6 +156,7 @@ export function ShoppingItems({
           open={dialog.open}
           onClose={closeDialog}
           list={list}
+          ticksSaved={actions.ticksSaved}
           onCleared={actions.put}
           onListGone={() => actions.markGone(list.id)}
           onCloseAutoFocus={restoreFocus}

@@ -1,5 +1,5 @@
 // Confirm „Erledigte entfernen“ (pattern: DeleteShoppingListDialog).
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
   Button,
   Spinner,
+  toast,
 } from '@postxl/ui-components'
 import { ApiError, foodly } from '../../api'
 import type { ShoppingList } from '../../api/protocol'
@@ -22,6 +23,7 @@ export function ClearCheckedDialog({
   open,
   onClose,
   list,
+  ticksSaved,
   onCleared,
   onListGone,
   onCloseAutoFocus,
@@ -29,6 +31,8 @@ export function ClearCheckedDialog({
   open: boolean
   onClose: () => void
   list: ShoppingList
+  /** Waits for the ticks still being saved; false if one failed. */
+  ticksSaved: () => Promise<boolean>
   onCleared: (list: ShoppingList) => void
   onListGone: () => void
   onCloseAutoFocus: (e: Event) => void
@@ -37,6 +41,14 @@ export function ClearCheckedDialog({
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
+  // Browser Back takes the dialog away even mid-request; a failure then needs a toast to be seen.
+  const isOpen = useRef(open)
+  useEffect(() => {
+    isOpen.current = open
+    return () => {
+      isOpen.current = false
+    }
+  }, [open])
   const offline = useOffline()
   const count = list.items.filter((i) => i.checked).length
 
@@ -46,11 +58,20 @@ export function ClearCheckedDialog({
     setPending(true)
     setError(null)
     try {
+      if (!(await ticksSaved())) {
+        // The toast names the item; the list below shows its real state again, to check before trying once more.
+        setError('Ein Haken wurde nicht gespeichert, deshalb wurde nichts entfernt.')
+        return
+      }
       onCleared(await foodly.shopping.clearChecked(list.id))
       onClose()
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) onListGone()
-      else setError(errorMessage(e, 'Entfernen fehlgeschlagen'))
+      else {
+        const message = errorMessage(e, 'Entfernen fehlgeschlagen')
+        if (!isOpen.current) toast.error(`Erledigte wurden nicht entfernt: ${message}`)
+        setError(message)
+      }
     } finally {
       inFlight.current = false
       setPending(false)

@@ -26,12 +26,17 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
   const [ticks, setTicks] = useState<ReadonlyMap<ShoppingItemId, boolean>>(new Map())
   const [removed, setRemoved] = useState<ReadonlySet<ShoppingItemId>>(new Set())
 
+  // The newest answer to a write per list: a load that overlaps the write may still bring the state before it.
+  const written = useRef(new Map<ShoppingListId, ShoppingList>())
+
   useEffect(() => {
     if (id === null) return
     let active = true
     setState(loading(key))
     foodly.shopping.get(id).then(
-      (data) => {
+      (loaded) => {
+        const own = written.current.get(loaded.id)
+        const data = own && own.version > loaded.version ? own : loaded
         if (active) setState({ key, status: 'ready', data, error: null })
       },
       (error: unknown) => {
@@ -47,15 +52,12 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
 
   // Answers of the page's own writes; one for a list that is no longer shown is dropped, and so is one that a newer
   // answer has overtaken.
-  const put = useCallback(
-    (data: ShoppingList) =>
-      setState((s) =>
-        s.data?.id === data.id && data.version >= s.data.version
-          ? { key: s.key, status: 'ready', data, error: null }
-          : s,
-      ),
-    [],
-  )
+  const put = useCallback((data: ShoppingList) => {
+    if (data.version >= (written.current.get(data.id)?.version ?? 0)) written.current.set(data.id, data)
+    setState((s) =>
+      s.data?.id === data.id && data.version >= s.data.version ? { key: s.key, status: 'ready', data, error: null } : s,
+    )
+  }, [])
   const markGone = useCallback(
     (goneId: ShoppingListId) =>
       setState((s) => (s.data?.id === goneId ? { key: s.key, status: 'gone', data: null, error: null } : s)),
@@ -80,28 +82,39 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
   // The value each item is to get while a request for it runs: ticking again meanwhile sends the last value afterwards,
   // so two requests for one item can't overtake each other.
   const wanted = useRef(new Map<ShoppingItemId, boolean>())
-  const setChecked = useCallback(
-    async (listId: ShoppingListId, item: Pick<ShoppingItem, 'id' | 'name'>, checked: boolean) => {
-      setTicks((all) => new Map(all).set(item.id, checked))
-      const running = wanted.current.has(item.id)
-      wanted.current.set(item.id, checked)
-      if (running) return
+  // The running ticks; each says whether it was saved.
+  const saving = useRef(new Map<ShoppingItemId, Promise<boolean>>())
+  const saveTick = useCallback(
+    async (listId: ShoppingListId, item: Pick<ShoppingItem, 'id' | 'name'>): Promise<boolean> => {
       try {
         let sent: boolean | undefined
         while (sent !== wanted.current.get(item.id)) {
           sent = wanted.current.get(item.id)
           put(await foodly.shopping.updateItem(listId, item.id, { checked: sent }))
         }
+        return true
       } catch (e) {
         if (isNotFound(e)) itemGone(listId, item.id)
         else toast.error(`„${item.name}“ wurde nicht geändert: ${errorMessage(e, 'Speichern fehlgeschlagen')}`)
+        return false
       } finally {
         wanted.current.delete(item.id)
+        saving.current.delete(item.id)
         setTicks((all) => new Map([...all].filter(([itemId]) => itemId !== item.id)))
       }
     },
     [put, itemGone],
   )
+  const setChecked = useCallback(
+    (listId: ShoppingListId, item: Pick<ShoppingItem, 'id' | 'name'>, checked: boolean) => {
+      setTicks((all) => new Map(all).set(item.id, checked))
+      wanted.current.set(item.id, checked)
+      if (!saving.current.has(item.id)) saving.current.set(item.id, saveTick(listId, item))
+    },
+    [saveTick],
+  )
+  // „Erledigte entfernen“ deletes what the server has ticked, so it must first know every tick shown here.
+  const ticksSaved = useCallback(async () => (await Promise.all(saving.current.values())).every(Boolean), [])
 
   const shown = state.key === key ? state : loading(key)
   const data = useMemo(() => {
@@ -117,5 +130,16 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     return { ...shown.data, items }
   }, [shown.data, ticks, removed, userId])
 
-  return { status: shown.status, error: shown.error, data, reload, put, markGone, dropItem, itemGone, setChecked }
+  return {
+    status: shown.status,
+    error: shown.error,
+    data,
+    reload,
+    put,
+    markGone,
+    dropItem,
+    itemGone,
+    setChecked,
+    ticksSaved,
+  }
 }

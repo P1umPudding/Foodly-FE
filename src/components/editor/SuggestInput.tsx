@@ -53,6 +53,7 @@ export function SuggestInput({
   inputClassName,
   id,
   describedBy,
+  invalid = false,
 }: {
   value: string
   onValueChange: (value: string) => void
@@ -71,6 +72,7 @@ export function SuggestInput({
   inputClassName?: string
   id?: string
   describedBy?: string
+  invalid?: boolean
 }) {
   const listId = useId()
   const [open, setOpen] = useState(false)
@@ -159,6 +161,7 @@ export function SuggestInput({
         role="combobox"
         aria-label={label}
         aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         aria-expanded={expanded}
         aria-controls={expanded ? listId : undefined}
         aria-autocomplete="list"

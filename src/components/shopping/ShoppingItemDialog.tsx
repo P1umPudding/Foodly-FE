@@ -78,6 +78,11 @@ export function ShoppingItemDialog({
     }
   }, [open])
 
+  const nameNow = useRef(name)
+  useEffect(() => {
+    nameNow.current = name
+  }, [name])
+
   const parsedAmount = parseAmountInput(amount)
   const problems = {
     name: name.trim() === '' ? 'Gib einen Namen ein.' : tooLong(name, SHOPPING_ITEM_NAME_MAX),
@@ -142,13 +147,15 @@ export function ShoppingItemDialog({
     ])
     onSaved(saved)
     setAdded(itemName)
-    setName('')
-    setIngredientId(null)
-    setAmount('')
-    setUnit('')
-    setNote('')
     setTried(false)
-    focusField('name')
+    // What was typed meanwhile already belongs to the next item.
+    const next = nameNow.current !== name
+    setName((now) => (now === name ? '' : now))
+    setIngredientId((now) => (now === ingredientId ? null : now))
+    setAmount((now) => (now === amount ? '' : now))
+    setUnit((now) => (now === unit ? '' : now))
+    setNote((now) => (now === note ? '' : now))
+    if (!next) focusField('name')
   }
 
   const update = async (target: ShoppingItem) => {
@@ -218,6 +225,7 @@ export function ShoppingItemDialog({
             placeholder="z. B. Butter"
             id={`${id}-name`}
             describedBy={shown('name') ? `${id}-name-error` : undefined}
+            invalid={shown('name') !== null}
             inputClassName={FIELD}
             keepListInView={!isDesktop}
             value={name}
@@ -255,7 +263,12 @@ export function ShoppingItemDialog({
           <UnitInput
             value={unit}
             onChange={setUnit}
-            field={{ id: `${id}-unit`, className: FIELD }}
+            field={{
+              id: `${id}-unit`,
+              className: FIELD,
+              describedBy: shown('unit') ? `${id}-unit-error` : undefined,
+              invalid: shown('unit') !== null,
+            }}
             keepListInView={!isDesktop}
           />
         </AdminField>
