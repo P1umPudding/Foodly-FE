@@ -212,7 +212,13 @@ export function Shopping() {
       onRetry={list.reload}
     />
   ) : list.data ? (
-    <ShoppingItems key={list.data.id} list={list.data} actions={list} onFocusLost={() => content.current?.focus()} />
+    <ShoppingItems
+      key={list.data.id}
+      list={list.data}
+      groups={groups}
+      actions={list}
+      onFocusLost={() => content.current?.focus()}
+    />
   ) : (
     <ListSkeleton withTitle={isDesktop} />
   )

@@ -17,6 +17,7 @@ import { catalogMatches } from '../../editor/catalogMatches'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import { useStillOpen } from '../../hooks/useStillOpen'
 import { errorMessage } from '../../lib/errorMessage'
 import { amountInput, parseAmountInput } from '../../shopping/items'
 import { AdminField } from '../admin/AdminField'
@@ -69,14 +70,7 @@ export function ShoppingItemDialog({
   const [added, setAdded] = useState('')
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
-  // Browser Back takes the dialog away even mid-request; a failure then needs a toast to be seen.
-  const isOpen = useRef(open)
-  useEffect(() => {
-    isOpen.current = open
-    return () => {
-      isOpen.current = false
-    }
-  }, [open])
+  const stillOpen = useStillOpen(open)
 
   const nameNow = useRef(name)
   useEffect(() => {
@@ -124,7 +118,7 @@ export function ShoppingItemDialog({
       const message = full
         ? `Die Liste ist voll, mehr als ${SHOPPING_LIST_ITEMS_MAX} Artikel gehen nicht.`
         : errorMessage(e, failed)
-      if (!isOpen.current) toast.error(`„${name.trim()}“: ${message}`)
+      if (!stillOpen.current) toast.error(`„${name.trim()}“: ${message}`)
       setError(message)
     } finally {
       inFlight.current = false

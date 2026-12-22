@@ -1,0 +1,267 @@
+// „+ Rezept“ and „Aus dem Plan“ on the shopping page (#826): source, preview, what is sent, and what can go wrong.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { Toaster, TooltipProvider } from '@postxl/ui-components'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, foodly } from '../api'
+import { NetworkError } from '../api/http'
+import type { MealPlanEntry, Recipe, RecipeIngredient, ShoppingList } from '../api/protocol'
+import { toSummary } from '../shopping/lists'
+import { setCoarsePointer, setViewport } from '../test/viewport'
+import { Shopping } from './Shopping'
+
+vi.mock('../catalog/CatalogProvider', () => {
+  const byId = {
+    1: { id: 1, name: 'Mehl', plural: null, aliases: [], category: 'sonstiges' },
+    2: { id: 2, name: 'Oregano', plural: null, aliases: [], category: 'gewuerze' },
+  }
+  return {
+    useCurrentUserId: () => 1,
+    useIngredients: () => ({ byId, status: 'ready' }),
+    useTags: () => ({ byId: {} }),
+    useUser: () => undefined,
+    useNoteListedRecipes: () => () => {},
+  }
+})
+vi.mock('../catalog/listedRecipes', () => ({ useNoteListedRecipes: () => () => {} }))
+const network = vi.hoisted(() => ({ offline: false }))
+vi.mock('../hooks/useOffline', async (original) => ({
+  ...(await original<typeof import('../hooks/useOffline')>()),
+  useOffline: () => network.offline,
+}))
+
+const line = (id: number, over: object) =>
+  ({ id, amount: null, amountPrefix: null, unit: null, text: null, ingredient: null, ...over }) as RecipeIngredient
+const recipe = (id: number, name: string, ingredients: RecipeIngredient[]): Recipe =>
+  ({
+    id,
+    name,
+    owner: 1,
+    editors: [],
+    viewers: [],
+    tags: [],
+    sizeNumber: 4,
+    sections: [{ ingredients, steps: [] }],
+  }) as unknown as Recipe
+const pizza = recipe(3, 'Pizza', [
+  line(1, { amount: '500', unit: 'g', ingredient: { id: 1, name: 'Mehl' } }),
+  line(2, { amount: '2', unit: 'TL', ingredient: { id: 2, name: 'Oregano' } }),
+])
+const suppe = recipe(5, 'Suppe', [line(1, { amount: '3', text: 'Möhren' })])
+const recipes: Record<number, Recipe> = { 3: pizza, 5: suppe }
+
+const planned = (id: number, over: Partial<MealPlanEntry>): MealPlanEntry => ({
+  id,
+  groupId: 5,
+  date: '2026-12-17',
+  meal: 'dinner',
+  position: 0,
+  servings: null,
+  text: null,
+  createdBy: 1,
+  recipe: null,
+  ...over,
+})
+
+let server: ShoppingList
+const add = () => vi.mocked(foodly.shopping.addItems)
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const click = (name: string | RegExp) => fireEvent.click(button(name))
+const tick = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+
+async function renderPage() {
+  render(
+    <MemoryRouter useTransitions={false} initialEntries={['/shopping/4']}>
+      <TooltipProvider>
+        <Routes>
+          <Route path="/shopping/:id" element={<Shopping />} />
+        </Routes>
+        <Toaster />
+      </TooltipProvider>
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { level: 1, name: /WG/ })
+}
+async function previewPlan(entries: MealPlanEntry[]) {
+  vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(entries)
+  await renderPage()
+  click('Aus dem Plan')
+  click('Weiter')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 16, 9, 30))
+  localStorage.clear()
+  network.offline = false
+  setViewport(1200)
+  setCoarsePointer(false)
+  server = { id: 4, name: 'WG', groupId: 5, version: 3, createdBy: 1, updatedAt: '', items: [] }
+  vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 5, name: 'WG', owner: 1, members: [2] }])
+  vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({
+    // As the server lists them: without their ingredients.
+    items: [pizza, suppe].map((r) => ({ ...r, sections: [] })),
+    cursor: null,
+  })
+  vi.spyOn(foodly, 'getRecipe').mockImplementation(async (id) => {
+    if (!recipes[id]) throw new ApiError('nein', 403, 'FORBIDDEN')
+    return recipes[id]
+  })
+  vi.spyOn(foodly.shopping, 'lists').mockImplementation(async () => [toSummary(server)])
+  vi.spyOn(foodly.shopping, 'get').mockImplementation(async () => server)
+  vi.spyOn(foodly.shopping, 'addItems').mockImplementation(async () => {
+    server = { ...server, version: server.version + 1 }
+    return server
+  })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('„+ Rezept“', () => {
+  const choosePizza = async () => {
+    await renderPage()
+    click('Rezept')
+    fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }))
+  }
+
+  it('scales to the servings, leaves the pantry out and sends the recipe', async () => {
+    await choosePizza()
+    click('Weniger Portionen')
+    click('Weniger Portionen')
+    click('Weiter')
+    const preview = await screen.findByRole('group', { name: 'Vorschau' })
+    expect(document.activeElement).toBe(preview)
+    within(preview).getByRole('heading', { name: 'Pizza' })
+    within(preview).getByText('250 g', { selector: '[aria-hidden]' })
+    within(preview).getByText('Vorrat', { selector: '[aria-hidden]' })
+    expect(tick('Mehl').checked).toBe(true)
+    expect(tick('Oregano').checked).toBe(false)
+
+    click('1 Artikel hinzufügen')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(add()).toHaveBeenCalledWith(4, [{ name: 'Mehl', ingredientId: 1, amount: 250, unit: 'g', recipeId: 3 }])
+    await screen.findByText('1 Artikel hinzugefügt')
+    await waitFor(() => expect(document.activeElement).toBe(button('Rezept')))
+  })
+
+  it('sends a pantry item once it is ticked', async () => {
+    await choosePizza()
+    click('Weiter')
+    await screen.findByRole('group', { name: 'Vorschau' })
+    fireEvent.click(tick('Oregano'))
+    click('2 Artikel hinzufügen')
+    await waitFor(() => expect(add()).toHaveBeenCalled())
+    expect(add().mock.calls[0][1].map((i) => i.name)).toEqual(['Mehl', 'Oregano'])
+  })
+
+  it('goes back to another recipe and starts the ticks afresh', async () => {
+    await choosePizza()
+    click('Weiter')
+    await screen.findByRole('group', { name: 'Vorschau' })
+    fireEvent.click(tick('Mehl'))
+    expect(button('0 Artikel hinzufügen').getAttribute('aria-disabled')).toBe('true')
+    click('Anderes Rezept')
+    fireEvent.click(await screen.findByRole('button', { name: 'Suppe' }))
+    click('Weiter')
+    await screen.findByRole('heading', { name: 'Suppe' })
+    expect(tick('Möhren').checked).toBe(true)
+  })
+})
+
+describe('„Aus dem Plan“', () => {
+  it('takes today to Sunday of the list’s group and sends the entry', async () => {
+    await previewPlan([
+      planned(9, { servings: 2, recipe: { id: 3, name: 'Pizza', mainImage: null } }),
+      planned(10, { text: 'Essen gehen' }),
+      planned(11, { recipe: { id: 8, name: null, mainImage: null } }),
+      planned(12, { groupId: null, recipe: { id: 5, name: 'Suppe', mainImage: null } }),
+    ])
+    await screen.findByRole('heading', { name: 'Pizza · Do 17.12.' })
+    expect(foodly.mealPlan.list).toHaveBeenCalledWith({ from: '2026-12-16', to: '2026-12-20' })
+    screen.getByText('Ein Rezept fehlt, weil du keinen Zugriff darauf hast.')
+    expect(screen.queryByRole('heading', { name: /Suppe/ })).toBeNull()
+    click('1 Artikel hinzufügen')
+    await waitFor(() => expect(add()).toHaveBeenCalled())
+    expect(add().mock.calls[0][1]).toEqual([
+      { name: 'Mehl', ingredientId: 1, amount: 250, unit: 'g', recipeId: 3, mealPlanEntryId: 9 },
+    ])
+  })
+
+  it('counts a recipe the server refuses as missing', async () => {
+    await previewPlan([
+      planned(9, { recipe: { id: 5, name: 'Suppe', mainImage: null } }),
+      planned(10, { recipe: { id: 77, name: 'Geheim', mainImage: null } }),
+    ])
+    await screen.findByText('Ein Rezept fehlt, weil du keinen Zugriff darauf hast.')
+  })
+
+  it('says when nothing or only free text is planned', async () => {
+    await previewPlan([])
+    await screen.findByText('In diesem Zeitraum ist nichts geplant.')
+    vi.mocked(foodly.mealPlan.list).mockResolvedValue([planned(10, { text: 'Essen gehen' })])
+    click('Weiter')
+    await screen.findByText('In diesem Zeitraum sind nur Freitexte geplant, keine Rezepte.')
+  })
+
+  it('refuses a period that ends before it starts or is too long', async () => {
+    await renderPage()
+    click('Aus dem Plan')
+    const to = screen.getByLabelText('Bis')
+    fireEvent.change(to, { target: { value: '2026-12-15' } })
+    screen.getByText('„Bis“ liegt vor „Von“.')
+    expect(button('Weiter').getAttribute('aria-disabled')).toBe('true')
+    fireEvent.change(to, { target: { value: '2027-03-01' } })
+    screen.getByText('Höchstens 62 Tage auf einmal.')
+  })
+})
+
+describe('when sending fails', () => {
+  const many = recipe(
+    3,
+    'Buffet',
+    Array.from({ length: 250 }, (_, i) => line(i, { text: `Zutat ${i}` })),
+  )
+  const openSuppe = async () => {
+    await previewPlan([planned(9, { recipe: { id: 5, name: 'Suppe', mainImage: null } })])
+    await screen.findByRole('group', { name: 'Vorschau' })
+  }
+
+  it('says how many are on the list and sends only the rest again', async () => {
+    vi.mocked(foodly.getRecipe).mockResolvedValue(many)
+    await previewPlan([planned(9, { recipe: { id: 3, name: 'Buffet', mainImage: null } })])
+    await screen.findByRole('group', { name: 'Vorschau' })
+    add()
+      .mockResolvedValueOnce(server)
+      .mockRejectedValueOnce(new ApiError('kaputt', 400, 'BAD_REQUEST'))
+    click('250 Artikel hinzufügen')
+    expect((await screen.findByRole('alert')).textContent).toContain('200 von 250 Artikeln sind schon hinzugefügt.')
+    expect(tick('Zutat 0').disabled).toBe(true)
+    click('50 Artikel hinzufügen')
+    await screen.findByText('250 Artikel hinzugefügt')
+    expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 50, 50])
+  })
+
+  it('never repeats a broken-off request by itself and asks when the list changed', async () => {
+    await openSuppe()
+    add().mockImplementationOnce(async () => {
+      server = { ...server, version: server.version + 1 }
+      throw new NetworkError('weg')
+    })
+    click('1 Artikel hinzufügen')
+    await screen.findByRole('button', { name: 'Liste ansehen' })
+    expect(add()).toHaveBeenCalledTimes(1)
+    click('Trotzdem hinzufügen')
+    await screen.findByText('1 Artikel hinzugefügt')
+    expect(add()).toHaveBeenCalledTimes(2)
+  })
+})
+
+it('can’t be opened offline', async () => {
+  network.offline = true
+  await renderPage()
+  click('Aus dem Plan')
+  click('Rezept')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

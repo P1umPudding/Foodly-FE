@@ -70,7 +70,7 @@ function checkedOptional(field: string, value: string | null | undefined, max: n
 
 // What the column stores (three decimals).
 export const roundAmount = (amount: number) => Math.round(amount * 1000) / 1000
-const fitsAmount = (amount: number) => amount > 0 && amount < AMOUNT_LIMIT
+export const fitsAmount = (amount: number) => amount > 0 && amount < AMOUNT_LIMIT
 
 function checkedAmount(amount: number | null | undefined): number | null {
   if (amount === null || amount === undefined) return null
