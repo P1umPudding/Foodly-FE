@@ -210,7 +210,7 @@ export function Shopping() {
       onRetry={list.reload}
     />
   ) : list.data ? (
-    <ShoppingItems items={list.data.items} />
+    <ShoppingItems key={list.data.id} list={list.data} actions={list} />
   ) : (
     <ListSkeleton withTitle={isDesktop} />
   )
@@ -221,7 +221,7 @@ export function Shopping() {
       {!showsHeader && <h1 className="sr-only">Einkauf</h1>}
       {offline && (
         <p id={offlineHintId} className="mb-4 text-sm text-muted-foreground">
-          Listen anlegen, umbenennen und löschen ist offline nicht möglich.
+          Listen und Artikel lassen sich offline nicht ändern.
         </p>
       )}
       <div className="flex gap-8">

@@ -5,7 +5,7 @@ import { useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import { Button, cn } from '@postxl/ui-components'
 import { removeItem, type CatalogDraftV1, type DraftItem } from '../../../admin/catalogDraft'
-import { INGREDIENT_CATEGORY_LABELS } from '../../../admin/ingredientCategories'
+import { INGREDIENT_CATEGORY_LABELS } from '../../../catalog/ingredientCategories'
 import { useIsDesktop } from '../../../hooks/useIsDesktop'
 import { AdminFormDialog } from '../AdminFormDialog'
 

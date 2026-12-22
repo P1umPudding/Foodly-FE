@@ -1,24 +1,173 @@
-// The items as a plain read-only list; #824 groups them by supermarket area and makes them tickable.
-import { cn } from '@postxl/ui-components'
-import type { ShoppingItem } from '../../api/protocol'
-import { ROW_DIVIDER } from '../rowDivider'
+// The items of the open list (#824): the open ones by supermarket area, the ticked ones below under „Erledigt“, with
+// the dialogs to add, edit and clear them. The page keys it by list, so its dialogs go with the list.
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button } from '@postxl/ui-components'
+import { Plus, ShoppingCart } from 'lucide-react'
+import type { ShoppingItem, ShoppingItemId, ShoppingList } from '../../api/protocol'
+import { useOffline } from '../../hooks/useOffline'
+import { recipeCount, sectionItems } from '../../shopping/items'
+import type { useShoppingList } from '../../shopping/useShoppingList'
+import { EmptyState } from '../StateCard'
+import { TriggerButton } from '../TriggerButton'
+import { ClearCheckedDialog } from './ClearCheckedDialog'
+import { ShoppingItemDialog } from './ShoppingItemDialog'
+import { ShoppingItemRow } from './ShoppingItemRow'
 
-const quantity = ({ amount, unit }: ShoppingItem) =>
-  [amount?.toLocaleString('de-DE', { maximumFractionDigits: 3 }), unit].filter(Boolean).join(' ')
+// `item` outlives `open` for the exit animation; `key` is new per opening.
+type DialogState = { kind: 'item' | 'clear'; item: ShoppingItem | null; open: boolean; key: number }
 
-export function ShoppingItems({ items }: { items: ShoppingItem[] }) {
-  if (items.length === 0) return <p className="text-sm text-muted-foreground">Noch keine Artikel auf dieser Liste.</p>
+export function ShoppingItems({
+  list,
+  actions,
+}: {
+  list: ShoppingList
+  actions: Pick<ReturnType<typeof useShoppingList>, 'put' | 'markGone' | 'dropItem' | 'itemGone' | 'setChecked'>
+}) {
+  const offline = useOffline()
+  const { open, done } = sectionItems(list.items)
+  const recipes = recipeCount(list.items)
+
+  const root = useRef<HTMLDivElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const openings = useRef(0)
+  const openDialog = (kind: DialogState['kind'], item: ShoppingItem | null) =>
+    setDialog({ kind, item, open: true, key: ++openings.current })
+  const closeDialog = () => setDialog((d) => (d ? { ...d, open: false } : d))
+  const restoreFocus = (e: Event) => {
+    e.preventDefault()
+    const edited = dialog?.item && root.current?.querySelector<HTMLElement>(`[data-edit-item="${dialog.item.id}"]`)
+    ;(edited || addButton.current)?.focus()
+  }
+
+  // A ticked row moves to another section, which drops its focus; the keyboard goes on with the row after it.
+  const nextFocus = useRef<ShoppingItemId | null>(null)
+  useLayoutEffect(() => {
+    if (nextFocus.current === null) return
+    root.current
+      ?.querySelector<HTMLElement>(`[data-item="${nextFocus.current}"], [data-item="${nextFocus.current}"] input`)
+      ?.focus()
+    nextFocus.current = null
+  })
+  const toggle = (item: ShoppingItem) => {
+    const order = [...open.flatMap((s) => s.items), ...done]
+    const at = order.findIndex((i) => i.id === item.id)
+    nextFocus.current = (order[at + 1] ?? order[at - 1] ?? item).id
+    void actions.setChecked(list.id, item, !item.checked)
+  }
+  const rows = (items: ShoppingItem[]) =>
+    items.map((item) => (
+      <ShoppingItemRow
+        key={item.id}
+        item={item}
+        shared={list.groupId !== null}
+        offline={offline}
+        onToggle={() => toggle(item)}
+        onEdit={() => openDialog('item', item)}
+      />
+    ))
+
   return (
-    <ul aria-label="Artikel" className="flex flex-col">
-      {items.map((item) => (
-        <li key={item.id} className={cn(ROW_DIVIDER, 'flex items-baseline justify-between gap-3 px-3 py-2 text-sm')}>
-          <span className={cn('min-w-0 wrap-anywhere', item.checked && 'text-muted-foreground line-through')}>
-            {item.name}
-            {item.checked && <span className="sr-only"> (erledigt)</span>}
-          </span>
-          <span className="shrink-0 text-muted-foreground tabular-nums">{quantity(item)}</span>
-        </li>
+    <div ref={root} className="flex flex-col gap-5">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {recipes > 0 && `Erstellt aus ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepten'}`}
+        </p>
+        {/* aria-disabled offline, not disabled: focus returns here when a dialog closes. */}
+        <TriggerButton
+          ref={addButton}
+          size="sm"
+          variant="outline"
+          aria-disabled={offline || undefined}
+          className="shrink-0 gap-1.5 touch:h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          onClick={() => {
+            if (!offline) openDialog('item', null)
+          }}
+        >
+          <Plus aria-hidden className="size-4" />
+          Artikel
+        </TriggerButton>
+      </div>
+
+      {list.items.length === 0 && (
+        <EmptyState
+          icon={ShoppingCart}
+          title="Noch keine Artikel"
+          description="Was hier steht, kannst du beim Einkaufen abhaken."
+          action={
+            <Button size="sm" disabled={offline} onClick={() => openDialog('item', null)}>
+              Artikel hinzufügen
+            </Button>
+          }
+        />
+      )}
+      {open.map((s) => (
+        <Section key={s.category} title={s.label}>
+          {rows(s.items)}
+        </Section>
       ))}
-    </ul>
+      {done.length > 0 && open.length === 0 && <p className="text-sm">Alles erledigt.</p>}
+      {done.length > 0 && (
+        <Section
+          title="Erledigt"
+          action={
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={offline}
+              className="touch:h-11"
+              onClick={() => openDialog('clear', null)}
+            >
+              Erledigte entfernen
+            </Button>
+          }
+        >
+          {rows(done)}
+        </Section>
+      )}
+
+      {dialog?.kind === 'item' && (
+        <ShoppingItemDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          list={list}
+          item={dialog.item}
+          onSaved={actions.put}
+          onDeleted={actions.dropItem}
+          onItemGone={(itemId) => actions.itemGone(list.id, itemId)}
+          onListGone={() => actions.markGone(list.id)}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'clear' && (
+        <ClearCheckedDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          list={list}
+          onCleared={actions.put}
+          onListGone={() => actions.markGone(list.id)}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+    </div>
+  )
+}
+
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id}>
+      <div className="flex items-center justify-between gap-2 pl-3">
+        <h2 id={id} className="py-1 text-xs font-semibold text-muted-foreground">
+          {title}
+        </h2>
+        {action}
+      </div>
+      <ul aria-labelledby={id} className="flex flex-col">
+        {children}
+      </ul>
+    </section>
   )
 }
