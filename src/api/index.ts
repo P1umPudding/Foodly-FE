@@ -802,7 +802,12 @@ async function refreshList(id: ShoppingListId): Promise<void> {
 async function uploadTicks(): Promise<boolean> {
   const userId = currentUserId()
   if (userId === null || !offlineEnabled()) return true
-  await ensureQueueLoaded(userId)
+  try {
+    await ensureQueueLoaded(userId)
+  } catch {
+    // No usable store (private mode): no tick waits, `setChecked` sent each one directly.
+    return true
+  }
   if (queuedTicks().size > 0 && navigator.onLine !== false) await flushQueue(userId, uploadDeps, 'ticks')
   return queuedTicks().size === 0
 }

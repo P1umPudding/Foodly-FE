@@ -222,8 +222,12 @@ export function Shopping() {
     <EmptyState
       icon={ShoppingCart}
       title="Diese Liste ist offline nicht verfügbar"
-      description={
-        keepsLists ? 'Sie wurde auf diesem Gerät noch nicht geöffnet.' : 'Sie lädt, sobald du wieder Netz hast.'
+      description={keepsLists ? 'Sie ist auf diesem Gerät nicht gespeichert.' : 'Sie lädt, sobald du wieder Netz hast.'}
+      // The browser may report a connection although requests fail; then no event says when to try again.
+      action={
+        <Button variant="outline" size="sm" onClick={list.reload}>
+          Erneut versuchen
+        </Button>
       }
     />
   ) : list.status === 'error' ? (
