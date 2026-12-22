@@ -17,6 +17,7 @@ const expected = (c: (typeof combos)[number]) =>
     !c.isDesktop && 'plan',
     !c.isDesktop && 'copy',
     c.offlineEnabled && 'offline',
+    'export',
     c.owner ? 'delete' : 'leave',
   ].filter(Boolean)
 
@@ -26,9 +27,9 @@ describe('recipeMenuActions', () => {
   })
 
   it.each([
-    [{ isDesktop: true, owner: true, offlineEnabled: false, wakeSupported: true }, ['delete']],
-    [{ isDesktop: true, owner: false, offlineEnabled: false, wakeSupported: true }, ['leave']],
-  ])('leaves a single action for %o', (c, actions) => {
+    [{ isDesktop: true, owner: true, offlineEnabled: false, wakeSupported: true }, ['export', 'delete']],
+    [{ isDesktop: true, owner: false, offlineEnabled: false, wakeSupported: true }, ['export', 'leave']],
+  ])('keeps two entries at least for %o', (c, actions) => {
     expect(recipeMenuActions(c)).toEqual(actions)
   })
 })

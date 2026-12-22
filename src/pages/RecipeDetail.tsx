@@ -5,6 +5,7 @@ import {
   ChefHat,
   Clock,
   Copy,
+  FileDown,
   ListChecks,
   MonitorSmartphone,
   MoreHorizontal,
@@ -74,6 +75,9 @@ const HEAD_GRID = 'grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-2 m
 const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 
 // Lazy: they would otherwise push the entry chunk over its limit (vite.config.ts).
+const ExportRecipesDialog = lazy(() =>
+  import('../components/export/ExportRecipesDialog').then((m) => ({ default: m.ExportRecipesDialog })),
+)
 // Loaded on first use: it brings the planner's dialog and calendar (#669).
 const PlanRecipeDialog = lazy(() =>
   import('../components/recipe/PlanRecipeDialog').then((m) => ({ default: m.PlanRecipeDialog })),
@@ -111,6 +115,8 @@ export function RecipeDetail() {
   const refreshCategories = useRefreshCategories()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
+  // Needs the server too, but says so itself.
+  const [exportOpen, setExportOpen] = useState(false)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
   const openingDialog = useRef(false)
   // Leaving the share (#544) and Anlegen of a copy need the server.
@@ -254,55 +260,8 @@ export function RecipeDetail() {
                 <TooltipContent>Rezept bearbeiten</TooltipContent>
               </Tooltip>
             )}
-            {/* An ⋯ only from two entries on (design.md §3, #520): a single action stands as its own icon button. Löschen
-                (owner) or „Aus meiner Liste entfernen“ (everyone else, #544) is always there, so the single entry is
-                one of those two. Löschen isn't in the mockup's header; it sits behind ⋯ unless it is the only entry. On phones ⋯ also takes the
-                action row's two toggles (#301). One element for both layouts, so an open menu survives a resize
-                across the breakpoint; one that falls to a single entry closes. */}
-            {menuActions.length === 1 && menuActions[0] === 'delete' && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <TriggerButton
-                    ref={actionsTrigger}
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Rezept löschen"
-                    onClick={() => setDeleteOpen(true)}
-                    className={cn(
-                      HEADER_HIT,
-                      'phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10',
-                    )}
-                  >
-                    <Trash2 className="size-4" />
-                  </TriggerButton>
-                </TooltipTrigger>
-                <TooltipContent>Rezept löschen</TooltipContent>
-              </Tooltip>
-            )}
-            {menuActions.length === 1 && menuActions[0] === 'leave' && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <TriggerButton
-                    ref={actionsTrigger}
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Aus meiner Liste entfernen"
-                    aria-disabled={offline || undefined}
-                    aria-describedby={offline ? leaveOfflineHintId : undefined}
-                    onClick={() => {
-                      if (!offline) setLeaveOpen(true)
-                    }}
-                    className={cn(
-                      HEADER_HIT,
-                      'phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current',
-                    )}
-                  >
-                    <UserMinus className="size-4" />
-                  </TriggerButton>
-                </TooltipTrigger>
-                <TooltipContent>Aus meiner Liste entfernen</TooltipContent>
-              </Tooltip>
-            )}
+            {/* Löschen isn't in the mockup's header; it sits behind ⋯. On phones ⋯ also takes the action row's two toggles
+                (#301). One element for both layouts, so an open menu survives a resize across the breakpoint. */}
             {menuActions.length >= 2 && (
               <DropdownMenu modal={false}>
                 <Tooltip>
@@ -381,6 +340,16 @@ export function RecipeDetail() {
                       Offline behalten
                     </ToggleMenuItem>
                   )}
+                  <DropdownMenuItem
+                    className="gap-2"
+                    onSelect={() => {
+                      openingDialog.current = true
+                      setExportOpen(true)
+                    }}
+                  >
+                    <FileDown className="size-4" />
+                    Als Datei exportieren
+                  </DropdownMenuItem>
                   {menuActions.includes('leave') && (
                     <>
                       <DropdownMenuSeparator />
@@ -439,6 +408,18 @@ export function RecipeDetail() {
                 onClose={() => setPlanOpen(false)}
                 onCloseAutoFocus={(e) => {
                   if (!planFromMenu.current) return
+                  e.preventDefault()
+                  actionsTrigger.current?.focus()
+                }}
+              />
+            </Suspense>
+          )}
+          {exportOpen && (
+            <Suspense fallback={null}>
+              <ExportRecipesDialog
+                recipe={recipe}
+                onClose={() => setExportOpen(false)}
+                onCloseAutoFocus={(e) => {
                   e.preventDefault()
                   actionsTrigger.current?.focus()
                 }}

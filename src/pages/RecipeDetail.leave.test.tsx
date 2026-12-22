@@ -95,10 +95,13 @@ async function renderDetail(r: Recipe) {
   await waitFor(() => screen.getByRole('heading', { name: r.name }))
 }
 
-// On desktop without offline mode it is a non-owner's only extra action: its own button, not an ⋯ (#520).
-const leaveButton = () => screen.getByRole('button', { name: 'Aus meiner Liste entfernen' })
+const menuButton = () => screen.getByRole('button', { name: 'Weitere Aktionen' })
+async function openMenu() {
+  fireEvent.keyDown(menuButton(), { key: 'Enter' })
+  return within(await screen.findByRole('menu'))
+}
 async function openDialog() {
-  fireEvent.click(leaveButton())
+  fireEvent.click((await openMenu()).getByRole('menuitem', { name: 'Aus meiner Liste entfernen' }))
   return within(await screen.findByRole('alertdialog'))
 }
 
@@ -117,15 +120,14 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
   it.each([
     ['an editor', { editors: [1], viewers: [] }],
     ['a viewer', { viewers: [1] }],
-  ])('is offered to %s as its own button', async (_, over) => {
+  ])('is offered to %s behind ⋯', async (_, over) => {
     await renderDetail(recipe(over))
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    expect(leaveButton()).toBeTruthy()
+    expect((await openMenu()).getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })).toBeTruthy()
   })
 
   it('is not offered to the owner', async () => {
     await renderDetail(recipe({ owner: 1, viewers: [] }))
-    expect(screen.queryByRole('button', { name: 'Aus meiner Liste entfernen' })).toBeNull()
+    expect((await openMenu()).queryByRole('menuitem', { name: 'Aus meiner Liste entfernen' })).toBeNull()
   })
 
   it('sits behind ⋯ with the other entries on phones', async () => {
@@ -145,7 +147,7 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     dialog.getByText('Du verlierst den Zugriff. Mara müsste es dir erneut freigeben. Eigene Kopien bleiben erhalten.')
     fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    await waitFor(() => expect(document.activeElement).toBe(leaveButton()))
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()))
     expect(leave).not.toHaveBeenCalled()
     expect(navigate).not.toHaveBeenCalled()
   })
@@ -169,19 +171,6 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     await dialog.findByRole('alert')
     expect(navigate).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
-  })
-
-  it('is disabled offline as its own button, with the hint', async () => {
-    network.offline = true
-    const leave = vi.spyOn(foodly, 'leaveRecipe').mockResolvedValue()
-    await renderDetail(recipe())
-    const button = leaveButton()
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '')
-    expect(hint?.textContent).toBe('Aus deiner Liste entfernen ist offline nicht möglich.')
-    fireEvent.click(button)
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(leave).not.toHaveBeenCalled()
   })
 
   it('disables the menu entry offline', async () => {

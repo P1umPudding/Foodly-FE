@@ -33,6 +33,7 @@ import { AppVersion } from '../components/profile/AppVersion'
 import { AppUpdate } from '../components/profile/AppUpdate'
 import { InstallApp } from '../components/profile/InstallApp'
 import { OfflineSettings } from '../components/profile/OfflineSettings'
+import { RecipeData } from '../components/profile/RecipeData'
 import { ProfileEditDialog } from '../components/profile/ProfileEditDialog'
 import { ChangePasswordDialog } from '../components/profile/ChangePasswordDialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
@@ -95,6 +96,8 @@ export function Profile() {
         </section>
 
         <OfflineSettings />
+
+        <RecipeData />
 
         <InstallApp />
 

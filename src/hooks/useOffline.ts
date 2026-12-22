@@ -6,6 +6,12 @@ export function useOffline(): boolean {
   return useSyncExternalStore(foodly.offline.subscribe, foodly.offline.isOffline)
 }
 
+// No network at all, also with offline mode switched off (useOffline is false then): for actions that only work online
+// and would otherwise fail halfway.
+export function useDisconnected(): boolean {
+  return useSyncExternalStore(foodly.offline.subscribe, () => foodly.offline.isOffline() || navigator.onLine === false)
+}
+
 // Whether offline mode is switched on at all (the settings live per device).
 export function useOfflineEnabled(): boolean {
   return useSyncExternalStore(foodly.offline.subscribe, foodly.offline.enabled)

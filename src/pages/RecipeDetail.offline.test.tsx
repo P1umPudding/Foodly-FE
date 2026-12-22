@@ -77,8 +77,9 @@ afterEach(() => {
 describe('RecipeDetail „Offline behalten“', () => {
   it('is not offered while offline mode is off', async () => {
     await renderDetail(recipe({ owner: 2 }))
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Offline behalten' })).toBeNull()
+    openMenu()
+    await screen.findByRole('menu')
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Offline behalten' })).toBeNull()
   })
 
   it('gives a viewer „Offline behalten“ behind ⋯, next to „Aus meiner Liste entfernen“ (#544)', async () => {
@@ -107,7 +108,6 @@ describe('RecipeDetail „Offline behalten“', () => {
     const setPinned = vi.spyOn(foodly.offline, 'setPinned').mockResolvedValue()
     const r = recipe({ owner: 1 })
     await renderDetail(r)
-    expect(screen.queryByRole('button', { name: 'Rezept löschen' })).toBeNull()
 
     openMenu()
     const item = await screen.findByRole('menuitemcheckbox', { name: 'Offline behalten' })
@@ -131,6 +131,24 @@ describe('RecipeDetail ⋯ with „Löschen“ and „Offline behalten“', () =
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Weitere Aktionen' })))
+  })
+})
+
+describe('RecipeDetail „Als Datei exportieren“ (#646)', () => {
+  it.each([
+    ['owner', 1],
+    ['viewer', 2],
+  ])('opens the export with this recipe picked for the %s; focus returns to ⋯', async (_, owner) => {
+    const r = recipe({ owner })
+    vi.spyOn(foodly, 'listRecipesForExport').mockResolvedValue([r])
+    await renderDetail(r)
+    openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Als Datei exportieren' }))
+    await screen.findByRole('dialog', { name: 'Rezepte exportieren' }, { timeout: 5000 })
+    expect(screen.getByRole('radio', { name: 'Bestimmte' }).getAttribute('aria-checked')).toBe('true')
+    expect(await screen.findByText('1 ausgewählt')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Weitere Aktionen' })))
   })
 })

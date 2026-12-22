@@ -6,6 +6,7 @@ import { Button, toast } from '@postxl/ui-components'
 import { emptyDraft, summary, toJson, type CatalogDraftV1 } from '../../../admin/catalogDraft'
 import { isNative } from '../../../native/platform'
 import { localISODate } from '../../../planner/dates'
+import { downloadFile } from '../../../lib/saveFile'
 import { AdminConfirmDialog } from '../AdminConfirmDialog'
 import { DraftDialog } from './DraftDialog'
 
@@ -59,15 +60,7 @@ export function DraftBar({
       toast.error('Kopieren hat nicht geklappt', canDownload ? { description: '„Herunterladen“ geht immer.' } : {})
     }
   }
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([toJson(draft)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = downloadName(new Date())
-    a.click()
-    // Well after the click has handed the file over: revoking at once can cancel the download (Safari).
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  }
+  const download = () => downloadFile(new Blob([toJson(draft)], { type: 'application/json' }), downloadName(new Date()))
 
   return (
     <>

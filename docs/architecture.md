@@ -31,6 +31,9 @@ werden hier nicht wiederholt.
 - Response-Hüllen (`{ data }`, `{ data, cursor }`) werden **in `foodly.*`** ausgepackt;
   Seiten sehen nur Domain-Typen. Cursor-Pagination: `collectPages` (`rest.ts`) für
   kleine Listen, `useRecipeSearch` für Infinite Scroll.
+- Export (`src/export/`, #646): Rezepte als Foodly-ZIP oder schema.org. Formate, Feldzuordnung und Typ-Guard:
+  [`decisions/0010-recipe-file-format.md`](decisions/0010-recipe-file-format.md). Er liest über
+  `foodly.listRecipesForExport`/`getRecipeForExport` direkt vom Server, nie aus dem Offline-Cache.
 - Offline-Speicher (`src/api/offline`, #354/#355): gerätelokal (IndexedDB +
   Einstellungen in `localStorage`). Bei aktivem Offline-Modus schreiben
   `getRecipe`, `searchRecipes` und die Katalog-Reads in `foodly.*` durch und
@@ -264,6 +267,8 @@ alles wie bisher.
   auch die Offline-Einstellungen (`loadPref`/`savePref`, dieselbe Warteschlange).
   `auth.ts` liest nativ aus einem Speicher-Cache, den `bootstrap()` vor dem ersten Render lädt, und schreibt durch;
   eine alte Sitzung aus `localStorage` wird übernommen. Details: [`native.md`](native.md).
+- `cacheFile.ts` (#646): schreibt eine im Browser erzeugte Datei in den Cache der App, `share.ts` teilt sie. Aufrufer
+  nehmen `saveFile` (`src/lib/saveFile.ts`): im Web ein Download. Details: [`native.md`](native.md).
 - `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
   (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
 

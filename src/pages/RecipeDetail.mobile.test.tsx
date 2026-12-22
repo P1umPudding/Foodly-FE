@@ -296,14 +296,12 @@ describe('RecipeDetail on phones (#301)', () => {
       expect(pencil).not.toContain(outlineOnly)
   })
 
-  it('closes ⋯ when growing to desktop leaves only „Löschen“, which becomes its own button', async () => {
+  it('keeps ⋯ open when growing to desktop, without the entries that move into the header', async () => {
     await renderDetail(OWNER)
-    const menu = await openMenu()
-    expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })).toBeTruthy()
+    await openMenu()
     setViewport(1024)
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Rezept löschen' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })).toBeNull())
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Als Datei exportieren', 'Löschen'])
   })
 })
 
@@ -319,19 +317,14 @@ describe('RecipeDetail on desktop (#301: unchanged)', () => {
     expect(rowToggle('Bildschirm anlassen')).toBeTruthy()
   })
 
-  it('gives the owner a „Rezept löschen“ button instead of an ⋯ with one entry (#520)', async () => {
-    await renderDetail(OWNER, 1024)
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Rezept löschen' }))
-    expect(await screen.findByRole('alertdialog')).toBeTruthy()
-  })
-
   it.each([
-    ['editor', EDITOR],
-    ['viewer', VIEWER],
-  ])('shows no ⋯ to the %s', async (_role, over) => {
+    ['owner', OWNER, 'Löschen'],
+    ['editor', EDITOR, 'Aus meiner Liste entfernen'],
+    ['viewer', VIEWER, 'Aus meiner Liste entfernen'],
+  ])('gives the %s the export and one more entry behind ⋯ (#646)', async (_role, over, last) => {
     await renderDetail(over, 1024)
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    await openMenu()
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Als Datei exportieren', last])
   })
 
   it('keeps the outline pencil', async () => {

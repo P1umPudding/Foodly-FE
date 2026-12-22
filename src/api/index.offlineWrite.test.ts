@@ -147,6 +147,20 @@ const enableOffline = (upload: 'wifi' | 'mobile' = 'mobile') =>
   localStorage.setItem('foodly.offline.settings', JSON.stringify({ enabled: true, upload, download: 'mobile' }))
 
 describe('offline editing (REST)', () => {
+  it('the export takes recipes created offline and leaves out deleted ones before the upload (#646)', async () => {
+    enableOffline()
+    const foodly = await load()
+    online = false
+    const created = await foodly.createRecipe(body('neu'))
+    await foodly.deleteRecipe(6)
+    online = true
+    fetchSpy.mockImplementation(async () => jsonResponse(200, { data: [recipe(5), recipe(6)], cursor: null }))
+
+    const list = await foodly.listRecipesForExport()
+    expect(list.map((r) => r.name)).toEqual(['R5', 'neu'])
+    expect((await foodly.getRecipeForExport(created.id)).name).toBe('neu')
+  })
+
   it('an offline edit is visible at once and uploads as one PUT when back online', async () => {
     enableOffline()
     const foodly = await load()

@@ -143,6 +143,8 @@ There's no server code and no secrets in the repo.
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
+  `cacheFile.ts`: an exported file into the app's cache, for `shareNativeFile` (#646; `src/lib/saveFile.ts` picks it or a
+  web download);
   `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
   `shareTarget.ts`: „Teilen an Foodly“ (#645), what another app shared to the Android app, from the app's own
   `ShareTargetPlugin.java` (`NativeShareListener` sends text to `/share`, a photo to „Rezept aus Foto“; the web app
@@ -182,6 +184,8 @@ There's no server code and no secrets in the repo.
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
   `displayName` rule, name checks), kept in `localStorage["foodly.admin.catalogDraft.v1"]` and never sent to our server.
+  `src/export/` — recipe export (#646): the Foodly ZIP and schema.org, its type guard for the import (#647);
+  formats in `docs/decisions/0010-recipe-file-format.md`.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
