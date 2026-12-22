@@ -25,7 +25,7 @@ import {
 } from './cache'
 import { describeOp, errorStatus, isConflictError, isGoneError, isStaleError, STALE_RECIPE_TEXT } from './conflicts'
 import type { Conflict } from './conflicts'
-import { offlineGet, offlinePut } from './db'
+import { offlineGet, offlinePut, offlineUpdate } from './db'
 import { markReachable } from './status'
 
 export type QueuedOp =
@@ -36,7 +36,7 @@ export type QueuedOp =
   | { seq: number; kind: 'delete'; id: RecipeId; name?: string }
   | { seq: number; kind: 'categoryRecipes'; categoryId: UserCategoryId; recipeIds: RecipeId[] }
   | { seq: number; kind: 'rating'; id: RecipeId; rating: number | null }
-  // A tick on a shopping list (#827). The name is for a conflict entry.
+  // A tick on a shopping list (#827). The name is for a conflict entry, `uid` tells it from another tab's (`store`).
   | {
       seq: number
       kind: 'shoppingCheck'
@@ -44,6 +44,7 @@ export type QueuedOp =
       itemId: ShoppingItemId
       checked: boolean
       name: string
+      uid?: string
     }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
@@ -79,9 +80,8 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
     return append(ops)
   }
   if (op.kind === 'shoppingCheck') {
-    const tick = ops.find((o) => o.kind === 'shoppingCheck' && o.itemId === op.itemId && idle(o))
-    if (tick) return ops.map((o) => (o === tick ? { ...o, checked: op.checked } : o))
-    return append(ops)
+    // All idle ones: after a failed upload the one that was in flight and the one that followed it both wait.
+    return append(ops.filter((o) => !(o.kind === 'shoppingCheck' && o.itemId === op.itemId && idle(o))))
   }
   if (op.kind === 'categoryRecipes') {
     // Appended, never replaced in place: an earlier position could put it ahead of a create it references.
@@ -138,7 +138,19 @@ let generation = 0
 let ops: QueuedOp[] = []
 let aliases = new Map<RecipeId, RecipeId>()
 let state: QueueState = { pending: 0, failed: null }
-let inFlight: number | null = null
+// Ticks and the other changes upload side by side (`uploadRunner`), each with its own op on the wire.
+type Lane = 'ticks' | 'changes'
+const laneOf = (op: { kind: QueuedOp['kind'] }): Lane => (op.kind === 'shoppingCheck' ? 'ticks' : 'changes')
+const inFlight: Record<Lane, number | null> = { ticks: null, changes: null }
+const failures: Record<Lane, string | null> = { ticks: null, changes: null }
+function setFailed(lane: Lane, failed: string | null) {
+  failures[lane] = failed
+  setState({ failed: failures.changes ?? failures.ticks })
+}
+function clearFailures() {
+  failures.ticks = null
+  failures.changes = null
+}
 // Our own saves, per recipe: the base a save was sent with (none = '') -> the updatedAt it got back. An editor still
 // holding the old stamp would otherwise run into its own earlier save. Memory only: a reopened editor reads the cache,
 // which always has the newest stamp.
@@ -213,10 +225,12 @@ export function ensureQueueLoaded(userId: number): Promise<void> | null {
       offlineGet<Conflict[]>('meta', conflictsKey(userId)),
     ])
     if (startedIn !== generation) return
-    setOps(stored ?? [])
+    // Another tab may have added a tick under a number already taken here.
+    setOps((stored ?? []).map((op, i) => ({ ...op, seq: i + 1 })))
     setConflicts(storedConflicts ?? [])
     aliases = new Map(Object.entries(storedAliases ?? {}).map(([temp, real]) => [Number(temp), real]))
     loadedFor = userId
+    clearFailures()
     setState({ pending: ops.length, failed: null })
   })().finally(() => {
     if (loading?.done === done) loading = null
@@ -232,7 +246,9 @@ export function resetQueueState(): void {
   loadedFor = null
   setOps([])
   aliases = new Map()
-  inFlight = null
+  inFlight.ticks = null
+  inFlight.changes = null
+  clearFailures()
   ownStamps.clear()
   setState({ pending: 0, failed: null })
   setConflicts([])
@@ -278,8 +294,15 @@ export function pendingRecipeIds(): Set<RecipeId> {
   return new Set(ops.map(recipeOf).filter((id): id is RecipeId => id !== null))
 }
 
+// A second tab writes the same entry from its own copy, so ticks this tab doesn't know stay (#827). Its other changes
+// are not merged: a waiting create would be uploaded twice.
 async function store(userId: number, next: QueuedOp[]) {
-  await offlinePut('queue', queueKey(userId), next)
+  const uids = (list: QueuedOp[]) => list.flatMap((o) => (o.kind === 'shoppingCheck' ? [o.uid] : []))
+  const own = new Set([...uids(ops), ...uids(next)])
+  await offlineUpdate<QueuedOp[]>('queue', queueKey(userId), (stored = []) => [
+    ...next,
+    ...stored.filter((o) => o.kind === 'shoppingCheck' && !own.has(o.uid)),
+  ])
   setOps(next)
   setState({ pending: next.length })
 }
@@ -311,7 +334,8 @@ export async function enqueue(userId: number, op: NewOp, signal?: AbortSignal): 
     if (recipeId !== null && op.kind !== 'create' && orphan(recipeId)) throw new Error('Rezept wurde nicht übernommen')
     if (resolved.kind === 'categoryRecipes')
       resolved = { ...resolved, recipeIds: resolved.recipeIds.filter((id) => !orphan(id)) }
-    await store(userId, enqueueOp(ops, resolved, inFlight))
+    if (resolved.kind === 'shoppingCheck') resolved = { ...resolved, uid: `${Date.now()}-${Math.random()}` }
+    await store(userId, enqueueOp(ops, resolved, inFlight[laneOf(resolved)]))
     return recipeOf(resolved)
   })
 }
@@ -358,30 +382,18 @@ function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
   }
 }
 
-let flushing: Promise<boolean> | null = null
-let dirty = false
-// Ticks upload on any connection, the rest only where „Hochladen“ allows it (#827). A run for ticks widens when a full
-// upload is asked for meanwhile.
+// Ticks upload on any connection, the rest only where „Hochladen“ allows it (#827).
 export type UploadScope = 'all' | 'ticks'
-let running: UploadScope = 'all'
-// What the shown failure is about, so a run that only sends ticks doesn't clear a recipe's.
-let failedKind: QueuedOp['kind'] | null = null
 
-// Ticks first: they depend on nothing, and a stuck recipe change must not hold them up in the shop.
-const nextOp = () => ops.find((o) => o.kind === 'shoppingCheck') ?? (running === 'all' ? ops[0] : undefined)
-
-// Strictly in order, ticks ahead. A rejection (4xx, see isConflictError) turns the op into a conflict entry and the run goes on.
+// Strictly in order within a lane. A rejection (4xx, see isConflictError) turns the op into a conflict entry and the run goes on.
 // Any other failure stops the run and keeps that op and all after it: a network error counts as still waiting,
 // anything else (5xx, an expired session) is shown as failed until a later run gets through.
 // Resolves whether anything was uploaded. A call during a run asks for one more pass instead of being dropped.
-export function flushQueue(userId: number, deps: UploadDeps, scope: UploadScope = 'all'): Promise<boolean> {
-  if (flushing) {
-    dirty = true
-    if (scope === 'all') running = 'all'
-    return flushing
-  }
-  running = scope
-  flushing = (async () => {
+function uploadRunner(lane: Lane): (userId: number, deps: UploadDeps) => Promise<boolean> {
+  let flushing: Promise<boolean> | null = null
+  let dirty = false
+
+  const run = async (userId: number, deps: UploadDeps): Promise<boolean> => {
     await ensureQueueLoaded(userId)
     const startedIn = generation
     const sent: QueuedOp['kind'][] = []
@@ -389,11 +401,12 @@ export function flushQueue(userId: number, deps: UploadDeps, scope: UploadScope 
       dirty = false
       for (;;) {
         const head = await serial(async () => {
-          const op = nextOp()
-          inFlight = op?.seq ?? null
+          if (startedIn !== generation) return undefined
+          const op = ops.find((o) => laneOf(o) === lane)
+          inFlight[lane] = op?.seq ?? null
           return op
         })
-        if (!head || startedIn !== generation) break
+        if (!head) break
         let result: unknown
         try {
           result = await send(head, deps)
@@ -411,12 +424,13 @@ export function flushQueue(userId: number, deps: UploadDeps, scope: UploadScope 
               continue
             }
           }
-          inFlight = null
           const network = e instanceof NetworkError
           markReachable(!network)
-          // Shown after "Hochladen fehlgeschlagen:", so a bare status gets a short word, not the full server sentence.
-          if (!network) failedKind = head.kind
-          if (!network) setState({ failed: isBareHttpStatus(e) ? 'Serverfehler' : (userErrorText(e) ?? String(e)) })
+          if (startedIn === generation) {
+            inFlight[lane] = null
+            // Shown after "Hochladen fehlgeschlagen:", so a bare status gets a short word, not the full server sentence.
+            if (!network) setFailed(lane, isBareHttpStatus(e) ? 'Serverfehler' : (userErrorText(e) ?? String(e)))
+          }
           if (sent.length) emit({ type: 'uploaded', kinds: sent })
           return sent.length > 0
         }
@@ -425,13 +439,31 @@ export function flushQueue(userId: number, deps: UploadDeps, scope: UploadScope 
         await uploaded(userId, head, result, startedIn)
       }
     } while (dirty)
-    if (running === 'all' || failedKind === 'shoppingCheck') setState({ failed: null })
+    if (startedIn === generation) setFailed(lane, null)
     if (sent.length) emit({ type: 'uploaded', kinds: sent })
     return sent.length > 0
-  })().finally(() => {
-    flushing = null
-  })
-  return flushing
+  }
+
+  return (userId, deps) => {
+    if (flushing) {
+      dirty = true
+      return flushing
+    }
+    flushing = run(userId, deps).finally(() => {
+      flushing = null
+    })
+    return flushing
+  }
+}
+
+// Side by side: ticks depend on nothing, and a slow or stuck recipe change must not hold them up in the shop.
+const flushTicks = uploadRunner('ticks')
+const flushChanges = uploadRunner('changes')
+
+export async function flushQueue(userId: number, deps: UploadDeps, scope: UploadScope = 'all'): Promise<boolean> {
+  const ticks = flushTicks(userId, deps)
+  if (scope === 'ticks') return ticks
+  return (await Promise.all([ticks, flushChanges(userId, deps)])).some(Boolean)
 }
 
 async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn: number) {
@@ -463,7 +495,7 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
       if (op.kind === 'create' || (op.kind === 'update' && op.base !== undefined))
         rememberStamp(saved.id, op.kind === 'update' ? op.base : undefined, stamp)
     }
-    inFlight = null
+    inFlight[laneOf(op)] = null
     await store(userId, next)
     return true
   })
@@ -537,7 +569,7 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
     }
     const nextConflicts = [...conflicts, entry]
     await offlinePut('meta', conflictsKey(userId), nextConflicts)
-    inFlight = null
+    inFlight[laneOf(op)] = null
     await store(userId, next)
     setConflicts(nextConflicts)
     // The local copy shows a change the server refused; the next open fetches the server's version. Later edits of

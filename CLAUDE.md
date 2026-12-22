@@ -126,7 +126,7 @@ There's no server code and no secrets in the repo.
     the limit, `sync.ts` refreshes them and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
     order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
     on). `shoppingLists.ts` keeps opened shopping lists; ticks (`shoppingCheck`) go through the
-    queue ahead of everything else and on any connection (`uploadTicks`, #827). Components use `foodly.offline.*` (`docs/architecture.md` §1).
+    queue in an upload run of their own, on any connection (`uploadTicks`, #827). Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response
     correlation, events), **reserved for future live editing** and never
     connected today. Its `{ id, type, payload }` envelope is unused today; the

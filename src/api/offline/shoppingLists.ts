@@ -2,6 +2,7 @@
 // waiting for upload live only in the queue (`queuedTicks`) and are laid over it where a list is shown, so neither a
 // polling answer nor a reload can cover them.
 import { connectionType } from '../../native/network'
+import { toSummary, withSummary } from '../../shopping/lists'
 import type { ShoppingList, ShoppingListId, ShoppingListSummary } from '../protocol'
 import { readCatalog, serial, writeCatalog } from './cache'
 import { clearOfflineShopping, offlineDelete, offlineEntries, offlineGet, offlinePut } from './db'
@@ -31,6 +32,7 @@ export function keepList(userId: number, list: ShoppingList, { onlyIfKept = fals
     const kept = await offlineGet<KeptList>('shopping', key)
     if (kept ? kept.list.version > list.version : onlyIfKept) return
     await offlinePut('shopping', key, { userId, list } satisfies KeptList)
+    await changeOverview(userId, (lists) => withSummary(lists, toSummary(list)))
   })
 }
 
@@ -39,7 +41,16 @@ export async function readKeptList(userId: number, id: ShoppingListId): Promise<
 }
 
 export function dropKeptList(userId: number, id: ShoppingListId): Promise<void> {
-  return serial(() => offlineDelete('shopping', listKey(userId, id)))
+  return serial(async () => {
+    await offlineDelete('shopping', listKey(userId, id))
+    await changeOverview(userId, (lists) => lists.filter((l) => l.id !== id))
+  })
+}
+
+// So a list made or deleted since the overview was loaded is offered, or not, without network.
+async function changeOverview(userId: number, next: (lists: ShoppingListSummary[]) => ShoppingListSummary[]) {
+  const lists = await readListOverview(userId)
+  if (lists) await writeCatalog(userId, OVERVIEW, next(lists))
 }
 
 /** The overview of all lists; copies of lists that are no longer in it (deleted, group left) go. */

@@ -77,6 +77,21 @@ export function offlinePut(store: OfflineStoreName, key: string, value: unknown)
   })
 }
 
+/** Reads and writes one entry in a single transaction, so another tab can't write in between. */
+export function offlineUpdate<T>(
+  store: OfflineStoreName,
+  key: string,
+  next: (stored: T | undefined) => T,
+): Promise<void> {
+  return withDb((db) => {
+    const tx = db.transaction(store, 'readwrite')
+    const os = tx.objectStore(store)
+    const read = os.get(key) as IDBRequest<T | undefined>
+    read.onsuccess = () => os.put(next(read.result), key)
+    return done(tx)
+  })
+}
+
 export function offlineDelete(store: OfflineStoreName, key: string): Promise<void> {
   return withDb((db) => {
     const tx = db.transaction(store, 'readwrite')

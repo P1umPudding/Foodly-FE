@@ -191,6 +191,16 @@ it('says that a list never opened here is not available, and loads it once the n
   await screen.findByRole('heading', { level: 1, name: 'Baumarkt' })
 })
 
+it('offers a list made since the overview was loaded, also without network', async () => {
+  await start()
+  await box('Milch')
+  await waitFor(async () => expect(await kept()).toEqual(['1:4']))
+  server.set(6, { ...server.get(5)!, id: 6, name: 'Neu' })
+  await act(() => api.foodly.shopping.get(6))
+  await network(false)
+  expect((await api.foodly.shopping.lists()).map((l) => l.name)).toEqual(['Baumarkt', 'Neu', 'Woche'])
+})
+
 it('a polling answer does not cover a waiting tick', async () => {
   let release = () => {}
   gate = new Promise((resolve) => (release = resolve))
@@ -292,14 +302,16 @@ it('data stored before the update survives it', async () => {
       for (const name of ['recipes', 'images', 'meta', 'queue']) open.result.createObjectStore(name)
     }
     open.onsuccess = () => {
-      const tx = open.result.transaction('recipes', 'readwrite')
+      const tx = open.result.transaction(['recipes', 'queue'], 'readwrite')
       tx.objectStore('recipes').put({ userId: 1 }, '1:9')
+      tx.objectStore('queue').put([{ seq: 1, kind: 'rating', id: 9, rating: 4 }], '1')
       tx.oncomplete = () => {
         open.result.close()
         resolve()
       }
     }
   })
+  expect(await offlineKeys('queue')).toEqual(['1'])
   expect(await offlineKeys('recipes')).toEqual(['1:9'])
   expect(await kept()).toEqual([])
 })
