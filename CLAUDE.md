@@ -110,7 +110,7 @@ There's no server code and no secrets in the repo.
     from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`. The tab „Zutaten“
     (`components/admin/ingredients/`) is loaded lazily: „Freitexte“ (#707) and „Gemappt“ (#706) share the sortable
     table (`AnalysisTable`, `?sort&dir`, a list with a sort select on the phone) and the top-20 bars (`UsageBars`, widths
-    from a fixed list of literal classes); the category labels are `src/admin/ingredientCategories.ts`. The free-text groups' ⋯ menu
+    from a fixed list of literal classes); the category labels are `src/catalog/ingredientCategories.ts`. The free-text groups' ⋯ menu
     (#708, `GroupActions`, `AssignDialog`, `NewEntryDialog`) only edits the local draft (`src/admin/catalogDraft.ts`),
     so those dialogs work offline (`AdminFormDialog` `local`). „Auftrennen“ and „Verschieben“ of a spelling (#709,
     `MoveDialog`) only regroup the running view (`groupIngredientTexts`' `placement`, rows keyed by `bucket`); a reload
@@ -181,7 +181,9 @@ There's no server code and no secrets in the repo.
   `urlState.ts` (`?view&date&plan`, the plan filter in the FE), `grouping.ts` (days → meals), `usePlanEntries.ts`
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
-  localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error).
+  localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
+  `setChecked` lays ticks over the server's answer until their request settles), `items.ts` (sections by supermarket area, sources, typed
+  amounts, #824). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and

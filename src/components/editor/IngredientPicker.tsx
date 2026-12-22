@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { useIngredients } from '../../catalog/CatalogProvider'
-import { catalogForms } from '../../glossary/plural'
-import type { Ingredient, IngredientId } from '../../api/protocol'
+import { catalogMatches } from '../../editor/catalogMatches'
+import type { IngredientId } from '../../api/protocol'
 import { SuggestInput } from './SuggestInput'
 
 const FREE_TEXT = '__freetext'
@@ -39,29 +39,7 @@ export function IngredientPicker({
   const stored = value !== null ? (byId[value]?.name ?? '') : text
   const q = (typed ?? '').trim()
   const lower = q.toLowerCase()
-  // No list for an empty field: Enter would otherwise silently link the first catalog entry.
-  // Exact name first, then names starting with the text: Enter takes the first entry, and it must link the same entry
-  // that leaving the field would ("Tomaten" before "Tomaten (gehackt)").
-  // Plural and aliases find the entry too ("Zwiebeln", "Gemüsezwiebel"), ranked by the best of its spellings (#532);
-  // within a level the name beats the plural and the plural an alias, so "Hähnchenbrust" links its own entry, not the
-  // one listing it as an alias.
-  const rank = (entry: Ingredient) =>
-    Math.min(
-      ...catalogForms(entry).map((form, i) => {
-        const f = form.toLowerCase()
-        const level = f === lower ? 0 : f.startsWith(lower) ? 1 : f.includes(lower) ? 2 : 3
-        return level * 3 + Math.min(i, 2)
-      }),
-    )
-  const matches =
-    q === ''
-      ? []
-      : Object.values(byId)
-          .map((entry) => ({ entry, rank: rank(entry) }))
-          .filter((m) => m.rank < 9)
-          .sort((a, b) => a.rank - b.rank || a.entry.name.localeCompare(b.entry.name, 'de'))
-          .map((m) => m.entry)
-  const exact = matches.find((i) => rank(i) < 3)
+  const { matches, exact } = catalogMatches(Object.values(byId), q)
 
   const commitText = () => {
     setTyped(null)

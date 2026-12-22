@@ -1,0 +1,84 @@
+// One item: the whole row ticks it, the pencil opens it.
+import { useId } from 'react'
+import { Checkbox, Label, cn } from '@postxl/ui-components'
+import { Pencil } from 'lucide-react'
+import type { ShoppingItem, UserId } from '../../api/protocol'
+import { useUser } from '../../catalog/CatalogProvider'
+import { itemQuantity, sourceNames } from '../../shopping/items'
+import { ROW_DIVIDER } from '../rowDivider'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
+import { TriggerButton } from '../TriggerButton'
+
+export function ShoppingItemRow({
+  item,
+  shared,
+  offline,
+  onToggle,
+  onEdit,
+}: {
+  item: ShoppingItem
+  /** A group's list: a ticked item says who ticked it. */
+  shared: boolean
+  offline: boolean
+  onToggle: () => void
+  onEdit: () => void
+}) {
+  const id = useId()
+  const quantity = itemQuantity(item)
+  const names = sourceNames(item)
+  return (
+    <li className={cn(ROW_DIVIDER, 'flex items-center gap-3 rounded-md pl-3 hover:bg-muted')}>
+      <Checkbox
+        id={id}
+        data-item={item.id}
+        checked={item.checked}
+        onChange={onToggle}
+        checkIcon="check"
+        aria-label={item.name}
+        aria-describedby={`${id}-details`}
+        className="shrink-0 gap-0"
+      />
+      {/* after: spreads the label over the row, so a tap beside the text ticks too. */}
+      <Label
+        htmlFor={id}
+        className="static flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 text-sm leading-snug font-normal after:absolute after:inset-0"
+      >
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cn('wrap-anywhere', item.checked && 'text-muted-foreground line-through')}>{item.name}</span>
+          <span id={`${id}-details`} className="flex flex-col text-xs wrap-anywhere text-muted-foreground">
+            {quantity && <span className="sr-only">{quantity}</span>}
+            {names.length > 0 && <span>für {names.join(', ')}</span>}
+            {item.note && <span>{item.note}</span>}
+            {shared && item.checked && item.checkedBy !== null && <CheckedBy userId={item.checkedBy} />}
+          </span>
+        </span>
+        {quantity && (
+          <span aria-hidden className="shrink-0 text-muted-foreground tabular-nums">
+            {quantity}
+          </span>
+        )}
+      </Label>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <TriggerButton
+            variant="ghost"
+            size="iconSm"
+            data-edit-item={item.id}
+            aria-label={`„${item.name}“ bearbeiten`}
+            disabled={offline}
+            className="relative z-10 shrink-0 text-muted-foreground touch:size-11"
+            onClick={onEdit}
+          >
+            <Pencil aria-hidden className="size-4" />
+          </TriggerButton>
+        </TooltipTrigger>
+        <TooltipContent>Bearbeiten</TooltipContent>
+      </Tooltip>
+    </li>
+  )
+}
+
+function CheckedBy({ userId }: { userId: UserId }) {
+  const user = useUser(userId)
+  return user ? <span>abgehakt von {user.name}</span> : null
+}

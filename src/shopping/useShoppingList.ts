@@ -1,7 +1,10 @@
 // One shopping list. A 404 is its own state, `gone` (deleted, or the user left the group), not an error to retry.
-import { useCallback, useEffect, useState } from 'react'
+// Ticks show at once: they lie over the server's answer until their request has settled.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from '@postxl/ui-components'
 import { ApiError, foodly } from '../api'
-import type { ShoppingList, ShoppingListId } from '../api/protocol'
+import type { ShoppingItem, ShoppingItemId, ShoppingList, ShoppingListId } from '../api/protocol'
+import { errorMessage } from '../lib/errorMessage'
 import { toError } from '../lib/toError'
 
 type ListState = { key: string } & (
@@ -11,6 +14,7 @@ type ListState = { key: string } & (
 )
 
 const loading = (key: string): ListState => ({ key, status: 'loading', data: null, error: null })
+const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404
 
 // `id` null: no list to load (none chosen yet), which stays 'loading'.
 export function useShoppingList(id: ShoppingListId | null, userId: number | null) {
@@ -18,6 +22,9 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
   const [state, setState] = useState<ListState>(() => loading(key))
   const [nonce, setNonce] = useState(0)
   const reload = useCallback(() => setNonce((n) => n + 1), [])
+  // Item ids are unique across lists, so both outlive a change of list.
+  const [ticks, setTicks] = useState<ReadonlyMap<ShoppingItemId, boolean>>(new Map())
+  const [removed, setRemoved] = useState<ReadonlySet<ShoppingItemId>>(new Set())
 
   useEffect(() => {
     if (id === null) return
@@ -29,8 +36,7 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
       },
       (error: unknown) => {
         if (!active) return
-        if (error instanceof ApiError && error.status === 404)
-          setState({ key, status: 'gone', data: null, error: null })
+        if (isNotFound(error)) setState({ key, status: 'gone', data: null, error: null })
         else setState({ key, status: 'error', data: null, error: toError(error) })
       },
     )
@@ -39,10 +45,15 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     }
   }, [id, key, nonce])
 
-  // Answers of the page's own writes; one for a list that is no longer shown is dropped.
+  // Answers of the page's own writes; one for a list that is no longer shown is dropped, and so is one that a newer
+  // answer has overtaken.
   const put = useCallback(
     (data: ShoppingList) =>
-      setState((s) => (s.data?.id === data.id ? { key: s.key, status: 'ready', data, error: null } : s)),
+      setState((s) =>
+        s.data?.id === data.id && data.version >= s.data.version
+          ? { key: s.key, status: 'ready', data, error: null }
+          : s,
+      ),
     [],
   )
   const markGone = useCallback(
@@ -50,5 +61,61 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
       setState((s) => (s.data?.id === goneId ? { key: s.key, status: 'gone', data: null, error: null } : s)),
     [],
   )
-  return { ...(state.key === key ? state : loading(key)), reload, put, markGone }
+  // Deleting answers without the list, and an older answer may still hold the item.
+  const dropItem = useCallback((itemId: ShoppingItemId) => setRemoved((ids) => new Set(ids).add(itemId)), [])
+
+  // A 404 on an item: someone else removed it, or the whole list is gone, which only loading it again tells.
+  const itemGone = useCallback(
+    (listId: ShoppingListId, itemId: ShoppingItemId) => {
+      toast.error('Artikel wurde inzwischen entfernt')
+      dropItem(itemId)
+      foodly.shopping.get(listId).then(put, (e: unknown) => {
+        // Any other failure keeps the shown list, which no longer has the item.
+        if (isNotFound(e)) markGone(listId)
+      })
+    },
+    [dropItem, put, markGone],
+  )
+
+  // The value each item is to get while a request for it runs: ticking again meanwhile sends the last value afterwards,
+  // so two requests for one item can't overtake each other.
+  const wanted = useRef(new Map<ShoppingItemId, boolean>())
+  const setChecked = useCallback(
+    async (listId: ShoppingListId, item: Pick<ShoppingItem, 'id' | 'name'>, checked: boolean) => {
+      setTicks((all) => new Map(all).set(item.id, checked))
+      const running = wanted.current.has(item.id)
+      wanted.current.set(item.id, checked)
+      if (running) return
+      try {
+        let sent: boolean | undefined
+        while (sent !== wanted.current.get(item.id)) {
+          sent = wanted.current.get(item.id)
+          put(await foodly.shopping.updateItem(listId, item.id, { checked: sent }))
+        }
+      } catch (e) {
+        if (isNotFound(e)) itemGone(listId, item.id)
+        else toast.error(`„${item.name}“ wurde nicht geändert: ${errorMessage(e, 'Speichern fehlgeschlagen')}`)
+      } finally {
+        wanted.current.delete(item.id)
+        setTicks((all) => new Map([...all].filter(([itemId]) => itemId !== item.id)))
+      }
+    },
+    [put, itemGone],
+  )
+
+  const shown = state.key === key ? state : loading(key)
+  const data = useMemo(() => {
+    if (!shown.data) return null
+    const items = shown.data.items
+      .filter((i) => !removed.has(i.id))
+      .map((i) => {
+        const checked = ticks.get(i.id)
+        return checked === undefined || checked === i.checked
+          ? i
+          : { ...i, checked, checkedBy: checked ? userId : null }
+      })
+    return { ...shown.data, items }
+  }, [shown.data, ticks, removed, userId])
+
+  return { status: shown.status, error: shown.error, data, reload, put, markGone, dropItem, itemGone, setChecked }
 }

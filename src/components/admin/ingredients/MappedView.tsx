@@ -18,7 +18,7 @@ import {
   INGREDIENT_CATEGORIES,
   INGREDIENT_CATEGORY_LABELS,
   isIngredientCategory,
-} from '../../../admin/ingredientCategories'
+} from '../../../catalog/ingredientCategories'
 import { userErrorText } from '../../../lib/errorMessage'
 import { GroupRowsSkeleton } from '../../group/GroupRows'
 import { ROW_DIVIDER } from '../../rowDivider'
