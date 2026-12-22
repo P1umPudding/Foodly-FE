@@ -204,6 +204,16 @@ describe('flushQueue', () => {
       expect(await offlineGet('queue', String(ME))).toEqual([])
     })
 
+    it('a newer tick replaces another tab’s of the same item', async () => {
+      await ensureQueueLoaded(ME)
+      await offlinePut('queue', String(ME), [{ seq: 1, ...tick(7, true), uid: 'other tab' }])
+      await enqueue(ME, tick(7, false))
+      resetQueueState()
+      await ensureQueueLoaded(ME)
+      expect(queueState().pending).toBe(1)
+      expect([...queuedTicks()]).toEqual([[7, false]])
+    })
+
     it('drops a 404 silently and sends the rest; another refusal becomes a conflict entry', async () => {
       for (const id of [7, 8, 9]) await enqueue(ME, tick(id, true))
       deps.checkItem

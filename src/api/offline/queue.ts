@@ -296,12 +296,13 @@ export function pendingRecipeIds(): Set<RecipeId> {
 
 // A second tab writes the same entry from its own copy, so ticks this tab doesn't know stay (#827). Its other changes
 // are not merged: a waiting create would be uploaded twice.
-async function store(userId: number, next: QueuedOp[]) {
+// `ticked`: the item ticked just now, whose older ticks go in any case.
+async function store(userId: number, next: QueuedOp[], ticked?: ShoppingItemId) {
   const uids = (list: QueuedOp[]) => list.flatMap((o) => (o.kind === 'shoppingCheck' ? [o.uid] : []))
   const own = new Set([...uids(ops), ...uids(next)])
   await offlineUpdate<QueuedOp[]>('queue', queueKey(userId), (stored = []) => [
     ...next,
-    ...stored.filter((o) => o.kind === 'shoppingCheck' && !own.has(o.uid)),
+    ...stored.filter((o) => o.kind === 'shoppingCheck' && !own.has(o.uid) && o.itemId !== ticked),
   ])
   setOps(next)
   setState({ pending: next.length })
@@ -335,7 +336,8 @@ export async function enqueue(userId: number, op: NewOp, signal?: AbortSignal): 
     if (resolved.kind === 'categoryRecipes')
       resolved = { ...resolved, recipeIds: resolved.recipeIds.filter((id) => !orphan(id)) }
     if (resolved.kind === 'shoppingCheck') resolved = { ...resolved, uid: `${Date.now()}-${Math.random()}` }
-    await store(userId, enqueueOp(ops, resolved, inFlight[laneOf(resolved)]))
+    const ticked = resolved.kind === 'shoppingCheck' ? resolved.itemId : undefined
+    await store(userId, enqueueOp(ops, resolved, inFlight[laneOf(resolved)]), ticked)
     return recipeOf(resolved)
   })
 }
