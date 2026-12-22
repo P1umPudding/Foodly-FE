@@ -184,8 +184,10 @@ There's no server code and no secrets in the repo.
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
   `displayName` rule, name checks), kept in `localStorage["foodly.admin.catalogDraft.v1"]` and never sent to our server.
-  `src/export/` — recipe export (#646): the Foodly ZIP and schema.org, its type guard for the import (#647);
-  formats in `docs/decisions/0010-recipe-file-format.md`.
+  `src/export/` — recipe export (#646): the Foodly ZIP and schema.org, its type guard for the import;
+  `src/import/` — reading recipes: a page's JSON-LD (`jsonLd.ts`, URL import and files), QR codes, and files (#647: `recipeFile.ts`,
+  `zipFile.ts` reads single ZIP entries from the file, `importRecipes.ts` creates several); mapping to a draft in
+  `src/editor/importedFile.ts`; formats in `docs/decisions/0010-recipe-file-format.md`.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
@@ -199,7 +201,7 @@ There's no server code and no secrets in the repo.
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI (`ResponsivePanel`/`ResponsiveMenu`: desktop popover/dropdown, phone sheet;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
-  Aus Foto, #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
+  Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind

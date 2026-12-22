@@ -2,18 +2,21 @@
 // reaches /recipes/new as router state `{ imported }` and the editor reads it once as its starting draft (the URL
 // dialog hands it over directly); nothing is saved before „Anlegen“.
 import type { ImportedRecipe } from '../import/jsonLd'
-import type { Ingredient, Nutrition, Tag } from '../api/protocol'
+import type { CreateRecipe, Ingredient, Nutrition, Tag } from '../api/protocol'
 import { emptyDraft, newIngredient, newNote, newSection, newStep, nextKey } from './draft'
 import type { Draft } from './draft'
 import { parseIngredientLine } from './ingredientLine'
 
-export type ImportInfo = { kind: 'photo' | 'url'; source?: string }
+export type ImportInfo = { kind: 'photo' | 'url' | 'file'; source?: string }
+
+// An image that waits in its file until it is uploaded, so big photos don't fill the memory. null: it isn't there.
+export type ImageReader = () => Promise<Blob | null>
 
 export type ImportedDraft = {
   // Only what the import found; the rest comes from an empty draft.
   draft: Partial<Draft>
-  // URL imports may bring it (schema.org), per portion; the editor has no field for it and sends it once with
-  // Anlegen (in the create body).
+  // URL and file imports may bring it, per portion when the draft has a portion count, else for the whole recipe; the
+  // editor has no field for it and sends it once with Anlegen (in the create body).
   nutrition?: Nutrition | null
   info: ImportInfo
   // The source's recipe image (#394): the editor downloads and uploads it after the dialog closed. Only on the direct
@@ -22,6 +25,8 @@ export type ImportedDraft = {
   // „Foto als Rezeptbild verwenden“ (#400): the photo waits in photoHandoff, uploaded at Anlegen. After a reload the id
   // finds nothing, and the recipe goes without.
   photoId?: string
+  // A file's images (#647), uploaded at Anlegen. Like imageUrl only on the direct hand-over from the dialog.
+  photos?: ImageReader[]
 }
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
@@ -33,6 +38,16 @@ export function sendableNutrition(nutrition: Nutrition | null | undefined): nutr
   for (const key of ['saturatedFat', 'sugar', 'fiber', 'salt'] as const)
     if (nutrition[key] !== undefined) values.push(nutrition[key])
   return values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+}
+
+// For the create body, while the values keep their meaning: per portion with a count, else the whole recipe (like
+// „Kopie erstellen“). Values the server would reject are left out rather than blocking the create.
+export function importedNutrition(
+  { draft, nutrition }: Pick<ImportedDraft, 'draft' | 'nutrition'>,
+  body: Pick<CreateRecipe, 'sizeNumber'>,
+): Nutrition | undefined {
+  const sameBasis = (body.sizeNumber !== null) === ((draft.sizeNumber ?? null) !== null)
+  return sameBasis && sendableNutrition(nutrition) ? nutrition : undefined
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -50,7 +65,7 @@ export function readImported(state: unknown): ImportedDraft | null {
   if (draft.notes !== undefined && !Array.isArray(draft.notes)) return null
   if (draft.sections !== undefined && !(Array.isArray(draft.sections) && draft.sections.every(wellFormedSection)))
     return null
-  const { imageUrl: _ignored, photoId, ...rest } = imported
+  const { imageUrl: _ignored, photos: _dropped, photoId, ...rest } = imported
   return (typeof photoId === 'string' ? { ...rest, photoId } : rest) as unknown as ImportedDraft
 }
 

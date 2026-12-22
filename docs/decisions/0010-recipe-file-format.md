@@ -69,5 +69,8 @@ nur einmal im Speicher. Es lädt erst mit dem Export-Dialog.
 - Der schema.org-Weg verliert `time`, die eigene Bewertung, die Aufteilung der Zutaten auf Abschnitte, Tag-Symbole,
   Nährwerte ohne Portionszahl und jede dritte Nachkommastelle der Nährwerte. Tags mit Komma im Namen zerfallen. Zur
   Sicherung ist das Foodly-Format da.
-- `src/import/jsonLd.ts` liest heute das erste Rezept einer Datei, nur `http(s)`-Bilder, keine `description` und kein
-  `creditText`; von `["12", "12 Muffins"]` bleibt die 12. Für den Datei-Import muss der Parser das lernen (#647).
+- Import (#647, `src/import/recipeFile.ts`): ZIP bis 500 MB, `.json`, `.html` und der entpackte JSON-Teil bis 50 MB
+  (Daniel, 22.12.). Der Inhalt entscheidet über die Art, nicht die Endung. Ein ZIP wird nicht ganz geladen:
+  `src/import/zipFile.ts` liest das Verzeichnis und holt einzelne Einträge aus der Datei. `fflate` dekomprimiert nur, weil seine
+  Leser das ganze ZIP im Speicher oder je Bild einen Durchlauf über die ganze Datei bräuchten. Die eigene Bewertung wird
+  nicht übernommen.

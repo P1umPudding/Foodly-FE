@@ -993,6 +993,12 @@ export const foodly = {
       },
     ),
 
+  // For the file import (#647): never queued, so a failure is one and nothing is reported as created that isn't.
+  createRecipeOnline: async (input: CreateRecipe): Promise<Recipe> => {
+    requireOnline()
+    return liveWrite.createRecipe(input)
+  },
+
   // `signal` drops a save its caller no longer wants (the editor after a conflict, #427) as long as it hasn't left
   // yet: before the PUT, or before it changes the queue. A PUT already sent runs on.
   // `baseUpdatedAt`: the recipe's updatedAt the edit builds on (#558); a recipe changed elsewhere meanwhile is refused

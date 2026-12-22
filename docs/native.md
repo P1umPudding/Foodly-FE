@@ -151,6 +151,12 @@ erst der nächste Export, nicht das Schließen des Menüs: Die empfangende App l
 - **iOS:** Vor einer Abgabe im App Store braucht das Plugin einen Eintrag in `PrivacyInfo.xcprivacy`
   (`NSPrivacyAccessedAPICategoryFileTimestamp`, Grund `C617.1`). Die Datei gibt es noch nicht.
 
+## Rezepte importieren (Dateiauswahl, #647)
+
+Kein Plugin: `<input type="file">` öffnet im WebView die Dateiauswahl des Systems. In der App steht kein `accept` am Feld,
+weil Android `.json` und `.zip` je nach Quelle unter verschiedenen MIME-Typen führt und sie sonst ausgraut. Die Datei wird
+stückweise gelesen, ein großes ZIP liegt nie ganz im Speicher.
+
 ## Teilen an Foodly (#645)
 
 Aus anderen Apps lässt sich ein Link, ein Text mit Link oder ein Foto an Foodly teilen.
@@ -531,6 +537,15 @@ Mit einer APK ab `shell-version` 4:
 - [ ] Rezept → ⋯ → „Als Datei exportieren“: Nur dieses Rezept ist gewählt; per Messenger teilen kommt an.
 - [ ] Teilen-Menü abbrechen: keine Fehlermeldung.
 - [ ] Ein großer Export (alle Rezepte mit Bildern) läuft durch, ohne dass die App abstürzt.
+
+### Rezepte importieren (#647, Owner am Gerät)
+
+- [ ] „Neues Rezept“ → „Aus Datei“ → ein exportiertes ZIP aus Downloads: Die Dateiauswahl zeigt ZIP und JSON wählbar an.
+- [ ] ZIP mit einem Rezept: Entwurf im Editor; nach „Anlegen“ sind die Bilder da.
+- [ ] ZIP mit mehreren Rezepten: Liste, Fortschritt, „Abbrechen“ und „Alle importieren“; danach stehen sie in der Liste.
+- [ ] Ein großes ZIP (mehrere hundert MB) wird gelesen, ohne dass die App abstürzt.
+- [ ] Datei aus Google Drive auswählen: wird gelesen.
+- [ ] Flugmodus: Die Auswahl ist gesperrt, mit Hinweis.
 
 ### Teilen an Foodly (#645, Owner am Gerät)
 
