@@ -8,6 +8,7 @@ import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { mealPlanRest } from './mealPlan'
+import { SHOPPING_UNCHANGED, shoppingRest } from './shopping'
 import { adminRest, type AdminPage } from './admin'
 import { assertRating } from './views'
 import { findTag, tagKey, tagName } from './tags'
@@ -117,6 +118,13 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   RecognizedRecipe,
+  ShoppingItemId,
+  ShoppingItemInput,
+  ShoppingItemPatch,
+  ShoppingList,
+  ShoppingListId,
+  ShoppingListInput,
+  ShoppingListSummary,
   UploadedImage,
   User,
   UserCategory,
@@ -643,6 +651,53 @@ const mealPlan = {
   },
 }
 
+// With the known `version` an unchanged list answers SHOPPING_UNCHANGED (304) instead of the list, for the polling.
+function getShoppingList(id: ShoppingListId): Promise<ShoppingList>
+function getShoppingList(id: ShoppingListId, version: number): Promise<ShoppingList | typeof SHOPPING_UNCHANGED>
+function getShoppingList(id: ShoppingListId, version?: number): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
+  return USE_MOCKS
+    ? socket.request<ShoppingList | typeof SHOPPING_UNCHANGED>('shopping.get', { id, version })
+    : shoppingRest.get(id, version)
+}
+
+const shopping = {
+  lists: (): Promise<ShoppingListSummary[]> =>
+    USE_MOCKS ? socket.request<ShoppingListSummary[]>('shopping.lists') : shoppingRest.lists(),
+  create: async (input: ShoppingListInput): Promise<ShoppingList> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<ShoppingList>('shopping.create', { input }) : shoppingRest.create(input)
+  },
+  rename: async (id: ShoppingListId, name: string): Promise<ShoppingList> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<ShoppingList>('shopping.rename', { id, name }) : shoppingRest.rename(id, name)
+  },
+  remove: async (id: ShoppingListId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('shopping.remove', { id }) : shoppingRest.remove(id)
+  },
+  get: getShoppingList,
+  addItems: async (id: ShoppingListId, items: ShoppingItemInput[]): Promise<ShoppingList> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<ShoppingList>('shopping.addItems', { id, items })
+      : shoppingRest.addItems(id, items)
+  },
+  updateItem: async (id: ShoppingListId, itemId: ShoppingItemId, patch: ShoppingItemPatch): Promise<ShoppingList> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<ShoppingList>('shopping.updateItem', { id, itemId, patch })
+      : shoppingRest.updateItem(id, itemId, patch)
+  },
+  removeItem: async (id: ShoppingListId, itemId: ShoppingItemId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('shopping.removeItem', { id, itemId }) : shoppingRest.removeItem(id, itemId)
+  },
+  clearChecked: async (id: ShoppingListId): Promise<ShoppingList> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<ShoppingList>('shopping.clearChecked', { id }) : shoppingRest.clearChecked(id)
+  },
+}
+
 // Reads and writes go over REST; with VITE_MOCK=1 (opt-in; Skaile preview default)
 // everything goes through the socket's mock responder instead.
 export const foodly = {
@@ -1077,6 +1132,9 @@ export const foodly = {
 
   // The planer (#663, Backend #658). Writes need the network like every other form.
   mealPlan,
+
+  // Shopping lists (#822, Backend #659).
+  shopping,
 
   // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view
   // becomes a manual form (ADR 0003, DemoHint 'recognizeRecipe'). The mock only needs to know a photo came in.

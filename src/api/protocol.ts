@@ -326,6 +326,77 @@ export type MealPlanCopyInput = { groupId?: GroupId; from: string; to: string; t
 // `skipped`: entries whose recipe the group may no longer see (rule 4).
 export type MealPlanCopyResult = { data: MealPlanEntry[]; skipped: number }
 
+// --- Einkauf (Backend #659, spec B-E) ------------------------------------
+
+export type ShoppingListId = number
+export type ShoppingItemId = number
+// `groupId` null = the caller's personal list. `version` grows (by one or more) with every change of the list, its
+// items or their sources; it is the list's ETag.
+export type ShoppingListSummary = {
+  id: ShoppingListId
+  groupId: GroupId | null
+  name: string
+  openCount: number
+  totalCount: number
+  version: number
+  updatedAt: string
+}
+// Answer of GET /shopping-lists/:id and of every write except the deletes. `items` by `position`, then `id`.
+export type ShoppingList = {
+  id: ShoppingListId
+  groupId: GroupId | null
+  name: string
+  version: number
+  createdBy: UserId | null // null: that user was deleted (like checkedBy, createdBy below)
+  updatedAt: string
+  items: ShoppingItem[]
+}
+export type ShoppingItem = {
+  id: ShoppingItemId
+  position: number
+  name: string
+  ingredientId: IngredientId | null
+  category: IngredientCategory // the catalog entry's, `sonstiges` without one
+  amount: number | null // up to three decimals
+  unit: string | null
+  note: string | null
+  checked: boolean
+  checkedBy: UserId | null
+  checkedAt: string | null
+  createdBy: UserId | null
+  createdAt: string
+  sources: ShoppingItemSource[]
+}
+// A recipe (and plan entry) the item was added for; `recipeName` null without access to the recipe.
+export type ShoppingItemSource = {
+  recipeId: RecipeId
+  recipeName: string | null
+  mealPlanEntryId: MealPlanEntryId | null
+}
+// Without `groupId` the list is personal; that can't be changed later. `name` 1–60 characters.
+export type ShoppingListInput = { name: string; groupId?: GroupId }
+// POST /shopping-lists/:id/items, 1–200 per call. `mealPlanEntryId` needs the entry's `recipeId`. The server merges an
+// item into an open one with the same ingredient if the units match or convert; that one's name and note stay.
+export type ShoppingItemInput = {
+  name: string
+  ingredientId?: IngredientId
+  amount?: number | null
+  unit?: string | null
+  note?: string | null
+  recipeId?: RecipeId
+  mealPlanEntryId?: MealPlanEntryId
+}
+// PATCH /shopping-lists/:id/items/:itemId: absent fields stay, null clears amount, unit and note. `checked` sets the
+// value, it never toggles. `position` is the item's new index in the list.
+export type ShoppingItemPatch = {
+  checked?: boolean
+  name?: string
+  amount?: number | null
+  unit?: string | null
+  note?: string | null
+  position?: number
+}
+
 // --- Admin (/admin/*, Backend #602, FE #603). Every route answers 403 ADMIN_ONLY to anyone else.
 
 export type AdminUser = {

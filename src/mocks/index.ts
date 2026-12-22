@@ -44,6 +44,7 @@ import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
 import { imageRef, withImageRefs } from './images'
 import { createAdminMock } from './admin'
+import { createShoppingMock, type MockShoppingList } from './shopping'
 import { unitsOf } from '../glossary/units'
 import type { PaginatedRecipes, RecipeSearchQuery } from '../api/protocol'
 import { copiedItems, entryNotFound, inRange, newItem, patchedItem } from '../api/mealPlan'
@@ -56,6 +57,7 @@ import ingredients from './data/ingredients.json'
 import categories from './data/categories.json'
 import groups from './data/groups.json'
 import mealPlan from './data/mealPlan.json'
+import shoppingLists from './data/shoppingLists.json'
 
 type RawRecipe = Omit<Recipe, 'mainImage' | 'images'> & { mainImage: ImageId | null; images: ImageId[] }
 // The wire's `recipe` is built on every read, so a recipe that is renamed or no longer visible shows that.
@@ -76,10 +78,12 @@ export const mockData = {
   categories: categories as UserCategory[],
   groups: groups as Group[],
   mealPlan: planFromToday(mealPlan as RawPlanEntry[]),
+  shoppingLists: shoppingLists as MockShoppingList[],
 }
 
 export const CURRENT_USER_ID = 1
 const adminMock = createAdminMock(mockData, CURRENT_USER_ID)
+const shoppingMock = createShoppingMock(mockData, CURRENT_USER_ID)
 // The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
 // never shows it there; it serves tests of the mock contract.
 export const INVALID_INVITE_CODE = 'UNGUELTIG'
@@ -349,6 +353,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
   const id = (payload as { id?: number } | undefined)?.id
 
   if (type.startsWith('admin.')) return adminMock.handle(type, payload as Record<string, unknown> | undefined)
+  if (type.startsWith('shopping.')) return shoppingMock.handle(type, payload as Record<string, unknown> | undefined)
 
   switch (type) {
     case 'auth.register': {
