@@ -7,6 +7,7 @@ import { RecipeDetail } from './RecipeDetail'
 import { ApiError, foodly } from '../api'
 import type { Recipe, ShoppingList } from '../api/protocol'
 import { rememberLastList, toSummary } from '../shopping/lists'
+import { forgetDoubts } from '../shopping/sendItems'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
@@ -91,6 +92,7 @@ const dialog = async () => within(await screen.findByRole('dialog', { name: 'Auf
 
 beforeEach(() => {
   localStorage.clear()
+  forgetDoubts()
   network.offline = false
   setCoarsePointer(false)
 })
@@ -135,6 +137,34 @@ describe('RecipeDetail · Auf Einkaufsliste', () => {
     fireEvent.click(d.getByRole('button', { name: '1 Artikel hinzufügen' }))
     expect((await d.findByRole('alert')).textContent).toBe('Diese Liste gibt es nicht mehr.')
     expect(d.getByRole('combobox', { name: 'Liste' }).textContent).toBe('Woche')
+  })
+
+  it('stays with the list a part went to, whatever another tab opens', async () => {
+    rememberLastList(1, 7)
+    await renderDetail([list(7, 'Baumarkt'), list(8, 'Woche')])
+    vi.mocked(foodly.shopping.addItems).mockRejectedValueOnce(new ApiError('Gateway', 502, 'HTTP'))
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Einkaufsliste' }))
+    const d = await dialog()
+    await waitFor(() => expect(d.getByRole('combobox', { name: 'Liste' }).textContent).toBe('Baumarkt'))
+    fireEvent.click(d.getByRole('button', { name: '1 Artikel hinzufügen' }))
+    await d.findByRole('alert')
+    rememberLastList(1, 8)
+    fireEvent.click(d.getByRole('checkbox', { name: 'Linsen' }))
+    expect(d.getByRole('combobox', { name: 'Liste' }).textContent).toBe('Baumarkt')
+  })
+
+  it('looks again after an unclear answer instead of creating a second list', async () => {
+    await renderDetail([])
+    const create = vi.spyOn(foodly.shopping, 'create').mockRejectedValueOnce(new ApiError('Gateway', 504, 'HTTP'))
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Einkaufsliste' }))
+    const d = await dialog()
+    await d.findByRole('textbox', { name: 'Neue Liste' })
+    vi.mocked(foodly.shopping.lists).mockResolvedValue([toSummary(list(9, 'Einkaufsliste'))])
+    fireEvent.click(d.getByRole('button', { name: '1 Artikel hinzufügen' }))
+    await d.findByRole('combobox', { name: 'Liste' })
+    fireEvent.click(d.getByRole('button', { name: '1 Artikel hinzufügen' }))
+    await screen.findByText('1 Artikel hinzugefügt')
+    expect(create).toHaveBeenCalledTimes(1)
   })
 
   it('sits in the ⋯ menu on phones and gives the focus back to it', async () => {
