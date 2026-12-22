@@ -391,7 +391,7 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
   #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
-## Phase 11 — Einkauf  (als Nächstes, Stand 2026-12-21)
+## Phase 11 — Einkauf  ✅ erledigt
 
 Einkaufslisten, persönlich oder für eine Gruppe. Positionen lassen sich aus dem Plan (Zeitraum) oder aus einzelnen
 Rezepten übernehmen. Gleiche Zutaten werden zusammengefasst, wenn sich die Einheit umrechnen lässt, Vorrats-Zutaten sind
@@ -399,7 +399,7 @@ abwählbar. Die Positionen sind nach Supermarkt-Bereich sortiert. Abhaken wird s
 per ETag/304 nach (WebSocket später) und hakt auch offline ab. Startet nach Phase 10.
 
 - **Backend:** #659 (nach #658).
-- **Frontend:** E1–E6 laut Spec. Backend #659 ist live, der Breakdown kann starten (wartet auf Koljas Start des Flows).
+- **Frontend:** #822 (API/Mocks) → #823 (Seite) → #824 (Artikel) → #825 (Polling) → #826 (Übernehmen) → #827 (offline lesen und abhaken).
 
 ## Zutaten-Analyse im Admin-Bereich (#529)  ✅ erledigt
 

@@ -14,6 +14,7 @@ export function ShoppingItemRow({
   item,
   shared,
   offline,
+  canTick,
   onToggle,
   onEdit,
 }: {
@@ -21,6 +22,7 @@ export function ShoppingItemRow({
   /** A group's list: a ticked item says who ticked it. */
   shared: boolean
   offline: boolean
+  canTick: boolean
   onToggle: () => void
   onEdit: () => void
 }) {
@@ -34,6 +36,7 @@ export function ShoppingItemRow({
         data-item={item.id}
         checked={item.checked}
         onChange={onToggle}
+        disabled={!canTick}
         checkIcon="check"
         aria-label={item.name}
         aria-describedby={`${id}-details`}

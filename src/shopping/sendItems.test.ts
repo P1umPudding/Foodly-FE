@@ -15,13 +15,13 @@ const stored = (n: number) => {
   }
   return list
 }
-const get = () => vi.mocked(foodly.shopping.get)
+const get = () => vi.mocked(foodly.shopping.getLive)
 const add = () => vi.mocked(foodly.shopping.addItems)
 
 beforeEach(() => {
   forgetDoubts()
   list = { id: 4, name: 'WG', groupId: null, version: 1, createdBy: 1, updatedAt: '', items: [] }
-  vi.spyOn(foodly.shopping, 'get').mockImplementation(async () => list)
+  vi.spyOn(foodly.shopping, 'getLive').mockImplementation(async () => list)
   vi.spyOn(foodly.shopping, 'addItems').mockImplementation(async (_, batch) => stored(batch.length))
 })
 afterEach(() => vi.restoreAllMocks())

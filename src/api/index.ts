@@ -37,6 +37,14 @@ import {
   subscribeOffline,
   withOfflineFallback,
   writeCatalog,
+  canKeepLists,
+  clearKeptLists,
+  dropKeptList,
+  keepList,
+  keepListOverview,
+  listsOffline,
+  readKeptList,
+  readListOverview,
 } from './offline'
 import { cacheRecipeImages, forgetOfflineImageUrls, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
@@ -69,6 +77,7 @@ import {
   pendingRecipeIds,
   queuedTagNames,
   queueConflicts,
+  queuedTicks,
   queueState,
   recordConflict,
   rememberStamp,
@@ -76,6 +85,7 @@ import {
   resolveRecipeId,
   subscribeConflicts,
   subscribeQueue,
+  subscribeTicks,
   tempIdFor,
   type NewOp,
   type UploadDeps,
@@ -119,6 +129,7 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   RecognizedRecipe,
+  ShoppingItem,
   ShoppingItemId,
   ShoppingItemInput,
   ShoppingItemPatch,
@@ -320,6 +331,7 @@ const withBase = (input: CreateRecipe, baseUpdatedAt?: string): UpdateRecipe =>
 
 const uploadDeps: UploadDeps = {
   ...liveWrite,
+  checkItem: (listId, itemId, checked) => uploadTick(listId, itemId, checked),
   // The mock responder rejects with a plain Error and no status; „… not found“ is its 404.
   isConflict: USE_MOCKS ? (e) => isConflictError(e) || isMockNotFound(e) : isConflictError,
   isGone: USE_MOCKS ? (e) => isGoneError(e) || isMockNotFound(e) : isGoneError,
@@ -416,8 +428,10 @@ function updateCached(recipe: Recipe): Recipe {
 
 async function upload(): Promise<boolean> {
   const userId = currentUserId()
-  if (userId === null || !(await canUpload())) return false
-  return flushQueue(userId, uploadDeps)
+  if (userId === null) return false
+  if (await canUpload()) return flushQueue(userId, uploadDeps)
+  await uploadTicks()
+  return false
 }
 
 function alreadyLeft(e: unknown): void {
@@ -573,6 +587,11 @@ const offline = {
   },
   resolveId: resolveRecipeId,
   upload,
+  // Ticks on shopping lists (#827): whether they work offline, which ones wait, by item.
+  listsOffline,
+  queuedTicks,
+  subscribeTicks,
+  uploadTicks,
   // Resolves once the waiting changes and the temp-id aliases of the signed-in user are known.
   loadQueue: async (): Promise<void> => {
     const userId = currentUserId()
@@ -580,7 +599,7 @@ const offline = {
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
   clear: () => clearOfflineCache(resetOfflineState),
-  // „Belegter Speicher“ split into „Rezepte“ and „Bilder“ (#640).
+  // „Belegter Speicher“ split into „Rezepte“, „Bilder“ (#640) and „Einkaufslisten“ (#827).
   storage: storageBreakdown,
   // „Nur Bilder löschen“ (#640): „Bilder speichern“ goes to „Aus“ first, so no sync stores new ones, then the images
   // go and every recipe's bytes are measured again for the limit. Recipes and waiting changes stay.
@@ -597,6 +616,11 @@ const offline = {
     forgetOfflineImageUrls()
     await enforceOfflineLimits(limitBytes())
   },
+  // „Nur Einkaufslisten löschen“ (#827). The setting stays: a list is stored again when it is opened.
+  clearLists: async (): Promise<void> => {
+    const userId = currentUserId()
+    if (userId !== null) await clearKeptLists(userId)
+  },
   onSynced: (handler: () => void): (() => void) => {
     syncedListeners.add(handler)
     return () => {
@@ -606,6 +630,8 @@ const offline = {
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)
+    // Before the checks for recipes: ticks don't wait for Wi-Fi.
+    inBackground(uploadTicks().catch(ignore))
     const pass = syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
@@ -657,7 +683,76 @@ const mealPlan = {
   },
 }
 
-// With the known `version` an unchanged list answers SHOPPING_UNCHANGED (304) instead of the list, for the polling.
+const liveShopping = {
+  get: (
+    id: ShoppingListId,
+    version?: number,
+    signal?: AbortSignal,
+  ): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> =>
+    USE_MOCKS
+      ? socket.request<ShoppingList | typeof SHOPPING_UNCHANGED>('shopping.get', { id, version })
+      : shoppingRest.get(id, version, signal),
+  updateItem: (
+    id: ShoppingListId,
+    itemId: ShoppingItemId,
+    patch: ShoppingItemPatch,
+    signal?: AbortSignal,
+  ): Promise<ShoppingList> =>
+    USE_MOCKS
+      ? socket.request<ShoppingList>('shopping.updateItem', { id, itemId, patch })
+      : shoppingRest.updateItem(id, itemId, patch, signal),
+}
+
+const isListGone = (e: unknown) => e instanceof ApiError && e.status === 404
+
+// The device's copy follows every answer about a list (#827). An opened list is stored on the connections the setting
+// allows, any other answer only refreshes a copy that exists.
+async function kept(answer: Promise<ShoppingList>, { opened = false } = {}): Promise<ShoppingList> {
+  const list = await answer
+  const userId = currentUserId()
+  if (userId === null || !listsOffline()) return list
+  if (opened && !(await canKeepLists().catch(() => false))) return list
+  await keepList(userId, list, { onlyIfKept: !opened }).catch(ignore)
+  return list
+}
+
+async function openShoppingList(id: ShoppingListId): Promise<ShoppingList> {
+  // Without a version the server always answers the list.
+  const live = () => kept(liveShopping.get(id) as Promise<ShoppingList>, { opened: true })
+  const userId = currentUserId()
+  if (userId === null || !listsOffline()) return live()
+  // Ticks still waiting are laid over the list by the page, so they must be known first.
+  await ensureQueueLoaded(userId)?.catch(ignore)
+  return withOfflineFallback(
+    () =>
+      live().catch(async (e: unknown) => {
+        if (isListGone(e)) await dropKeptList(userId, id).catch(ignore)
+        throw e
+      }),
+    () => readKeptList(userId, id),
+  )
+}
+
+// An unchanged list answers SHOPPING_UNCHANGED (304). Never from the device: the polling keeps what it shows. It is
+// also what notices a connection that comes back without an `online` event, which then uploads the waiting ticks.
+async function pollShoppingList(
+  id: ShoppingListId,
+  version: number,
+  signal?: AbortSignal,
+): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
+  try {
+    const answer = await liveShopping.get(id, version, signal)
+    if (listsOffline()) markReachable(true)
+    return answer === SHOPPING_UNCHANGED ? answer : await kept(Promise.resolve(answer), { opened: true })
+  } catch (e) {
+    // An aborted request says nothing about the connection.
+    if (e instanceof NetworkError && !signal?.aborted && listsOffline()) markReachable(false)
+    const userId = currentUserId()
+    if (isListGone(e) && userId !== null) await dropKeptList(userId, id).catch(ignore)
+    throw e
+  }
+}
+
 function getShoppingList(id: ShoppingListId): Promise<ShoppingList>
 function getShoppingList(
   id: ShoppingListId,
@@ -669,38 +764,117 @@ function getShoppingList(
   version?: number,
   signal?: AbortSignal,
 ): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
-  return USE_MOCKS
-    ? socket.request<ShoppingList | typeof SHOPPING_UNCHANGED>('shopping.get', { id, version })
-    : shoppingRest.get(id, version, signal)
+  return version === undefined ? openShoppingList(id) : pollShoppingList(id, version, signal)
+}
+
+// Answers to uploaded ticks, for the page that shows the list.
+const listListeners = new Set<(list: ShoppingList) => void>()
+const announceList = (list: ShoppingList) => listListeners.forEach((fn) => fn(list))
+
+const TICK_TIMEOUT_MS = 20_000
+
+// Without the limit a request on a dead connection would hold up every later tick.
+async function uploadTick(listId: ShoppingListId, itemId: ShoppingItemId, checked: boolean): Promise<void> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TICK_TIMEOUT_MS)
+  try {
+    // Shown and stored before the tick leaves the queue, so it never flickers back.
+    announceList(await kept(liveShopping.updateItem(listId, itemId, { checked }, controller.signal)))
+  } catch (e) {
+    // The item (or the list) is gone, or the tick was refused: the copy is behind.
+    if (e instanceof ApiError && e.status < 500) inBackground(refreshList(listId).catch(ignore))
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function refreshList(id: ShoppingListId): Promise<void> {
+  try {
+    announceList(await kept(liveShopping.get(id) as Promise<ShoppingList>))
+  } catch (e) {
+    const userId = currentUserId()
+    if (isListGone(e) && userId !== null) await dropKeptList(userId, id)
+  }
+}
+
+// On any connection, whatever „Hochladen“ says (#827). Resolves whether no tick waits any more.
+async function uploadTicks(): Promise<boolean> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return true
+  await ensureQueueLoaded(userId)
+  if (queuedTicks().size > 0 && navigator.onLine !== false) await flushQueue(userId, uploadDeps, 'ticks')
+  return queuedTicks().size === 0
 }
 
 const shopping = {
-  lists: (): Promise<ShoppingListSummary[]> =>
-    USE_MOCKS ? socket.request<ShoppingListSummary[]>('shopping.lists') : shoppingRest.lists(),
+  lists: (): Promise<ShoppingListSummary[]> => {
+    const live = () => (USE_MOCKS ? socket.request<ShoppingListSummary[]>('shopping.lists') : shoppingRest.lists())
+    const userId = currentUserId()
+    if (userId === null || !listsOffline()) return live()
+    return withOfflineFallback(
+      async () => {
+        const lists = await live()
+        if (await canKeepLists().catch(() => false)) await keepListOverview(userId, lists).catch(ignore)
+        return lists
+      },
+      () => readListOverview(userId),
+    )
+  },
   create: async (input: ShoppingListInput): Promise<ShoppingList> => {
     requireOnline()
     return USE_MOCKS ? socket.request<ShoppingList>('shopping.create', { input }) : shoppingRest.create(input)
   },
   rename: async (id: ShoppingListId, name: string): Promise<ShoppingList> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<ShoppingList>('shopping.rename', { id, name }) : shoppingRest.rename(id, name)
+    return kept(
+      USE_MOCKS ? socket.request<ShoppingList>('shopping.rename', { id, name }) : shoppingRest.rename(id, name),
+    )
   },
   remove: async (id: ShoppingListId): Promise<void> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<void>('shopping.remove', { id }) : shoppingRest.remove(id)
+    await (USE_MOCKS ? socket.request<void>('shopping.remove', { id }) : shoppingRest.remove(id))
+    const userId = currentUserId()
+    if (userId !== null) await dropKeptList(userId, id).catch(ignore)
   },
+  // Opening a list (from the device without network, #827) or, with the known version, polling it.
   get: getShoppingList,
+  // Always the server's state: „Übernehmen“ (#826) compares versions, which a copy would falsify.
+  getLive: (id: ShoppingListId): Promise<ShoppingList> => liveShopping.get(id) as Promise<ShoppingList>,
   addItems: async (id: ShoppingListId, items: ShoppingItemInput[]): Promise<ShoppingList> => {
     requireOnline()
-    return USE_MOCKS
-      ? socket.request<ShoppingList>('shopping.addItems', { id, items })
-      : shoppingRest.addItems(id, items)
+    return kept(
+      USE_MOCKS ? socket.request<ShoppingList>('shopping.addItems', { id, items }) : shoppingRest.addItems(id, items),
+    )
   },
   updateItem: async (id: ShoppingListId, itemId: ShoppingItemId, patch: ShoppingItemPatch): Promise<ShoppingList> => {
     requireOnline()
-    return USE_MOCKS
-      ? socket.request<ShoppingList>('shopping.updateItem', { id, itemId, patch })
-      : shoppingRest.updateItem(id, itemId, patch)
+    return kept(liveShopping.updateItem(id, itemId, patch))
+  },
+  // With lists kept offline every tick goes through the stored queue, online too: a tick on its way when the phone
+  // loses the network or the app is killed is then not lost. Undefined: queued, the answer comes by `onListAnswer`.
+  setChecked: async (
+    id: ShoppingListId,
+    { id: itemId, name }: Pick<ShoppingItem, 'id' | 'name'>,
+    checked: boolean,
+  ): Promise<ShoppingList | undefined> => {
+    const userId = currentUserId()
+    const direct = () => shopping.updateItem(id, itemId, { checked })
+    if (userId === null || !listsOffline()) return direct()
+    try {
+      await enqueue(userId, { kind: 'shoppingCheck', listId: id, itemId, checked, name })
+    } catch {
+      // No usable store (private mode).
+      return direct()
+    }
+    inBackground(uploadTicks().catch(ignore))
+    return undefined
+  },
+  onListAnswer: (handler: (list: ShoppingList) => void): (() => void) => {
+    listListeners.add(handler)
+    return () => {
+      listListeners.delete(handler)
+    }
   },
   removeItem: async (id: ShoppingListId, itemId: ShoppingItemId): Promise<void> => {
     requireOnline()
@@ -708,7 +882,9 @@ const shopping = {
   },
   clearChecked: async (id: ShoppingListId): Promise<ShoppingList> => {
     requireOnline()
-    return USE_MOCKS ? socket.request<ShoppingList>('shopping.clearChecked', { id }) : shoppingRest.clearChecked(id)
+    return kept(
+      USE_MOCKS ? socket.request<ShoppingList>('shopping.clearChecked', { id }) : shoppingRest.clearChecked(id),
+    )
   },
 }
 

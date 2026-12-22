@@ -1,8 +1,8 @@
 // The device-local offline store (Phase 8): one IndexedDB database for native app and PWA alike, no plugin.
-// Version 2 adds `queue`, the offline changes waiting for upload (O3).
+// Version 2 adds `queue`, the offline changes waiting for upload (O3); version 3 `shopping`, the opened lists (#827).
 // No cached connection: every call opens and closes its own, so `clear` and tests never wait on a stale handle.
 export const OFFLINE_DB = 'foodly-offline'
-export const OFFLINE_STORES = ['recipes', 'images', 'meta', 'queue'] as const
+export const OFFLINE_STORES = ['recipes', 'images', 'meta', 'queue', 'shopping'] as const
 export type OfflineStoreName = (typeof OFFLINE_STORES)[number]
 
 export function isOfflineStoreAvailable(): boolean {
@@ -24,7 +24,7 @@ function done(tx: IDBTransaction): Promise<void> {
   })
 }
 
-// Another tab still holding version 1 blocks the upgrade; without this the open would wait until that tab closes.
+// Another tab still holding an older version blocks the upgrade; without this the open would wait until that tab closes.
 export class OfflineDbBlockedError extends Error {
   constructor() {
     super('In einem anderen Tab ist Foodly noch offen')
@@ -34,7 +34,7 @@ export class OfflineDbBlockedError extends Error {
 
 function openOfflineDb(): Promise<IDBDatabase> {
   if (!isOfflineStoreAvailable()) return Promise.reject(new Error('Offline-Speicher nicht verfügbar'))
-  const req = indexedDB.open(OFFLINE_DB, 2)
+  const req = indexedDB.open(OFFLINE_DB, 3)
   req.onupgradeneeded = () => {
     for (const name of OFFLINE_STORES)
       if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name)
@@ -177,22 +177,23 @@ async function backfillImageSizes(db: IDBDatabase, hashes: string[]): Promise<nu
   }
 }
 
-// The store's bytes in two parts: the images (each hash once, however many recipes name it, plus its size entry in
+// The store's bytes in three parts: the kept shopping lists, the images (each hash once, however many recipes name it, plus its size entry in
 // `meta`) and everything else, which the profile calls „Rezepte“: the recipe entries by their JSON (their `bytes`
-// already include the images, so they are never summed), the catalogs and the waiting changes. The two add up to the
-// former single total exactly: it already counted every image once, from its own size.
-export type OfflineUsage = { recipes: number; images: number }
+// already include the images, so they are never summed), the catalogs and the waiting changes. The parts add up
+// to everything stored: every image counts once, from its own size.
+export type OfflineUsage = { recipes: number; images: number; shopping: number }
 
 export function offlineUsage(): Promise<OfflineUsage> {
   return withDb(async (db) => {
     const tx = db.transaction([...OFFLINE_STORES])
     const sum = (values: unknown[]) => values.reduce<number>((n, v) => n + sizeOf(v), 0)
-    const [recipes, metaKeys, metaValues, queue, imageKeys] = await Promise.all([
+    const [recipes, metaKeys, metaValues, queue, imageKeys, shopping] = await Promise.all([
       request(tx.objectStore('recipes').getAll()),
       request(tx.objectStore('meta').getAllKeys()),
       request(tx.objectStore('meta').getAll()),
       request(tx.objectStore('queue').getAll()),
       request(tx.objectStore('images').getAllKeys()),
+      request(tx.objectStore('shopping').getAll()),
     ])
     const imageSizes = new Map<string, number>()
     let meta = 0
@@ -212,13 +213,13 @@ export function offlineUsage(): Promise<OfflineUsage> {
       else images += size
     }
     images += sizeEntries + (await backfillImageSizes(db, missing))
-    return { recipes: sum(recipes) + meta + sum(queue), images }
+    return { recipes: sum(recipes) + meta + sum(queue), images, shopping: sum(shopping) }
   })
 }
 
 export async function offlineUsageBytes(): Promise<number> {
-  const { recipes, images } = await offlineUsage()
-  return recipes + images
+  const { recipes, images, shopping } = await offlineUsage()
+  return recipes + images + shopping
 }
 
 // „Nur Bilder löschen“: the images and their size entries, in one transaction; recipes, catalogs and the queue stay.
@@ -227,6 +228,15 @@ export function clearOfflineImages(): Promise<void> {
     const tx = db.transaction(['images', 'meta'], 'readwrite')
     tx.objectStore('images').clear()
     tx.objectStore('meta').delete(IDBKeyRange.bound(IMAGE_SIZE_PREFIX, IMAGE_SIZE_PREFIX + '\uffff'))
+    return done(tx)
+  })
+}
+
+export function clearOfflineShopping(overviewKey: string): Promise<void> {
+  return withDb((db) => {
+    const tx = db.transaction(['shopping', 'meta'], 'readwrite')
+    tx.objectStore('shopping').clear()
+    tx.objectStore('meta').delete(overviewKey)
     return done(tx)
   })
 }

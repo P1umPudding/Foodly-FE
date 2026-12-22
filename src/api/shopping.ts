@@ -42,8 +42,12 @@ export const shoppingRest = {
         SHOPPING_UNCHANGED),
   addItems: (id: ShoppingListId, items: ShoppingItemInput[]): Promise<ShoppingList> =>
     rest.post<ShoppingList>(`/shopping-lists/${id}/items`, { items }),
-  updateItem: (id: ShoppingListId, itemId: ShoppingItemId, patch: ShoppingItemPatch): Promise<ShoppingList> =>
-    rest.patch<ShoppingList>(`/shopping-lists/${id}/items/${itemId}`, patch),
+  updateItem: (
+    id: ShoppingListId,
+    itemId: ShoppingItemId,
+    patch: ShoppingItemPatch,
+    signal?: AbortSignal,
+  ): Promise<ShoppingList> => rest.patch<ShoppingList>(`/shopping-lists/${id}/items/${itemId}`, patch, signal),
   removeItem: (id: ShoppingListId, itemId: ShoppingItemId): Promise<void> =>
     rest.del(`/shopping-lists/${id}/items/${itemId}`),
   clearChecked: (id: ShoppingListId): Promise<ShoppingList> =>

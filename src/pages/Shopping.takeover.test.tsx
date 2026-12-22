@@ -111,6 +111,7 @@ beforeEach(() => {
   })
   vi.spyOn(foodly.shopping, 'lists').mockImplementation(async () => [toSummary(server)])
   vi.spyOn(foodly.shopping, 'get').mockImplementation(async () => server)
+  vi.spyOn(foodly.shopping, 'getLive').mockImplementation(async () => server)
   vi.spyOn(foodly.shopping, 'addItems').mockImplementation(async () => {
     server = { ...server, version: server.version + 1 }
     return server

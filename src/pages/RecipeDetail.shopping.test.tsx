@@ -73,7 +73,7 @@ async function renderDetail(lists: ShoppingList[], { width = 1280, url = '/recip
   vi.spyOn(foodly, 'getRecipe').mockResolvedValue(suppe)
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   vi.spyOn(foodly.shopping, 'lists').mockResolvedValue(lists.map(toSummary))
-  vi.spyOn(foodly.shopping, 'get').mockImplementation(async (id) => list(id, 'x'))
+  vi.spyOn(foodly.shopping, 'getLive').mockImplementation(async (id) => list(id, 'x'))
   vi.spyOn(foodly.shopping, 'addItems').mockImplementation(async (id) => ({ ...list(id, 'x'), version: 2 }))
   render(
     <TooltipProvider>
@@ -130,7 +130,7 @@ describe('RecipeDetail · Auf Einkaufsliste', () => {
 
   it('goes on with another list when the chosen one is gone', async () => {
     await renderDetail([list(7, 'Baumarkt'), list(8, 'Woche')])
-    vi.mocked(foodly.shopping.get).mockRejectedValueOnce(new ApiError('weg', 404, 'NOT_FOUND'))
+    vi.mocked(foodly.shopping.getLive).mockRejectedValueOnce(new ApiError('weg', 404, 'NOT_FOUND'))
     fireEvent.click(screen.getByRole('button', { name: 'Auf Einkaufsliste' }))
     const d = await dialog()
     await waitFor(() => expect(d.getByRole('combobox', { name: 'Liste' }).textContent).toBe('Baumarkt'))

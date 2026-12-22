@@ -1,12 +1,15 @@
 import { CloudUpload, WifiOff } from 'lucide-react'
-import { pendingLabel, useOffline, useOfflineQueue } from '../../hooks/useOffline'
+import { pendingLabel, useOffline, useOfflineQueue, useQueuedTicks } from '../../hooks/useOffline'
 
 // The live region stays mounted (empty when online), so screen readers announce the text when it appears. Not
 // role="status": pages already use that for their loading states. Changes still waiting show online too, e.g. while
 // „Hochladen“ allows Wi-Fi only.
 export function OfflineBanner() {
   const offline = useOffline()
-  const { pending } = useOfflineQueue()
+  const queue = useOfflineQueue()
+  const ticks = useQueuedTicks().size
+  // Online every tick passes through the queue for a moment (#827); the banner must not flash for it.
+  const pending = offline || queue.failed ? queue.pending : queue.pending - ticks
   const parts = [offline && 'Offline – zeigt gespeicherte Rezepte', pending > 0 && pendingLabel(pending)].filter(
     Boolean,
   )

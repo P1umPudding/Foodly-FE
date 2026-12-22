@@ -1,5 +1,6 @@
 // The profile's „Offline“ section (Phase 8): the per-device settings, the space Foodly's offline store takes (recipes
-// and images apart, #640), „Jetzt synchronisieren“, „Cache leeren“ and „Nur Bilder löschen“. The storage limit
+// images and shopping lists apart, #640, #827), „Jetzt synchronisieren“, „Cache leeren“, „Nur Bilder löschen“ and
+// „Nur Einkaufslisten löschen“. The storage limit
 // applies on the next cache write or sync. With offline mode off only the switch shows, plus the usage row while the
 // store still holds data, so it can still be emptied.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -35,9 +36,9 @@ import {
   MAX_RECIPES_STEPS,
   OfflineDbBlockedError,
 } from '../../api/offline'
-import type { ImageMode, OfflineUsage, Transfer } from '../../api/offline'
+import type { OfflineUsage, SaveMode, Transfer } from '../../api/offline'
 import { foodly } from '../../api'
-import { pendingLabel, useOfflineQueue } from '../../hooks/useOffline'
+import { pendingLabel, useOfflineQueue, useQueuedTicks } from '../../hooks/useOffline'
 import { useOfflineSettings } from '../../hooks/useOfflineSettings'
 import { errorMessage } from '../../lib/errorMessage'
 import { ROW_DIVIDER } from '../rowDivider'
@@ -64,7 +65,7 @@ const TRANSFER_OPTIONS: { value: Transfer; label: string }[] = [
   { value: 'wifi', label: 'Nur WLAN' },
   { value: 'mobile', label: 'Auch mobil' },
 ]
-const IMAGE_OPTIONS: { value: ImageMode; label: string }[] = [
+const SAVE_OPTIONS: { value: SaveMode; label: string }[] = [
   { value: 'off', label: 'Aus' },
   { value: 'wifi', label: 'Nur WLAN' },
   { value: 'always', label: 'Immer' },
@@ -127,7 +128,7 @@ function UsageValue({ usage }: { usage: Usage }) {
   const parts = typeof usage === 'object' && usage !== null ? usage : null
   return (
     <span
-      className="flex flex-col items-end text-muted-foreground tabular-nums sm:flex-row sm:gap-1.5"
+      className="flex flex-col items-end text-muted-foreground tabular-nums sm:flex-row sm:flex-wrap sm:justify-end sm:gap-x-1.5"
       data-testid="offline-usage"
       aria-live="polite"
     >
@@ -138,6 +139,10 @@ function UsageValue({ usage }: { usage: Usage }) {
             ·
           </span>
           <span data-testid="offline-usage-images">{`Bilder ${formatBytes(parts.images)}`}</span>
+          <span aria-hidden className="hidden sm:inline">
+            ·
+          </span>
+          <span data-testid="offline-usage-shopping">{`Einkaufslisten ${formatBytes(parts.shopping)}`}</span>
         </>
       ) : (
         usageState(usage)
@@ -145,6 +150,9 @@ function UsageValue({ usage }: { usage: Usage }) {
     </span>
   )
 }
+
+const focusStorage = () =>
+  (document.getElementById('offline-clear-cache') ?? document.getElementById('offline-mode-switch'))?.focus()
 
 export function OfflineSettings() {
   const [settings, update] = useOfflineSettings()
@@ -159,12 +167,16 @@ export function OfflineSettings() {
     thumb?.setAttribute('aria-labelledby', 'offline-limit')
     thumb?.setAttribute('aria-valuetext', formatMb(limitDraft))
   }, [limitDraft, settings.enabled])
-  const [confirm, setConfirm] = useState<'all' | 'images' | null>(null)
+  const [confirm, setConfirm] = useState<'all' | 'images' | 'lists' | null>(null)
   const off = !settings.enabled
   const parts = typeof usage === 'object' && usage !== null ? usage : null
   // Off: only while there is something to empty. 'blocked' can't tell, and says why the store can't be read.
-  const showStorage = !off || usage === 'blocked' || (parts !== null && parts.recipes + parts.images > 0)
+  const showStorage =
+    !off || usage === 'blocked' || (parts !== null && parts.recipes + parts.images + parts.shopping > 0)
   const hasImages = parts !== null && parts.images > 0
+  const hasLists = parts !== null && parts.shopping > 0
+  // Without their lists the waiting ticks would be out of sight (#827).
+  const ticks = useQueuedTicks().size
   // Switching off with changes still waiting would strand them: writes would go live, and the old queue would
   // replace those edits once offline mode came back on.
   const { pending } = useOfflineQueue()
@@ -202,7 +214,7 @@ export function OfflineSettings() {
         )}
         {off && (
           <p id="offline-mode-hint" className="px-3 pb-3 text-sm text-muted-foreground">
-            Rezepte auf diesem Gerät speichern, damit du sie ohne Netz öffnen und bearbeiten kannst.
+            Rezepte und Einkaufslisten auf diesem Gerät speichern, damit du sie ohne Netz nutzen kannst.
           </p>
         )}
         {!off && (
@@ -237,14 +249,32 @@ export function OfflineSettings() {
               <span id="offline-images" className={LABEL}>
                 Bilder speichern
               </span>
-              <Segment<ImageMode>
+              <Segment<SaveMode>
                 value={settings.images}
                 onChange={(images) => update({ images })}
-                options={IMAGE_OPTIONS}
+                options={SAVE_OPTIONS}
                 withLabels
                 itemClassName={SEGMENT_ITEM}
                 aria-labelledby="offline-images"
               />
+            </div>
+            <div className={SEGMENT_ROW}>
+              <span id="offline-shopping" className={LABEL}>
+                Einkaufslisten speichern
+              </span>
+              <Segment<SaveMode>
+                value={settings.shoppingLists}
+                onChange={(shoppingLists) => update({ shoppingLists })}
+                options={SAVE_OPTIONS.map((o) => (o.value === 'off' ? { ...o, disabled: ticks > 0 } : o))}
+                withLabels
+                itemClassName={SEGMENT_ITEM}
+                aria-labelledby="offline-shopping"
+              />
+              {ticks > 0 && (
+                <p id="offline-lists-locked" className="basis-full text-sm text-muted-foreground">
+                  {`„Aus“ und Löschen erst nach dem Hochladen möglich (${ticks === 1 ? '1 Haken wartet' : `${ticks} Haken warten`}).`}
+                </p>
+              )}
             </div>
             <div className={SEGMENT_ROW}>
               <span id="offline-max-recipes" className={LABEL}>
@@ -309,6 +339,18 @@ export function OfflineSettings() {
                   Nur Bilder löschen
                 </Button>
               )}
+              {hasLists && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="touch:h-10"
+                  disabled={ticks > 0}
+                  aria-describedby={ticks > 0 && !off ? 'offline-lists-locked' : undefined}
+                  onClick={() => setConfirm('lists')}
+                >
+                  Nur Einkaufslisten löschen
+                </Button>
+              )}
               <Button
                 id="offline-clear-cache"
                 variant="outline"
@@ -328,7 +370,7 @@ export function OfflineSettings() {
         open={confirm === 'all'}
         onOpenChange={(open) => setConfirm(open ? 'all' : null)}
         title="Cache leeren?"
-        description="Alle offline gespeicherten Rezepte und Bilder werden von diesem Gerät gelöscht. Die Einstellungen bleiben."
+        description="Alle offline gespeicherten Rezepte, Bilder und Einkaufslisten werden von diesem Gerät gelöscht. Die Einstellungen bleiben."
         warnPending
         confirmLabel="Leeren"
         failure="Leeren fehlgeschlagen"
@@ -347,9 +389,18 @@ export function OfflineSettings() {
         clear={foodly.offline.clearImages}
         onCleared={refreshUsage}
         // The button goes with the images; „Cache leeren“ beside it stays, unless offline mode is off and nothing is left.
-        focusAfterClear={() =>
-          (document.getElementById('offline-clear-cache') ?? document.getElementById('offline-mode-switch'))?.focus()
-        }
+        focusAfterClear={focusStorage}
+      />
+      <ClearDialog
+        open={confirm === 'lists'}
+        onOpenChange={(open) => setConfirm(open ? 'lists' : null)}
+        title="Gespeicherte Einkaufslisten löschen?"
+        description="Die Einkaufslisten werden nur von diesem Gerät gelöscht, auf dem Server bleiben sie unverändert. Beim nächsten Öffnen speichert Foodly eine Liste wieder, solange „Einkaufslisten speichern“ an ist."
+        confirmLabel="Einkaufslisten löschen"
+        failure="Löschen fehlgeschlagen"
+        clear={foodly.offline.clearLists}
+        onCleared={refreshUsage}
+        focusAfterClear={focusStorage}
       />
     </section>
   )
@@ -539,7 +590,8 @@ function SyncRow({ disabled, onSynced }: { disabled: boolean; onSynced: () => vo
       <p id="offline-sync-help" className="basis-full text-sm text-muted-foreground">
         Foodly gleicht automatisch ab: beim Start, wenn die Verbindung zurückkommt und in der App beim Wechsel ins WLAN.
         Zuerst werden deine Änderungen hochgeladen, dann die gespeicherten Rezepte aktualisiert. „Jetzt synchronisieren“
-        macht beides sofort. „Laden“ und „Hochladen“ legen fest, ob das auch über mobile Daten passiert.
+        macht beides sofort. „Laden“ und „Hochladen“ legen fest, ob das auch über mobile Daten passiert. Haken auf
+        Einkaufslisten werden immer sofort hochgeladen.
       </p>
     </div>
   )
