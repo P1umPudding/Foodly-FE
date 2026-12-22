@@ -1,0 +1,263 @@
+[
+  {
+    "id": 1,
+    "groupId": null,
+    "name": "Wocheneinkauf",
+    "version": 12,
+    "createdBy": 1,
+    "updatedAt": "2026-12-21T17:30:00+00:00",
+    "items": [
+      {
+        "id": 1,
+        "position": 0,
+        "name": "Zwiebel",
+        "ingredientId": 4,
+        "category": "gemuese",
+        "amount": 3,
+        "unit": null,
+        "note": null,
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 1,
+            "mealPlanEntryId": null
+          },
+          {
+            "recipeId": 6,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "position": 1,
+        "name": "Hackfleisch (Rind)",
+        "ingredientId": 2,
+        "category": "fleisch",
+        "amount": 500,
+        "unit": "g",
+        "note": null,
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 1,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "position": 2,
+        "name": "Hokkaido-Kürbis",
+        "ingredientId": 26,
+        "category": "gemuese",
+        "amount": 1,
+        "unit": null,
+        "note": null,
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 6,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "position": 3,
+        "name": "Parmesan",
+        "ingredientId": 8,
+        "category": "milchprodukte_eier",
+        "amount": null,
+        "unit": null,
+        "note": "zum Servieren",
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 1,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "position": 4,
+        "name": "Spaghetti",
+        "ingredientId": 1,
+        "category": "nudeln_reis",
+        "amount": 500,
+        "unit": "g",
+        "note": null,
+        "checked": true,
+        "checkedBy": 1,
+        "checkedAt": "2026-12-21T17:30:00+00:00",
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 1,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "position": 5,
+        "name": "Küchenrolle",
+        "ingredientId": null,
+        "category": "sonstiges",
+        "amount": 2,
+        "unit": "Packungen",
+        "note": null,
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": []
+      },
+      {
+        "id": 7,
+        "position": 6,
+        "name": "Milch",
+        "ingredientId": 14,
+        "category": "milchprodukte_eier",
+        "amount": 1.5,
+        "unit": "l",
+        "note": null,
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": []
+      },
+      {
+        "id": 8,
+        "position": 7,
+        "name": "Kokosmilch",
+        "ingredientId": 29,
+        "category": "milchprodukte_eier",
+        "amount": 200,
+        "unit": "ml",
+        "note": null,
+        "checked": true,
+        "checkedBy": 1,
+        "checkedAt": "2026-12-21T17:30:00+00:00",
+        "createdBy": 1,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 6,
+            "mealPlanEntryId": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "groupId": 1,
+    "name": "WG-Einkauf",
+    "version": 7,
+    "createdBy": 2,
+    "updatedAt": "2026-12-21T18:00:00+00:00",
+    "items": [
+      {
+        "id": 9,
+        "position": 0,
+        "name": "Butter",
+        "ingredientId": 12,
+        "category": "milchprodukte_eier",
+        "amount": 400,
+        "unit": "g",
+        "note": null,
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 2,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 2,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 10,
+        "position": 1,
+        "name": "Zartbitterschokolade",
+        "ingredientId": 16,
+        "category": "zucker_suesses",
+        "amount": 200,
+        "unit": "g",
+        "note": null,
+        "checked": true,
+        "checkedBy": 3,
+        "checkedAt": "2026-12-21T17:30:00+00:00",
+        "createdBy": 2,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 2,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 11,
+        "position": 2,
+        "name": "Ei",
+        "ingredientId": 13,
+        "category": "milchprodukte_eier",
+        "amount": 4,
+        "unit": null,
+        "note": null,
+        "checked": true,
+        "checkedBy": 2,
+        "checkedAt": "2026-12-21T17:30:00+00:00",
+        "createdBy": 2,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": [
+          {
+            "recipeId": 2,
+            "mealPlanEntryId": null
+          }
+        ]
+      },
+      {
+        "id": 12,
+        "position": 3,
+        "name": "Spülmittel",
+        "ingredientId": null,
+        "category": "sonstiges",
+        "amount": null,
+        "unit": null,
+        "note": "das ohne Duft",
+        "checked": false,
+        "checkedBy": null,
+        "checkedAt": null,
+        "createdBy": 3,
+        "createdAt": "2026-12-21T09:00:00+00:00",
+        "sources": []
+      }
+    ]
+  }
+]

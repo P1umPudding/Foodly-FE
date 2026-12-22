@@ -54,6 +54,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T
 }
 
+// Conditional GET: null when the server still has the version named by `etag` (304), which `request` would report as
+// an error.
+async function requestIfChanged<T>(path: string, etag: string): Promise<T | null> {
+  const res = await send(path, { headers: { 'If-None-Match': etag } })
+  if (res.status === 304) return null
+  if (!res.ok) throw await apiError(res)
+  return (await res.json()) as T
+}
+
 // The backend reads POST /images and PUT /users/me/profile-picture as a raw binary body, not JSON — request()
 // always sets Content-Type: application/json when a body is present, so this
 // can't reuse it.
@@ -72,6 +81,7 @@ async function requestBlob(path: string): Promise<Blob> {
 
 export const rest = {
   get: <T>(path: string) => request<T>('GET', path),
+  getIfChanged: <T>(path: string, etag: string) => requestIfChanged<T>(path, etag),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: (path: string) => request<void>('DELETE', path),

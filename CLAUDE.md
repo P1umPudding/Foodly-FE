@@ -102,6 +102,9 @@ There's no server code and no secrets in the repo.
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
+  - `shopping.ts` — the shopping lists (`foodly.shopping.*`, #822, Backend #659 `/shopping-lists`): the REST calls
+    (`shoppingRest`), the limits and the mock's item rules (checks, merging); the mock's lists live in
+    `src/mocks/shopping.ts`. `get(id, version)` sends the version as `If-None-Match` and answers `SHOPPING_UNCHANGED` on 304.
   - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602; the ingredient analysis
     `ingredientTexts`/`ingredientUsage`, #705, Backend #703) and `isAdminOnly` (403 `ADMIN_ONLY`); `me.isAdmin` comes
     from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`. The tab „Zutaten“
