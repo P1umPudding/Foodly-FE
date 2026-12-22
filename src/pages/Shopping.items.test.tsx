@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { toast, TooltipProvider } from '@postxl/ui-components'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { ApiError, foodly } from '../api'
 import type { ShoppingItem, ShoppingList } from '../api/protocol'
 import { toSummary } from '../shopping/lists'
@@ -195,6 +195,28 @@ describe('ticking', () => {
     expect(box('Butter').checked).toBe(false)
   })
 
+  it('ignores an older answer that arrives late', async () => {
+    const answers: (() => void)[] = []
+    vi.mocked(foodly.shopping.updateItem).mockImplementation((_, id) => {
+      const answer = change((items) => items.map((i) => (i.id === id ? { ...i, checked: true } : i)))
+      return new Promise((resolve) => answers.push(() => resolve(answer)))
+    })
+    await renderPage()
+    fireEvent.click(box('Butter'))
+    fireEvent.click(box('Seife'))
+    await act(async () => answers[1]())
+    await act(async () => answers[0]())
+    expect(names('Erledigt')).toEqual(['Butter', 'Seife', 'Milch'])
+  })
+
+  it('shows the gone state when the 404 on an item means the whole list', async () => {
+    await renderPage()
+    vi.mocked(foodly.shopping.updateItem).mockRejectedValue(new ApiError('Not found', 404))
+    vi.mocked(foodly.shopping.get).mockRejectedValue(new ApiError('Not found', 404))
+    fireEvent.click(box('Butter'))
+    await screen.findByText('Diese Liste gibt es nicht mehr')
+  })
+
   it('drops an item that is gone (404), loads the list again and says so', async () => {
     const toastError = vi.spyOn(toast, 'error')
     await renderPage()
@@ -276,6 +298,23 @@ describe('adding', () => {
     expect(dialog.getByRole<HTMLInputElement>('combobox', { name: 'Name' }).value).toBe('Seife')
   })
 
+  it('keeps what is typed for the next item while the last one is saved', async () => {
+    let answer: () => void = () => {}
+    vi.mocked(foodly.shopping.addItems).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(change((i) => i)))),
+    )
+    await renderPage()
+    const dialog = await openAdd()
+    const name = dialog.getByRole<HTMLInputElement>('combobox', { name: 'Name' })
+    type(name, 'Seife')
+    type(dialog.getByRole('textbox', { name: 'Menge' }), '2')
+    fireEvent.click(dialog.getByRole('button', { name: 'Hinzufügen' }))
+    type(name, 'Brot')
+    await act(async () => answer())
+    expect(name.value).toBe('Brot')
+    expect(dialog.getByRole<HTMLInputElement>('textbox', { name: 'Menge' }).value).toBe('')
+  })
+
   it('offers adding on an empty list, and on touch without the keyboard', async () => {
     setViewport(390)
     setCoarsePointer(true)
@@ -338,16 +377,76 @@ describe('editing', () => {
   })
 })
 
-it('clears the ticked items after asking', async () => {
-  const clear = vi
-    .spyOn(foodly.shopping, 'clearChecked')
-    .mockImplementation(async () => change((items) => items.filter((i) => !i.checked)))
-  await renderPage()
-  fireEvent.click(screen.getByRole('button', { name: 'Erledigte entfernen' }))
-  const dialog = within(await screen.findByRole('alertdialog', { name: 'Erledigte entfernen?' }))
-  dialog.getByText('Der abgehakte Artikel wird von der Liste gelöscht, für alle in der Gruppe.')
-  expect(clear).not.toHaveBeenCalled()
-  fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
-  await waitFor(() => expect(screen.queryByRole('list', { name: 'Erledigt' })).toBeNull())
-  expect(clear).toHaveBeenCalledWith(4)
+describe('clearing', () => {
+  const openClear = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Erledigte entfernen' }))
+    return within(await screen.findByRole('alertdialog', { name: 'Erledigte entfernen?' }))
+  }
+  let clear: MockInstance<typeof foodly.shopping.clearChecked>
+  beforeEach(() => {
+    clear = vi
+      .spyOn(foodly.shopping, 'clearChecked')
+      .mockImplementation(async () => change((items) => items.filter((i) => !i.checked)))
+  })
+
+  it('removes the ticked items after asking', async () => {
+    await renderPage()
+    const dialog = await openClear()
+    dialog.getByText('Der abgehakte Artikel wird von der Liste gelöscht, für alle in der Gruppe.')
+    expect(clear).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Erledigt' })).toBeNull())
+    expect(clear).toHaveBeenCalledWith(4)
+  })
+
+  it('waits for running ticks, so an item just unticked stays', async () => {
+    const answers: (() => void)[] = []
+    vi.mocked(foodly.shopping.updateItem).mockImplementation(
+      (_, id, patch) =>
+        new Promise((resolve) =>
+          answers.push(() =>
+            resolve(change((items) => items.map((i) => (i.id === id ? ({ ...i, ...patch } as ShoppingItem) : i)))),
+          ),
+        ),
+    )
+    await renderPage()
+    fireEvent.click(box('Butter'))
+    fireEvent.click(box('Butter'))
+    const dialog = await openClear()
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await act(async () => answers[0]())
+    expect(clear).not.toHaveBeenCalled()
+    await act(async () => answers[1]())
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Erledigt' })).toBeNull())
+    expect(server.items.map((i) => i.name)).toEqual(['Butter', 'Seife'])
+  })
+
+  it('removes nothing when a tick could not be saved', async () => {
+    let fail: () => void = () => {}
+    vi.mocked(foodly.shopping.updateItem).mockReturnValue(
+      new Promise((_, reject) => (fail = () => reject(new Error('kaputt')))),
+    )
+    await renderPage()
+    fireEvent.click(box('Butter'))
+    const dialog = await openClear()
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await act(async () => fail())
+    await dialog.findByText('Ein Haken wurde nicht gespeichert, deshalb wurde nichts entfernt.')
+    expect(clear).not.toHaveBeenCalled()
+  })
+
+  it('returns focus to its button after cancelling, and to the page when the list is gone', async () => {
+    await renderPage()
+    let dialog = await openClear()
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Erledigte entfernen' })),
+    )
+    clear.mockRejectedValue(new ApiError('Not found', 404))
+    dialog = await openClear()
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    const gone = await screen.findByText('Diese Liste gibt es nicht mehr')
+    await waitFor(() => expect(document.activeElement?.contains(gone)).toBe(true))
+    expect(document.activeElement).not.toBe(document.body)
+  })
 })

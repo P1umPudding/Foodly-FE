@@ -25,7 +25,7 @@ export function UnitInput({
   value: string
   onChange: (unit: string) => void
   className?: string
-  field?: { id?: string; className?: string }
+  field?: { id?: string; className?: string; describedBy?: string; invalid?: boolean }
   keepListInView?: boolean
 }) {
   const unit = value.trim().toLowerCase()
@@ -36,6 +36,8 @@ export function UnitInput({
       className={className}
       id={field?.id}
       inputClassName={field?.className}
+      describedBy={field?.describedBy}
+      invalid={field?.invalid}
       icon={<ChevronDown className="size-4" />}
       openOnClick
       keepListInView={keepListInView}
