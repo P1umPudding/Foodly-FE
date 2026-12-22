@@ -11,7 +11,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null, isAdmin: catalog.isAdmin }),
 }))
 
-type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'mealPlan' | 'admin'>
+type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'mealPlan' | 'shopping' | 'admin'>
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
@@ -50,6 +50,7 @@ describe('Profile', () => {
         k !== 'auth' &&
         k !== 'offline' &&
         k !== 'mealPlan' &&
+        k !== 'shopping' &&
         k !== 'admin' &&
         k !== 'countMyRecipes' &&
         k !== 'listGroups' &&
@@ -64,6 +65,7 @@ describe('Profile', () => {
       vi.spyOn(foodly.auth, 'signUp'),
       vi.spyOn(foodly.auth, 'signOut'),
       ...(['list', 'create', 'update', 'remove', 'copy'] as const).map((k) => vi.spyOn(foodly.mealPlan, k)),
+      ...(Object.keys(foodly.shopping) as (keyof typeof foodly.shopping)[]).map((k) => vi.spyOn(foodly.shopping, k)),
       ...(Object.keys(foodly.admin) as (keyof typeof foodly.admin)[]).map((k) => vi.spyOn(foodly.admin, k)),
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected')),
     ]
