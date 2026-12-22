@@ -18,22 +18,32 @@ import {
 const defaults = { sortKey: 'name', sortDir: 'asc', detail: 'detailed', grouped: true } as const
 
 describe('NAV_DESTINATIONS', () => {
-  it('lists Start, Rezepte, Planer, then Gruppen (#672)', () => {
+  it('lists Start, Rezepte, Planer, Einkauf, then Gruppen (#672, #823)', () => {
     expect(NAV_DESTINATIONS.map((d) => [d.label, d.path])).toEqual([
       ['Start', '/'],
       ['Rezepte', '/recipes'],
       ['Planer', '/planner'],
+      ['Einkauf', '/shopping'],
       ['Gruppen', '/groups'],
     ])
   })
 
   it('leaves Gruppen out of the tab bar (#672)', () => {
-    expect(TAB_BAR_DESTINATIONS.map((d) => d.label)).toEqual(['Start', 'Rezepte', 'Planer'])
+    expect(TAB_BAR_DESTINATIONS.map((d) => d.label)).toEqual(['Start', 'Rezepte', 'Planer', 'Einkauf'])
   })
 
   it('makes Planer current on /planner (#672)', () => {
     expect(inSection('/planner', '/planner')).toBe(true)
     expect(inSection('/plannerx', '/planner')).toBe(false)
+  })
+
+  it('makes Einkauf current on /shopping and on a list (#823)', () => {
+    expect(['/shopping', '/shopping/3', '/shoppingx', '/planner'].map((p) => inSection(p, '/shopping'))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
   })
 })
 
@@ -173,6 +183,8 @@ describe('routeTitle', () => {
     expect(routeTitle('/recipes')).toBe('Rezepte')
     expect(routeTitle('/groups')).toBe('Gruppen')
     expect(routeTitle('/groups/3')).toBe('')
+    expect(routeTitle('/shopping')).toBe('Einkauf')
+    expect(routeTitle('/shopping/3')).toBe('Einkauf')
     expect(routeTitle('/recipes/new')).toBe('Neues Rezept')
     expect(routeTitle('/recipes/7')).toBe('')
     expect(routeTitle('/recipes/7/edit')).toBe('Rezept bearbeiten')

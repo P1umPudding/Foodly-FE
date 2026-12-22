@@ -171,7 +171,7 @@ werden hier nicht wiederholt.
   „Nichts zu zeigen“ nur zeigt, solange keiner gemeldet ist oder alle leer sind. Kategorien nur
   als Filter `/recipes?cat=<id>` (keine eigene Route).
   `src/components/shell/`: `AppShell` mit `NAV_DESTINATIONS` (`nav.ts`, einzige Quelle,
-  „Start“, „Rezepte“, „Planer“, „Gruppen“; Gruppen mit `tabBar: false` nur in der Seitenleiste, #672); ab 761 px (`useIsDesktop`) Seitenleiste
+  „Start“, „Rezepte“, „Planer“, „Einkauf“, „Gruppen“; Gruppen mit `tabBar: false` nur in der Seitenleiste, #672); ab 761 px (`useIsDesktop`) Seitenleiste
   (einklappbar, Kategorien, Profil), darunter Tab-Leiste + „+“-FAB + Avatar. Das Fenster
   bleibt der Scroll-Container; feste Seitenleisten nutzen `--shell-left`/`--shell-bottom`.
   Kopfzeile (#228): Unterseiten (Rezept, Kategorie, Editor) zeigen Zurück-Pfeil und Brotkrume
