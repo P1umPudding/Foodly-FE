@@ -11,6 +11,7 @@ import { Shopping } from './Shopping'
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
   useIngredients: () => ({ byId: {} }),
+  useTags: () => ({ byId: {} }),
   useUser: () => undefined,
 }))
 const network = vi.hoisted(() => ({ offline: false }))

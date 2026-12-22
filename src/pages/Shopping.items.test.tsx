@@ -17,6 +17,7 @@ vi.mock('../catalog/CatalogProvider', () => {
   return {
     useCurrentUserId: () => 1,
     useIngredients: () => ({ byId, status: 'ready' }),
+    useTags: () => ({ byId: { Vegan: { id: 'Vegan', svg: null } } }),
     useUser: (id: number) => ({ id, name: id === 1 ? 'Kolja' : 'Daniel' }),
   }
 })
@@ -44,7 +45,7 @@ const butter = item(1, 'Butter', {
   unit: 'kg',
   note: 'ungesalzen',
   sources: [
-    { recipeId: 1, recipeName: 'Kuchen', mealPlanEntryId: null },
+    { recipeId: 1, recipeName: '{Vegan} Kuchen', mealPlanEntryId: null },
     { recipeId: 2, recipeName: null, mealPlanEntryId: null },
     { recipeId: 3, recipeName: 'Sauce', mealPlanEntryId: 9 },
   ],
@@ -103,7 +104,8 @@ it('shows areas, sources, note, amount and who ticked', async () => {
   expect(names('Sonstiges')).toEqual(['Seife'])
   expect(names('Erledigt')).toEqual(['Milch'])
   screen.getByText('Erstellt aus 3 Rezepten')
-  screen.getByText('für Kuchen, Sauce')
+  // A tag token in a recipe's name reads as the tag.
+  screen.getByText('für Vegan Kuchen, Sauce')
   screen.getByText('ungesalzen')
   screen.getByText('1,5 kg', { selector: '[aria-hidden]' })
   screen.getByText('abgehakt von Daniel')
