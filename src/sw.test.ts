@@ -176,7 +176,7 @@ describe('public/sw.js', () => {
       'fails the install and stores nothing for %s',
       async (path) => {
         const fetch = vi.fn((input: string | { url: string }) =>
-          Promise.resolve(urlOf(input).endsWith(path) ? spaFallback() : file(urlOf(input), 'ok')),
+          Promise.resolve(urlOf(input).includes(path) ? spaFallback() : file(urlOf(input), 'ok')),
         )
         const worker = startWorker({ precache: ['./', path], fetch })
         await expect(worker.lifecycle('install')).rejects.toThrow(`${path}: got text/html`)
@@ -206,6 +206,18 @@ describe('public/sw.js', () => {
       )
       const worker = startWorker({ fetch })
       await expect(worker.request('assets/index-abc.css')!.then((r) => r.text())).resolves.toBe('fresh')
+    })
+
+    it('gets past a CDN that keeps the HTML, on install and on request', async () => {
+      const fetch = vi.fn((input: string | { url: string }) =>
+        Promise.resolve(urlOf(input).includes('.css?sw=') ? file('a.css', 'real css') : spaFallback()),
+      )
+      const worker = startWorker({ precache: ['./', 'assets/index-abc.css'], fetch })
+      await expect(worker.request('assets/index-abc.css')!.then((r) => r.text())).resolves.toBe('real css')
+      await worker.lifecycle('install')
+      const stored = worker.caches.store.get('foodly-b2')!
+      expect([...stored.keys()].sort()).toEqual([BASE, css])
+      await expect(stored.get(css)!.text()).resolves.toBe('real css')
     })
 
     it('stores nothing when the network has only HTML, too', async () => {

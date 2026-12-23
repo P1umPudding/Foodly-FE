@@ -124,11 +124,21 @@ async function dropMismatchedCopies() {
   }
 }
 
+// Past the browser's cache, and on a mismatch past the CDN's too: Cloudflare keeps a wrong `immutable` copy at the edge
+// and ignores the request's no-cache, but a query makes it another entry. A new one per try, so none can get stuck.
+async function fetchFresh(href) {
+  const response = await fetch(href, { cache: 'reload' })
+  if (!response.ok || hasExpectedType(href, response)) return response
+  const retry = await fetch(`${href}?sw=${Date.now()}`, { cache: 'reload' })
+  // Rebuilt without the URL it came from, which would become the base URL of a module or stylesheet.
+  return new Response(await retry.blob(), { status: retry.status, headers: retry.headers })
+}
+
 async function precache() {
   const cache = await caches.open(CACHE)
   await Promise.all(
     [...PRECACHED].map(async (href) => {
-      const response = await fetch(href, { cache: 'reload' })
+      const response = await fetchFresh(href)
       if (!response.ok) throw new Error(`precache ${href}: ${response.status}`)
       if (!hasExpectedType(href, response)) throw new Error(`precache ${href}: got ${mediaType(response)}`)
       // A redirected response can't answer a navigation; store a clean copy (hosts may redirect /index.html to /).
@@ -177,7 +187,7 @@ async function cacheFirst(request, href) {
     const response = await fetch(request)
     if (!response.ok || hasExpectedType(href, response)) return response
   }
-  const fresh = await fetch(href, { cache: 'reload' })
+  const fresh = await fetchFresh(href)
   if (fresh.ok && hasExpectedType(href, fresh)) {
     // A failed put (quota) costs the cache entry, never the answer.
     await Promise.all(mismatched.map((cache) => cache.put(href, fresh.clone()).catch(() => {})))

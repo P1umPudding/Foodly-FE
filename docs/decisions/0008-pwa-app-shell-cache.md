@@ -24,7 +24,8 @@ Reload ohne Netz zeigte die Fehlerseite des Browsers.
   aktuellen Sets und löscht ältere.
 - Nachtrag #860: CSS, JS und Schriften kommen nur mit passendem `Content-Type` in den Cache (alles andere außer der
   Shell zumindest nicht als HTML), sonst schlägt die Installation fehl und der nächste Versuch lädt neu. Falsche Kopien
-  aus älteren Versionen liefert der Worker nicht aus, sondern lädt am Browser-Cache vorbei neu. Eine neue Version
+  aus älteren Versionen liefert der Worker nicht aus, sondern lädt am Browser-Cache vorbei neu,
+  notfalls mit `?sw=<Zeit>` auch am Edge-Cache von Cloudflare vorbei (der beachtet `no-cache` der Anfrage nicht). Eine neue Version
   entfernt sie nach ihrer Installation auch aus dem Cache der noch laufenden, ohne `skipWaiting`: Schon der nächste
   Reload ist dann heil, kein Tab lädt ungefragt neu.
 - `index.html` und `sw.js` mit `Cache-Control: no-cache`, gehashte Assets `immutable`; CSP mit `worker-src 'self'`.

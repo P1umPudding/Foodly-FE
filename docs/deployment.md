@@ -69,7 +69,10 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
   `Cache-Control: no-store` statt mit `index.html`, `200` und `immutable` (#860,
   [Pages-Doku](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)).
   `deploy-fe.sh` bricht ab, wenn die Datei fehlt oder oben eine `404.html` liegt. Nach einem Deploy prüfen:
-  `curl -I https://foodly.kolja-kempe.com/assets/gibt-es-nicht.css` → `404`, `/recipes/12` → `200`.
+  `curl -I https://foodly.kolja-kempe.com/assets/gibt-es-nicht.css` → `404`, `/recipes/12` → `200`
+  (im Browser, `curl` bekommt dort eine Challenge). Nie eine noch nicht deployte `/assets/`-Adresse abrufen, solange
+  der alte Stand live ist: Der Edge-Cache behält das HTML. Einmal nach dem ersten Deploy mit #860 und immer, wenn ein
+  Asset als `text/html` kommt: im Cloudflare-Dashboard den Cache der Zone leeren (Caching → Purge Everything).
 - Security-Header (#498): Der Web-Build schreibt `dist/_headers` (Plugin in `vite.config.ts`, Inhalt aus
   `src/securityHeaders.ts`): CSP, `X-Frame-Options: DENY`, HSTS, Permissions-Policy, Referrer-Policy, `nosniff`. Der
   API-Origin für `img-src`/`connect-src` kommt aus `VITE_API_URL` (relativ: nur `'self'`), der `sha256`-Hash des
