@@ -1,7 +1,7 @@
 // Subpages (recipe, category, editor, settings such as /categories and /glossary) and where their header's back arrow and
 // breadcrumb lead. The breadcrumb's first part is the page the user came from (mockup: "Start / Spaghetti …"); this
 // file holds the pure rules, the tracking per history entry lives in useOrigin.
-import { PROFILE_PATH, PROFILE_SUBPAGES, isCategoryPage } from './nav'
+import { PROFILE_PATH, PROFILE_SUBPAGES, inShoppingSection, isCategoryPage } from './nav'
 
 export type Origin = { label: string; href: string }
 
@@ -51,6 +51,7 @@ export function staticOriginLabel(pathname: string): string | null {
   if (pathname === '/categories') return 'Kategorien'
   if (pathname === '/groups') return 'Gruppen'
   if (pathname === '/planner') return 'Planer'
+  if (inShoppingSection(pathname)) return 'Einkauf'
   if (pathname === '/profile') return 'Profil'
   return null
 }

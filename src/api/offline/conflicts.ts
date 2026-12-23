@@ -52,6 +52,7 @@ const ACTIONS: Record<QueuedOp['kind'], string> = {
   delete: 'Rezept löschen',
   rating: 'Bewertung ändern',
   categoryRecipes: 'Rezepte der Kategorie ändern',
+  shoppingCheck: 'Artikel abhaken',
 }
 
 export function describeOp(op: QueuedOp, ctx: DescribeContext): { name: string; action: string; text: string } {
@@ -64,6 +65,8 @@ export function describeOp(op: QueuedOp, ctx: DescribeContext): { name: string; 
       const name = ctx.categoryName ?? `Kategorie #${op.categoryId}`
       return { name, action, text: `${action}: ${name}` }
     }
+    case 'shoppingCheck':
+      return { name: op.name, action, text: `${op.name}: ${op.checked ? 'erledigt' : 'offen'}` }
     case 'rating': {
       const name = ctx.recipeName ?? fallbackName(op)
       const rating = op.rating === null ? 'Bewertung entfernen' : `Bewertung: ${formatRating(op.rating)} von 5`

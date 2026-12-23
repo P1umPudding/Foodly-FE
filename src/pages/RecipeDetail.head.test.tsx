@@ -8,7 +8,6 @@ import { NetworkError } from '../api/http'
 import { TimerProvider } from '../timers/TimerProvider'
 import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
-import { setViewport } from '../test/viewport'
 import { redTokens } from '../test/redTokens'
 
 // The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
@@ -395,19 +394,6 @@ describe('RecipeDetail actions', () => {
     expect(classesOf(pencil)).toContain('phone:size-10')
   })
 
-  it('an editor on desktop has no ⋯: leaving is the only extra action', async () => {
-    const width = window.innerWidth
-    setViewport(1280)
-    try {
-      renderDetail('/recipes/5', { 5: recipe({ owner: 2, editors: [1] }) })
-      await heading()
-
-      expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
-    } finally {
-      setViewport(width)
-    }
-  })
-
   // #228: one primary action per screen. Owner + steps = every action present.
   it('has exactly one primary button („Kochen“); „Bearbeiten“ is outline', async () => {
     renderDetail('/recipes/5', { 5: recipe({ owner: 1 }) })
@@ -421,7 +407,7 @@ describe('RecipeDetail actions', () => {
       .split(' ')
       .filter((c) => !c.startsWith('gap-') && !/^(h|px|py)-/.test(c) && !c.startsWith('has-'))
     expect(classesOf(edit)).toEqual(expect.arrayContaining(outline))
-    expect(screen.getByRole('button', { name: 'Rezept löschen' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Weitere Aktionen' })).toBeTruthy()
   })
 
   it('never says „Duplizieren“', async () => {

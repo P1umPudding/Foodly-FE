@@ -24,6 +24,7 @@ describe('offline settings', () => {
       download: 'mobile',
       upload: 'wifi',
       images: 'always',
+      shoppingLists: 'wifi',
       limitMb: 2500,
       maxRecipes: null,
     } as const

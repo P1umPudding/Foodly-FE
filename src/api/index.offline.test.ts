@@ -98,6 +98,18 @@ describe('offline reading (REST)', () => {
     expect(await offlineKeys('recipes')).not.toContain(`${ME}:7`)
   })
 
+  it('the export neither answers from the cache nor counts as opening (#646)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipeForExport(6)
+    expect(await offlineKeys('recipes')).not.toContain(`${ME}:6`)
+
+    await foodly.getRecipe(5)
+    fetchSpy.mockRejectedValue(new TypeError('failed'))
+    await expect(foodly.getRecipeForExport(5)).rejects.toMatchObject({ name: 'NetworkError' })
+    await expect(foodly.listRecipesForExport()).rejects.toMatchObject({ name: 'NetworkError' })
+  })
+
   it('an opened recipe opens again without network', async () => {
     enableOffline()
     const foodly = await load()

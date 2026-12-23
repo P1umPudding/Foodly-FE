@@ -1,5 +1,5 @@
 // The shell's navigation model: which destinations exist and how nav links address the recipe list.
-import { BookOpen, CalendarDays, House, Users, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, House, ShoppingCart, Users, type LucideIcon } from 'lucide-react'
 import { DEFAULT_STATE, type ListState, type RoleFilter } from '../../list/state'
 import { fromSearchParams, toSearchParams } from '../../list/url'
 
@@ -11,6 +11,7 @@ export const NAV_DESTINATIONS: NavDestination[] = [
   { label: 'Start', path: '/', icon: House },
   { label: 'Rezepte', path: '/recipes', icon: BookOpen },
   { label: 'Planer', path: '/planner', icon: CalendarDays },
+  { label: 'Einkauf', path: '/shopping', icon: ShoppingCart },
   { label: 'Gruppen', path: '/groups', icon: Users, tabBar: false },
 ]
 
@@ -71,10 +72,16 @@ export function inGroupsSection(pathname: string): boolean {
   return pathname === '/groups' || pathname.startsWith('/groups/')
 }
 
+// One shopping list's page belongs to „Einkauf“ (#823).
+export function inShoppingSection(pathname: string): boolean {
+  return pathname === '/shopping' || pathname.startsWith('/shopping/')
+}
+
 // Whether a destination is highlighted: its own page, or a page inside its section.
 export function inSection(pathname: string, path: string): boolean {
   if (path === '/recipes') return inRecipesSection(pathname)
   if (path === '/groups') return inGroupsSection(pathname)
+  if (path === '/shopping') return inShoppingSection(pathname)
   return pathname === path
 }
 
@@ -98,6 +105,7 @@ export function routeTitle(pathname: string): string {
   if (pathname === '/categories') return 'Kategorien'
   if (pathname === '/groups') return 'Gruppen'
   if (pathname === '/planner') return 'Planer'
+  if (inShoppingSection(pathname)) return 'Einkauf'
   if (pathname === '/profile') return 'Profil & Einstellungen'
   if (pathname === '/glossary') return 'Abkürzungen & Mengen'
   if (pathname === '/admin') return 'Verwaltung'

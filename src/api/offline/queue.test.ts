@@ -4,7 +4,7 @@ import { ApiError, NetworkError } from '../http'
 import type { CreateRecipe, Recipe } from '../protocol'
 import { cacheRecipe, readCachedRecipe, writeCatalog } from './cache'
 import { STALE_RECIPE_TEXT } from './conflicts'
-import { clearOfflineStore } from './db'
+import { clearOfflineStore, offlineGet, offlinePut } from './db'
 import {
   dismissConflict,
   enqueue,
@@ -16,6 +16,7 @@ import {
   onQueueEvent,
   onTempIdResolved,
   queueConflicts,
+  queuedTicks,
   queueState,
   recordConflict,
   rememberStamp,
@@ -86,6 +87,18 @@ describe('enqueueOp', () => {
   })
 })
 
+const tick = (itemId: number, checked: boolean) =>
+  ({ kind: 'shoppingCheck', listId: 4, itemId, checked, name: `Artikel ${itemId}` }) as const
+
+it('#827: ticks of one item collapse into the last state, unless the first is being sent', () => {
+  const ops = enqueueOp(enqueueOp([], tick(7, true)), tick(8, true))
+  expect(enqueueOp(ops, tick(7, false)).map((o) => o.kind === 'shoppingCheck' && [o.itemId, o.checked])).toEqual([
+    [8, true],
+    [7, false],
+  ])
+  expect(enqueueOp(ops, tick(7, false), ops[0].seq)).toHaveLength(3)
+})
+
 describe('flushQueue', () => {
   let deps: {
     [K in Exclude<keyof UploadDeps, 'isConflict' | 'isGone' | 'statusOf'>]-?: Mock<NonNullable<UploadDeps[K]>>
@@ -112,7 +125,120 @@ describe('flushQueue', () => {
         calls.push(`PUT cat ${id} ${ids.join(',')}`)
       }),
       setRating: vi.fn(async () => {}),
+      checkItem: vi.fn(async (_list: number, id: number, checked: boolean) => {
+        calls.push(`TICK ${id} ${checked}`)
+      }),
     }
+  })
+
+  describe('ticks (#827)', () => {
+    it('go ahead of recipe changes, alone when only they are allowed', async () => {
+      await enqueue(ME, { kind: 'update', id: 1, input: body('a') })
+      await enqueue(ME, tick(7, true))
+      expect([...queuedTicks()]).toEqual([[7, true]])
+      await flushQueue(ME, deps, 'ticks')
+      expect(calls).toEqual(['TICK 7 true'])
+      expect(queueState().pending).toBe(1)
+      expect(queuedTicks().size).toBe(0)
+      await flushQueue(ME, deps)
+      expect(calls).toEqual(['TICK 7 true', 'PUT 1 a'])
+    })
+
+    it('a full upload asked for during a run for ticks is not lost', async () => {
+      await enqueue(ME, { kind: 'update', id: 1, input: body('a') })
+      await enqueue(ME, tick(7, true))
+      await Promise.all([flushQueue(ME, deps, 'ticks'), flushQueue(ME, deps)])
+      expect(calls).toEqual(['TICK 7 true', 'PUT 1 a'])
+    })
+
+    it('a change during the upload of the same item goes out afterwards', async () => {
+      await enqueue(ME, tick(7, true))
+      deps.checkItem.mockImplementationOnce(async () => {
+        calls.push('TICK 7 true')
+        await enqueue(ME, tick(7, false))
+      })
+      await flushQueue(ME, deps, 'ticks')
+      expect(calls).toEqual(['TICK 7 true', 'TICK 7 false'])
+    })
+
+    it('the last state wins after an upload failed with a later change behind it', async () => {
+      await enqueue(ME, tick(7, true))
+      deps.checkItem.mockImplementationOnce(async () => {
+        await enqueue(ME, tick(7, false))
+        throw new NetworkError('weg')
+      })
+      await flushQueue(ME, deps, 'ticks')
+      await enqueue(ME, tick(7, true))
+      expect([...queuedTicks()]).toEqual([[7, true]])
+      await flushQueue(ME, deps, 'ticks')
+      expect(calls).toEqual(['TICK 7 true'])
+    })
+
+    it('go out while a recipe change hangs, and after one failed', async () => {
+      await enqueue(ME, { kind: 'update', id: 1, input: body('a') })
+      let fail = (_: Error) => {}
+      deps.updateRecipe.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      const all = flushQueue(ME, deps)
+      await vi.waitFor(() => expect(deps.updateRecipe).toHaveBeenCalled())
+      await enqueue(ME, tick(7, true))
+      await flushQueue(ME, deps, 'ticks')
+      expect(calls).toEqual(['TICK 7 true'])
+      fail(new ApiError('kaputt', 500, 'INTERNAL'))
+      await all
+      await enqueue(ME, tick(8, true))
+      await flushQueue(ME, deps, 'ticks')
+      expect(calls).toEqual(['TICK 7 true', 'TICK 8 true'])
+      expect(queueState().failed).not.toBeNull()
+    })
+
+    it('keep another tab’s waiting ticks', async () => {
+      await enqueue(ME, tick(7, true))
+      const other = { seq: 2, ...tick(8, true), uid: 'other tab' }
+      const stored = await offlineGet<unknown[]>('queue', String(ME))
+      await offlinePut('queue', String(ME), [...stored!, other])
+      await enqueue(ME, tick(9, true))
+      resetQueueState()
+      await ensureQueueLoaded(ME)
+      expect([...queuedTicks().keys()].sort()).toEqual([7, 8, 9])
+      await flushQueue(ME, deps, 'ticks')
+      expect(await offlineGet('queue', String(ME))).toEqual([])
+    })
+
+    it('a newer tick replaces another tab’s of the same item', async () => {
+      await ensureQueueLoaded(ME)
+      await offlinePut('queue', String(ME), [{ seq: 1, ...tick(7, true), uid: 'other tab' }])
+      await enqueue(ME, tick(7, false))
+      resetQueueState()
+      await ensureQueueLoaded(ME)
+      expect(queueState().pending).toBe(1)
+      expect([...queuedTicks()]).toEqual([[7, false]])
+    })
+
+    it('drops a 404 silently and sends the rest; another refusal becomes a conflict entry', async () => {
+      for (const id of [7, 8, 9]) await enqueue(ME, tick(id, true))
+      deps.checkItem
+        .mockRejectedValueOnce(new ApiError('weg', 404, 'NOT_FOUND'))
+        .mockRejectedValueOnce(new ApiError('nein', 403, 'FORBIDDEN'))
+      await flushQueue(ME, deps, 'ticks')
+      expect(calls).toEqual(['TICK 9 true'])
+      expect(queueState().pending).toBe(0)
+      expect(queueConflicts().map((c) => c.name)).toEqual(['Artikel 8'])
+    })
+
+    it('wait on after a failure and leave a recipe’s failure shown', async () => {
+      await enqueue(ME, { kind: 'update', id: 1, input: body('a') })
+      deps.updateRecipe.mockRejectedValueOnce(new ApiError('kaputt', 500, 'INTERNAL'))
+      await flushQueue(ME, deps)
+      const { failed } = queueState()
+      expect(failed).not.toBeNull()
+      await enqueue(ME, tick(7, true))
+      await flushQueue(ME, deps, 'ticks')
+      expect(queueState()).toEqual({ pending: 1, failed })
+      await enqueue(ME, tick(7, false))
+      deps.checkItem.mockRejectedValueOnce(new NetworkError('weg'))
+      await flushQueue(ME, deps, 'ticks')
+      expect([...queuedTicks()]).toEqual([[7, false]])
+    })
   })
 
   it('AC1: several offline edits upload as exactly one PUT, in order', async () => {

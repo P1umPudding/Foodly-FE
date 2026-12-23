@@ -2,6 +2,18 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.10.0 — 23.12.2026
+
+**Neu**
+- Einkauf (Phase 11): Einkaufslisten mit eigener Seite in der Navigation (#822, #823), Artikel abhaken, hinzufügen und
+  bearbeiten (#824), Änderungen anderer erscheinen von selbst (#825), Zutaten aus Rezepten und dem Plan übernehmen
+  (#826), Listen offline lesen und abhaken (#827).
+- Rezepte exportieren: Auswahl, Bilder optional, als Foodly-ZIP oder schema.org (#646).
+- Rezepte aus Datei importieren: Foodly-Export oder schema.org (JSON, ZIP, HTML) mit Prüf-Liste (#647).
+
+**Technik**
+- Native Hülle Version 4 (`@capacitor/filesystem`): 0.10.0 kommt in der Android-App als neue APK, nicht als Live-Update.
+
 ## 0.9.0 — 20.12.2026
 
 **Neu**

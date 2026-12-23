@@ -60,10 +60,10 @@ describe('Groups (mock mode)', () => {
       await screen.findByRole('list', { name: 'Meine Gruppen' }, WAIT)
       const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' })
       const links = within(nav).getAllByRole('link')
-      expect(links.map((a) => a.textContent).slice(0, 3)).toEqual(['Start', 'Rezepte', 'Planer'])
-      expect(links[3]).toBe(within(nav).getByRole('link', { name: 'Profil' }))
-      expect(links[3].getAttribute('aria-current')).toBe('location')
-      expect(links).toHaveLength(4)
+      expect(links.map((a) => a.textContent).slice(0, 4)).toEqual(['Start', 'Rezepte', 'Planer', 'Einkauf'])
+      expect(links[4]).toBe(within(nav).getByRole('link', { name: 'Profil' }))
+      expect(links[4].getAttribute('aria-current')).toBe('location')
+      expect(links).toHaveLength(5)
     },
     SLOW,
   )

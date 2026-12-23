@@ -58,7 +58,7 @@ const titleField = () => screen.findByLabelText('Titel', undefined, { timeout: 3
 describe('no ref warning on render', () => {
   it.each([
     ['/recipes/2', PHONE, () => findTrigger('Weitere Aktionen')],
-    ['/recipes/2', 1200, () => findTrigger('Rezept löschen')],
+    ['/recipes/2', 1200, () => findTrigger('Weitere Aktionen')],
     ['/categories', 1200, () => findTrigger('Aktionen für „Favoriten“')],
     ['/recipes/new', 1200, titleField],
     ['/recipes/2/edit', 1200, titleField],

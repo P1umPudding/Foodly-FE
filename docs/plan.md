@@ -376,7 +376,7 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
 
 ---
 
-## Phase 10 — Planer  (geplant, Stand 2026-12-16)
+## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan), Breakdown offen
 
 Wunsch von Daniel (16.12.): ein Kalender mit Wochen- und Monatsansicht (keine eigene Tagesansicht). Pro Tag kann man für Frühstück, Mittag und Abend
 beliebig viele Einträge planen, als Rezept oder als Freitext. Es gibt einen persönlichen Plan und einen pro Gruppe, alle
@@ -391,7 +391,7 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
   #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
-## Phase 11 — Einkauf  (geplant, Stand 2026-12-16)
+## Phase 11 — Einkauf  ✅ erledigt
 
 Einkaufslisten, persönlich oder für eine Gruppe. Positionen lassen sich aus dem Plan (Zeitraum) oder aus einzelnen
 Rezepten übernehmen. Gleiche Zutaten werden zusammengefasst, wenn sich die Einheit umrechnen lässt, Vorrats-Zutaten sind
@@ -399,9 +399,9 @@ abwählbar. Die Positionen sind nach Supermarkt-Bereich sortiert. Abhaken wird s
 per ETag/304 nach (WebSocket später) und hakt auch offline ab. Startet nach Phase 10.
 
 - **Backend:** #659 (nach #658).
-- **Frontend:** E1–E6 laut Spec, der Breakdown steht noch aus. Er ist blockiert durch #659.
+- **Frontend:** #822 (API/Mocks) → #823 (Seite) → #824 (Artikel) → #825 (Polling) → #826 (Übernehmen) → #827 (offline lesen und abhaken).
 
-## Zutaten-Analyse im Admin-Bereich (#529)  (geplant, Stand 2026-12-16)
+## Zutaten-Analyse im Admin-Bereich (#529)  ✅ erledigt
 
 Tab „Zutaten“ unter `/admin` (#603): Freitext-Zutaten gruppiert mit Vorschlägen, Verwendung der Katalogeinträge, Änderungsliste
 für den Katalog (ein Worker setzt sie als Backend-PR um). Spec: `docs/superpowers/specs/2026-12-16-zutaten-analyse-admin-design.md`.
@@ -410,7 +410,7 @@ für den Katalog (ein Worker setzt sie als Backend-PR um). Spec: `docs/superpowe
 - **Nach #603:** #705 (API/Mocks/Tab) → #706 (Gemappt) und #707 (Freitexte, nach #701) → #708 (Aktionen, nach #702) → #709 und #710.
 - Tag-Nutzungsübersicht: #696 (geparkt bis zum Tag-Rework #695).
 
-## Tags mit eigenem Symbol (#695)  (geplant, Stand 2026-12-18)
+## Tags mit eigenem Symbol (#695)  (fast fertig, Stand 2026-12-21: offen #772, #773; Backend live seit BE v0.5.1)
 
 Ein Tag wird eine Variante aus Name und optionalem Symbol (Lucide, Tabler, Fluent Emoji). Die ID ist `Name` bzw. `Name~ref`, z. B. `Vegan~fluent:1f331`.
 Dazu kommen ein Symbol-Picker im Editor, Varianten im Filter und eine Lizenzseite. Spec: `superpowers/specs/2026-12-18-tag-symbole-design.md`.

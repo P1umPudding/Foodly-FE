@@ -68,6 +68,7 @@ function renderAt(entry: string) {
                 <Route path="/groups" element={<p>groups page</p>} />
                 <Route path="/groups/:id" element={<p>group page</p>} />
                 <Route path="/planner" element={<p>planner page</p>} />
+                <Route path="/shopping/:id" element={<p>shopping page</p>} />
               </Routes>
             </AppShell>
           </MemoryRouter>
@@ -120,7 +121,7 @@ describe('AppShell on the desktop', () => {
   it('lists Gruppen after Rezepte, leading to /groups and current there and on a group page (#495)', () => {
     renderAt('/groups/3')
     const links = within(mainNav()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Planer', 'Gruppen'])
+    expect(links.map((l) => l.textContent)).toEqual(['Start', 'Rezepte', 'Planer', 'Einkauf', 'Gruppen'])
     // #672: on the desktop the groups stay out of the profile and have no back arrow.
     expect(
       within(sidebar())
@@ -148,6 +149,14 @@ describe('AppShell on the desktop', () => {
     const planner = within(mainNav()).getByRole('link', { name: 'Planer' })
     expect(planner.getAttribute('href')).toBe('/planner')
     expect(planner.getAttribute('aria-current')).toBe('page')
+  })
+
+  it('makes Einkauf current on a list’s page (#823)', () => {
+    renderAt('/shopping/3')
+    const shopping = within(mainNav()).getByRole('link', { name: 'Einkauf' })
+    // Not /shopping: that forwards back here and would cost a second Back.
+    expect(shopping.getAttribute('href')).toBe('/shopping/3')
+    expect(shopping.getAttribute('aria-current')).toBe('location')
   })
 
   it('marks Start current on / only', () => {
@@ -347,6 +356,7 @@ describe('AppShell on the desktop', () => {
   it.each([
     ['Leer anlegen', 'editor page'],
     ['Aus Link', 'editor page?import=url'],
+    ['Aus Datei', 'editor page?import=file'],
     ['Aus Foto', 'photo page'],
   ])('opens the „Neues Rezept“ menu from the sidebar; „%s“ leads on', async (entry, page) => {
     renderAt('/recipes')
@@ -357,7 +367,7 @@ describe('AppShell on the desktop', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto'])
+    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto', 'Aus Datei'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: entry }))
     await screen.findByText(page)
   })
@@ -551,18 +561,18 @@ describe('AppShell on the phone', () => {
 
   it('marks only "Profil" current on /profile, /categories and /glossary (#537)', () => {
     const current = () =>
-      ['Start', 'Rezepte', 'Planer', 'Profil'].map((name) =>
+      ['Start', 'Rezepte', 'Planer', 'Einkauf', 'Profil'].map((name) =>
         within(mainNav()).getByRole('link', { name }).getAttribute('aria-current'),
       )
     renderAt('/profile')
-    expect(current()).toEqual([null, null, null, 'page'])
+    expect(current()).toEqual([null, null, null, null, 'page'])
     expect(within(mainNav()).getByRole('link', { name: 'Profil' }).className).toContain('text-foreground')
     cleanup()
     renderAt('/categories')
-    expect(current()).toEqual([null, null, null, 'location'])
+    expect(current()).toEqual([null, null, null, null, 'location'])
     cleanup()
     renderAt('/glossary')
-    expect(current()).toEqual([null, null, null, 'location'])
+    expect(current()).toEqual([null, null, null, null, 'location'])
     cleanup()
     renderAt('/categories/2')
     expect(within(mainNav()).getByRole('link', { name: 'Profil' }).getAttribute('aria-current')).toBeNull()
@@ -582,6 +592,7 @@ describe('AppShell on the phone', () => {
   // #644: the "+" opens a sheet with every way to start a recipe.
   it.each([
     ['Aus Link', 'editor page?import=url'],
+    ['Aus Datei', 'editor page?import=file'],
     ['Aus Foto', 'photo page'],
   ])('opens the „Neues Rezept“ sheet from the "+"; „%s“ leads on', async (entry, page) => {
     renderAt('/')
@@ -591,7 +602,7 @@ describe('AppShell on the phone', () => {
       within(sheet)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto'])
+    ).toEqual(['Leer anlegen', 'Aus Link', 'Aus Foto', 'Aus Datei'])
     fireEvent.click(within(sheet).getByRole('menuitem', { name: entry }))
     await screen.findByText(page)
   })
@@ -606,11 +617,11 @@ describe('AppShell on the phone', () => {
     expect(screen.getByRole('button', { name: 'Neues Rezept' }).getAttribute('aria-haspopup')).toBe('dialog')
   })
 
-  it('has four tabs, Start, Rezepte, Planer, Profil (#672)', () => {
+  it('has five tabs, Start, Rezepte, Planer, Einkauf, Profil (#672, #823)', () => {
     renderAt('/planner')
     const tabs = within(mainNav()).getAllByRole('link')
     expect(tabs).toEqual(
-      ['Start', 'Rezepte', 'Planer', 'Profil'].map((name) => within(mainNav()).getByRole('link', { name })),
+      ['Start', 'Rezepte', 'Planer', 'Einkauf', 'Profil'].map((name) => within(mainNav()).getByRole('link', { name })),
     )
     expect(tabs[2].getAttribute('href')).toBe('/planner')
     expect(tabs[2].getAttribute('aria-current')).toBe('page')

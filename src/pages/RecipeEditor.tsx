@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Alert, AlertDescription, AlertTitle, Button, cn, Spinner, toast } from '@postxl/ui-components'
 import { EditorSkeleton } from '../components/editor/EditorSkeleton'
@@ -16,7 +16,14 @@ import { useCategoryActions } from '../catalog/useCategoryActions'
 import { canEdit } from '../editor/access'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
-import { draftFromImported, readImported, sendableNutrition, type ImportedDraft } from '../editor/imported'
+import {
+  draftFromImported,
+  importedNutrition,
+  readImported,
+  type ImageReader,
+  type ImportedDraft,
+} from '../editor/imported'
+import { patiently, refused } from '../import/uploads'
 import { useLeaveGuard } from '../editor/useLeaveGuard'
 import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
 import { useAutosave } from '../editor/useAutosave'
@@ -35,8 +42,13 @@ import { DiscardDraftDialog } from '../components/editor/DiscardDraftDialog'
 import { TagFieldContext } from '../editor/tagField'
 import { sameTag } from '../api/tags'
 import { ADD_BUTTON_LOOK } from '../components/editor/addButton'
-import type { ImageId, ImageRef, Nutrition, RecipeId, UserCategoryId } from '../api/protocol'
+import type { ImageId, ImageRef, RecipeId, UserCategoryId } from '../api/protocol'
 import { HEADER_HIT } from '../components/shell/headerHit'
+
+// Brings the ZIP library, and only „Aus Datei“ needs it.
+const ImportFileDialog = lazy(() =>
+  import('../components/import/ImportFileDialog').then((m) => ({ default: m.ImportFileDialog })),
+)
 
 export function RecipeEditor() {
   const { id } = useParams()
@@ -92,9 +104,13 @@ export function RecipeEditor() {
     }),
     [],
   )
-  // The photo of „Rezept aus Foto“, when it should become the recipe image (#400): uploaded at Anlegen.
-  const [photo] = useState(() => (incoming?.photoId ? handedPhoto(incoming.photoId) : null))
-  const uploadedPhoto = useRef<ImageRef | null>(null)
+  // Uploaded at Anlegen: the photo of „Rezept aus Foto“, when it should become the recipe image (#400), or the images of
+  // an imported file (#647).
+  const [photos, setPhotos] = useState<ImageReader[]>(() => {
+    const photo = incoming?.photoId ? handedPhoto(incoming.photoId) : null
+    return photo === null ? [] : [() => Promise.resolve(photo)]
+  })
+  const uploadedPhotos = useRef(new Map<ImageReader, ImageRef>())
   // This session's uploads that aren't saved (#555). `lastSaved` is the recipe's image state on the server as far as
   // the editor knows: what it loaded, then what each save sent.
   const [uploads] = useState(() => new UploadCleanup(foodly.deleteImage))
@@ -107,7 +123,7 @@ export function RecipeEditor() {
     uploads.track(image)
     return image
   }
-  // A discarded draft lets go of the photo too (several MB); the `photo` state keeps its own reference meanwhile.
+  // A discarded draft lets go of the photo too (several MB); the `photos` state keeps its own reference meanwhile.
   useEffect(() => {
     return () => {
       if (incoming?.photoId) releasePhoto(incoming.photoId)
@@ -117,12 +133,14 @@ export function RecipeEditor() {
   // starts once its source has loaded.
   const [startDraft, setStartDraft] = useState(draft)
   // Sent once with Anlegen (the create body); the editor never edits it, so later saves leave it alone.
-  const [importedNutrition, setImportedNutrition] = useState<Nutrition | null>(incoming?.nutrition ?? null)
+  const [imported, setImported] = useState<ImportedDraft | null>(incoming)
   // „Neues Rezept“ → „Aus Link“ (#644) opens the URL import on top of an empty new recipe. The parameter stays in the
   // URL: replacing the entry would remount the editor (RecipeEditorRoute keys per entry) and drop the imported draft.
-  const [importOpen, setImportOpen] = useState(
-    () => isNew && copyOf === null && new URLSearchParams(location.search).get('import') === 'url',
-  )
+  // „Aus Datei“ (#647) works the same way.
+  const [importOpen, setImportOpen] = useState<'url' | 'file' | null>(() => {
+    const from = isNew && copyOf === null ? new URLSearchParams(location.search).get('import') : null
+    return from === 'url' || from === 'file' ? from : null
+  })
   const importedOnce = useRef(false)
   // A link shared to Foodly (#645, /share) comes along and is fetched at once.
   const [sharedUrl] = useState(() => {
@@ -160,7 +178,8 @@ export function RecipeEditor() {
     importedOnce.current = true
     stopImageImport()
     setDraft(draftFromImported(imported))
-    setImportedNutrition(imported.nutrition ?? null)
+    setImported(imported)
+    setPhotos(imported.photos ?? [])
     toast.success('Rezept importiert – bitte prüfen.')
     if (imported.imageUrl) void importImage(imported.imageUrl)
   }
@@ -353,9 +372,9 @@ export function RecipeEditor() {
     else void navigate(`/recipes/${recipeId}`, { replace: true })
   }
 
-  // Whoever cancels „Aus Link“ didn't want an empty recipe: back to where the menu was opened.
+  // Whoever cancels „Aus Link“ or „Aus Datei“ didn't want an empty recipe: back to where the menu was opened.
   const closeImport = () => {
-    setImportOpen(false)
+    setImportOpen(null)
     if (importedOnce.current) return
     if (hasAppHistory()) void navigate(-1)
     else void navigate('/recipes/new', { replace: true })
@@ -408,22 +427,33 @@ export function RecipeEditor() {
     creation.current = new Promise<void>((resolve) => (settle = resolve))
     try {
       // Before the recipe, so it is created with its image. Kept: a retry after a failed create doesn't upload again.
-      let photoFailed = false
-      if (photo !== null && uploadedPhoto.current === null) {
+      let photosFailed = 0
+      let withPhoto = draft
+      for (const read of photos) {
         try {
-          uploadedPhoto.current = uploadedNow(await foodly.uploadImage(photo))
-        } catch {
-          photoFailed = true
+          let image = uploadedPhotos.current.get(read)
+          if (!image) {
+            const photo = await read()
+            if (photo === null) {
+              photosFailed++
+              continue
+            }
+            const upload = () => foodly.uploadImage(photo)
+            image = uploadedNow(await (imported?.photos ? patiently(upload) : upload()))
+            uploadedPhotos.current.set(read, image)
+          }
+          // The same bytes get the same image: a file may list one twice.
+          if (!imageIdsOf(withPhoto).includes(image.id)) withPhoto = addImage(withPhoto, image)
+        } catch (e) {
+          // An imported file's images are part of the recipe: only one that can't be had is left out, while a lost
+          // connection keeps the draft for another try. A single photo never holds the recipe up.
+          const lost = refused(e) || (e instanceof Error && e.name === 'RecipeFileError')
+          if (imported?.photos && !lost) throw e
+          photosFailed++
         }
       }
-      const withPhoto = uploadedPhoto.current === null ? draft : addImage(draft, uploadedPhoto.current)
-      // Per portion only: in text mode (no count) Foodly reads nutrition as the whole recipe's. Values the server would
-      // reject (e.g. unparsed text) are left out rather than blocking Anlegen.
-      const nutrition =
-        sendableNutrition(importedNutrition) && draft.sizeMode === 'portions' && draft.sizeNumber !== null
-          ? importedNutrition
-          : undefined
       const body = toCreateRecipe(withPhoto)
+      const nutrition = imported ? importedNutrition(imported, body) : undefined
       // A copy keeps the source's values while they keep their meaning: per portion with a count, else the whole recipe.
       const copiedNutrition =
         copySource?.nutrition && (body.sizeNumber !== null) === (copySource.sizeNumber !== null)
@@ -437,7 +467,13 @@ export function RecipeEditor() {
       uploads.release(lastSaved.current)
       // Also after a failed upload: the recipe exists now, the photo has had its chance.
       if (incoming?.photoId) releasePhoto(incoming.photoId)
-      if (photoFailed) toast.error('Rezept angelegt, das Foto konnte nicht hochgeladen werden.')
+      if (photosFailed > 0) {
+        toast.error(
+          photos.length === 1
+            ? 'Rezept angelegt, das Foto konnte nicht hochgeladen werden.'
+            : `Rezept angelegt, ${photosFailed} von ${photos.length} Bildern konnten nicht hochgeladen werden.`,
+        )
+      }
       // Categories are per user and set by the client (#541, #637), through the catalog so the list, sidebar and Start
       // sort the recipe in at once. Read fresh: the PUT replaces a category's whole list. Offline the PUTs queue under
       // the temp id, which the queue swaps for the real one after the upload; one after another, since each offline
@@ -643,7 +679,7 @@ export function RecipeEditor() {
                 uploadDisabled={finishing}
                 imageImport={imageImport}
                 onSkipImageImport={stopImageImport}
-                photoPending={photo !== null}
+                photosPending={photos.length}
               />
             </div>
           </div>
@@ -712,7 +748,18 @@ export function RecipeEditor() {
         }}
       />
 
-      {importOpen && <ImportRecipeDialog open onClose={closeImport} onImported={onImported} initialUrl={sharedUrl} />}
+      {importOpen === 'url' && (
+        <ImportRecipeDialog open onClose={closeImport} onImported={onImported} initialUrl={sharedUrl} />
+      )}
+      {importOpen === 'file' && (
+        <Suspense fallback={null}>
+          <ImportFileDialog
+            onClose={closeImport}
+            onImported={onImported}
+            onFinished={() => void navigate('/recipes', { replace: true })}
+          />
+        </Suspense>
+      )}
       {/* Touch: „Tag einfügen“ over the keyboard while a text field is focused (#642). */}
       <KeyboardBar />
     </Page>

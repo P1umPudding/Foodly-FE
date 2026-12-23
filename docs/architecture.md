@@ -31,6 +31,12 @@ werden hier nicht wiederholt.
 - Response-Hüllen (`{ data }`, `{ data, cursor }`) werden **in `foodly.*`** ausgepackt;
   Seiten sehen nur Domain-Typen. Cursor-Pagination: `collectPages` (`rest.ts`) für
   kleine Listen, `useRecipeSearch` für Infinite Scroll.
+- Export (`src/export/`, #646): Rezepte als Foodly-ZIP oder schema.org. Formate, Feldzuordnung und Typ-Guard:
+  [`decisions/0010-recipe-file-format.md`](decisions/0010-recipe-file-format.md). Er liest über
+  `foodly.listRecipesForExport`/`getRecipeForExport` direkt vom Server, nie aus dem Offline-Cache.
+- Import aus Datei (`src/import/recipeFile.ts`, #647): ein Rezept wird ein Entwurf im Editor, mehrere legt
+  `importRecipes` nacheinander über `foodly.createRecipeOnline` an (nie über die Offline-Warteschlange). IDs aus der
+  Datei zählen nicht, Zutaten und Tags werden über Namen gefunden.
 - Offline-Speicher (`src/api/offline`, #354/#355): gerätelokal (IndexedDB +
   Einstellungen in `localStorage`). Bei aktivem Offline-Modus schreiben
   `getRecipe`, `searchRecipes` und die Katalog-Reads in `foodly.*` durch und
@@ -56,6 +62,13 @@ werden hier nicht wiederholt.
   (Warteschlange und `latestBase`). Fotos, Kopieren und Kategorien
   anlegen/ändern/sortieren/löschen sind offline gesperrt; die Bedienelemente sind
   dann deaktiviert mit Hinweis (`useOffline`).
+  Einkaufslisten (#827, `offline/shoppingLists.ts`, Store `shopping`): jede Antwort zu einer geöffneten Liste wird
+  gespeichert, sofern „Einkaufslisten speichern“ (Aus · Nur WLAN · Immer) es erlaubt; ohne Netz kommen Übersicht und
+  Liste von dort. Offline geht nur das Abhaken. Bei gespeicherten Listen läuft **jeder** Haken durch die Warteschlange,
+  auch mit Netz (`foodly.shopping.setChecked`): je Artikel wartet nur der letzte Zustand, Haken gehen in einem eigenen
+  Lauf neben den Rezept-Änderungen und auf jeder Verbindung hinaus (`uploadTicks`), auch wenn „Hochladen“ auf „Nur WLAN“ steht. Ein 404
+  (Artikel oder Liste gelöscht) entfällt ohne Konflikt-Eintrag. Die Seite legt wartende Haken über jede Server-Antwort
+  (`queuedTicks`), das Polling (#825) überdeckt sie also nicht.
 
 ## 2. Typen: `protocol.ts` vs. View-Modelle
 
@@ -165,7 +178,7 @@ werden hier nicht wiederholt.
   „Nichts zu zeigen“ nur zeigt, solange keiner gemeldet ist oder alle leer sind. Kategorien nur
   als Filter `/recipes?cat=<id>` (keine eigene Route).
   `src/components/shell/`: `AppShell` mit `NAV_DESTINATIONS` (`nav.ts`, einzige Quelle,
-  „Start“, „Rezepte“, „Planer“, „Gruppen“; Gruppen mit `tabBar: false` nur in der Seitenleiste, #672); ab 761 px (`useIsDesktop`) Seitenleiste
+  „Start“, „Rezepte“, „Planer“, „Einkauf“, „Gruppen“; Gruppen mit `tabBar: false` nur in der Seitenleiste, #672); ab 761 px (`useIsDesktop`) Seitenleiste
   (einklappbar, Kategorien, Profil), darunter Tab-Leiste + „+“-FAB + Avatar. Das Fenster
   bleibt der Scroll-Container; feste Seitenleisten nutzen `--shell-left`/`--shell-bottom`.
   Kopfzeile (#228): Unterseiten (Rezept, Kategorie, Editor) zeigen Zurück-Pfeil und Brotkrume
@@ -264,6 +277,8 @@ alles wie bisher.
   auch die Offline-Einstellungen (`loadPref`/`savePref`, dieselbe Warteschlange).
   `auth.ts` liest nativ aus einem Speicher-Cache, den `bootstrap()` vor dem ersten Render lädt, und schreibt durch;
   eine alte Sitzung aus `localStorage` wird übernommen. Details: [`native.md`](native.md).
+- `cacheFile.ts` (#646): schreibt eine im Browser erzeugte Datei in den Cache der App, `share.ts` teilt sie. Aufrufer
+  nehmen `saveFile` (`src/lib/saveFile.ts`): im Web ein Download. Details: [`native.md`](native.md).
 - `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
   (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
 

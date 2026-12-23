@@ -11,7 +11,7 @@ import type { PaginatedResponse } from './protocol'
 
 export { apiUrl }
 
-type SendInit = { method?: string; headers?: Record<string, string>; body?: BodyInit }
+type SendInit = { method?: string; headers?: Record<string, string>; signal?: AbortSignal; body?: BodyInit }
 
 const withBearer = (init: SendInit, token: string | null): RequestInit =>
   token === null ? init : { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } }
@@ -39,11 +39,12 @@ async function send(path: string, init: SendInit): Promise<Response> {
   return retried
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await send(path, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   })
 
   if (!res.ok) throw await apiError(res)
@@ -51,6 +52,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   // DELETE bodies are never parsed: whether the backend answers 204 or an empty 200
   // is unconfirmed, and a parse error would report a delete that already happened as failed.
   if (res.status === 204 || method === 'DELETE') return undefined as T
+  return (await res.json()) as T
+}
+
+// Conditional GET: null when the server still has the version named by `etag` (304), which `request` would report as
+// an error.
+async function requestIfChanged<T>(path: string, etag: string, signal?: AbortSignal): Promise<T | null> {
+  const res = await send(path, { headers: { 'If-None-Match': etag }, signal })
+  if (res.status === 304) return null
+  if (!res.ok) throw await apiError(res)
   return (await res.json()) as T
 }
 
@@ -72,10 +82,11 @@ async function requestBlob(path: string): Promise<Blob> {
 
 export const rest = {
   get: <T>(path: string) => request<T>('GET', path),
+  getIfChanged: <T>(path: string, etag: string, signal?: AbortSignal) => requestIfChanged<T>(path, etag, signal),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: (path: string) => request<void>('DELETE', path),
-  patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+  patch: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>('PATCH', path, body, signal),
   postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
   putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),
   getBlob: (path: string) => requestBlob(path),

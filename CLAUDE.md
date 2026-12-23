@@ -102,12 +102,15 @@ There's no server code and no secrets in the repo.
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
+  - `shopping.ts` — the shopping lists (`foodly.shopping.*`, #822, Backend #659 `/shopping-lists`): the REST calls
+    (`shoppingRest`), the limits and the mock's item rules (checks, merging); the mock's lists live in
+    `src/mocks/shopping.ts`. `get(id, version)` sends the version as `If-None-Match` and answers `SHOPPING_UNCHANGED` on 304.
   - `admin.ts` — the admin page's REST calls (`foodly.admin.*`, #603, Backend #602; the ingredient analysis
     `ingredientTexts`/`ingredientUsage`, #705, Backend #703) and `isAdminOnly` (403 `ADMIN_ONLY`); `me.isAdmin` comes
     from `GET /users/me`, the mock's admin routes live in `src/mocks/admin.ts`. The tab „Zutaten“
     (`components/admin/ingredients/`) is loaded lazily: „Freitexte“ (#707) and „Gemappt“ (#706) share the sortable
     table (`AnalysisTable`, `?sort&dir`, a list with a sort select on the phone) and the top-20 bars (`UsageBars`, widths
-    from a fixed list of literal classes); the category labels are `src/admin/ingredientCategories.ts`. The free-text groups' ⋯ menu
+    from a fixed list of literal classes); the category labels are `src/catalog/ingredientCategories.ts`. The free-text groups' ⋯ menu
     (#708, `GroupActions`, `AssignDialog`, `NewEntryDialog`) only edits the local draft (`src/admin/catalogDraft.ts`),
     so those dialogs work offline (`AdminFormDialog` `local`). „Auftrennen“ and „Verschieben“ of a spelling (#709,
     `MoveDialog`) only regroup the running view (`groupIngredientTexts`' `placement`, rows keyed by `bucket`); a reload
@@ -122,7 +125,8 @@ There's no server code and no secrets in the repo.
     from `rest.ts`, never on HTTP errors); `cache.ts` keeps the `maxRecipes` (setting, default 50, or all) most recently opened recipes plus pins within
     the limit, `sync.ts` refreshes them and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
     order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
-    on). Components use `foodly.offline.*` (`docs/architecture.md` §1).
+    on). `shoppingLists.ts` keeps opened shopping lists; ticks (`shoppingCheck`) go through the
+    queue in an upload run of their own, on any connection (`uploadTicks`, #827). Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response
     correlation, events), **reserved for future live editing** and never
     connected today. Its `{ id, type, payload }` envelope is unused today; the
@@ -140,6 +144,8 @@ There's no server code and no secrets in the repo.
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
+  `cacheFile.ts`: an exported file into the app's cache, for `shareNativeFile` (#646; `src/lib/saveFile.ts` picks it or a
+  web download);
   `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
   `shareTarget.ts`: „Teilen an Foodly“ (#645), what another app shared to the Android app, from the app's own
   `ShareTargetPlugin.java` (`NativeShareListener` sends text to `/share`, a photo to „Rezept aus Foto“; the web app
@@ -175,10 +181,20 @@ There's no server code and no secrets in the repo.
   `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
   `urlState.ts` (`?view&date&plan`, the plan filter in the FE), `grouping.ts` (days → meals), `usePlanEntries.ts`
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
+  `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
+  localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
+  `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
+  amounts, #824),
+  `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
+  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
   `displayName` rule, name checks), kept in `localStorage["foodly.admin.catalogDraft.v1"]` and never sent to our server.
+  `src/export/` — recipe export (#646): the Foodly ZIP and schema.org, its type guard for the import;
+  `src/import/` — reading recipes: a page's JSON-LD (`jsonLd.ts`, URL import and files), QR codes, and files (#647: `recipeFile.ts`,
+  `zipFile.ts` reads single ZIP entries from the file, `importRecipes.ts` creates several); mapping to a draft in
+  `src/editor/importedFile.ts`; formats in `docs/decisions/0010-recipe-file-format.md`.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
   (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
@@ -192,9 +208,9 @@ There's no server code and no secrets in the repo.
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI (`ResponsivePanel`/`ResponsiveMenu`: desktop popover/dropdown, phone sheet;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
-  Aus Foto, #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shell/`
+  Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shopping/`, `shell/`
   (app shell and navigation);
-  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Profile`, `Admin` (admins only, #603), `NotFound`,
+  `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
   `RequireAuth`, see `docs/architecture.md` §5), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
   and out, not lazy so it reads offline; its text is `src/content/privacy.ts`).

@@ -3,15 +3,16 @@ import { rest, collectPages } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
-import { registerMockUserImage, resetTagIconCache } from './assets'
+import { imageType, recipeImageSrc, registerMockUserImage, resetTagIconCache } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
 import { mealPlanRest } from './mealPlan'
+import { SHOPPING_UNCHANGED, shoppingRest } from './shopping'
 import { adminRest, type AdminPage } from './admin'
-import { assertRating } from './views'
+import { assertRating, canViewRecipe } from './views'
 import { findTag, tagKey, tagName } from './tags'
-import { ApiError, NetworkError } from './http'
+import { ApiError, NetworkError, apiError } from './http'
 import { afterSave, allPendingSaves, pendingSaveFor } from './pendingSaves'
 import { PAGE_SIZE, applyQuery } from '../list/query'
 import {
@@ -36,6 +37,14 @@ import {
   subscribeOffline,
   withOfflineFallback,
   writeCatalog,
+  canKeepLists,
+  clearKeptLists,
+  dropKeptList,
+  keepList,
+  keepListOverview,
+  listsOffline,
+  readKeptList,
+  readListOverview,
 } from './offline'
 import { cacheRecipeImages, forgetOfflineImageUrls, offlineImageUrl } from './offline/images'
 import { canUpload, readSyncedAt, syncOffline } from './offline/sync'
@@ -68,6 +77,7 @@ import {
   pendingRecipeIds,
   queuedTagNames,
   queueConflicts,
+  queuedTicks,
   queueState,
   recordConflict,
   rememberStamp,
@@ -75,6 +85,7 @@ import {
   resolveRecipeId,
   subscribeConflicts,
   subscribeQueue,
+  subscribeTicks,
   tempIdFor,
   type NewOp,
   type UploadDeps,
@@ -98,6 +109,7 @@ import type {
   GroupId,
   GroupInput,
   Hash,
+  ImageRef,
   Ingredient,
   PaginatedRecipes,
   MyNoteWire,
@@ -117,6 +129,14 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   RecognizedRecipe,
+  ShoppingItem,
+  ShoppingItemId,
+  ShoppingItemInput,
+  ShoppingItemPatch,
+  ShoppingList,
+  ShoppingListId,
+  ShoppingListInput,
+  ShoppingListSummary,
   UploadedImage,
   User,
   UserCategory,
@@ -311,6 +331,7 @@ const withBase = (input: CreateRecipe, baseUpdatedAt?: string): UpdateRecipe =>
 
 const uploadDeps: UploadDeps = {
   ...liveWrite,
+  checkItem: (listId, itemId, checked) => uploadTick(listId, itemId, checked),
   // The mock responder rejects with a plain Error and no status; „… not found“ is its 404.
   isConflict: USE_MOCKS ? (e) => isConflictError(e) || isMockNotFound(e) : isConflictError,
   isGone: USE_MOCKS ? (e) => isGoneError(e) || isMockNotFound(e) : isGoneError,
@@ -407,8 +428,10 @@ function updateCached(recipe: Recipe): Recipe {
 
 async function upload(): Promise<boolean> {
   const userId = currentUserId()
-  if (userId === null || !(await canUpload())) return false
-  return flushQueue(userId, uploadDeps)
+  if (userId === null) return false
+  if (await canUpload()) return flushQueue(userId, uploadDeps)
+  await uploadTicks()
+  return false
 }
 
 function alreadyLeft(e: unknown): void {
@@ -498,7 +521,11 @@ function pendingSaveForEither(id: RecipeId): Promise<void> | null {
 // older (or doesn't exist yet) and would replace the local edits.
 // `opened: false` for reads that aren't a visit (the refetch after a rating): they refresh an existing copy but don't
 // move it up the LRU order or add one.
-async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } = {}): Promise<Recipe> {
+// `fromServer`: no answer from the cache when the network fails.
+async function readRecipe(
+  id: RecipeId,
+  { opened = true, fromServer = false }: { opened?: boolean; fromServer?: boolean } = {},
+): Promise<Recipe> {
   const userId = currentUserId()
   if (userId !== null && offlineEnabled()) {
     const loading = ensureQueueLoaded(userId)
@@ -511,6 +538,7 @@ async function readRecipe(id: RecipeId, { opened = true }: { opened?: boolean } 
     }
     id = resolved
   }
+  if (fromServer) return live.getRecipe(id)
   return offlineRead(
     () => live.getRecipe(id),
     (userId) => readCachedRecipe(userId, id),
@@ -559,6 +587,11 @@ const offline = {
   },
   resolveId: resolveRecipeId,
   upload,
+  // Ticks on shopping lists (#827): whether they work offline, which ones wait, by item.
+  listsOffline,
+  queuedTicks,
+  subscribeTicks,
+  uploadTicks,
   // Resolves once the waiting changes and the temp-id aliases of the signed-in user are known.
   loadQueue: async (): Promise<void> => {
     const userId = currentUserId()
@@ -566,7 +599,7 @@ const offline = {
   },
   // „Cache leeren“: recipes, images and waiting changes of this device.
   clear: () => clearOfflineCache(resetOfflineState),
-  // „Belegter Speicher“ split into „Rezepte“ and „Bilder“ (#640).
+  // „Belegter Speicher“ split into „Rezepte“, „Bilder“ (#640) and „Einkaufslisten“ (#827).
   storage: storageBreakdown,
   // „Nur Bilder löschen“ (#640): „Bilder speichern“ goes to „Aus“ first, so no sync stores new ones, then the images
   // go and every recipe's bytes are measured again for the limit. Recipes and waiting changes stay.
@@ -583,6 +616,11 @@ const offline = {
     forgetOfflineImageUrls()
     await enforceOfflineLimits(limitBytes())
   },
+  // „Nur Einkaufslisten löschen“ (#827). The setting stays: a list is stored again when it is opened.
+  clearLists: async (): Promise<void> => {
+    const userId = currentUserId()
+    if (userId !== null) await clearKeptLists(userId)
+  },
   onSynced: (handler: () => void): (() => void) => {
     syncedListeners.add(handler)
     return () => {
@@ -592,6 +630,8 @@ const offline = {
   sync: () => {
     const userId = currentUserId()
     if (userId === null) return Promise.resolve('skipped' as const)
+    // Before the checks for recipes: ticks don't wait for Wi-Fi.
+    inBackground(uploadTicks().catch(ignore))
     const pass = syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
@@ -640,6 +680,216 @@ const mealPlan = {
   copy: async (input: MealPlanCopyInput): Promise<MealPlanCopyResult> => {
     requireOnline()
     return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRest.copy(input)
+  },
+}
+
+const liveShopping = {
+  get: (
+    id: ShoppingListId,
+    version?: number,
+    signal?: AbortSignal,
+  ): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> =>
+    USE_MOCKS
+      ? socket.request<ShoppingList | typeof SHOPPING_UNCHANGED>('shopping.get', { id, version })
+      : shoppingRest.get(id, version, signal),
+  updateItem: (
+    id: ShoppingListId,
+    itemId: ShoppingItemId,
+    patch: ShoppingItemPatch,
+    signal?: AbortSignal,
+  ): Promise<ShoppingList> =>
+    USE_MOCKS
+      ? socket.request<ShoppingList>('shopping.updateItem', { id, itemId, patch })
+      : shoppingRest.updateItem(id, itemId, patch, signal),
+}
+
+const isListGone = (e: unknown) => e instanceof ApiError && e.status === 404
+
+// The device's copy follows every answer about a list (#827). An opened list is stored on the connections the setting
+// allows, any other answer only refreshes a copy that exists.
+async function kept(answer: Promise<ShoppingList>, { opened = false } = {}): Promise<ShoppingList> {
+  const list = await answer
+  const userId = currentUserId()
+  if (userId === null || !listsOffline()) return list
+  if (opened && !(await canKeepLists().catch(() => false))) return list
+  await keepList(userId, list, { onlyIfKept: !opened }).catch(ignore)
+  return list
+}
+
+async function openShoppingList(id: ShoppingListId): Promise<ShoppingList> {
+  // Without a version the server always answers the list.
+  const live = () => kept(liveShopping.get(id) as Promise<ShoppingList>, { opened: true })
+  const userId = currentUserId()
+  if (userId === null || !listsOffline()) return live()
+  // Ticks still waiting are laid over the list by the page, so they must be known first.
+  await ensureQueueLoaded(userId)?.catch(ignore)
+  return withOfflineFallback(
+    () =>
+      live().catch(async (e: unknown) => {
+        if (isListGone(e)) await dropKeptList(userId, id).catch(ignore)
+        throw e
+      }),
+    () => readKeptList(userId, id),
+  )
+}
+
+// An unchanged list answers SHOPPING_UNCHANGED (304). Never from the device: the polling keeps what it shows. It is
+// also what notices a connection that comes back without an `online` event, which then uploads the waiting ticks.
+async function pollShoppingList(
+  id: ShoppingListId,
+  version: number,
+  signal?: AbortSignal,
+): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
+  try {
+    const answer = await liveShopping.get(id, version, signal)
+    if (listsOffline()) markReachable(true)
+    return answer === SHOPPING_UNCHANGED ? answer : await kept(Promise.resolve(answer), { opened: true })
+  } catch (e) {
+    // An aborted request says nothing about the connection.
+    if (e instanceof NetworkError && !signal?.aborted && listsOffline()) markReachable(false)
+    const userId = currentUserId()
+    if (isListGone(e) && userId !== null) await dropKeptList(userId, id).catch(ignore)
+    throw e
+  }
+}
+
+function getShoppingList(id: ShoppingListId): Promise<ShoppingList>
+function getShoppingList(
+  id: ShoppingListId,
+  version: number,
+  signal?: AbortSignal,
+): Promise<ShoppingList | typeof SHOPPING_UNCHANGED>
+function getShoppingList(
+  id: ShoppingListId,
+  version?: number,
+  signal?: AbortSignal,
+): Promise<ShoppingList | typeof SHOPPING_UNCHANGED> {
+  return version === undefined ? openShoppingList(id) : pollShoppingList(id, version, signal)
+}
+
+// Answers to uploaded ticks, for the page that shows the list.
+const listListeners = new Set<(list: ShoppingList) => void>()
+const announceList = (list: ShoppingList) => listListeners.forEach((fn) => fn(list))
+
+const TICK_TIMEOUT_MS = 20_000
+
+// Without the limit a request on a dead connection would hold up every later tick.
+async function uploadTick(listId: ShoppingListId, itemId: ShoppingItemId, checked: boolean): Promise<void> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TICK_TIMEOUT_MS)
+  try {
+    // Shown and stored before the tick leaves the queue, so it never flickers back.
+    announceList(await kept(liveShopping.updateItem(listId, itemId, { checked }, controller.signal)))
+  } catch (e) {
+    // The item (or the list) is gone, or the tick was refused: the copy is behind.
+    if (e instanceof ApiError && e.status < 500) inBackground(refreshList(listId).catch(ignore))
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function refreshList(id: ShoppingListId): Promise<void> {
+  try {
+    announceList(await kept(liveShopping.get(id) as Promise<ShoppingList>))
+  } catch (e) {
+    const userId = currentUserId()
+    if (isListGone(e) && userId !== null) await dropKeptList(userId, id)
+  }
+}
+
+// On any connection, whatever „Hochladen“ says (#827). Resolves whether no tick waits any more.
+async function uploadTicks(): Promise<boolean> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return true
+  try {
+    await ensureQueueLoaded(userId)
+  } catch {
+    // No usable store (private mode): no tick waits, `setChecked` sent each one directly.
+    return true
+  }
+  if (queuedTicks().size > 0 && navigator.onLine !== false) await flushQueue(userId, uploadDeps, 'ticks')
+  return queuedTicks().size === 0
+}
+
+const shopping = {
+  lists: (): Promise<ShoppingListSummary[]> => {
+    const live = () => (USE_MOCKS ? socket.request<ShoppingListSummary[]>('shopping.lists') : shoppingRest.lists())
+    const userId = currentUserId()
+    if (userId === null || !listsOffline()) return live()
+    return withOfflineFallback(
+      async () => {
+        const lists = await live()
+        if (await canKeepLists().catch(() => false)) await keepListOverview(userId, lists).catch(ignore)
+        return lists
+      },
+      () => readListOverview(userId),
+    )
+  },
+  create: async (input: ShoppingListInput): Promise<ShoppingList> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<ShoppingList>('shopping.create', { input }) : shoppingRest.create(input)
+  },
+  rename: async (id: ShoppingListId, name: string): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS ? socket.request<ShoppingList>('shopping.rename', { id, name }) : shoppingRest.rename(id, name),
+    )
+  },
+  remove: async (id: ShoppingListId): Promise<void> => {
+    requireOnline()
+    await (USE_MOCKS ? socket.request<void>('shopping.remove', { id }) : shoppingRest.remove(id))
+    const userId = currentUserId()
+    if (userId !== null) await dropKeptList(userId, id).catch(ignore)
+  },
+  // Opening a list (from the device without network, #827) or, with the known version, polling it.
+  get: getShoppingList,
+  // Always the server's state: „Übernehmen“ (#826) compares versions, which a copy would falsify.
+  getLive: (id: ShoppingListId): Promise<ShoppingList> => liveShopping.get(id) as Promise<ShoppingList>,
+  addItems: async (id: ShoppingListId, items: ShoppingItemInput[]): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS ? socket.request<ShoppingList>('shopping.addItems', { id, items }) : shoppingRest.addItems(id, items),
+    )
+  },
+  updateItem: async (id: ShoppingListId, itemId: ShoppingItemId, patch: ShoppingItemPatch): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(liveShopping.updateItem(id, itemId, patch))
+  },
+  // With lists kept offline every tick goes through the stored queue, online too: a tick on its way when the phone
+  // loses the network or the app is killed is then not lost. Undefined: queued, the answer comes by `onListAnswer`.
+  setChecked: async (
+    id: ShoppingListId,
+    { id: itemId, name }: Pick<ShoppingItem, 'id' | 'name'>,
+    checked: boolean,
+  ): Promise<ShoppingList | undefined> => {
+    const userId = currentUserId()
+    const direct = () => shopping.updateItem(id, itemId, { checked })
+    if (userId === null || !listsOffline()) return direct()
+    try {
+      await enqueue(userId, { kind: 'shoppingCheck', listId: id, itemId, checked, name })
+    } catch {
+      // No usable store (private mode).
+      return direct()
+    }
+    inBackground(uploadTicks().catch(ignore))
+    return undefined
+  },
+  onListAnswer: (handler: (list: ShoppingList) => void): (() => void) => {
+    listListeners.add(handler)
+    return () => {
+      listListeners.delete(handler)
+    }
+  },
+  removeItem: async (id: ShoppingListId, itemId: ShoppingItemId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS ? socket.request<void>('shopping.removeItem', { id, itemId }) : shoppingRest.removeItem(id, itemId)
+  },
+  clearChecked: async (id: ShoppingListId): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS ? socket.request<ShoppingList>('shopping.clearChecked', { id }) : shoppingRest.clearChecked(id),
+    )
   },
 }
 
@@ -730,7 +980,49 @@ export const foodly = {
       ),
     ),
 
-  getRecipe: (id: RecipeId): Promise<Recipe> => afterSave(pendingSaveForEither(id), () => readRecipe(id)),
+  getRecipe: (id: RecipeId, options?: { opened?: boolean }): Promise<Recipe> =>
+    afterSave(pendingSaveForEither(id), () => readRecipe(id, options)),
+  // For the export (#646): straight from the server, so a dropped connection fails instead of quietly answering with an
+  // old or partial cache. Not a visit either: a long export must not push the opened recipes out of the cache.
+  getRecipeForExport: (id: RecipeId): Promise<Recipe> =>
+    afterSave(pendingSaveForEither(id), () => readRecipe(id, { fromServer: true })),
+  // Every recipe the user can see (previews), by name. Changes still waiting for upload count: a recipe created offline
+  // joins at the end, one deleted offline is left out.
+  listRecipesForExport: (): Promise<Recipe[]> =>
+    afterSave(allPendingSaves(), async () => {
+      const all: Recipe[] = []
+      for (let page: number | null = 1; page !== null; ) {
+        const result: PaginatedRecipes = await live.searchRecipes({ sort: { field: 'name', order: 'asc' } }, page)
+        all.push(...result.items)
+        page = result.cursor
+      }
+      markReachable(true)
+      const userId = currentUserId()
+      const visible = all.filter((r) => canViewRecipe(r, userId))
+      if (userId === null || !offlineEnabled()) return visible
+      await ensureQueueLoaded(userId)
+      const pending = pendingRecipeIds()
+      if (pending.size === 0) return visible
+      const local = (await listCachedRecipes(userId)).filter((r) => pending.has(r.id))
+      const localIds = new Set(local.map((r) => r.id))
+      return [
+        ...visible.filter((r) => !pending.has(r.id) || localIds.has(r.id)),
+        ...local.filter((r) => isTempId(r.id)),
+      ]
+    }),
+  // The image file itself, typed by its content. null: the server no longer has it (404) or it is no image.
+  getRecipeImage: async (image: ImageRef, signal?: AbortSignal): Promise<Blob | null> => {
+    const failed = (e: unknown): never => {
+      throw signal?.aborted ? e : new NetworkError(e)
+    }
+    const res = await fetch(recipeImageSrc(image), { signal }).catch(failed)
+    if (res.status === 404) return null
+    if (!res.ok) throw await apiError(res)
+    const data = await res.arrayBuffer().catch(failed)
+    // The mock's images are SVG files from public/; the backend only stores raster images.
+    const type = imageType(res.headers.get('content-type') ?? '', new Uint8Array(data), { svg: USE_MOCKS })
+    return type ? new Blob([data], { type }) : null
+  },
 
   // Resolves to the recipe with the new rating. Offline (or behind queued changes) the rating waits in the queue.
   setMyRating: (id: RecipeId, rating: number): Promise<Recipe> =>
@@ -890,6 +1182,12 @@ export const foodly = {
         return queueRecipeWrite(userId, tempId, input, { kind: 'create', tempId, input })
       },
     ),
+
+  // For the file import (#647): never queued, so a failure is one and nothing is reported as created that isn't.
+  createRecipeOnline: async (input: CreateRecipe): Promise<Recipe> => {
+    requireOnline()
+    return liveWrite.createRecipe(input)
+  },
 
   // `signal` drops a save its caller no longer wants (the editor after a conflict, #427) as long as it hasn't left
   // yet: before the PUT, or before it changes the queue. A PUT already sent runs on.
@@ -1077,6 +1375,9 @@ export const foodly = {
 
   // The planer (#663, Backend #658). Writes need the network like every other form.
   mealPlan,
+
+  // Shopping lists (#822, Backend #659).
+  shopping,
 
   // OCR is the backend's job (#28) and has no endpoint yet: REST answers an empty result at once, so the review view
   // becomes a manual form (ADR 0003, DemoHint 'recognizeRecipe'). The mock only needs to know a photo came in.

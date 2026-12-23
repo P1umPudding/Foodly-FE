@@ -10,12 +10,19 @@ export type ImportedRecipe = {
   url: string | null
   yieldText: string | null
   portions: number | null
+  // What the portions are, when the source says so next to the bare count: „Muffins“ of ["12", "12 Muffins"].
+  portionsText: string | null
   prepMinutes: number | null
   cookMinutes: number | null
   totalMinutes: number | null
   ingredients: string[]
   sections: ImportedSection[]
   imageUrl: string | null
+  // Relative paths, only useful for a file whose images come with it (#647).
+  imagePaths: string[]
+  // One entry per paragraph. A web page's is advertising, so only the file import reads it.
+  description: string[]
+  credit: string | null
   author: string | null
   keywords: string[]
   rating: { value: number; count: number | null } | null
@@ -49,28 +56,19 @@ function hasType(node: Json, type: string): boolean {
   return asArray(node['@type']).some((t) => typeof t === 'string' && t.replace(/^.*[/:]/, '') === type)
 }
 
-// The Recipe may sit at the top, in an array, in @graph or nested (e.g. WebPage.mainEntity).
-function findRecipe(node: unknown, depth = 0): Json | null {
-  if (depth > 8) return null
+// Recipes may sit at the top, in an array, in @graph or nested (e.g. WebPage.mainEntity). Lazy: a page import stops at
+// the first one.
+function* findRecipes(node: unknown, depth = 0): Generator<Json> {
+  if (depth > 8) return
   if (Array.isArray(node)) {
-    for (const item of node) {
-      const hit = findRecipe(item, depth + 1)
-      if (hit) return hit
-    }
-    return null
+    for (const item of node) yield* findRecipes(item, depth + 1)
+  } else if (isObject(node)) {
+    if (hasType(node, 'Recipe')) yield node
+    else for (const value of Object.values(node)) yield* findRecipes(value, depth + 1)
   }
-  if (!isObject(node)) return null
-  if (hasType(node, 'Recipe')) return node
-  for (const value of Object.values(node)) {
-    if (typeof value === 'object') {
-      const hit = findRecipe(value, depth + 1)
-      if (hit) return hit
-    }
-  }
-  return null
 }
 
-function jsonBlocks(text: string): unknown[] {
+export function jsonBlocks(text: string): unknown[] {
   const trimmed = text.trim()
   const sources = /^[[{]/.test(trimmed)
     ? [trimmed]
@@ -120,7 +118,7 @@ const firstNumber = (value: unknown): number | null => {
   return Number.isNaN(n2) ? null : n2
 }
 
-// A rating is never in the thousands: "4.667" is 4.667.
+// Neither a rating nor a portion count is in the thousands: "4.667" is 4.667.
 const firstDecimal = (value: unknown): number | null => {
   const n = jsonNumber(value)
   if (n !== undefined) return n
@@ -129,7 +127,7 @@ const firstDecimal = (value: unknown): number | null => {
   return Number.isNaN(decimal) ? null : decimal
 }
 
-function readYield(value: unknown): { yieldText: string | null; portions: number | null } {
+function readYield(value: unknown): Pick<ImportedRecipe, 'yieldText' | 'portions' | 'portionsText'> {
   const texts = asArray(value)
     .map(plainText)
     .filter((t) => t !== '')
@@ -138,10 +136,15 @@ function readYield(value: unknown): { yieldText: string | null; portions: number
   // Only a bare count or one of portions/people is a portion count; "1 Kastenform" stays a size text.
   const portions =
     texts
-      .filter((t) => /^\d+\s*(?:portion(?:en)?|personen?|servings?)?$/i.test(t))
-      .map(firstNumber)
+      .filter((t) => /^\d+(?:[.,]\d+)?\s*(?:portion(?:en)?|personen?|servings?)?$/i.test(t))
+      .map(firstDecimal)
       .find((n) => n !== null && n >= 1) ?? null
-  return { yieldText, portions }
+  const [, count, unit] = /^(\d+(?:[.,]\d+)?)\s+(.+)$/.exec(yieldText ?? '') ?? []
+  const portionsText =
+    portions !== null && firstDecimal(count) === portions && !/^(?:portion(?:en)?|personen?|servings?)$/i.test(unit)
+      ? unit
+      : null
+  return { yieldText, portions, portionsText }
 }
 
 function readSteps(value: unknown): string[] {
@@ -185,13 +188,14 @@ const namesOf = (value: unknown): string[] =>
     .map((v) => (isObject(v) ? plainText(v.name) : plainText(v)))
     .filter((t) => t !== '')
 
-function readImage(value: unknown): string | null {
-  for (const item of asArray(value)) {
-    const url = typeof item === 'string' ? item : isObject(item) ? item.url : null
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) return url
-  }
-  return null
-}
+const imageAddresses = (value: unknown): string[] =>
+  asArray(value)
+    .map((item) => (isObject(item) ? item.url : item))
+    .filter((url) => typeof url === 'string')
+
+const isWebAddress = (url: string) => /^https?:\/\//i.test(url)
+// No scheme (`data:`, `file:`) and not from the root.
+const isRelativePath = (url: string) => url !== '' && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
 
 function readKeywords(recipe: Json): string[] {
   const words = [recipe.recipeCategory, recipe.recipeCuisine, recipe.keywords].flatMap((value) =>
@@ -241,10 +245,20 @@ function readNutrition(value: unknown): Nutrition | null {
 
 export function extractRecipe(source: string): ImportedRecipe {
   if (source.length > MAX_SOURCE_LENGTH) throw new NoRecipeError()
-  const recipe = findRecipe(jsonBlocks(source))
-  const name = recipe ? plainText(recipe.name) : ''
-  if (!recipe || name === '') throw new NoRecipeError()
+  const [first] = findRecipes(jsonBlocks(source))
+  const recipe = first && readRecipe(first)
+  if (!recipe) throw new NoRecipeError()
+  return recipe
+}
 
+// All of them, for a file (#647).
+export const extractRecipes = (blocks: unknown[]): ImportedRecipe[] =>
+  [...findRecipes(blocks)].map(readRecipe).filter((recipe) => recipe !== null)
+
+function readRecipe(recipe: Json): ImportedRecipe | null {
+  const name = plainText(recipe.name)
+  if (name === '') return null
+  const images = imageAddresses(recipe.image)
   const url = typeof recipe.url === 'string' && /^https?:\/\//i.test(recipe.url) ? recipe.url : null
   return {
     name,
@@ -257,7 +271,13 @@ export function extractRecipe(source: string): ImportedRecipe {
       .map(plainText)
       .filter((t) => t !== ''),
     sections: readSections(recipe.recipeInstructions),
-    imageUrl: readImage(recipe.image),
+    imageUrl: images.find(isWebAddress) ?? null,
+    imagePaths: images.filter(isRelativePath),
+    description: asArray(recipe.description)
+      .flatMap((text) => (typeof text === 'string' ? text.split(/\n\s*\n/) : []))
+      .map(plainText)
+      .filter((t) => t !== ''),
+    credit: plainText(recipe.creditText) || null,
     author: namesOf(recipe.author).join(', ') || null,
     keywords: readKeywords(recipe),
     rating: readRating(recipe.aggregateRating),

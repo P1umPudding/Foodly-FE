@@ -5,11 +5,13 @@ import {
   ChefHat,
   Clock,
   Copy,
+  FileDown,
   ListChecks,
   MonitorSmartphone,
   MoreHorizontal,
   Pencil,
   Pin,
+  ShoppingCart,
   Trash2,
   UserMinus,
   Users,
@@ -74,9 +76,15 @@ const HEAD_GRID = 'grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-2 m
 const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 
 // Lazy: they would otherwise push the entry chunk over its limit (vite.config.ts).
+const ExportRecipesDialog = lazy(() =>
+  import('../components/export/ExportRecipesDialog').then((m) => ({ default: m.ExportRecipesDialog })),
+)
 // Loaded on first use: it brings the planner's dialog and calendar (#669).
 const PlanRecipeDialog = lazy(() =>
   import('../components/recipe/PlanRecipeDialog').then((m) => ({ default: m.PlanRecipeDialog })),
+)
+const RecipeToListDialog = lazy(() =>
+  import('../components/recipe/RecipeToListDialog').then((m) => ({ default: m.RecipeToListDialog })),
 )
 const MyNote = lazy(() => import('../components/recipe/MyNote').then((m) => ({ default: m.MyNote })))
 const RecipeComments = lazy(() =>
@@ -111,6 +119,8 @@ export function RecipeDetail() {
   const refreshCategories = useRefreshCategories()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
+  // Needs the server too, but says so itself.
+  const [exportOpen, setExportOpen] = useState(false)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
   const openingDialog = useRef(false)
   // Leaving the share (#544) and Anlegen of a copy need the server.
@@ -118,6 +128,7 @@ export function RecipeDetail() {
   const leaveOfflineHintId = useId()
   const copyOfflineHintId = useId()
   const planOfflineHintId = useId()
+  const shopOfflineHintId = useId()
   // „Einplanen“ (#669) needs the server too (mealPlan.create).
   const [planOpen, setPlanOpen] = useState(false)
   // Opened from the ⋯ menu, its item is gone when the dialog closes: focus goes back to ⋯ (like Löschen).
@@ -126,6 +137,10 @@ export function RecipeDetail() {
     planFromMenu.current = false
     if (!offline) setPlanOpen(true)
   }
+  // „Auf Einkaufsliste“ (#826), with the size set here.
+  const [shopOpen, setShopOpen] = useState(false)
+  const shopFromMenu = useRef(false)
+  const shopButton = useRef<HTMLButtonElement>(null)
   // The copy starts as a draft in the editor (#542); nothing is created before its Anlegen.
   const onCopy = () => {
     if (!offline && recipe) void navigate(`/recipes/new?copyOf=${recipe.id}`)
@@ -185,7 +200,7 @@ export function RecipeDetail() {
           <HeaderActions>
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
                 erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Link teilen ·
-                Einplanen · Kopie erstellen · Bearbeiten (redesign README, #513, #669). The owner gets „Link teilen“
+                Einplanen · Auf Einkaufsliste · Kopie erstellen · Bearbeiten (redesign README, #513, #669, #826). The owner gets „Link teilen“
                 inside the Teilen dialog instead, so only non-owners (who have no Teilen) see it here (#653). */}
             {owner && (
               <ShareRecipeButton
@@ -214,6 +229,26 @@ export function RecipeDetail() {
                 </TriggerButton>
               </TooltipTrigger>
               <TooltipContent>Einplanen</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={shopButton}
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Auf Einkaufsliste"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? shopOfflineHintId : undefined}
+                  onClick={() => {
+                    shopFromMenu.current = false
+                    if (!offline) setShopOpen(true)
+                  }}
+                  className="phone:hidden aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+                >
+                  <ShoppingCart className="h-4 w-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Auf Einkaufsliste</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -254,55 +289,8 @@ export function RecipeDetail() {
                 <TooltipContent>Rezept bearbeiten</TooltipContent>
               </Tooltip>
             )}
-            {/* An ⋯ only from two entries on (design.md §3, #520): a single action stands as its own icon button. Löschen
-                (owner) or „Aus meiner Liste entfernen“ (everyone else, #544) is always there, so the single entry is
-                one of those two. Löschen isn't in the mockup's header; it sits behind ⋯ unless it is the only entry. On phones ⋯ also takes the
-                action row's two toggles (#301). One element for both layouts, so an open menu survives a resize
-                across the breakpoint; one that falls to a single entry closes. */}
-            {menuActions.length === 1 && menuActions[0] === 'delete' && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <TriggerButton
-                    ref={actionsTrigger}
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Rezept löschen"
-                    onClick={() => setDeleteOpen(true)}
-                    className={cn(
-                      HEADER_HIT,
-                      'phone:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10',
-                    )}
-                  >
-                    <Trash2 className="size-4" />
-                  </TriggerButton>
-                </TooltipTrigger>
-                <TooltipContent>Rezept löschen</TooltipContent>
-              </Tooltip>
-            )}
-            {menuActions.length === 1 && menuActions[0] === 'leave' && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <TriggerButton
-                    ref={actionsTrigger}
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Aus meiner Liste entfernen"
-                    aria-disabled={offline || undefined}
-                    aria-describedby={offline ? leaveOfflineHintId : undefined}
-                    onClick={() => {
-                      if (!offline) setLeaveOpen(true)
-                    }}
-                    className={cn(
-                      HEADER_HIT,
-                      'phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current',
-                    )}
-                  >
-                    <UserMinus className="size-4" />
-                  </TriggerButton>
-                </TooltipTrigger>
-                <TooltipContent>Aus meiner Liste entfernen</TooltipContent>
-              </Tooltip>
-            )}
+            {/* Löschen isn't in the mockup's header; it sits behind ⋯. On phones ⋯ also takes the action row's two toggles
+                (#301). One element for both layouts, so an open menu survives a resize across the breakpoint. */}
             {menuActions.length >= 2 && (
               <DropdownMenu modal={false}>
                 <Tooltip>
@@ -365,6 +353,22 @@ export function RecipeDetail() {
                       Einplanen
                     </DropdownMenuItem>
                   )}
+                  {menuActions.includes('shop') && (
+                    <DropdownMenuItem
+                      className="gap-2 aria-disabled:opacity-50"
+                      aria-disabled={offline || undefined}
+                      aria-describedby={offline ? shopOfflineHintId : undefined}
+                      onSelect={() => {
+                        if (offline) return
+                        openingDialog.current = true
+                        shopFromMenu.current = true
+                        setShopOpen(true)
+                      }}
+                    >
+                      <ShoppingCart className="size-4" />
+                      Auf Einkaufsliste
+                    </DropdownMenuItem>
+                  )}
                   {menuActions.includes('copy') && (
                     <DropdownMenuItem
                       className="gap-2 aria-disabled:opacity-50"
@@ -381,6 +385,16 @@ export function RecipeDetail() {
                       Offline behalten
                     </ToggleMenuItem>
                   )}
+                  <DropdownMenuItem
+                    className="gap-2"
+                    onSelect={() => {
+                      openingDialog.current = true
+                      setExportOpen(true)
+                    }}
+                  >
+                    <FileDown className="size-4" />
+                    Als Datei exportieren
+                  </DropdownMenuItem>
                   {menuActions.includes('leave') && (
                     <>
                       <DropdownMenuSeparator />
@@ -428,6 +442,11 @@ export function RecipeDetail() {
             </p>
           )}
           {offline && (
+            <p id={shopOfflineHintId} className="mb-4 text-sm text-muted-foreground">
+              Auf die Einkaufsliste setzen ist offline nicht möglich.
+            </p>
+          )}
+          {offline && (
             <p id={copyOfflineHintId} className="mb-4 text-sm text-muted-foreground">
               Kopie erstellen ist offline nicht möglich.
             </p>
@@ -441,6 +460,31 @@ export function RecipeDetail() {
                   if (!planFromMenu.current) return
                   e.preventDefault()
                   actionsTrigger.current?.focus()
+                }}
+              />
+            </Suspense>
+          )}
+          {exportOpen && (
+            <Suspense fallback={null}>
+              <ExportRecipesDialog
+                recipe={recipe}
+                onClose={() => setExportOpen(false)}
+                onCloseAutoFocus={(e) => {
+                  e.preventDefault()
+                  actionsTrigger.current?.focus()
+                }}
+              />
+            </Suspense>
+          )}
+          {shopOpen && (
+            <Suspense fallback={null}>
+              <RecipeToListDialog
+                recipe={recipe}
+                factor={factor}
+                onClose={() => setShopOpen(false)}
+                onCloseAutoFocus={(e) => {
+                  e.preventDefault()
+                  ;(shopFromMenu.current ? actionsTrigger : shopButton).current?.focus()
                 }}
               />
             </Suspense>

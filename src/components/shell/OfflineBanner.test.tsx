@@ -20,7 +20,7 @@ describe('OfflineBanner', () => {
 
     online = false
     act(() => void window.dispatchEvent(new Event('offline')))
-    expect(screen.getByTestId('offline-banner').textContent).toBe('Offline – zeigt gespeicherte Rezepte')
+    expect(screen.getByTestId('offline-banner').textContent).toBe('Offline – zeigt gespeicherte Inhalte')
 
     act(() => saveOfflineSettings(DEFAULT_OFFLINE_SETTINGS))
     expect(screen.getByTestId('offline-banner').textContent).toBe('')

@@ -1,0 +1,222 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { mockData, mockRequest as delayedRequest } from './index'
+import type { ShoppingItemInput, ShoppingItemPatch, ShoppingList, ShoppingListSummary } from '../api/protocol'
+
+const seed = structuredClone(mockData)
+afterEach(() => {
+  Object.assign(mockData, structuredClone(seed))
+})
+
+// Skips the mock's latency.
+beforeAll(() => {
+  vi.useFakeTimers()
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
+const mockRequest = async (type: string, payload?: unknown): Promise<unknown> => {
+  const [result] = await Promise.allSettled([delayedRequest(type, payload), vi.runAllTimersAsync()])
+  if (result.status === 'rejected') throw result.reason
+  return result.value
+}
+
+const lists = () => mockRequest('shopping.lists') as Promise<ShoppingListSummary[]>
+const get = (id: number, version?: number) => mockRequest('shopping.get', { id, version }) as Promise<ShoppingList>
+const create = (name = 'Test', groupId?: number) =>
+  mockRequest('shopping.create', { input: { name, groupId } }) as Promise<ShoppingList>
+const add = (id: number, ...items: ShoppingItemInput[]) =>
+  mockRequest('shopping.addItems', { id, items }) as Promise<ShoppingList>
+const patch = (id: number, itemId: number, change: ShoppingItemPatch) =>
+  mockRequest('shopping.updateItem', { id, itemId, patch: change }) as Promise<ShoppingList>
+const lines = (list: ShoppingList) => list.items.map((i) => [i.name, i.amount, i.unit])
+
+const butter = { name: 'Butter', ingredientId: 12 }
+
+describe('mock data', () => {
+  it('has a personal and a group list with open and checked items of several categories and with sources', async () => {
+    const summaries = await lists()
+    expect(summaries.map((l) => [l.name, l.groupId])).toEqual([
+      ['WG-Einkauf', 1],
+      ['Wocheneinkauf', null],
+    ])
+    for (const summary of summaries) {
+      const { items, version } = await get(summary.id)
+      expect(version).toBe(summary.version)
+      expect(items).toHaveLength(summary.totalCount)
+      expect(items.filter((i) => !i.checked)).toHaveLength(summary.openCount)
+      expect(items.some((i) => i.checked && i.checkedBy !== null)).toBe(true)
+      expect(new Set(items.map((i) => i.category)).size).toBeGreaterThan(1)
+      expect(items.some((i) => i.sources.some((s) => s.recipeName !== null))).toBe(true)
+      for (const item of items) {
+        const entry = mockData.ingredients.find((i) => i.id === item.ingredientId)
+        expect(item.category).toBe(entry?.category ?? 'sonstiges')
+      }
+    }
+  })
+})
+
+describe('merging', () => {
+  it('sums 200 g and 0,3 kg of one ingredient into 500 g with both sources', async () => {
+    const { id } = await create()
+    await add(id, { ...butter, amount: 200, unit: 'g', recipeId: 2 })
+    const list = await add(id, { ...butter, amount: 0.3, unit: 'kg', recipeId: 9, mealPlanEntryId: 1 })
+    expect(lines(list)).toEqual([['Butter', 500, 'g']])
+    expect(list.items[0].sources).toEqual([
+      { recipeId: 2, recipeName: 'Saftiger Schokokuchen', mealPlanEntryId: null },
+      { recipeId: 9, recipeName: 'American Pancakes', mealPlanEntryId: 1 },
+    ])
+  })
+
+  it('merges within a batch, ignores the unit’s case and keeps the first line’s unit and note', async () => {
+    const { id } = await create()
+    const list = await add(
+      id,
+      { name: 'Milch', ingredientId: 14, amount: 0.5, unit: 'l' },
+      { name: 'Milch', ingredientId: 14, amount: 250, unit: 'ml' },
+      { name: 'Olivenöl', ingredientId: 6, amount: 2, unit: 'EL', note: 'mild' },
+      { name: 'Olivenöl', ingredientId: 6, amount: 1, unit: 'el', note: 'kräftig' },
+      { name: 'Salz', ingredientId: 17 },
+      { name: 'Salz', ingredientId: 17 },
+    )
+    expect(lines(list)).toEqual([
+      ['Milch', 750, 'ml'],
+      ['Olivenöl', 3, 'EL'],
+      ['Salz', null, null],
+    ])
+    expect(list.items[1].note).toBe('mild')
+  })
+
+  it('converts before it rounds, and lists the sources by recipe', async () => {
+    const { id } = await create()
+    await add(id, { ...butter, amount: 200, unit: 'g', recipeId: 9 })
+    const list = await add(id, { ...butter, amount: 1 / 3, unit: 'kg', recipeId: 2 })
+    expect(lines(list)).toEqual([['Butter', 533.333, 'g']])
+    expect(list.items[0].sources.map((s) => s.recipeId)).toEqual([2, 9])
+  })
+
+  it('keeps pieces and grams, an amount and none, free text and a checked item as lines of their own', async () => {
+    const { id } = await create()
+    const first = await add(id, { ...butter, amount: 100, unit: 'g' })
+    await patch(id, first.items[0].id, { checked: true })
+    const list = await add(
+      id,
+      { ...butter, amount: 50, unit: 'g' },
+      { ...butter, amount: 2, unit: 'Stück' },
+      butter,
+      { name: 'Kerzen' },
+      { name: 'Kerzen' },
+    )
+    expect(lines(list)).toEqual([
+      ['Butter', 100, 'g'],
+      ['Butter', 50, 'g'],
+      ['Butter', 2, 'Stück'],
+      ['Butter', null, null],
+      ['Kerzen', null, null],
+      ['Kerzen', null, null],
+    ])
+    expect(list.items.map((i) => i.category).slice(-2)).toEqual(['sonstiges', 'sonstiges'])
+  })
+
+  it('refuses the whole batch for one invalid item, and more than 200 at once', async () => {
+    const { id, version } = await create()
+    const refused: ShoppingItemInput[] = [
+      { name: ' ' },
+      { name: 'x', amount: 0 },
+      { name: 'x', unit: 'u'.repeat(41) },
+      { name: 'x', note: 'n'.repeat(501) },
+      { name: 'x', ingredientId: 999 },
+      { name: 'x', recipeId: 999 },
+      { name: 'x', mealPlanEntryId: 1 },
+      { name: 'x', recipeId: 1, mealPlanEntryId: 1 },
+    ]
+    for (const item of refused) await expect(add(id, { name: 'gut' }, item)).rejects.toMatchObject({ status: 422 })
+    await expect(add(id)).rejects.toMatchObject({ status: 422 })
+    await expect(add(id, ...Array.from({ length: 201 }, () => ({ name: 'x' })))).rejects.toMatchObject({ status: 422 })
+    expect(await get(id)).toMatchObject({ version, items: [] })
+  })
+})
+
+describe('changing items', () => {
+  it('sets `checked` instead of toggling: a second `true` leaves the version alone', async () => {
+    const { version } = await get(1)
+    const once = await patch(1, 1, { checked: true })
+    expect(once.version).toBe(version + 1)
+    expect(once.items.find((i) => i.id === 1)).toMatchObject({ checked: true, checkedBy: 1 })
+    expect(await patch(1, 1, { checked: true })).toEqual(once)
+    const open = await patch(1, 1, { checked: false })
+    expect(open.version).toBe(version + 2)
+    expect(open.items.find((i) => i.id === 1)).toMatchObject({ checked: false, checkedBy: null, checkedAt: null })
+  })
+
+  it('changes fields, clears them with null and moves an item', async () => {
+    const list = await patch(1, 6, { name: ' Küchentücher ', amount: 1.23456, unit: null, note: 'weiß', position: 0 })
+    expect(list.items[0]).toMatchObject({ id: 6, name: 'Küchentücher', amount: 1.235, unit: null, note: 'weiß' })
+    expect(list.items.map((i) => i.position)).toEqual(list.items.map((_, i) => i))
+    const last = await patch(1, 6, { amount: null, note: null, position: 99 })
+    expect(last.items[last.items.length - 1]).toMatchObject({ id: 6, amount: null, note: null })
+  })
+
+  it('refuses a negative position', async () => {
+    await expect(patch(1, 1, { position: -1 })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('removes one item, and with clearChecked only the checked ones', async () => {
+    const before = await get(1)
+    await mockRequest('shopping.removeItem', { id: 1, itemId: 1 })
+    const cleared = (await mockRequest('shopping.clearChecked', { id: 1 })) as ShoppingList
+    expect(cleared.items.map((i) => i.id)).toEqual(
+      before.items.filter((i) => !i.checked && i.id !== 1).map((i) => i.id),
+    )
+    expect(cleared.version).toBe(before.version + 2)
+    expect(await mockRequest('shopping.clearChecked', { id: 1 })).toEqual(cleared)
+  })
+
+  it('answers 404 for an unknown item', async () => {
+    await expect(patch(1, 9, { checked: true })).rejects.toMatchObject({ status: 404 })
+    await expect(mockRequest('shopping.removeItem', { id: 1, itemId: 999 })).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe('lists', () => {
+  it('creates, renames and deletes, with the name rules', async () => {
+    const list = await create(' Baumarkt ', 2)
+    expect(list).toMatchObject({ name: 'Baumarkt', groupId: 2, items: [], createdBy: 1 })
+    const renamed = (await mockRequest('shopping.rename', { id: list.id, name: 'Garten' })) as ShoppingList
+    expect(renamed).toMatchObject({ name: 'Garten', version: list.version + 1 })
+    await expect(create(' ')).rejects.toMatchObject({ status: 422 })
+    await expect(create('x'.repeat(61))).rejects.toMatchObject({ status: 422 })
+    await mockRequest('shopping.remove', { id: list.id })
+    await expect(get(list.id)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('answers „unchanged“ only for the current version', async () => {
+    const { version } = await get(1)
+    expect(await get(1, version)).toBe('unchanged')
+    expect(await get(1, version - 1)).toMatchObject({ id: 1, version })
+  })
+
+  it('hides lists of groups the user isn’t in', async () => {
+    await expect(create('x', 3)).rejects.toMatchObject({ status: 404 })
+    mockData.groups.find((g) => g.id === 1)!.owner = 2
+    await expect(get(2)).rejects.toMatchObject({ status: 404 })
+    expect((await lists()).map((l) => l.id)).toEqual([1])
+  })
+
+  it('follows a deleted recipe, a removed plan entry and a deleted group, and moves the version', async () => {
+    const { id } = await create()
+    const before = await add(id, { ...butter, recipeId: 9, mealPlanEntryId: 1 }, { name: 'Zwiebel', recipeId: 1 })
+    await mockRequest('mealPlan.remove', { id: 1 })
+    const unplanned = await get(id)
+    expect(unplanned.version).toBeGreaterThan(before.version)
+    expect(unplanned.items[0].sources).toMatchObject([{ recipeId: 9, mealPlanEntryId: null }])
+    await mockRequest('recipes.delete', { id: 1 })
+    const after = await get(id)
+    expect(after.version).toBeGreaterThan(unplanned.version)
+    expect(after.items.map((i) => [i.name, i.sources.length])).toEqual([
+      ['Butter', 1],
+      ['Zwiebel', 0],
+    ])
+    await mockRequest('groups.delete', { id: 1 })
+    await expect(get(2)).rejects.toMatchObject({ status: 404 })
+  })
+})

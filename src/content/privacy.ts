@@ -44,7 +44,7 @@ export const privacy: {
             ],
             [
               { strong: 'Auf deinem Gerät:' },
-              ' Für den Offline-Modus speichert die App Rezepte und Einstellungen lokal im Browser bzw. in der App. Das bleibt auf deinem Gerät.',
+              ' Für den Offline-Modus speichert die App Rezepte, Einkaufslisten und Einstellungen lokal im Browser bzw. in der App. Das bleibt auf deinem Gerät.',
             ],
           ],
         },
