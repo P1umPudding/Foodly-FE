@@ -1,4 +1,4 @@
-// The shell of every admin form (#603): dialog on the desktop, bottom sheet on the phone, like GroupEditDialog. The
+// The shell of every admin form (#603) and of the shopping list's items (#824): dialog on the desktop, bottom sheet on the phone, like GroupEditDialog. The
 // caller keys it per opening and keeps the form state; this only lays out fields, the save error and the footer.
 import { useId, type FormEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -26,6 +26,7 @@ export function AdminFormDialog({
   title,
   description,
   submitLabel,
+  cancelLabel = 'Abbrechen',
   pending,
   error,
   onSubmit,
@@ -42,6 +43,8 @@ export function AdminFormDialog({
   description: string
   // null: no submit, the footer only closes (a result shown once).
   submitLabel: string | null
+  // „Fertig“ where each save leaves the form open for the next.
+  cancelLabel?: string
   pending: boolean
   error: string | null
   onSubmit: () => void
@@ -90,15 +93,15 @@ export function AdminFormDialog({
       </Button>
     ) : (
       <>
-        <Button asChild variant="outline">
-          <Close disabled={pending}>Abbrechen</Close>
+        <Button asChild variant="outline" className="touch:h-10">
+          <Close disabled={pending}>{cancelLabel}</Close>
         </Button>
         {/* aria-disabled instead of disabled keeps the focus on the button while saving or offline. */}
         <Button
           type="submit"
           aria-disabled={blocked || undefined}
           aria-describedby={offline ? offlineHintId : undefined}
-          className="gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
           {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
           {submitLabel}

@@ -8,7 +8,12 @@ import { toSummary } from '../shopping/lists'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 import { Shopping } from './Shopping'
 
-vi.mock('../catalog/CatalogProvider', () => ({ useCurrentUserId: () => 1 }))
+vi.mock('../catalog/CatalogProvider', () => ({
+  useCurrentUserId: () => 1,
+  useIngredients: () => ({ byId: {} }),
+  useTags: () => ({ byId: {} }),
+  useUser: () => undefined,
+}))
 const network = vi.hoisted(() => ({ offline: false }))
 vi.mock('../hooks/useOffline', () => ({ useOffline: () => network.offline }))
 
@@ -94,8 +99,7 @@ describe('which list opens', () => {
     await title('Baumarkt')
     expect(path()).toBe('/shopping/4')
     screen.getByText('1 von 2 offen')
-    const items = within(screen.getByRole('list', { name: 'Artikel' })).getAllByRole('listitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Butter1,5 kg', 'Milch (erledigt)'])
+    expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Butter', 'Milch'])
     const links = within(column()).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/shopping/4', '/shopping/2'])
     expect(links[0].getAttribute('aria-current')).toBe('page')
@@ -173,7 +177,7 @@ describe('states', () => {
     network.offline = true
     renderPage()
     await title('Baumarkt')
-    const hint = screen.getByText('Listen anlegen, umbenennen und löschen ist offline nicht möglich.')
+    const hint = screen.getByText('Listen und Artikel lassen sich offline nicht ändern.')
     const add = screen.getByRole('button', { name: 'Neue Liste' })
     expect(add.getAttribute('aria-disabled')).toBe('true')
     expect(add.getAttribute('aria-describedby')).toBe(hint.id)
@@ -207,7 +211,7 @@ describe('managing lists', () => {
     await title('Drogerie')
     expect(create).toHaveBeenCalledWith({ name: 'Drogerie' })
     expect(path()).toBe('/shopping/9')
-    screen.getByText('Noch keine Artikel auf dieser Liste.')
+    screen.getByText('Noch keine Artikel')
     expect(
       within(column())
         .getAllByRole('link')
