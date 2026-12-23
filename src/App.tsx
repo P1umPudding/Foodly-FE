@@ -14,6 +14,7 @@ import { CategoriesSkeleton } from './components/category/CategoryRowsSkeleton'
 import { CookSkeleton } from './components/CookSkeleton'
 import { GroupsPageSkeleton } from './components/group/GroupRows'
 import { PlannerSkeleton } from './components/planner/PlannerSkeleton'
+import { ShoppingSkeleton } from './components/shopping/ShoppingSkeleton'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
 import { NotFound } from './pages/NotFound'
@@ -37,6 +38,7 @@ const Groups = lazy(() => import('./pages/Groups').then((m) => ({ default: m.Gro
 const GroupPage = lazy(() => import('./pages/GroupPage').then((m) => ({ default: m.GroupPage })))
 const RecipeFromPhoto = lazy(() => import('./pages/RecipeFromPhoto').then((m) => ({ default: m.RecipeFromPhoto })))
 const Planner = lazy(() => import('./pages/Planner').then((m) => ({ default: m.Planner })))
+const Shopping = lazy(() => import('./pages/Shopping').then((m) => ({ default: m.Shopping })))
 const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
@@ -107,6 +109,23 @@ function GroupPageRoute() {
       }
     >
       <GroupPage key={id} />
+    </LazyRoute>
+  )
+}
+
+// Both paths share the page, so the lists stay loaded while the user switches between them.
+function ShoppingRoute() {
+  return (
+    <LazyRoute
+      title="Einkauf"
+      exit={HOME}
+      fallback={
+        <Page className="pb-10 phone:pb-24">
+          <ShoppingSkeleton />
+        </Page>
+      }
+    >
+      <Shopping />
     </LazyRoute>
   )
 }
@@ -217,6 +236,8 @@ export default function App() {
                 </LazyRoute>
               }
             />
+            <Route path="/shopping" element={<ShoppingRoute />} />
+            <Route path="/shopping/:id" element={<ShoppingRoute />} />
             <Route
               path="/profile"
               element={

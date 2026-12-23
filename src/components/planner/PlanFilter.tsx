@@ -26,11 +26,14 @@ export function PlanFilter({
   groups,
   onChange,
   withAll = true,
+  label = 'Plan',
 }: {
   value: PlanFilterValue
   groups: Group[]
   onChange: (plan: PlanFilterValue) => void
   withAll?: boolean
+  /** The control's name; „Neue Liste“ (#823) picks whose list it is, not a plan. */
+  label?: string
 }) {
   const inMenu = groups.length > 1
   const options: { value: SegmentValue; label: string }[] = [
@@ -43,7 +46,7 @@ export function PlanFilter({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Segment
-        aria-label="Plan"
+        aria-label={label}
         value={toSegment(value)}
         onChange={(v) => onChange(fromSegment(v))}
         withLabels
