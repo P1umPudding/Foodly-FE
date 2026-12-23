@@ -16,6 +16,9 @@ import { ShoppingItemRow } from './ShoppingItemRow'
 // `item` outlives `open` for the exit animation; `key` is new per opening.
 type DialogState = { kind: 'item' | 'clear'; item: ShoppingItem | null; open: boolean; key: number }
 
+// postxl's Checkbox may put the attribute on its input or around it.
+const itemBox = (id: ShoppingItemId | string) => `input[data-item="${id}"], [data-item="${id}"] input`
+
 export function ShoppingItems({
   list,
   actions,
@@ -50,12 +53,17 @@ export function ShoppingItems({
   }
 
   // A ticked row moves to another section, which drops its focus; the keyboard goes on with the row after it.
+  // Someone else's tick moves or removes a focused row too: focus follows it, or goes to „+ Artikel“.
   const nextFocus = useRef<ShoppingItemId | null>(null)
+  const focused = useRef<string | null>(null)
   useLayoutEffect(() => {
-    if (nextFocus.current === null) return
-    root.current
-      ?.querySelector<HTMLElement>(`[data-item="${nextFocus.current}"], [data-item="${nextFocus.current}"] input`)
-      ?.focus()
+    if (nextFocus.current === null) {
+      if (focused.current === null || document.activeElement !== document.body) return
+      const row = root.current?.querySelector<HTMLElement>(focused.current)
+      ;(row ?? addButton.current)?.focus({ preventScroll: true })
+      return
+    }
+    root.current?.querySelector<HTMLElement>(itemBox(nextFocus.current))?.focus()
     nextFocus.current = null
   })
   const toggle = (item: ShoppingItem) => {
@@ -77,7 +85,19 @@ export function ShoppingItems({
     ))
 
   return (
-    <div ref={root} className="flex flex-col gap-5">
+    <div
+      ref={root}
+      className="flex flex-col gap-5"
+      onFocus={(e) => {
+        const { item, editItem } = (e.target.closest<HTMLElement>('[data-item], [data-edit-item]') ?? e.target).dataset
+        // Any other element (the clear button) has no new place to follow to.
+        focused.current = item ? itemBox(item) : editItem ? `[data-edit-item="${editItem}"]` : '[data-item=""]'
+      }}
+      // Not called for an element React removes: exactly then the focus is to be placed anew.
+      onBlur={() => {
+        focused.current = null
+      }}
+    >
       <div className="flex min-h-8 items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground tabular-nums">
           {recipes > 0 && `Erstellt aus ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepten'}`}

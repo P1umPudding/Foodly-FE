@@ -53,7 +53,8 @@ export function ClearCheckedDialog({
   const count = list.items.filter((i) => i.checked).length
 
   const onConfirm = async () => {
-    if (inFlight.current || offline) return
+    // Someone else may have cleared them while the dialog was open.
+    if (inFlight.current || offline || count === 0) return
     inFlight.current = true
     setPending(true)
     setError(null)
@@ -85,8 +86,14 @@ export function ClearCheckedDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Erledigte entfernen?</AlertDialogTitle>
           <AlertDialogDescription>
-            {count === 1 ? 'Der abgehakte Artikel wird' : `Alle ${count} abgehakten Artikel werden`} von der Liste
-            gelöscht{list.groupId !== null && ', für alle in der Gruppe'}.
+            {count === 0 ? (
+              'Es ist nichts mehr abgehakt.'
+            ) : (
+              <>
+                {count === 1 ? 'Der abgehakte Artikel wird' : `Alle ${count} abgehakten Artikel werden`} von der Liste
+                gelöscht{list.groupId !== null && ', für alle in der Gruppe'}.
+              </>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {offline && <p className="text-sm text-muted-foreground">Entfernen ist offline nicht möglich.</p>}
@@ -103,7 +110,7 @@ export function ClearCheckedDialog({
           <Button
             variant="destructive"
             onClick={() => void onConfirm()}
-            aria-disabled={pending || offline}
+            aria-disabled={pending || offline || count === 0}
             className="gap-1.5 touch:h-10 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {pending && <Spinner className="size-4" />}

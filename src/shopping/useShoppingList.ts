@@ -26,8 +26,9 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
   const [ticks, setTicks] = useState<ReadonlyMap<ShoppingItemId, boolean>>(new Map())
   const [removed, setRemoved] = useState<ReadonlySet<ShoppingItemId>>(new Set())
 
-  // The newest answer to a write per list: a load that overlaps the write may still bring the state before it.
-  const written = useRef(new Map<ShoppingListId, ShoppingList>())
+  // The newest answer per list, to a write or the polling: a load that overlaps a write may still bring the state
+  // before it.
+  const newest = useRef(new Map<ShoppingListId, ShoppingList>())
 
   useEffect(() => {
     if (id === null) return
@@ -35,7 +36,7 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     setState(loading(key))
     foodly.shopping.get(id).then(
       (loaded) => {
-        const own = written.current.get(loaded.id)
+        const own = newest.current.get(loaded.id)
         const data = own && own.version > loaded.version ? own : loaded
         if (active) setState({ key, status: 'ready', data, error: null })
       },
@@ -50,10 +51,10 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     }
   }, [id, key, nonce])
 
-  // Answers of the page's own writes; one for a list that is no longer shown is dropped, and so is one that a newer
+  // Answers to the page's own writes and to the polling; one for a list that is no longer shown is dropped, and so is one that a newer
   // answer has overtaken.
   const put = useCallback((data: ShoppingList) => {
-    if (data.version >= (written.current.get(data.id)?.version ?? 0)) written.current.set(data.id, data)
+    if (data.version >= (newest.current.get(data.id)?.version ?? 0)) newest.current.set(data.id, data)
     setState((s) =>
       s.data?.id === data.id && data.version >= s.data.version ? { key: s.key, status: 'ready', data, error: null } : s,
     )

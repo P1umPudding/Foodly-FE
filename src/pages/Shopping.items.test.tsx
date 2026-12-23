@@ -5,6 +5,8 @@ import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { ApiError, foodly } from '../api'
 import type { ShoppingItem, ShoppingList } from '../api/protocol'
+import { SHOPPING_UNCHANGED } from '../api/shopping'
+import * as items from '../shopping/items'
 import { toSummary } from '../shopping/lists'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 import { Shopping } from './Shopping'
@@ -450,5 +452,84 @@ describe('clearing', () => {
     const gone = await screen.findByText('Diese Liste gibt es nicht mehr')
     await waitFor(() => expect(document.activeElement?.contains(gone)).toBe(true))
     expect(document.activeElement).not.toBe(document.body)
+  })
+})
+
+describe('others’ changes (#825)', () => {
+  // `online` asks at once, so the page needs no fake timers.
+  const poll = () => act(async () => void window.dispatchEvent(new Event('online')))
+
+  it('shows them, keeping an open dialog and what is typed in it', async () => {
+    await renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Artikel' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Artikel hinzufügen' }))
+    type(dialog.getByRole('combobox', { name: 'Name' }), 'Bro')
+    change((items) => items.map((i) => (i.id === 1 ? { ...i, checked: true, checkedBy: 2 } : i)))
+    await poll()
+    expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3, expect.any(AbortSignal))
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Butter', hidden: true }).checked).toBe(true)
+    expect(dialog.getByRole<HTMLInputElement>('combobox', { name: 'Name' }).value).toBe('Bro')
+  })
+
+  it('does not render the items again on 304', async () => {
+    await renderPage()
+    const list = screen.getByRole('list', { name: 'Sonstiges' })
+    const mutations: MutationRecord[] = []
+    const observer = new MutationObserver((m) => mutations.push(...m))
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+    const rendered = vi.spyOn(items, 'sectionItems')
+    vi.mocked(foodly.shopping.get).mockResolvedValue(SHOPPING_UNCHANGED as never)
+    await poll()
+    expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3, expect.any(AbortSignal))
+    expect(rendered).not.toHaveBeenCalled()
+    expect(mutations).toEqual([])
+    expect(list.isConnected).toBe(true)
+    observer.disconnect()
+    // Proves the spy sees a render when there is one.
+    vi.mocked(foodly.shopping.get).mockResolvedValue(change((i) => i) as never)
+    await poll()
+    expect(rendered).toHaveBeenCalled()
+  })
+
+  it('does not take back a tick with an answer from before it', async () => {
+    await renderPage()
+    let answer: () => void = () => {}
+    const before = { ...server }
+    vi.mocked(foodly.shopping.get).mockReturnValueOnce(
+      new Promise((resolve) => (answer = () => resolve(before as never))) as never,
+    )
+    await poll()
+    await act(async () => void fireEvent.click(box('Butter')))
+    await act(async () => answer())
+    expect(box('Butter').checked).toBe(true)
+  })
+
+  it('keeps the focus on a row someone else ticks, and moves it off one they remove', async () => {
+    await renderPage()
+    box('Butter').focus()
+    change((items) => items.map((i) => (i.id === 1 ? { ...i, checked: true, checkedBy: 2 } : i)))
+    await poll()
+    expect(names('Erledigt')).toContain('Butter')
+    expect(document.activeElement).toBe(box('Butter'))
+    change((items) => items.filter((i) => i.id !== 1))
+    await poll()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel' }))
+  })
+
+  it('says so when the ticked items are gone before „Entfernen“', async () => {
+    await renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Erledigte entfernen' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    change((items) => items.filter((i) => !i.checked))
+    await poll()
+    dialog.getByText('Es ist nichts mehr abgehakt.')
+    expect(dialog.getByRole('button', { name: 'Entfernen' }).getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('shows the gone state once the list is deleted', async () => {
+    await renderPage()
+    vi.mocked(foodly.shopping.get).mockRejectedValue(new ApiError('Not found', 404))
+    await poll()
+    screen.getByText('Diese Liste gibt es nicht mehr')
   })
 })

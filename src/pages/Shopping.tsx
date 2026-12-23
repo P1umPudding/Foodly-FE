@@ -32,6 +32,7 @@ import { useOffline } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
 import { userErrorText } from '../lib/errorMessage'
 import { listToOpen, rememberLastList } from '../shopping/lists'
+import { useListPolling } from '../shopping/useListPolling'
 import { useShoppingList } from '../shopping/useShoppingList'
 import { useShoppingLists } from '../shopping/useShoppingLists'
 
@@ -53,6 +54,7 @@ export function Shopping() {
   // Failed groups count as none here: a group's list then reads „Gruppe“ without the name.
   const groups = groupsRequest.data ?? []
   const list = useShoppingList(id, userId)
+  useListPolling(list.data, list.put, list.markGone)
   const gone = list.status === 'gone' || (idParam !== undefined && id === null)
 
   const { put: putSummary, drop } = lists
