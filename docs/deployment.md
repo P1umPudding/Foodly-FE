@@ -62,8 +62,17 @@ Domain `kolja-kempe.com` (DNS bei Cloudflare). Festgelegt von Kolja am 2026-12-1
   „DNS only“ (graue Wolke) stellen, damit Caddy das Zertifikat selbst holen kann und Uploads nicht durch den
   Cloudflare-Proxy laufen.
 - Cloudflare Pages: Projekt für das FE mit `foodly.kolja-kempe.com` als Custom Domain (eine Ebene, damit das
-  kostenlose Cloudflare-Zertifikat greift). SPA-Fallback liefert schon
-  `public/_redirects`. Die Git-Integration von Pages bleibt aus: Ein Push auf `main` deployt nichts.
+  kostenlose Cloudflare-Zertifikat greift). Den SPA-Fallback liefert Pages von selbst, solange es oben in `dist/` keine
+  `404.html` gibt; die Regel in `public/_redirects` verwirft Pages als Endlosschleife (Hinweis von wrangler).
+  Die Git-Integration von Pages bleibt aus: Ein Push auf `main` deployt nichts.
+- Fehlende Dateien unter `/assets/` beantwortet Pages wegen `public/assets/404.html` mit `404` und
+  `Cache-Control: no-store` statt mit `index.html`, `200` und `immutable` (#860,
+  [Pages-Doku](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)).
+  `deploy-fe.sh` bricht ab, wenn die Datei fehlt oder oben eine `404.html` liegt. Nach einem Deploy prüfen:
+  `curl -I https://foodly.kolja-kempe.com/assets/gibt-es-nicht.css` → `404`, `/recipes/12` → `200`
+  (im Browser, `curl` bekommt dort eine Challenge). Nie eine noch nicht deployte `/assets/`-Adresse abrufen, solange
+  der alte Stand live ist: Der Edge-Cache behält das HTML. Einmal nach dem ersten Deploy mit #860 und immer, wenn ein
+  Asset als `text/html` kommt: im Cloudflare-Dashboard den Cache der Zone leeren (Caching → Purge Everything).
 - Security-Header (#498): Der Web-Build schreibt `dist/_headers` (Plugin in `vite.config.ts`, Inhalt aus
   `src/securityHeaders.ts`): CSP, `X-Frame-Options: DENY`, HSTS, Permissions-Policy, Referrer-Policy, `nosniff`. Der
   API-Origin für `img-src`/`connect-src` kommt aus `VITE_API_URL` (relativ: nur `'self'`), der `sha256`-Hash des

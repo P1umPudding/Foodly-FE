@@ -376,7 +376,7 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
 
 ---
 
-## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan), Breakdown offen
+## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan), siehe unten
 
 Wunsch von Daniel (16.12.): ein Kalender mit Wochen- und Monatsansicht (keine eigene Tagesansicht). Pro Tag kann man für Frühstück, Mittag und Abend
 beliebig viele Einträge planen, als Rezept oder als Freitext. Es gibt einen persönlichen Plan und einen pro Gruppe, alle
@@ -390,6 +390,14 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
   geplant“ #671 parallel ab #663; P2 Navigation #672 nach #664 und #629; P10 Stub entfernen #673 nach #658. Seit #673 läuft der Planer im REST-Modus gegen das echte Backend (`/meal-plan`,
   #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
+
+### Planer: eigene Slots pro Plan (#778)  (geplant, Stand 2026-12-23, kein Baustart freigegeben)
+
+Slots mit Icon, Farbe und Reihenfolge je Plan, Einträge ohne Slot („Überlegungen“), Kopieren in einen anderen Plan.
+Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen Q1–Q6 (Daniel, 23.12.) stehen dort.
+
+- **Backend:** #841 (Modell, Migration, alte Apps) → #842 (Slots verwalten) → #843 (in anderen Plan kopieren).
+- **Frontend:** #844 → #845 → #846 → #847 → #848 → #849 und #850; #851 nach #847; #852 nach #847 → #853. Gates in der Spec.
 
 ## Phase 11 — Einkauf  ✅ erledigt
 
