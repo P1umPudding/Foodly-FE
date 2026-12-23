@@ -178,6 +178,7 @@ it('disables everything but ticking', async () => {
     expect(screen.getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true')
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '„Milch“ bearbeiten' }).disabled).toBe(true)
   expect((await box('Milch')).disabled).toBe(false)
+  expect((await box('Milch')).getAttribute('aria-describedby')).toMatch(/^\S+-details$/)
 })
 
 it('says that a list never opened here is not available, and loads it once the network is back', async () => {
@@ -275,9 +276,10 @@ it.each([
   await start()
   await box('Milch')
   await network(false)
-  screen.getByText(/^Offline kannst du hier nichts abhaken\./)
+  const hint = screen.getByText(/^Offline kannst du hier nichts abhaken\./)
   expect(screen.getByRole('link', { name: 'Offline-Einstellungen' }).getAttribute('href')).toBe('/profile')
   expect((await box('Milch')).disabled).toBe(true)
+  expect((await box('Milch')).getAttribute('aria-describedby')?.split(' ')).toContain(hint.id)
   expect(await kept()).toEqual([])
 })
 

@@ -243,6 +243,7 @@ export function Shopping() {
       groups={groups}
       offline={offline}
       canTick={!offline || keepsLists}
+      tickHintId={offline ? offlineHintId : undefined}
       actions={list}
       onFocusLost={() => content.current?.focus()}
     />

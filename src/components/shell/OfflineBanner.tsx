@@ -10,7 +10,7 @@ export function OfflineBanner() {
   const ticks = useQueuedTicks().size
   // Online every tick passes through the queue for a moment (#827); the banner must not flash for it.
   const pending = offline || queue.failed ? queue.pending : queue.pending - ticks
-  const parts = [offline && 'Offline – zeigt gespeicherte Rezepte', pending > 0 && pendingLabel(pending)].filter(
+  const parts = [offline && 'Offline – zeigt gespeicherte Inhalte', pending > 0 && pendingLabel(pending)].filter(
     Boolean,
   )
   return (

@@ -559,6 +559,8 @@ describe('#827: Einkaufslisten', () => {
     vi.spyOn(foodly.offline, 'queuedTicks').mockReturnValue(ticks)
     render(<OfflineSettings />)
     const hint = screen.getByText('„Aus“ und Löschen erst nach dem Hochladen möglich (1 Haken wartet).')
+    expect(row().getByRole('radio', { name: 'Aus' }).getAttribute('aria-describedby')).toBe(hint.id)
+    expect(row().getByRole('radio', { name: 'Immer' }).hasAttribute('aria-describedby')).toBe(false)
     fireEvent.click(row().getByRole('radio', { name: 'Aus' }))
     expect(mode()).toBe('Immer')
     const clear = await screen.findByRole<HTMLButtonElement>('button', { name: 'Nur Einkaufslisten löschen' })

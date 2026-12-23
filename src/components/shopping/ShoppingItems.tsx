@@ -24,6 +24,7 @@ export function ShoppingItems({
   groups,
   offline,
   canTick,
+  tickHintId,
   actions,
   onFocusLost,
 }: {
@@ -32,6 +33,8 @@ export function ShoppingItems({
   /** Nothing but ticking works. */
   offline: boolean
   canTick: boolean
+  /** The text that says why ticking is off. */
+  tickHintId: string | undefined
   actions: Pick<
     ReturnType<typeof useShoppingList>,
     'put' | 'markGone' | 'dropItem' | 'itemGone' | 'setChecked' | 'ticksSaved'
@@ -91,6 +94,7 @@ export function ShoppingItems({
         shared={list.groupId !== null}
         offline={offline}
         canTick={canTick}
+        tickHintId={tickHintId}
         onToggle={() => toggle(item)}
         onEdit={() => openDialog('item', item)}
       />

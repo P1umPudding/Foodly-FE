@@ -265,7 +265,9 @@ export function OfflineSettings() {
               <Segment<SaveMode>
                 value={settings.shoppingLists}
                 onChange={(shoppingLists) => update({ shoppingLists })}
-                options={SAVE_OPTIONS.map((o) => (o.value === 'off' ? { ...o, disabled: ticks > 0 } : o))}
+                options={SAVE_OPTIONS.map((o) =>
+                  o.value === 'off' && ticks > 0 ? { ...o, disabled: true, describedBy: 'offline-lists-locked' } : o,
+                )}
                 withLabels
                 itemClassName={SEGMENT_ITEM}
                 aria-labelledby="offline-shopping"

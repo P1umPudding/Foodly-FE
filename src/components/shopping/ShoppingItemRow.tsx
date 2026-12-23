@@ -15,6 +15,7 @@ export function ShoppingItemRow({
   shared,
   offline,
   canTick,
+  tickHintId,
   onToggle,
   onEdit,
 }: {
@@ -23,6 +24,8 @@ export function ShoppingItemRow({
   shared: boolean
   offline: boolean
   canTick: boolean
+  /** The text that says why ticking is off. */
+  tickHintId: string | undefined
   onToggle: () => void
   onEdit: () => void
 }) {
@@ -39,7 +42,7 @@ export function ShoppingItemRow({
         disabled={!canTick}
         checkIcon="check"
         aria-label={item.name}
-        aria-describedby={`${id}-details`}
+        aria-describedby={!canTick && tickHintId ? `${id}-details ${tickHintId}` : `${id}-details`}
         className="relative z-10 shrink-0 gap-0"
       />
       {/* after: spreads the label over the row, so a tap beside the text ticks too. */}
