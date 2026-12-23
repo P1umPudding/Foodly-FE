@@ -2,6 +2,16 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.10.1 — 23.12.2026
+
+**Behoben**
+- Website erschien ohne CSS: Fehlende Dateien unter `/assets/` werden nicht mehr als HTML zwischengespeichert, falsche
+  Kopien heilen sich beim zweiten Laden (#860).
+
+**Technik**
+- Nach dem Deploy einmal den Cloudflare-Cache der Zone leeren (`docs/deployment.md`).
+- Native Hülle bleibt Version 4: 0.10.1 kommt in der Android-App als Live-Update.
+
 ## 0.10.0 — 23.12.2026
 
 **Neu**
