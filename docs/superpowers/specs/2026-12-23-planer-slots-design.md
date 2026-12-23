@@ -1,17 +1,17 @@
 # Planer: eigene Slots pro Plan (#778)
 
 Stand 23.12.2026. Baut auf `2026-12-16-planer-einkauf-design.md` auf. Daniels Entscheidungen 1–7 vom 18.12. stehen in
-#778 und gelten. **Kein Baustart ohne ausdrückliches Go eines Owners.** Die Fragen Q1–Q6 unten sind noch offen; bis zur
-Antwort stehen in Spec und Issues die Empfehlungen, betroffene Issues tragen `needs-decision`.
+#778 und gelten. **Kein Baustart ohne ausdrückliches Go eines Owners.** Die Fragen Q1–Q6 hat Daniel am
+23.12.2026 entschieden, alle wie empfohlen.
 
 ## Begriffe
 
 - **Slot:** eine Zeile des Tages in einem Plan (Frühstück, Snack …). Jeder Plan hat eigene Slots.
 - **Überlegung:** ein Eintrag an einem Tag ohne Slot (`slotId: null`).
 
-## Offene Fragen
+## Entscheidungen Q1–Q6 (Daniel, 23.12.2026)
 
-| | Frage | Empfehlung |
+| | Frage | Entscheidung |
 |---|---|---|
 | Q1 | Vorschlag des Dispatchers: Palette, Standard-Icons, Tippen am Handy | Farben aus `SUGGESTED_COLORS` (12, wie Kategorien). Frühstück `lucide:coffee` `#f59e0b`, Mittag `lucide:sun` `#10b981`, Abend `lucide:moon` `#7c3aed`. Tippen und Tastatur neben Ziehen |
 | Q2 | Uhrzeit bestimmt die Sortierung (E7), aber die Reihenfolge ist auch frei änderbar (E2). Was gewinnt? | Beim Setzen einer Uhrzeit rückt der Slot einmal an die passende Stelle. Danach gilt die von Hand gesetzte Reihenfolge |

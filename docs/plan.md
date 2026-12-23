@@ -394,7 +394,7 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
 ### Planer: eigene Slots pro Plan (#778)  (geplant, Stand 2026-12-23, kein Baustart freigegeben)
 
 Slots mit Icon, Farbe und Reihenfolge je Plan, Einträge ohne Slot („Überlegungen“), Kopieren in einen anderen Plan.
-Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Offene Owner-Fragen Q1–Q6 stehen dort.
+Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen Q1–Q6 (Daniel, 23.12.) stehen dort.
 
 - **Backend:** #841 (Modell, Migration, alte Apps) → #842 (Slots verwalten) → #843 (in anderen Plan kopieren).
 - **Frontend:** #844 → #845 → #846 → #847 → #848 → #849 und #850; #851 nach #847; #852 nach #847 → #853. Gates in der Spec.
