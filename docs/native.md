@@ -582,6 +582,8 @@ Service Worker `public/sw.js`, der die App-Shell cacht (#539, Entscheidung
   - Precachte Dateien und `assets/*`: aus dem eigenen Cache, sonst aus dem Cache einer wartenden neuen Version, sonst
     Netz. Ein Reload mit Netz holt `index.html` frisch und kann so schon die neue Version laden, während der alte
     Worker noch aktiv ist; deren Chunks findet er im wartenden Cache.
+  - HTML statt CSS, JS oder Schrift (SPA-Fallback für eine fehlende Datei, #860) wird nie gespeichert und nie aus dem
+    Cache ausgeliefert, sondern am Browser-Cache vorbei neu geladen.
   - **Nie aus dem Cache:** `/api/*` (auch unter einem Unterpfad), die APK unter `/app/` (`foodly.apk`,
     `version.json`, #560; auch der Download-Link geht immer ans Netz), Bilder (auch die Mock-Bilder in `recipes/`,
     `tags/`) und alles, was nicht in der Liste steht. Diese Anfragen gehen unverändert ans Netz.

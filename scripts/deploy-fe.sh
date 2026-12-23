@@ -142,6 +142,9 @@ if [ -f dist/app/version.json ]; then
 else
   echo "    no APK in dist/app/"
 fi
+# Missing files under /assets/ must be a 404, never index.html (#860); a 404.html at the top would end the SPA fallback.
+[ -f dist/assets/404.html ] || die "dist/assets/404.html is missing (404 for missing assets, #860)"
+[ ! -e dist/404.html ] || die "dist/404.html would switch off the SPA fallback of Cloudflare Pages"
 entry=$(grep -oE 'src="/assets/index-[^"]+\.js"' dist/index.html | sed 's/^src="\///; s/"$//')
 [ -n "$entry" ] || die "no entry chunk in dist/index.html"
 if grep -qE '@capacitor|registerPlugin' "dist/$entry"; then

@@ -48,6 +48,7 @@ const wranglerArgs = () => readFileSync(join(dir, 'npx.log'), 'utf8').trim()
 const fakeBuild = `mkdir -p dist/assets
 echo '<script type="module" src="/assets/index-abc.js"></script>' > dist/index.html
 echo "const base = \\"$VITE_API_URL\\"" > dist/assets/index-abc.js
+touch dist/assets/404.html
 origin=$(echo "$VITE_API_URL" | sed -E 's#^(https://[^/]+).*#\\1#')
 printf '/*\\n  Content-Security-Policy: img-src '"'self'"' blob: data: %s; connect-src '"'self'"' %s; frame-ancestors '"'none'"'\\n' "$origin" "$origin" > dist/_headers
 for h in X-Frame-Options Strict-Transport-Security Permissions-Policy Referrer-Policy X-Content-Type-Options; do
@@ -192,6 +193,16 @@ describe('deploy-fe.sh', { timeout: 15_000 }, () => {
     const result = deploy(['--dry-run'])
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain("dist/_headers has no line '  Access-Control-Allow-Origin: *'")
+  })
+
+  it.each([
+    ['rm dist/assets/404.html', 'dist/assets/404.html is missing'],
+    ['touch dist/404.html', 'dist/404.html would switch off the SPA fallback'],
+  ])('keeps missing assets a 404 and deep links working: %s (#860)', (change, message) => {
+    stub('npm', `${fakeBuild}\n${change}`)
+    const result = deploy(['--dry-run'], { FOODLY_BUILD_APK: '1' })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(message)
   })
 
   it('refuses a deploy without FOODLY_APP_URL (it could not keep the APK)', () => {
