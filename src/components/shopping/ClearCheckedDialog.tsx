@@ -1,5 +1,5 @@
 // Confirm „Erledigte entfernen“ (pattern: DeleteShoppingListDialog).
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -17,6 +17,7 @@ import {
 import { ApiError, foodly } from '../../api'
 import type { ShoppingList } from '../../api/protocol'
 import { useOffline } from '../../hooks/useOffline'
+import { useStillOpen } from '../../hooks/useStillOpen'
 import { errorMessage } from '../../lib/errorMessage'
 
 export function ClearCheckedDialog({
@@ -41,14 +42,7 @@ export function ClearCheckedDialog({
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
-  // Browser Back takes the dialog away even mid-request; a failure then needs a toast to be seen.
-  const isOpen = useRef(open)
-  useEffect(() => {
-    isOpen.current = open
-    return () => {
-      isOpen.current = false
-    }
-  }, [open])
+  const stillOpen = useStillOpen(open)
   const offline = useOffline()
   const count = list.items.filter((i) => i.checked).length
 
@@ -70,7 +64,7 @@ export function ClearCheckedDialog({
       if (e instanceof ApiError && e.status === 404) onListGone()
       else {
         const message = errorMessage(e, 'Entfernen fehlgeschlagen')
-        if (!isOpen.current) toast.error(`Erledigte wurden nicht entfernt: ${message}`)
+        if (!stillOpen.current) toast.error(`Erledigte wurden nicht entfernt: ${message}`)
         setError(message)
       }
     } finally {

@@ -134,7 +134,8 @@ describe('RecipeDetail · Einplanen', () => {
     // Between „Link teilen“ and „Kopie erstellen“.
     const order = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))
     expect(order.indexOf('Link teilen')).toBe(order.indexOf('Einplanen') - 1)
-    expect(order.indexOf('Kopie erstellen')).toBe(order.indexOf('Einplanen') + 1)
+    expect(order.indexOf('Auf Einkaufsliste')).toBe(order.indexOf('Einplanen') + 1)
+    expect(order.indexOf('Kopie erstellen')).toBe(order.indexOf('Einplanen') + 2)
     fireEvent.click(button)
     await planAndSee(create)
   })

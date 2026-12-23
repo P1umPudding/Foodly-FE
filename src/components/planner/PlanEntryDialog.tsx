@@ -518,7 +518,15 @@ function DayField({ date, onChange, inline }: { date: Date; onChange: (d: Date) 
   )
 }
 
-function ServingsStepper({ value, base, onChange }: { value: number; base: number; onChange: (n: number) => void }) {
+export function ServingsStepper({
+  value,
+  base,
+  onChange,
+}: {
+  value: number
+  base: number
+  onChange: (n: number) => void
+}) {
   return (
     <div className="flex items-center gap-2">
       <Button

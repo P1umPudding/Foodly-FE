@@ -799,7 +799,8 @@ export const foodly = {
       ),
     ),
 
-  getRecipe: (id: RecipeId): Promise<Recipe> => afterSave(pendingSaveForEither(id), () => readRecipe(id)),
+  getRecipe: (id: RecipeId, options?: { opened?: boolean }): Promise<Recipe> =>
+    afterSave(pendingSaveForEither(id), () => readRecipe(id, options)),
   // For the export (#646): straight from the server, so a dropped connection fails instead of quietly answering with an
   // old or partial cache. Not a visit either: a long export must not push the opened recipes out of the cache.
   getRecipeForExport: (id: RecipeId): Promise<Recipe> =>

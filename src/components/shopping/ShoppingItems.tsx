@@ -1,9 +1,9 @@
 // The items of the open list (#824): the open ones by supermarket area, the ticked ones below under „Erledigt“, with
 // the dialogs to add, edit and clear them. The page keys it by list, so its dialogs go with the list.
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@postxl/ui-components'
-import { Plus, ShoppingCart } from 'lucide-react'
-import type { ShoppingItem, ShoppingItemId, ShoppingList } from '../../api/protocol'
+import { CalendarDays, Plus, ShoppingCart, type LucideIcon } from 'lucide-react'
+import type { Group, ShoppingItem, ShoppingItemId, ShoppingList } from '../../api/protocol'
 import { useOffline } from '../../hooks/useOffline'
 import { recipeCount, sectionItems } from '../../shopping/items'
 import type { useShoppingList } from '../../shopping/useShoppingList'
@@ -12,19 +12,22 @@ import { TriggerButton } from '../TriggerButton'
 import { ClearCheckedDialog } from './ClearCheckedDialog'
 import { ShoppingItemDialog } from './ShoppingItemDialog'
 import { ShoppingItemRow } from './ShoppingItemRow'
+import { TakeoverDialog } from './TakeoverDialog'
 
 // `item` outlives `open` for the exit animation; `key` is new per opening.
-type DialogState = { kind: 'item' | 'clear'; item: ShoppingItem | null; open: boolean; key: number }
+type DialogState = { kind: 'item' | 'clear' | 'recipe' | 'plan'; item: ShoppingItem | null; open: boolean; key: number }
 
 // postxl's Checkbox may put the attribute on its input or around it.
 const itemBox = (id: ShoppingItemId | string) => `input[data-item="${id}"], [data-item="${id}"] input`
 
 export function ShoppingItems({
   list,
+  groups,
   actions,
   onFocusLost,
 }: {
   list: ShoppingList
+  groups: Group[]
   actions: Pick<
     ReturnType<typeof useShoppingList>,
     'put' | 'markGone' | 'dropItem' | 'itemGone' | 'setChecked' | 'ticksSaved'
@@ -39,6 +42,8 @@ export function ShoppingItems({
   const root = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const clearButton = useRef<HTMLButtonElement>(null)
+  const recipeButton = useRef<HTMLButtonElement>(null)
+  const planButton = useRef<HTMLButtonElement>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const openings = useRef(0)
   const openDialog = (kind: DialogState['kind'], item: ShoppingItem | null) =>
@@ -47,7 +52,10 @@ export function ShoppingItems({
   const restoreFocus = (e: Event) => {
     e.preventDefault()
     const edited = dialog?.item && root.current?.querySelector<HTMLElement>(`[data-edit-item="${dialog.item.id}"]`)
-    const target = edited || (dialog?.kind === 'clear' && clearButton.current) || addButton.current
+    const opener = { item: addButton, clear: clearButton, recipe: recipeButton, plan: planButton }[
+      dialog?.kind ?? 'item'
+    ]
+    const target = edited || opener.current || addButton.current
     if (target) target.focus()
     else onFocusLost()
   }
@@ -98,24 +106,32 @@ export function ShoppingItems({
         focused.current = null
       }}
     >
-      <div className="flex min-h-8 items-center justify-between gap-3">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="text-sm text-muted-foreground tabular-nums">
           {recipes > 0 && `Erstellt aus ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepten'}`}
         </p>
         {/* aria-disabled offline, not disabled: focus returns here when a dialog closes. */}
-        <TriggerButton
-          ref={addButton}
-          size="sm"
-          variant="outline"
-          aria-disabled={offline || undefined}
-          className="shrink-0 gap-1.5 touch:h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-          onClick={() => {
-            if (!offline) openDialog('item', null)
-          }}
-        >
-          <Plus aria-hidden className="size-4" />
-          Artikel
-        </TriggerButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <ToolbarButton triggerRef={addButton} icon={Plus} offline={offline} onClick={() => openDialog('item', null)}>
+            Artikel
+          </ToolbarButton>
+          <ToolbarButton
+            triggerRef={recipeButton}
+            icon={Plus}
+            offline={offline}
+            onClick={() => openDialog('recipe', null)}
+          >
+            Rezept
+          </ToolbarButton>
+          <ToolbarButton
+            triggerRef={planButton}
+            icon={CalendarDays}
+            offline={offline}
+            onClick={() => openDialog('plan', null)}
+          >
+            Aus dem Plan
+          </ToolbarButton>
+        </div>
       </div>
 
       {list.items.length === 0 && (
@@ -170,6 +186,20 @@ export function ShoppingItems({
           onCloseAutoFocus={restoreFocus}
         />
       )}
+      {(dialog?.kind === 'recipe' || dialog?.kind === 'plan') && (
+        <TakeoverDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          source={dialog.kind}
+          groups={groups}
+          plan={list.groupId ?? 'me'}
+          target={{ ready: true, resolve: () => Promise.resolve(list.id) }}
+          onList={actions.put}
+          onListGone={() => actions.markGone(list.id)}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
       {dialog?.kind === 'clear' && (
         <ClearCheckedDialog
           key={dialog.key}
@@ -183,6 +213,36 @@ export function ShoppingItems({
         />
       )}
     </div>
+  )
+}
+
+function ToolbarButton({
+  triggerRef,
+  icon: Icon,
+  offline,
+  onClick,
+  children,
+}: {
+  triggerRef: Ref<HTMLButtonElement>
+  icon: LucideIcon
+  offline: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <TriggerButton
+      ref={triggerRef}
+      size="sm"
+      variant="outline"
+      aria-disabled={offline || undefined}
+      className="shrink-0 gap-1.5 touch:h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      onClick={() => {
+        if (!offline) onClick()
+      }}
+    >
+      <Icon aria-hidden className="size-4" />
+      {children}
+    </TriggerButton>
   )
 }
 

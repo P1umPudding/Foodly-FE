@@ -183,7 +183,9 @@ There's no server code and no secrets in the repo.
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
   localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
   `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
-  amounts, #824). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
+  amounts, #824),
+  `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
+  `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and

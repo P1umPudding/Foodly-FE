@@ -1,6 +1,6 @@
 // „Neue Liste“ (name and whose list it is) and „Liste umbenennen“, in the shell of GroupEditDialog: dialog on the
 // desktop, bottom sheet on the phone. Whose list it is can't change later. The caller keys it per opening.
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -25,6 +25,7 @@ import type { Group, ShoppingList } from '../../api/protocol'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import { useStillOpen } from '../../hooks/useStillOpen'
 import type { RequestState } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { nameProblem, type NameProblem } from '../../shopping/lists'
@@ -71,11 +72,7 @@ export function ShoppingListDialog({
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
-  // Browser Back closes the dialog even mid-request (Shopping); a failure then needs a toast to be seen.
-  const isOpen = useRef(open)
-  useEffect(() => {
-    isOpen.current = open
-  }, [open])
+  const stillOpen = useStillOpen(open)
   const problem = nameProblem(name)
   const shownProblem = problem === 'tooLong' || touched ? problem : null
   const title = list ? 'Liste umbenennen' : 'Neue Liste'
@@ -117,7 +114,7 @@ export function ShoppingListDialog({
           err instanceof ApiError && err.status === 404
             ? 'Diese Gruppe gibt es nicht mehr.'
             : errorMessage(err, 'Speichern fehlgeschlagen')
-        if (!isOpen.current) toast.error(`„${list?.name ?? trimmed}“ wurde nicht gespeichert: ${message}`)
+        if (!stillOpen.current) toast.error(`„${list?.name ?? trimmed}“ wurde nicht gespeichert: ${message}`)
         setError(message)
       }
     } finally {

@@ -1,5 +1,5 @@
-// The shell of every admin form (#603) and of the shopping list's items (#824): dialog on the desktop, bottom sheet on the phone, like GroupEditDialog. The
-// caller keys it per opening and keeps the form state; this only lays out fields, the save error and the footer.
+// The shell of every admin form (#603) and of the shopping list's items (#824, #826): dialog on the desktop, bottom
+// sheet on the phone, like GroupEditDialog. The caller keys it per opening and keeps the form state; this only lays out fields, the save error and the footer.
 import { useId, type FormEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import {
@@ -34,6 +34,8 @@ export function AdminFormDialog({
   onCloseAutoFocus,
   onEscapeKeyDown,
   local = false,
+  submitDisabled = false,
+  offlineHint = 'Speichern ist offline nicht möglich.',
   children,
 }: {
   open: boolean
@@ -53,12 +55,15 @@ export function AdminFormDialog({
   onEscapeKeyDown?: (e: KeyboardEvent) => void
   // Changes only this device's data (the catalog draft, #708): works offline too.
   local?: boolean
+  // Nothing to submit yet (no recipe chosen, nothing ticked).
+  submitDisabled?: boolean
+  offlineHint?: string
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
   const offline = useOffline() && !local
   const offlineHintId = useId()
-  const blocked = pending || offline
+  const blocked = pending || offline || submitDisabled
 
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
@@ -74,7 +79,7 @@ export function AdminFormDialog({
       {children}
       {submitLabel !== null && offline && (
         <p id={offlineHintId} className="text-sm text-muted-foreground">
-          Speichern ist offline nicht möglich.
+          {offlineHint}
         </p>
       )}
       {error && (
