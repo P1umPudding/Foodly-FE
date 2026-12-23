@@ -28,8 +28,8 @@ export function Segment<T extends string>({
   value: T
   onChange: (v: T) => void
   // Without an icon the segment shows its text only (the sort direction). A disabled option stays focusable
-  // (aria-disabled) and can't be chosen.
-  options: { value: T; label: string; Icon?: LucideIcon; disabled?: boolean }[]
+  // (aria-disabled) and can't be chosen; `describedBy` is the id of the text that says why.
+  options: { value: T; label: string; Icon?: LucideIcon; disabled?: boolean; describedBy?: string }[]
   // Icon + text; without it the segments are icon-only with a tooltip.
   withLabels?: boolean
   // Spread over the full width, segments equally wide (mockup .seg.full).
@@ -61,6 +61,8 @@ export function Segment<T extends string>({
             value={o.value}
             aria-label={withLabels ? undefined : o.label}
             aria-disabled={o.disabled || undefined}
+            // Only when set: undefined would replace the id the Tooltip hands down.
+            {...(o.describedBy && { 'aria-describedby': o.describedBy })}
             onClick={onItemClick && ((e) => onItemClick(o.value, e))}
             className={cn(
               SEG_ITEM,

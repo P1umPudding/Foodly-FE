@@ -39,11 +39,12 @@ async function send(path: string, init: SendInit): Promise<Response> {
   return retried
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await send(path, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   })
 
   if (!res.ok) throw await apiError(res)
@@ -85,7 +86,7 @@ export const rest = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: (path: string) => request<void>('DELETE', path),
-  patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+  patch: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>('PATCH', path, body, signal),
   postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
   putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),
   getBlob: (path: string) => requestBlob(path),

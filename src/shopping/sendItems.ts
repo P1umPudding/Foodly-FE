@@ -78,7 +78,7 @@ export async function sendItems(
 
   let known: ShoppingList
   try {
-    known = list = await foodly.shopping.get(listId)
+    known = list = await foodly.shopping.getLive(listId)
   } catch (e) {
     if (isStatus(e, 404)) return gone()
     const message = errorMessage(e, FAILED)

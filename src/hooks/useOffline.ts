@@ -22,6 +22,11 @@ export function useOfflineQueue() {
   return useSyncExternalStore(foodly.offline.subscribeQueue, foodly.offline.queueState)
 }
 
+// The ticks on shopping lists among them, by item (#827).
+export function useQueuedTicks() {
+  return useSyncExternalStore(foodly.offline.subscribeTicks, foodly.offline.queuedTicks)
+}
+
 export const pendingLabel = (n: number) => (n === 1 ? '1 Änderung wartet' : `${n} Änderungen warten`)
 
 // Offline changes the server rejected (O4), newest last.
