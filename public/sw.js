@@ -11,6 +11,8 @@
 // - Navigations: network first with a short timeout, then the cached shell (SPA fallback).
 // - Precached assets and `assets/*`: cache first (own cache, then a waiting version's). Everything else, `/api`,
 //   images and the APK under `app/` included, is never answered from here.
+// - HTML in place of a CSS, JS or font file (#860) is never stored: install fails on it and the next try loads again.
+//   Such copies from before are skipped, replaced, and cleared from the older caches once this version is installed.
 //
 // To remove the worker later, ship a self-unregistering sw.js instead of deleting this file (docs/native.md).
 
@@ -27,7 +29,7 @@ const SHELL_URL = new URL('./', self.location.href).href
 const PRECACHED = new Set(PRECACHE.map((path) => new URL(path, self.location.href).href))
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(precache())
+  event.waitUntil(precache().then(dropMismatchedCopies))
 })
 
 self.addEventListener('activate', (event) => {
@@ -80,12 +82,55 @@ function isAppDownload(url) {
   return url.pathname.startsWith('/app/') || url.href.startsWith(SHELL_URL + 'app/')
 }
 
+const EXPECTED_TYPES = [
+  [/\.css$/, /^text\/css$/],
+  [/\.m?js$/, /^(text|application)\/(x-)?javascript$/],
+  [/\.(woff2?|ttf|otf)$/, /^(font\/.+|application\/(x-)?font-.+)$/],
+]
+
+function mediaType(response) {
+  return (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+}
+
+// A host's SPA fallback answers a missing file with index.html and status 200, so the status alone proves nothing.
+function hasExpectedType(href, response) {
+  const type = mediaType(response)
+  const { pathname } = new URL(href)
+  const rule = EXPECTED_TYPES.find(([path]) => path.test(pathname))
+  return rule ? rule[1].test(type) : href === SHELL_URL || type !== 'text/html'
+}
+
+// Every shell cache, this version's first.
+async function shellCaches() {
+  const others = (await caches.keys()).filter(
+    (key) => key.startsWith(CACHE_PREFIX) && key !== CACHE && !key.startsWith(ICON_CACHE_PREFIX),
+  )
+  return Promise.all([CACHE, ...others].map((key) => caches.open(key)))
+}
+
+// The version still running may be one from before the type check and answer with a wrong copy until it is replaced.
+// Without that copy it finds the file in this version's cache, so a plain reload already heals the page.
+// Best effort: a failure here must not fail the install.
+async function dropMismatchedCopies() {
+  try {
+    for (const cache of await shellCaches()) {
+      for (const href of PRECACHED) {
+        const hit = await cache.match(href)
+        if (hit && !hasExpectedType(href, hit)) await cache.delete(href)
+      }
+    }
+  } catch (error) {
+    console.error(error)
+  }
+}
+
 async function precache() {
   const cache = await caches.open(CACHE)
   await Promise.all(
     [...PRECACHED].map(async (href) => {
       const response = await fetch(href, { cache: 'reload' })
       if (!response.ok) throw new Error(`precache ${href}: ${response.status}`)
+      if (!hasExpectedType(href, response)) throw new Error(`precache ${href}: got ${mediaType(response)}`)
       // A redirected response can't answer a navigation; store a clean copy (hosts may redirect /index.html to /).
       const clean = response.redirected
         ? new Response(await response.blob(), { status: response.status, headers: response.headers })
@@ -113,21 +158,31 @@ async function iconCacheFirst(request, href) {
 }
 
 function isIconFile(response) {
-  const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const type = mediaType(response)
   return type === 'image/svg+xml' || type === 'application/json'
 }
 
 // An online reload may already have loaded the next version's index.html while this worker still runs; its chunks
 // sit in the waiting worker's cache, so look there too before going to the network. Only Foodly caches, never others.
+// The browser's own cache may hold a wrong copy as `immutable`, so a mismatch is loaded again past it (`reload` also
+// overwrites that copy).
 async function cacheFirst(request, href) {
-  const own = await cached(href)
-  if (own) return own
-  for (const key of await caches.keys()) {
-    if (!key.startsWith(CACHE_PREFIX) || key === CACHE || key.startsWith(ICON_CACHE_PREFIX)) continue
-    const hit = await (await caches.open(key)).match(href)
-    if (hit) return hit
+  const mismatched = []
+  for (const cache of await shellCaches()) {
+    const hit = await cache.match(href)
+    if (hit && hasExpectedType(href, hit)) return hit
+    if (hit) mismatched.push(cache)
   }
-  return fetch(request)
+  if (mismatched.length === 0) {
+    const response = await fetch(request)
+    if (!response.ok || hasExpectedType(href, response)) return response
+  }
+  const fresh = await fetch(href, { cache: 'reload' })
+  if (fresh.ok && hasExpectedType(href, fresh)) {
+    // A failed put (quota) costs the cache entry, never the answer.
+    await Promise.all(mismatched.map((cache) => cache.put(href, fresh.clone()).catch(() => {})))
+  }
+  return fresh
 }
 
 // Network first so an online start always gets the deployed index.html; after the timeout, or without network, the

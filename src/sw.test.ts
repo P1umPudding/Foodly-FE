@@ -9,6 +9,13 @@ const BASE = `${ORIGIN}/preview/abc/`
 
 type Handler = (event: unknown) => void
 
+const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css; charset=utf-8', woff2: 'font/woff2' }
+/** A response with the content type a host sends for this path. */
+const file = (path: string, body: string) =>
+  new Response(body, { headers: { 'content-type': TYPES[path.split('.').pop()!] ?? 'image/png' } })
+/** The SPA fallback: index.html with 200 for a file that doesn't exist. */
+const spaFallback = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+
 function fakeCaches(initial: Record<string, Record<string, Response>> = {}) {
   const store = new Map(Object.entries(initial).map(([name, entries]) => [name, new Map(Object.entries(entries))]))
   return {
@@ -21,6 +28,7 @@ function fakeCaches(initial: Record<string, Record<string, Response>> = {}) {
       return Promise.resolve({
         match: (url: string) => Promise.resolve(entries.get(url)),
         put: (url: string, response: Response) => Promise.resolve(void entries.set(url, response)),
+        delete: (url: string) => Promise.resolve(entries.delete(url)),
       })
     },
   }
@@ -31,9 +39,10 @@ function startWorker({
   iconSet = 's2',
   precache = ['./', 'assets/index-abc.js', 'icons/icon-192.png'],
   caches = fakeCaches(),
-  fetch = vi.fn((input: string | { url: string }) =>
-    Promise.resolve(new Response(`net:${typeof input === 'string' ? input : input.url}`)),
-  ),
+  fetch = vi.fn((input: string | { url: string }, _init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.url
+    return Promise.resolve(file(url, `net:${url}`))
+  }),
 } = {}) {
   const handlers = new Map<string, Handler>()
   const self = {
@@ -141,7 +150,7 @@ describe('public/sw.js', () => {
   })
 
   it('serves precached assets cache-first', async () => {
-    const caches = fakeCaches({ 'foodly-b2': { [`${BASE}assets/index-abc.js`]: new Response('cached js') } })
+    const caches = fakeCaches({ 'foodly-b2': { [`${BASE}assets/index-abc.js`]: file('a.js', 'cached js') } })
     const worker = startWorker({ caches })
     await expect(worker.request('assets/index-abc.js')!.then((r) => r.text())).resolves.toBe('cached js')
     expect(worker.fetch).not.toHaveBeenCalled()
@@ -149,14 +158,84 @@ describe('public/sw.js', () => {
 
   it('finds a chunk of the waiting version, but never in foreign caches', async () => {
     const caches = fakeCaches({
-      'foodly-b3': { [`${BASE}assets/Next-x.js`]: new Response('next js') },
-      'other-app': { [`${BASE}assets/Other-y.js`]: new Response('foreign') },
+      'foodly-b3': { [`${BASE}assets/Next-x.js`]: file('a.js', 'next js') },
+      'other-app': { [`${BASE}assets/Other-y.js`]: file('a.js', 'foreign') },
     })
     const worker = startWorker({ caches })
     await expect(worker.request('assets/Next-x.js')!.then((r) => r.text())).resolves.toBe('next js')
     await expect(worker.request('assets/Other-y.js')!.then((r) => r.text())).resolves.toBe(
       `net:${BASE}assets/Other-y.js`,
     )
+  })
+
+  describe('HTML in place of an asset (#860)', () => {
+    const css = `${BASE}assets/index-abc.css`
+    const urlOf = (input: string | { url: string }) => (typeof input === 'string' ? input : input.url)
+
+    it.each(['assets/index-abc.css', 'assets/index-abc.js', 'assets/inter.woff2', 'icons/icon-192.png'])(
+      'fails the install and stores nothing for %s',
+      async (path) => {
+        const fetch = vi.fn((input: string | { url: string }) =>
+          Promise.resolve(urlOf(input).endsWith(path) ? spaFallback() : file(urlOf(input), 'ok')),
+        )
+        const worker = startWorker({ precache: ['./', path], fetch })
+        await expect(worker.lifecycle('install')).rejects.toThrow(`${path}: got text/html`)
+        expect(worker.caches.store.get('foodly-b2')!.has(BASE + path)).toBe(false)
+      },
+    )
+
+    it('accepts HTML for the shell itself', async () => {
+      const worker = startWorker({ precache: ['./'], fetch: vi.fn(() => Promise.resolve(spaFallback())) })
+      await worker.lifecycle('install')
+      expect(worker.caches.store.get('foodly-b2')!.has(BASE)).toBe(true)
+    })
+
+    it('replaces a wrong cached copy with the file loaded past the browser cache', async () => {
+      const caches = fakeCaches({ 'foodly-b2': { [css]: spaFallback() } })
+      const worker = startWorker({ caches })
+      await expect(worker.request('assets/index-abc.css')!.then((r) => r.text())).resolves.toBe(`net:${css}`)
+      expect(worker.fetch.mock.calls).toEqual([[css, { cache: 'reload' }]])
+      await expect(caches.store.get('foodly-b2')!.get(css)!.clone().text()).resolves.toBe(`net:${css}`)
+      await worker.request('assets/index-abc.css')
+      expect(worker.fetch).toHaveBeenCalledOnce()
+    })
+
+    it('loads again past the browser cache when that holds the HTML', async () => {
+      const fetch = vi.fn((input: string | { url: string }, init?: RequestInit) =>
+        Promise.resolve(init?.cache === 'reload' ? file(urlOf(input), 'fresh') : spaFallback()),
+      )
+      const worker = startWorker({ fetch })
+      await expect(worker.request('assets/index-abc.css')!.then((r) => r.text())).resolves.toBe('fresh')
+    })
+
+    it('stores nothing when the network has only HTML, too', async () => {
+      const wrong = spaFallback()
+      const caches = fakeCaches({ 'foodly-b2': { [css]: wrong } })
+      const worker = startWorker({ caches, fetch: vi.fn(() => Promise.resolve(spaFallback())) })
+      await worker.request('assets/index-abc.css')
+      await worker.request('assets/Other-x.js')
+      expect([...caches.store.get('foodly-b2')!.entries()]).toEqual([[css, wrong]])
+    })
+
+    it('passes a 404 on without asking twice', async () => {
+      const worker = startWorker({ fetch: vi.fn(() => Promise.resolve(new Response('gone', { status: 404 }))) })
+      await expect(worker.request('assets/Old-x.js')!.then((r) => r.status)).resolves.toBe(404)
+      expect(worker.fetch).toHaveBeenCalledOnce()
+    })
+
+    it('clears wrong copies from the running version’s cache once installed, so a reload heals', async () => {
+      const js = `${BASE}assets/index-abc.js`
+      const caches = fakeCaches({
+        'foodly-b1': { [css]: spaFallback(), [js]: file(js, 'old js') },
+        'other-app': { [css]: spaFallback() },
+      })
+      const worker = startWorker({ caches, precache: ['./', 'assets/index-abc.css', 'assets/index-abc.js'] })
+      await worker.lifecycle('install')
+      expect([...caches.store.get('foodly-b1')!.keys()]).toEqual([js])
+      expect(caches.store.get('foodly-b2')!.has(css)).toBe(true)
+      expect(caches.store.get('other-app')!.has(css)).toBe(true)
+      expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+    })
   })
 
   it('never answers /api, images or other unlisted requests', () => {
