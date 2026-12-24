@@ -1,15 +1,18 @@
-// Which actions the recipe detail's header ⋯ menu holds. Always at least two (design.md §3, #520): everyone exports
-// (#646), and deletes or leaves.
+// Which actions the recipe detail's header ⋯ menu holds. Usually at least two; a single one gets its own button instead
+// (design.md §3, #520), and that can only be „export“ (#646), which everyone has.
 export type RecipeAction = 'check' | 'wake' | 'plan' | 'shop' | 'copy' | 'offline' | 'export' | 'leave' | 'delete'
 
 export function recipeMenuActions({
   isDesktop,
   owner,
+  canLeave,
   offlineEnabled,
   wakeSupported,
 }: {
   isDesktop: boolean
   owner: boolean
+  // A direct share: access through a group only ends by leaving the group (the server's 409, #600).
+  canLeave: boolean
   offlineEnabled: boolean
   wakeSupported: boolean
 }): RecipeAction[] {
@@ -25,6 +28,7 @@ export function recipeMenuActions({
   if (offlineEnabled) actions.push('offline')
   actions.push('export')
   // The owner deletes; everyone else can only take the recipe off their own list (#544).
-  actions.push(owner ? 'delete' : 'leave')
+  if (owner) actions.push('delete')
+  else if (canLeave) actions.push('leave')
   return actions
 }

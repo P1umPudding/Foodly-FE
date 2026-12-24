@@ -11,44 +11,79 @@ const tag = (id: string): Tag => ({ id, svg: null })
 const SAME_SERVER = {
   tags: [tag('Vegan'), tag('Suppe~fluent:1f372')],
   ingredients: [{ id: 7, name: 'Linse' }] as Ingredient[],
+  me: 1 as number | null,
 }
 const jpeg = (n: number) => new Blob([new Uint8Array([0xff, 0xd8, 0xff, n])], { type: 'image/jpeg' })
 
 // Uploading the same bytes gives the same image, as on the server.
 const uploadImage = async (file: Blob): Promise<ImageRef> => image(new Uint8Array(await file.arrayBuffer())[3])
 
-async function roundTrip(recipe: Recipe, format: ExportFormat, catalog = SAME_SERVER): Promise<CreateRecipe> {
+async function roundTrips(recipes: Recipe[], format: ExportFormat, catalog = SAME_SERVER) {
   const { file } = await exportRecipes({
-    ids: [recipe.id],
+    ids: recipes.map(({ id }) => id),
     format,
     images: true,
     catalog: { ...exportCatalog, ingredients: { 7: { id: 7, name: 'Linse' } as Ingredient } },
     userId: 1,
-    source: { getRecipe: () => Promise.resolve(recipe), getImage: ({ id }) => Promise.resolve(jpeg(id)) },
+    source: {
+      getRecipe: (id) => Promise.resolve(recipes.find((r) => r.id === id)!),
+      getImage: ({ id }) => Promise.resolve(jpeg(id)),
+    },
     onProgress: () => {},
     signal: new AbortController().signal,
   })
-  const createRecipe = vi.fn((_: CreateRecipe) => Promise.resolve(recipe))
+  let id = 100
+  const createRecipe = vi.fn((_: CreateRecipe) => Promise.resolve({ id: id++ } as Recipe))
+  const rateImported = vi.fn((_id: number, _rating: number) => Promise.resolve())
   const outcome = await importRecipes({
     recipes: await readRecipeFile(file),
     catalog,
-    target: { createRecipe, uploadImage, importImage: vi.fn(), deleteImage: vi.fn() },
+    target: { createRecipe, uploadImage, importImage: vi.fn(), deleteImage: vi.fn(), rateImported },
     isOffline: () => false,
     onProgress: () => {},
     signal: new AbortController().signal,
   })
-  expect(outcome).toEqual({ imported: 1, missingImages: 0, failed: [], remaining: [] })
-  return createRecipe.mock.calls[0][0]
+  expect(outcome).toEqual({
+    imported: recipes.length,
+    missingImages: 0,
+    missingRatings: 0,
+    failed: [],
+    remaining: [],
+  })
+  return { bodies: createRecipe.mock.calls.map(([body]) => body), ratings: rateImported.mock.calls }
 }
+const roundTrip = async (recipe: Recipe, format: ExportFormat, catalog = SAME_SERVER): Promise<CreateRecipe> =>
+  (await roundTrips([recipe], format, catalog)).bodies[0]
 const asCreated = (recipe: Recipe): CreateRecipe => ({
   ...toCreateRecipe(toDraft(recipe)),
   nutrition: recipe.nutrition,
 })
 
 describe('round trip', () => {
-  it('Foodly: everything but the rating', async () => {
+  it('Foodly: everything, with the own rating (#831)', async () => {
     const recipe = fixture()
-    expect(await roundTrip(recipe, 'foodly')).toEqual(asCreated(recipe))
+    // User 23's rating never left the server.
+    expect(await roundTrips([recipe], 'foodly')).toEqual({ bodies: [asCreated(recipe)], ratings: [[100, 4]] })
+  })
+
+  it('Foodly: several recipes keep their own ratings', async () => {
+    const recipes = [
+      fixture({ id: 5, rating: [{ user: 1, rating: 2.25 }] }),
+      fixture({ id: 6, rating: [{ user: 23, rating: 3 }] }),
+      fixture({ id: 7, rating: [{ user: 1, rating: 5 }] }),
+    ]
+    expect((await roundTrips(recipes, 'foodly')).ratings).toEqual([
+      [100, 2.25],
+      [102, 5],
+    ])
+  })
+
+  it.each([2, null])('Foodly: another user’s rating is left out (signed in: %s)', async (me) => {
+    expect((await roundTrips([fixture()], 'foodly', { ...SAME_SERVER, me })).ratings).toEqual([])
+  })
+
+  it('schema.org: no rating', async () => {
+    expect((await roundTrips([fixture()], 'schema')).ratings).toEqual([])
   })
 
   it('Foodly: a size in words keeps its nutrition, which is the whole recipe’s', async () => {
@@ -66,6 +101,7 @@ describe('round trip', () => {
           { id: 7, name: 'Zucker' },
           { id: 99, name: 'Hülsenfrucht', aliases: ['Linse'] },
         ] as Ingredient[],
+        me: 1,
       },
     )
     // „Suppe“ with its symbol stays a tag of its own; the operator's symbol doesn't exist here.
@@ -79,7 +115,7 @@ describe('round trip', () => {
 
   it('Foodly: an unknown ingredient becomes text, a token without its tag plain words', async () => {
     const recipe = fixture({ tags: [], notes: ['{Vegan} und {Pilz~lucide:leaf}'] })
-    const body = await roundTrip(recipe, 'foodly', { tags: [], ingredients: [] })
+    const body = await roundTrip(recipe, 'foodly', { tags: [], ingredients: [], me: 1 })
     expect(body.sections[0].ingredients[0]).toMatchObject({
       ingredient: null,
       text: 'Linse rot',

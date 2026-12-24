@@ -131,9 +131,9 @@ describe('RecipeDetail · Einplanen', () => {
   it('plans the recipe from the desktop header for today’s dinner and leads to that week', async () => {
     const create = await renderDetail(VIEWER)
     const button = screen.getByRole('button', { name: 'Einplanen' })
-    // Between „Link teilen“ and „Kopie erstellen“.
+    // Between „Teilen“ and „Kopie erstellen“.
     const order = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(order.indexOf('Link teilen')).toBe(order.indexOf('Einplanen') - 1)
+    expect(order.indexOf('Teilen')).toBe(order.indexOf('Einplanen') - 1)
     expect(order.indexOf('Auf Einkaufsliste')).toBe(order.indexOf('Einplanen') + 1)
     expect(order.indexOf('Kopie erstellen')).toBe(order.indexOf('Einplanen') + 2)
     fireEvent.click(button)

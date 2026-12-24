@@ -1,6 +1,6 @@
 // Recipes from a file (#647) as imports: our own export, schema.org from a recipe app, or a saved web page.
 // Ids in a file only hold on the server it came from, so ingredients and tags are found by name.
-import type { Ingredient, Tag, TagId } from '../api/protocol'
+import type { Ingredient, Tag, TagId, UserId } from '../api/protocol'
 import {
   canonicalTagName,
   findTag,
@@ -20,7 +20,8 @@ import { newNote, sizeNumberError, toDraft } from './draft'
 import { importedFromRecipe, type ImportedDraft } from './imported'
 import { matchCatalog } from './ingredientLine'
 
-export type ImportCatalog = { tags: readonly Tag[]; ingredients: readonly Ingredient[] }
+// `me`: whose rating in a Foodly export is the own one (#831).
+export type ImportCatalog = { tags: readonly Tag[]; ingredients: readonly Ingredient[]; me: UserId | null }
 
 export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalog): ImportedDraft {
   const { ids: tags, rejected } = tagsFor(recipe.tags, catalog.tags)
@@ -62,7 +63,13 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
   }
   const draft = toDraft(here)
   if (rejected.length > 0) draft.notes.push({ ...newNote(), text: rejectedNote(rejected) })
-  return { draft, nutrition: sizeError ? null : (recipe.nutrition ?? null), info: { kind: 'file' } }
+  const rating = recipe.rating.find(({ user }) => user === catalog.me)?.rating
+  return {
+    draft,
+    nutrition: sizeError ? null : (recipe.nutrition ?? null),
+    info: { kind: 'file' },
+    ...(rating !== undefined && { rating }),
+  }
 }
 
 const rejectedNote = (words: string[]) => `Importiert. Weitere Stichworte: ${words.join(', ')}`

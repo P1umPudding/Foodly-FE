@@ -73,6 +73,16 @@ export function findTag<T extends Pick<Tag, 'id'>>(tags: Iterable<T>, name: stri
   return undefined
 }
 
+// The spelling of a new tag or variant (#714, spec M11): exactly that of an existing variant with the same name, else
+// canonical. `ref` stays as it is.
+export function newTagId(tags: Iterable<Pick<Tag, 'id' | 'name'>>, raw: string, ref: string | null = null): TagId {
+  const { name, icon } = parseTagId(normalizeTagName(raw))
+  const key = tagKey(name)
+  // Normalised: a tag from before may hold „Low  Carb“, the backend would store the new one as „Low Carb“.
+  for (const tag of tags) if (tagKey(tagName(tag)) === key) return tagIdFor(normalizeTagName(tagName(tag)), ref ?? icon)
+  return tagIdFor(canonicalName(name), ref ?? icon)
+}
+
 export function sameTag(a: TagId, b: TagId): boolean {
   return tagKey(a) === tagKey(b)
 }

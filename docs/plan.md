@@ -40,7 +40,7 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 | ~~Nährwerte importierter Rezepte~~ | entfällt: `nutrition` im `POST`-Body, Detail liefert es (#476) | Fork #475 |
 | ~~„Zuletzt bearbeitet“ nur Seite 1~~ | entfällt: Server sortiert nach `updatedAt` (#476, #369) | Fork #475 (B15) |
 | ~~Teilen (Editoren/Viewer)~~ | gegen REST seit #480 (Backend im Fork, #479) | #12 (B4) |
-| ~~Gruppen-Kachel + `/groups/:id` (#347)~~ | gegen REST seit #481 (Backend im Fork, #479; B12 = F1 a) | #13 (B5) |
+| ~~Gruppen-Kachel + `/groups/:id` (#347)~~ | gegen REST seit #481 (Backend im Fork, #479); F1 (a) abgelöst: Freigabe an Gruppen seit #600 | #13 (B5) |
 | „Kürzlich hinzugefügt“ | als „Geteilt mit dir“ (bis zu 6, nach `accessSince`, #347) | #14 (B6) / #22 |
 | Persönliche Notiz (#348) | ~~localStorage~~ → Backend seit #478 (nur offline angelegte Rezepte bis zum Hochladen lokal) | Fork #477 |
 | Kommentare (#349) | ~~localStorage~~ → Backend seit #478 (Mock: im Speicher, mit Beispielen) | Fork #477 |
@@ -117,7 +117,7 @@ Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags
 409). FE und Backend laufen auf der Oracle-VM, das FE deployt über `production` (ADR 0007). Neue Blöcke vom 16.12.
 (alle als Issues, Reihenfolge beim Dispatcher):
 - **Gruppen und Teilen neu** (Daniel): Freigabe an Gruppen mit Rolle, Teilrechte, öffentliche Links (BE #598 → #599
-  → #515, FE #600, #516). Löst „Gruppen ↔ Rezepte“ unten.
+  → #515, FE #600, #516). Löst „Gruppen ↔ Rezepte“ unten und damit F1 (a) und F3 (a) ab.
 - **Admin-Seite** (Personen, Gruppen, Einladungen; Admins per `ADMIN_EMAILS`): BE #602, FE #603.
 - **Zutaten-Katalog:** Alias statt Katalogname anzeigen und Freitext beim Speichern verknüpfen (#607/#608), neue
   Aliase (#612), gesättigte Fettsäuren (#618/#619), Freitext markieren (#606), Popover am Namen (#615),
@@ -268,7 +268,7 @@ umsetzbar sind App-Shell, Dashboard (Kategorien, eigene kürzlich erstellte, „
 Routing `/` → Dashboard, `/recipes` → Liste. „Kürzlich hinzugefügt“ ist als „Geteilt mit dir“ umgesetzt (#251, nach
 `accessSince`), „Zuletzt bearbeitet“ mit Server-Sortierung (#250, #369).
 **Gruppen** laufen seit #481 gegen REST (Backend im Fork, #479): Abschnitt auf Start mit „Neue Gruppe“, Gruppenseite
-`/groups/:id` mit den Rezepten, die mit allen Mitgliedern geteilt sind (F1 a), Bearbeiten und Löschen für den Besitzer.
+`/groups/:id` mit den Rezepten, die mit der Gruppe geteilt sind (seit #600; vorher F1 a), Bearbeiten und Löschen für den Besitzer.
 
 - Rezepte, zu denen man **kürzlich hinzugefügt** wurde (als viewer/editor),
 - **eigene kürzlich erstellte** Rezepte,
@@ -399,6 +399,16 @@ Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen 
 - **Backend:** #841 (Modell, Migration, alte Apps) → #842 (Slots verwalten) → #843 (in anderen Plan kopieren).
 - **Frontend:** #844 → #845 → #846 → #847 → #848 → #849 und #850; #851 nach #847; #852 nach #847 → #853. Gates in der Spec.
 
+## Teilen: Kategorien und Einladungslinks (#866)  (geplant, Stand 2026-12-24, kein Baustart freigegeben)
+
+Kategorien mit Personen und Gruppen teilen, dazu Einladungslinks mit Rolle und öffentliche Links, für Rezepte und
+Kategorien. Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`, dort auch die Entscheidungen P2–P7 (Daniel, 24.12.).
+
+- **Vorher:** #600 → #516.
+- **Teil 1, Rezepte:** Backend #868, #869; Frontend #873 → #874 → #875 und #876.
+- **Teil 2, Kategorien teilen:** Backend #870 → #871 und #884; Frontend #877 → #878 → #885 → #879, dazu #880.
+- **Teil 3, Links für Kategorien:** Backend #872; Frontend #881 → #882. Merge-Gates in der Spec.
+
 ## Phase 11 — Einkauf  ✅ erledigt
 
 Einkaufslisten, persönlich oder für eine Gruppe. Positionen lassen sich aus dem Plan (Zeitraum) oder aus einzelnen
@@ -496,7 +506,8 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
   hinzugefügt wurde (liefert auch das „added-at" oben). DB-Modellierung noch
   offen — gemeinsam besprechen.
 - ~~Gruppen ↔ Rezepte~~: entschieden am 16.12. (Daniel): Rezepte werden mit Gruppen geteilt, Zugriff haben die
-  aktuellen Mitglieder (#598–#600).
+  aktuellen Mitglieder (#598–#600). Löst F1 (a) ab; F3 (a) ebenso: Bearbeiter teilen frei, Betrachter laden Betrachter
+  ein (#599).
 - **`tagId = name`:** Tag-Identität *ist* der Anzeigename → Umbenennen bräche
   alle Referenzen. Wird akut mit „Umbenennen/Zusammenführen“ in der Admin-App (#529, geparkt).
 - **`UserRating` ist DB-only:** wird im Frontend nie direkt geholt (nur

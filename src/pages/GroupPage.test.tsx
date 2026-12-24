@@ -79,7 +79,7 @@ describe('GroupPage', () => {
     vi.spyOn(foodly, 'getGroup').mockResolvedValue(group)
     renderPage()
     await screen.findByRole('heading', { level: 1, name: 'WG' })
-    await screen.findByText('Noch keine Rezepte mit allen geteilt')
+    await screen.findByText('Noch keine Rezepte mit dieser Gruppe geteilt')
     screen.getByText('Teile ein Rezept über „Teilen“ → „Gruppe hinzufügen“.')
     expect(foodly.searchRecipes).toHaveBeenCalledWith(expect.objectContaining({ filters: { group: 4 } }), 1)
     await screen.findByText('3 Mitglieder · 0 Rezepte')
@@ -112,7 +112,7 @@ describe('GroupPage', () => {
     vi.spyOn(foodly, 'getGroup').mockResolvedValue(group)
     vi.spyOn(foodly, 'updateGroup').mockResolvedValue({ ...group, members: [2] })
     renderPage()
-    await screen.findByText('Noch keine Rezepte mit allen geteilt')
+    await screen.findByText('Noch keine Rezepte mit dieser Gruppe geteilt')
     expect(foodly.searchRecipes).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }))
     fireEvent.click((await screen.findAllByRole('button', { name: 'Unbekannte Person entfernen' }))[1])
@@ -182,7 +182,7 @@ describe('GroupPage', () => {
       const dialog = await screen.findByRole('alertdialog')
       expect(dialog.textContent).toContain('Gruppe ‚WG‘ verlassen?')
       expect(dialog.textContent).toContain(
-        'Du siehst sie danach nicht mehr. Rezepte, die dir über die Gruppe freigegeben wurden, bleiben erhalten.',
+        'Du siehst sie danach nicht mehr. Rezepte, die nur über die Gruppe mit dir geteilt sind, siehst du dann auch nicht mehr.',
       )
       expect(leave).not.toHaveBeenCalled()
       fireEvent.click(screen.getByRole('button', { name: 'Verlassen' }))

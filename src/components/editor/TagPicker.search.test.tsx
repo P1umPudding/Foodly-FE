@@ -43,6 +43,7 @@ function Picker({ onChange = vi.fn() }: { onChange?: (tags: TagId[]) => void }) 
   return (
     <TagPicker
       inputId="tags"
+      onReplace={() => {}}
       value={tags}
       onChange={(next) => {
         onChange(next)
@@ -84,10 +85,10 @@ describe('TagPicker · server search (#700)', () => {
     const { input } = await setup()
 
     fireEvent.change(input, { target: { value: 'pas' } })
-    expect(optionTexts()).toEqual(['Pastinake', '„Pas“ hinzufügen'])
+    expect(optionTexts()).toEqual(['Pastinake', '„Pas“ hinzufügen', '„Pas“ mit Symbol …'])
 
     await screen.findByRole('option', { name: 'Pastagericht, in 3 Rezepten' })
-    expect(optionTexts()).toEqual(['Pastinake', 'Pastagericht', '„Pas“ hinzufügen'])
+    expect(optionTexts()).toEqual(['Pastinake', 'Pastagericht', '„Pas“ hinzufügen', '„Pas“ mit Symbol …'])
     expect(searchTags.mock.calls).toEqual([['pas', 10]])
   })
 
@@ -107,7 +108,7 @@ describe('TagPicker · server search (#700)', () => {
     await act(async () => second.resolve([{ id: 'Grillen', svg: null, recipeCount: 2 }]))
     await act(async () => first.resolve([{ id: 'Gratin', svg: null, recipeCount: 5 }]))
 
-    expect(optionTexts()).toEqual(['Grillen', '„Gri“ hinzufügen'])
+    expect(optionTexts()).toEqual(['Grillen', '„Gri“ hinzufügen', '„Gri“ mit Symbol …'])
   })
 
   it('keeps the local hits and shows no error when the search fails or finds nothing offline (AC 3)', async () => {
@@ -117,7 +118,7 @@ describe('TagPicker · server search (#700)', () => {
     fireEvent.change(input, { target: { value: 'veg' } })
     await waitFor(() => expect(searchTags).toHaveBeenCalled())
     await act(async () => {})
-    expect(optionTexts()).toEqual(['Vegetarisch', '„Veg“ hinzufügen'])
+    expect(optionTexts()).toEqual(['Vegetarisch', '„Veg“ hinzufügen', '„Veg“ mit Symbol …'])
     expect(screen.queryByText(/konnten nicht/)).toBeNull()
   })
 
@@ -134,7 +135,7 @@ describe('TagPicker · server search (#700)', () => {
 
     fireEvent.change(input, { target: { value: 'vegan' } })
     await screen.findByRole('option', { name: 'Vegan, in 9 Rezepten' })
-    expect(optionTexts()).toEqual(['Vegan'])
+    expect(optionTexts()).toEqual(['Vegan', '„Vegan“ mit Symbol …'])
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onChange).toHaveBeenLastCalledWith(['Vegan'])
 
@@ -153,7 +154,7 @@ describe('TagPicker · server search (#700)', () => {
     const { input, onChange } = await setup()
 
     fireEvent.change(input, { target: { value: 'LOW CARB' } })
-    expect(optionTexts()).toEqual(['„Low carb“ hinzufügen'])
+    expect(optionTexts()).toEqual(['„Low carb“ hinzufügen', '„Low carb“ mit Symbol …'])
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onChange).toHaveBeenLastCalledWith(['Low carb'])
   })
@@ -165,10 +166,10 @@ describe('tag catalog after an offline sync (#700, AC 5)', () => {
     // Before the upload the catalog carries the device's „pasta“ (withQueuedTags); the server knows „Pasta“.
     const { input } = await setup([...local, { id: 'pasta', svg: null }])
     fireEvent.change(input, { target: { value: 'pasta' } })
-    expect(optionTexts()).toEqual(['pasta'])
+    expect(optionTexts()).toEqual(['pasta', '„pasta“ mit Symbol …'])
 
     listTags.mockResolvedValue([...local, { id: 'Pasta', svg: null, recipeCount: 1 }])
     await act(async () => synced.forEach((fn) => fn()))
-    await waitFor(() => expect(optionTexts()).toEqual(['Pasta']))
+    await waitFor(() => expect(optionTexts()).toEqual(['Pasta', '„Pasta“ mit Symbol …']))
   })
 })

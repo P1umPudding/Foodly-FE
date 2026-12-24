@@ -97,3 +97,18 @@ describe('groupingCategories', () => {
     expect(result).toEqual(cats)
   })
 })
+
+describe('group shares (#600)', () => {
+  const viaGroup: Recipe = { ...base, id: 5, owner: 2, viewerGroups: [4], myRole: 'viewer' }
+  const ownForGroup: Recipe = { ...base, id: 6, owner: 1, editorGroups: [4], myRole: 'owner' }
+  const list = [...recipes, viaGroup, ownForGroup]
+
+  it('filters by the role the server gives', () => {
+    expect(ids(filterRecipes(list, { ...DEFAULT_STATE, role: 'viewer' }, 1, cats))).toEqual([3, 5])
+  })
+  it('counts group shares as shared or collaborative, not private', () => {
+    expect(ids(filterRecipes(list, { ...DEFAULT_STATE, collab: 'private' }, 1, cats))).toEqual([1, 2])
+    expect(ids(filterRecipes(list, { ...DEFAULT_STATE, collab: 'shared' }, 1, cats))).toEqual([3, 5])
+    expect(ids(filterRecipes(list, { ...DEFAULT_STATE, collab: 'collaborative' }, 1, cats))).toEqual([4, 6])
+  })
+})

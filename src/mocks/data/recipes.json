@@ -156,8 +156,10 @@
   {
     "id": 2,
     "owner": 1,
-    "viewers": [2, 3],
+    "viewers": [],
     "editors": [],
+    "editorGroups": [],
+    "viewerGroups": [1],
     "createdAt": "2026-03-02T15:45:00+00:00",
     "updatedAt": "2026-03-02T15:45:00+00:00",
     "myAccessSince": "2026-03-02T15:45:00+00:00",
@@ -593,6 +595,8 @@
     "owner": 1,
     "viewers": [2],
     "editors": [],
+    "editorGroups": [],
+    "viewerGroups": [1],
     "createdAt": "2026-03-28T11:00:00+00:00",
     "updatedAt": "2026-04-02T10:20:00+00:00",
     "myAccessSince": "2026-03-28T11:00:00+00:00",
@@ -625,11 +629,8 @@
           },
           {
             "id": 602,
-            "ingredient": {
-              "id": 27,
-              "name": "Karotte"
-            },
-            "text": null,
+            "ingredient": null,
+            "text": "Karotte",
             "amount": "2",
             "amountPrefix": null,
             "unit": null
@@ -746,8 +747,10 @@
   {
     "id": 7,
     "owner": 2,
-    "viewers": [1],
+    "viewers": [],
     "editors": [],
+    "editorGroups": [],
+    "viewerGroups": [2],
     "createdAt": "2026-04-07T19:40:00+00:00",
     "updatedAt": "2026-04-07T19:40:00+00:00",
     "myAccessSince": "2026-04-09T12:00:00+00:00",
@@ -1797,8 +1800,10 @@
   {
     "id": 14,
     "owner": 3,
-    "viewers": [1],
+    "viewers": [],
     "editors": [2],
+    "editorGroups": [1],
+    "viewerGroups": [],
     "createdAt": "2026-09-12T18:00:00+00:00",
     "updatedAt": "2026-09-12T18:00:00+00:00",
     "myAccessSince": "2026-09-15T14:20:00+00:00",

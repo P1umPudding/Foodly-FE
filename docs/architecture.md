@@ -36,7 +36,7 @@ werden hier nicht wiederholt.
   `foodly.listRecipesForExport`/`getRecipeForExport` direkt vom Server, nie aus dem Offline-Cache.
 - Import aus Datei (`src/import/recipeFile.ts`, #647): ein Rezept wird ein Entwurf im Editor, mehrere legt
   `importRecipes` nacheinander über `foodly.createRecipeOnline` an (nie über die Offline-Warteschlange). IDs aus der
-  Datei zählen nicht, Zutaten und Tags werden über Namen gefunden.
+  Datei zählen nicht, Zutaten und Tags werden über Namen gefunden. Einzige Ausnahme ist die Nutzer-ID der eigenen Bewertung (#831).
 - Offline-Speicher (`src/api/offline`, #354/#355): gerätelokal (IndexedDB +
   Einstellungen in `localStorage`). Bei aktivem Offline-Modus schreiben
   `getRecipe`, `searchRecipes` und die Katalog-Reads in `foodly.*` durch und
@@ -80,6 +80,12 @@ werden hier nicht wiederholt.
 - Abgeleitete Werte als **reine Funktionen** in `src/api/views.ts` (`myRole`,
   `collaborationState`, `averageRating`, `formatIngredient`, `scaleAmount`, …).
   Keine abgeleiteten Felder in die Wire-Typen schreiben.
+- **Eigene Rolle** immer über `myRole(recipe, userId)`: Der Server liefert sie (`recipe.myRole`), weil Rezepte auch mit
+  Gruppen geteilt sind (`editorGroups`, `viewerGroups`, #600). Nur alte Offline-Kopien ohne das Feld fallen auf die
+  direkten Listen zurück (`roleOf`). Teilen (Backend #599): Besitzer und Bearbeiter ändern die Freigaben frei, Betrachter
+  fügen nur Betrachter hinzu, den Besitz überträgt nur der Besitzer. Das löst F1 (a) („Gruppe nur als Vorauswahl“) und
+  F3 (a) („nur der Besitzer teilt“) ab, Entscheidung vom 16.12.2026 (`docs/plan.md`, Abschnitt „Offene Punkte“,
+  „Gruppen ↔ Rezepte“).
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das
   Backend-Schema (Rezeptbilder: Lesen als `ImageRef`, Schreiben als IDs;
   angezeigt über das öffentliche `GET /images/{hash}`, FE #144). Tag-Icons braucht die REST-Route mit Bearer, darum lädt

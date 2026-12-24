@@ -10,7 +10,7 @@ import type {
   RecipeShareStateWire,
   RecipeSortField,
 } from '../api/protocol'
-import { averageRating, collaborationState, roleOf } from '../api/views'
+import { averageRating, collaborationState, myRole } from '../api/views'
 
 export const PAGE_SIZE = 100
 
@@ -79,7 +79,7 @@ export function applyQuery(recipes: Recipe[], query: RecipeSearchQuery, currentU
     if (f.maxWorkTime != null) out = out.filter((r) => r.workMinutes !== null && r.workMinutes <= f.maxWorkTime!)
     if (f.accessRights?.length)
       out = out.filter(
-        (r) => currentUserId !== null && f.accessRights!.includes(roleOf(r, currentUserId) as RecipeAccessRight),
+        (r) => currentUserId !== null && f.accessRights!.includes(myRole(r, currentUserId) as RecipeAccessRight),
       )
     if (f.shareStates?.length)
       out = out.filter((r) => f.shareStates!.includes(collaborationState(r) as RecipeShareStateWire))

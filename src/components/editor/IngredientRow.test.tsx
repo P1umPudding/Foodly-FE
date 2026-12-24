@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { describe, expect, it, vi } from 'vitest'
 import { IngredientRow } from './IngredientRow'
@@ -9,7 +9,7 @@ import { typeText, fieldText } from '../../test/tagField'
 
 vi.mock('../../catalog/CatalogProvider', () => ({
   useIngredients: () => ({
-    byId: { 1: { id: 1, name: 'Zwiebel' }, 2: { id: 2, name: 'Schalotte' } },
+    byId: { 1: { id: 1, name: 'Zwiebel' }, 2: { id: 2, name: 'Schalotte' }, 3: { id: 3, name: 'Rote Zwiebel' } },
     status: 'ready',
   }),
   useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
@@ -136,5 +136,63 @@ describe('IngredientRow · Zusatz', () => {
     fireEvent.click(screen.getByRole('option', { name: 'EL' }))
 
     expect(line().unit).toBe('EL')
+  })
+})
+
+describe('IngredientRow · free-text marker (#606)', () => {
+  const HINT = 'Nicht im Katalog – zählt nicht für Nährwerte'
+  const marker = () => screen.queryByRole('button', { name: HINT })
+  const freeText = (text: string) => ({ ...newIngredient(), text })
+
+  it('marks free text only, not a catalog or an empty row', () => {
+    setup(freeText('zwiebel'))
+    expect(marker()).not.toBeNull()
+    cleanup()
+    setup(catalogLine({ text: 'gehackt' }))
+    expect(marker()).toBeNull()
+    cleanup()
+    setup(freeText(''))
+    expect(marker()).toBeNull()
+  })
+
+  it('opens the suggestions for the free text, the exact entry first: Enter links it and the marker goes', () => {
+    const { line } = setup(freeText('zwiebel'))
+    fireEvent.click(marker()!)
+
+    expect(document.activeElement).toBe(nameField())
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Zwiebel', 'Rote Zwiebel'])
+    fireEvent.keyDown(nameField(), { key: 'Enter' })
+
+    expect(line()).toMatchObject({ ingredient: 1, text: '' })
+    expect(marker()).toBeNull()
+
+    // Free text again: the marker is back.
+    fireEvent.change(nameField(), { target: { value: 'Brühe' } })
+    fireEvent.blur(nameField())
+    expect(line()).toMatchObject({ ingredient: null, text: 'Brühe' })
+    expect(marker()).not.toBeNull()
+  })
+
+  it('explains itself in a tooltip', async () => {
+    setup(freeText('zwiebel'))
+    fireEvent.focus(marker()!)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(HINT)
+  })
+
+  it('opens them for the stored text when the field was just emptied', () => {
+    setup(freeText('zwiebel'))
+    fireEvent.change(nameField(), { target: { value: '' } })
+    fireEvent.click(marker()!)
+    expect(nameField().value).toBe('zwiebel')
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+  })
+
+  it('left again without a choice, the row stays as it was', () => {
+    const { line } = setup(freeText('zwiebel'))
+    fireEvent.click(marker()!)
+    fireEvent.blur(nameField())
+
+    expect(line()).toMatchObject({ ingredient: null, text: 'zwiebel' })
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })

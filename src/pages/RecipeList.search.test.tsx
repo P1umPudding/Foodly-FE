@@ -72,6 +72,16 @@ afterEach(() => {
 })
 
 describe('RecipeList (server-side search)', () => {
+  it('lists and finds a recipe shared only with a group of mine (#600)', async () => {
+    vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
+    const viaGroup: Recipe = { ...rec(1, 'Linsensuppe'), owner: 2, viewerGroups: [4], myRole: 'viewer' }
+    const notMine: Recipe = { ...rec(2, 'Linseneintopf'), owner: 2 }
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [viaGroup, notMine], cursor: null })
+    renderList('/recipes?group=0&q=linsen')
+    await screen.findByText('Linsensuppe')
+    expect(screen.queryByText('Linseneintopf')).toBeNull()
+  })
+
   describe('loading skeletons take the shape of the view', () => {
     const never = () => new Promise<never>(() => {})
     afterEach(() => vi.unstubAllGlobals())

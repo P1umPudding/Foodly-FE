@@ -20,7 +20,7 @@ const zip = (files: Record<string, unknown>) =>
   ])
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 9])
 const names = async (file: Blob) => (await readRecipeFile(file)).map((r) => r.name)
-const catalog = { tags: [], ingredients: [] }
+const catalog = { tags: [], ingredients: [], me: 1 }
 
 // Size and content without the memory for it.
 const sized = (file: Blob, size: number) => Object.defineProperty(file, 'size', { value: size })

@@ -19,6 +19,36 @@ const catalog = vi.hoisted(() => {
   const state = { list: seed(), seed, server: { Vegan: 1, Vegetarisch: 1, Scharf: 1 } as Record<string, number> }
   return state
 })
+// The symbol picker is #769/#770's; here only what it hands back counts (#772).
+vi.mock('../tags/IconPicker', () => ({
+  // Closing runs the caller's onCloseAutoFocus, as Radix does.
+  IconPicker: ({
+    open,
+    onPick,
+    onOpenChange,
+    onCloseAutoFocus,
+  }: {
+    open?: boolean
+    onPick: (ref: string) => void
+    onOpenChange?: (open: boolean) => void
+    onCloseAutoFocus?: (e: Event) => void
+  }) => {
+    const close = () => {
+      onOpenChange?.(false)
+      onCloseAutoFocus?.(new Event('focusout', { cancelable: true }))
+    }
+    return open ? (
+      <div role="dialog" aria-label="Symbol wählen">
+        <button type="button" onClick={() => (onPick('fluent:1f331'), close())}>
+          Keimling
+        </button>
+        <button type="button" onClick={close}>
+          Schließen
+        </button>
+      </div>
+    ) : null
+  },
+}))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => ({
     byId: Object.fromEntries(catalog.list.map((t) => [t.id, t])),
@@ -46,6 +76,7 @@ function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
   return (
     <TagPicker
       inputId="tags"
+      onReplace={() => {}}
       value={tags}
       onChange={(next) => {
         onChange(next)
@@ -55,7 +86,7 @@ function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
   )
 }
 
-const input = () => screen.getByRole('combobox')
+const input = () => screen.getByRole<HTMLInputElement>('combobox')
 const chip = (name: string) => screen.getByRole('button', { name: `${name} entfernen` }).parentElement!
 const chips = () => screen.queryAllByRole('button', { name: / entfernen$/ }).map((b) => b.getAttribute('aria-label'))
 
@@ -74,7 +105,11 @@ describe('TagPicker', () => {
     fireEvent.change(input(), { target: { value: 'veg' } })
 
     expect(input().getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Vegetarisch', '„Veg“ hinzufügen'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Vegetarisch',
+      '„Veg“ hinzufügen',
+      '„Veg“ mit Symbol …',
+    ])
   })
 
   it('shows how many recipes use each tag, none for a new tag or a count of 0 (#641)', () => {
@@ -243,6 +278,7 @@ describe('TagPicker', () => {
       'Vegan',
       'Vegetarisch',
       '„Veg“ hinzufügen',
+      '„Veg“ mit Symbol …',
     ])
   })
 
@@ -256,7 +292,7 @@ describe('TagPicker', () => {
     fireEvent.focus(input())
     fireEvent.change(input(), { target: { value: 'suppe' } })
 
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Suppe', 'Suppen'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Suppe', 'Suppen', '„Suppe“ mit Symbol …'])
   })
 
   it('creates a new tag with Enter on free text, in its canonical spelling (#714), and puts it into the catalog', () => {
@@ -411,11 +447,13 @@ describe('TagPicker with tag variants (#766)', () => {
       'Vegan',
       'Vegetarisch',
       '„Veg“ hinzufügen',
+      '„Veg“ mit Symbol …',
     ])
     for (const q of ['fluent', '1f331']) {
       fireEvent.change(input(), { target: { value: q } })
       expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
         `„${q === 'fluent' ? 'Fluent' : q}“ hinzufügen`,
+        `„${q === 'fluent' ? 'Fluent' : q}“ mit Symbol …`,
       ])
     }
   })
@@ -440,6 +478,7 @@ describe('TagPicker: each variant its own row (#771)', () => {
       'Vegan · 42, in 42 Rezepten',
       'Vegan · 12, in 12 Rezepten',
       '„Veg“ hinzufügen',
+      '„Veg“ mit Symbol …',
     ])
     // The 🌱 variant shows its emoji at 16 px, the one without a symbol the stand-in.
     const emoji = rows[0].querySelector('img')
@@ -449,6 +488,53 @@ describe('TagPicker: each variant its own row (#771)', () => {
     expect(rows[0].querySelector('.tabular-nums')?.textContent).toBe(' · 42')
 
     fireEvent.change(input(), { target: { value: 'fluent' } })
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„Fluent“ hinzufügen'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      '„Fluent“ hinzufügen',
+      '„Fluent“ mit Symbol …',
+    ])
+  })
+})
+
+describe('TagPicker: new tag with a symbol (#772)', () => {
+  it('„Vegan“ with 🌱 goes on the recipe as Vegan~fluent:1f331, the chip shows the symbol and is named „Vegan“', () => {
+    const onChange = vi.fn()
+    catalog.list = []
+    render(<Stateful onChange={onChange} />, { wrapper: TooltipProvider })
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Vegan' } })
+    const option = screen.getByRole('option', { name: '„Vegan“ mit Symbol …' })
+    expect(option.querySelector('svg.lucide-smile-plus')).not.toBeNull()
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('button', { name: 'Keimling' }))
+    expect(onChange).toHaveBeenLastCalledWith(['Vegan~fluent:1f331'])
+    expect(chips()).toEqual(['Vegan entfernen'])
+    expect(chip('Vegan').querySelector('img')).not.toBeNull()
+    expect(input().value).toBe('')
+    expect(document.activeElement).toBe(input())
+  })
+
+  it('takes the spelling of an existing „Vegan“ for „vegan“, and Enter on the option opens the picker too', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />, { wrapper: TooltipProvider })
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'vegan' } })
+    const options = screen.getAllByRole('option')
+    for (let i = 0; i < options.length; i++) fireEvent.keyDown(input(), { key: 'ArrowDown' })
+    expect(options[options.length - 1].getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Keimling' }))
+    expect(onChange).toHaveBeenLastCalledWith(['Vegan~fluent:1f331'])
+  })
+
+  it('closed without a pick: nothing changes, the text stays in the field', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />, { wrapper: TooltipProvider })
+    fireEvent.focus(input())
+    fireEvent.change(input(), { target: { value: 'Vegan' } })
+    fireEvent.click(screen.getByRole('option', { name: '„Vegan“ mit Symbol …' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input().value).toBe('Vegan')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

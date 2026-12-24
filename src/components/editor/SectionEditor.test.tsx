@@ -403,6 +403,26 @@ describe('SectionEditor on the phone', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /Zwiebel/ })))
   })
 
+  it('marks a free-text row, and in the sheet the marker opens the suggestions next to a written hint (#606)', async () => {
+    const HINT = 'Nicht im Katalog – zählt nicht für Nährwerte'
+    setupPhone()
+    expect(screen.getAllByRole('img', { name: HINT })).toHaveLength(1)
+
+    const sheet = await openRow(/Salz/)
+    expect(within(sheet).getByText(HINT).id).toBe(
+      within(sheet).getByRole('combobox', { name: 'Zutat' }).getAttribute('aria-describedby'),
+    )
+    const marker = within(sheet).getByRole('button', { name: HINT })
+    fireEvent.focus(marker)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    fireEvent.click(marker)
+    fireEvent.click(within(sheet).getByRole('option', { name: 'Salz' }))
+    expect(within(sheet).queryByRole('button', { name: HINT })).toBeNull()
+    expect(within(sheet).queryByText(HINT)).toBeNull()
+    expect(within(sheet).getByText('Aus dem Zutaten-Katalog, sonst Freitext.')).toBeTruthy()
+  })
+
   it('moves the row up and down from the sheet and stays on it', async () => {
     const onChange = setupPhone()
 
@@ -483,7 +503,7 @@ describe('SectionEditor on the phone', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(last(onChange).ingredients[3]).toMatchObject({ ingredient: null, text: 'Pfeffer' })
-    expect(screen.getByRole('button', { name: 'Pfeffer' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Pfeffer/ })).toBeTruthy()
   })
 
   it('commits a typed name when the sheet is closed by a tap next to it', async () => {
@@ -545,8 +565,8 @@ describe('SectionEditor on the phone', () => {
 
     fireEvent.keyDown(name, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Salz' })).toBeTruthy()
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Salz' })))
+    expect(screen.getByRole('button', { name: /^Salz/ })).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Salz/ })))
   })
 
   it('drops the sheet when the window widens and does not bring it back', async () => {

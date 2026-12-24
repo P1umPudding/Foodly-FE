@@ -342,3 +342,10 @@ describe('PlanEntryDialog editing an entry', () => {
     expect(screen.queryByRole('link')).toBeNull()
   })
 })
+
+it('offers a recipe shared only with a group of mine (#600)', async () => {
+  const viaGroup: Recipe = { ...recipe(8, 'Linsensuppe', 2), owner: 2, viewerGroups: [4], myRole: 'viewer' }
+  vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [viaGroup], cursor: null })
+  renderDialog()
+  await screen.findByRole('button', { name: 'Linsensuppe' })
+})

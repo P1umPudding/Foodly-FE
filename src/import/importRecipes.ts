@@ -1,7 +1,7 @@
 // Creates several recipes from a file (#647), one after another: the server links ingredients and creates tags per
 // recipe, and two at once could race for the same new tag.
 import { ApiError } from '../api/http'
-import type { CreateRecipe, Hash, ImageRef, Recipe } from '../api/protocol'
+import type { CreateRecipe, Hash, ImageRef, Recipe, RecipeId } from '../api/protocol'
 import { addImage, toCreateRecipe, type Draft } from '../editor/draft'
 import { draftFromImported, importedNutrition } from '../editor/imported'
 import type { ImportCatalog } from '../editor/importedFile'
@@ -14,6 +14,7 @@ export type ImportTarget = {
   uploadImage: (file: Blob) => Promise<ImageRef>
   importImage: (url: string, signal: AbortSignal) => Promise<ImageRef>
   deleteImage: (hash: Hash) => Promise<void>
+  rateImported: (id: RecipeId, rating: number) => Promise<void>
 }
 
 export type FailedRecipe = { recipe: FileRecipe; message: string }
@@ -21,6 +22,8 @@ export type ImportOutcome = {
   imported: number
   // Images a created recipe goes without.
   missingImages: number
+  // Own ratings that could not be set; their recipes count as imported (#831).
+  missingRatings: number
   failed: FailedRecipe[]
   // Not tried any more after an abort.
   remaining: FileRecipe[]
@@ -47,13 +50,15 @@ export async function importRecipes({
   onProgress: (done: number) => void
   signal: AbortSignal
 }): Promise<ImportOutcome> {
-  const outcome: ImportOutcome = { imported: 0, missingImages: 0, failed: [], remaining: [] }
+  const outcome: ImportOutcome = { imported: 0, missingImages: 0, missingRatings: 0, failed: [], remaining: [] }
   onProgress(0)
   for (const [i, recipe] of recipes.entries()) {
     try {
       signal.throwIfAborted()
       if (isOffline()) throw new Error(OFFLINE_TEXT)
-      outcome.missingImages += await importOne(recipe, catalog, target, isOffline, signal)
+      const { missingImages, rated } = await importOne(recipe, catalog, target, isOffline, signal)
+      outcome.missingImages += missingImages
+      if (!rated) outcome.missingRatings++
       outcome.imported++
     } catch (e) {
       // Not just any failure after an abort: a create whose answer was lost still has to be named.
@@ -74,11 +79,12 @@ async function importOne(
   target: ImportTarget,
   isOffline: () => boolean,
   signal: AbortSignal,
-): Promise<number> {
+): Promise<{ missingImages: number; rated: boolean }> {
   const imported = recipe.toImport(catalog)
   let draft: Draft = draftFromImported(imported)
   const uploaded: ImageRef[] = []
   let missing = 0
+  let created: Recipe
   const add = async (upload: () => Promise<ImageRef | null>) => {
     signal.throwIfAborted()
     const image = await patiently(upload, signal).catch((e: unknown) => {
@@ -115,7 +121,7 @@ async function importOne(
     if (isOffline()) throw new Error(OFFLINE_TEXT)
     const body = toCreateRecipe(draft)
     const nutrition = importedNutrition(imported, body)
-    await patiently(() => target.createRecipe({ ...body, ...(nutrition && { nutrition }) }), signal).catch(
+    created = await patiently(() => target.createRecipe({ ...body, ...(nutrition && { nutrition }) }), signal).catch(
       (e: unknown) => {
         if (signal.aborted && e === signal.reason) throw e
         throw e instanceof ApiError && e.status < 500 ? e : new Error(UNCLEAR_TEXT)
@@ -127,5 +133,14 @@ async function importOne(
     await Promise.allSettled(uploaded.map((image) => target.deleteImage(image.hash)))
     throw e
   }
-  return missing
+  // Outside the try, and never thrown: the recipe exists now, and trying again would create it twice. Also after an
+  // abort, which lets the recipe under way finish.
+  const { rating } = imported
+  const rated =
+    rating === undefined ||
+    (await patiently(() => target.rateImported(created.id, rating), signal).then(
+      () => true,
+      () => false,
+    ))
+  return { missingImages: missing, rated }
 }

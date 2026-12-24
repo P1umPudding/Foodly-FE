@@ -89,7 +89,8 @@ There's no server code and no secrets in the repo.
     fixes at the API boundary (e.g. `previewToRecipe`). `views.ts` — derived
     values as pure functions. `tags.ts` — free tags (#568): the backend's name normalisation (trim, collapse spaces,
     no leading `#`, ≤ 40 characters), case-insensitive lookup and the canonical spelling of a new tag
-    (`canonicalTagName`, #714); a save creates unknown tags, there is no tag write of its own. A tag id is `Name` or
+    (`canonicalTagName`, #714; `newTagId` takes the spelling of a same-named variant instead, also for a new variant
+    `Name~ref` from „„X“ mit Symbol …“, #772); a save creates unknown tags, there is no tag write of its own. A tag id is `Name` or
     `Name~ref` with a symbol (#695): `parseTagId` splits it (at the first `~` before a valid ref, `TAG_ICON_REF`), `tagIdFor`
     builds it; normalising, spelling and the 40-character limit apply to the name only, and shown is the name
     (`tagName`). A token with a ref renders without a catalog entry (`tokenTag` in `src/lib/tagTokens.ts`). `foodly.searchTags`
@@ -208,7 +209,7 @@ There's no server code and no secrets in the repo.
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI (`ResponsivePanel`/`ResponsiveMenu`: desktop popover/dropdown, phone sheet;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
-  Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups), `planner/`, `recipe/`, `shopping/`, `shell/`
+  Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups; in Teilen a group is one entry with a role, #600), `planner/`, `recipe/`, `shopping/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind

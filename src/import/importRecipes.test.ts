@@ -21,6 +21,7 @@ function mocks() {
     uploadImage: vi.fn((_: Blob) => Promise.resolve(ref(++id))),
     importImage: vi.fn((_: string) => Promise.resolve(ref(++id))),
     deleteImage: vi.fn(() => Promise.resolve()),
+    rateImported: vi.fn((_id: number, _rating: number) => Promise.resolve()),
   }
 }
 
@@ -30,7 +31,7 @@ function run(recipes: FileRecipe[], over: Partial<ReturnType<typeof mocks>> = {}
   const onProgress = vi.fn()
   const outcome = importRecipes({
     recipes,
-    catalog: { tags: [], ingredients: [] },
+    catalog: { tags: [], ingredients: [], me: 1 },
     target,
     isOffline,
     onProgress,
@@ -44,7 +45,7 @@ afterEach(() => vi.useRealTimers())
 describe('importRecipes', () => {
   it('creates one after another with their images, the first as the main one', async () => {
     const { outcome, target, onProgress } = run([file('Eins', { images: [photo, photo] }), file('Zwei')])
-    expect(await outcome).toEqual({ imported: 2, missingImages: 0, failed: [], remaining: [] })
+    expect(await outcome).toEqual({ imported: 2, missingImages: 0, missingRatings: 0, failed: [], remaining: [] })
     expect(target.createRecipe.mock.calls[0][0]).toMatchObject({ name: 'Eins', mainImage: 1, images: [2] })
     expect(onProgress.mock.calls).toEqual([[0], [1], [2]])
   })
@@ -124,7 +125,7 @@ describe('importRecipes', () => {
     await vi.waitFor(() => expect(createRecipe).toHaveBeenCalled())
     controller.abort()
     answer({} as Recipe)
-    expect(await outcome).toEqual({ imported: 1, missingImages: 0, failed: [], remaining: rest })
+    expect(await outcome).toEqual({ imported: 1, missingImages: 0, missingRatings: 0, failed: [], remaining: rest })
   })
 
   it('an abort during the images creates nothing and removes them again', async () => {
@@ -137,5 +138,82 @@ describe('importRecipes', () => {
     expect(await outcome).toMatchObject({ imported: 0, failed: [], remaining: [one] })
     expect(target.createRecipe).not.toHaveBeenCalled()
     expect(target.deleteImage).toHaveBeenCalledWith('h1')
+  })
+
+  describe('own rating (#831)', () => {
+    const rated = (name: string, rating: number) =>
+      file(name, { toImport: () => ({ draft: { name }, info: { kind: 'file' }, rating }) })
+
+    it('is set on the recipe just created, only where the file has one', async () => {
+      const createRecipe = vi
+        .fn()
+        .mockResolvedValueOnce({ id: 11 })
+        .mockResolvedValueOnce({ id: 12 })
+        .mockResolvedValueOnce({ id: 13 })
+      const { outcome, target } = run([rated('Eins', 4), file('Zwei'), rated('Drei', 2.5)], { createRecipe })
+      expect(await outcome).toMatchObject({ imported: 3, missingRatings: 0 })
+      expect(target.rateImported.mock.calls).toEqual([
+        [11, 4],
+        [13, 2.5],
+      ])
+    })
+
+    it('that fails leaves the recipe imported, with its images, and is counted', async () => {
+      const rateImported = vi.fn().mockRejectedValueOnce(new ApiError('kaputt', 500)).mockResolvedValue(undefined)
+      const one = { ...rated('Eins', 4), images: [photo] }
+      const { outcome, target } = run([one, rated('Zwei', 5)], { rateImported })
+      expect(await outcome).toEqual({
+        imported: 2,
+        missingImages: 0,
+        missingRatings: 1,
+        failed: [],
+        remaining: [],
+      })
+      expect(target.createRecipe).toHaveBeenCalledTimes(2)
+      expect(target.deleteImage).not.toHaveBeenCalled()
+    })
+
+    it('waits when the server slows it down, without creating the recipe again', async () => {
+      vi.useFakeTimers()
+      const rateImported = vi.fn().mockRejectedValueOnce(new ApiError('zu viele', 429)).mockResolvedValue(undefined)
+      const { outcome, target } = run([rated('Eins', 4)], { rateImported })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await outcome).toMatchObject({ imported: 1, missingRatings: 0 })
+      expect(rateImported).toHaveBeenCalledTimes(2)
+      expect(target.createRecipe).toHaveBeenCalledTimes(1)
+    })
+
+    it('still goes out for the recipe an abort caught being created', async () => {
+      let answer!: (recipe: Recipe) => void
+      const createRecipe = vi.fn(() => new Promise<Recipe>((resolve) => (answer = resolve)))
+      const two = rated('Zwei', 5)
+      const { outcome, target, controller } = run([rated('Eins', 4), two], { createRecipe })
+      await vi.waitFor(() => expect(createRecipe).toHaveBeenCalled())
+      controller.abort()
+      answer({ id: 11 } as Recipe)
+      expect(await outcome).toMatchObject({ imported: 1, missingRatings: 0, failed: [], remaining: [two] })
+      expect(target.rateImported.mock.calls).toEqual([[11, 4]])
+    })
+
+    it('after an abort is not tried again', async () => {
+      let answer!: (recipe: Recipe) => void
+      const createRecipe = vi.fn(() => new Promise<Recipe>((resolve) => (answer = resolve)))
+      const rateImported = vi.fn().mockRejectedValue(new ApiError('zu viele', 429))
+      const { outcome, controller } = run([rated('Eins', 4)], { createRecipe, rateImported })
+      await vi.waitFor(() => expect(createRecipe).toHaveBeenCalled())
+      controller.abort()
+      answer({ id: 11 } as Recipe)
+      // Without waiting the 5 s of a retry.
+      expect(await outcome).toMatchObject({ imported: 1, missingRatings: 1 })
+      expect(rateImported).toHaveBeenCalledTimes(1)
+    }, 2000)
+
+    it('an abort while it waits for the server counts it as missing, not the recipe as open', async () => {
+      const rateImported = vi.fn().mockRejectedValue(new ApiError('zu viele', 429))
+      const { outcome, controller } = run([rated('Eins', 4)], { rateImported })
+      await vi.waitFor(() => expect(rateImported).toHaveBeenCalled())
+      controller.abort()
+      expect(await outcome).toMatchObject({ imported: 1, missingRatings: 1, failed: [], remaining: [] })
+    })
   })
 })

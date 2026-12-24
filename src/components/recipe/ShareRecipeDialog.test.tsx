@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { ShareRecipeDialog } from './ShareRecipeDialog'
 import { foodly, ApiError } from '../../api'
+import { membersOf } from '../../api/views'
 import { setViewport } from '../../test/viewport'
-import type { Group, Recipe, User } from '../../api/protocol'
+import type { Group, Recipe, RecipeMembers, User } from '../../api/protocol'
 
 const USERS: User[] = [
   { id: 1, name: 'Kolja', profilePicture: null },
@@ -16,7 +17,9 @@ const USERS: User[] = [
 const catalog = vi.hoisted(() => ({ knows: new Set<number>() }))
 const userById = (id: number) => (catalog.knows.has(id) ? USERS.find((u) => u.id === id) : undefined)
 
+const me = vi.hoisted(() => ({ id: 1 }))
 vi.mock('../../catalog/CatalogProvider', () => ({
+  useCurrentUserId: () => me.id,
   useTags: () => ({ byId: {} }),
   useUserLookup: (id: number) => ({ user: userById(id), unknown: false }),
   useUsersSettled: (ids: number[]) => ({
@@ -66,7 +69,11 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
   }
 }
 
+// The recipe's lists on the server: the dialog's PUTs change them, a test can change them behind its back.
+let server: RecipeMembers
+
 function renderDialog(r: Recipe = recipe()) {
+  server = membersOf(r)
   const onClose = vi.fn()
   const onSaved = vi.fn()
   const onTransferred = vi.fn()
@@ -77,6 +84,14 @@ function renderDialog(r: Recipe = recipe()) {
   )
   return { onClose, onSaved, onTransferred }
 }
+
+const members = (over: Partial<RecipeMembers> = {}): RecipeMembers => ({
+  editors: [],
+  viewers: [],
+  editorGroups: [],
+  viewerGroups: [],
+  ...over,
+})
 
 const searchField = () => screen.getByLabelText('Person hinzufügen') as HTMLInputElement
 const saveButton = () => screen.getByRole('button', { name: 'Speichern' })
@@ -96,23 +111,33 @@ async function chooseRole(name: string, role: 'Bearbeiter' | 'Betrachter') {
 
 let setEditors: ReturnType<typeof vi.spyOn>
 let setViewers: ReturnType<typeof vi.spyOn>
+let setGroupShares: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
   toast.success.mockClear()
   shareLink.mockReset().mockResolvedValue(undefined)
   setViewport(1200)
   offline.value = false
+  me.id = 1
   catalog.knows = new Set(USERS.map((u) => u.id))
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
     Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
   )
-  setEditors = vi
-    .spyOn(foodly, 'setEditors')
-    .mockImplementation((_id, ids) => Promise.resolve({ editors: ids, viewers: [] }))
-  setViewers = vi
-    .spyOn(foodly, 'setViewers')
-    .mockImplementation((_id, ids) => Promise.resolve({ editors: [], viewers: ids }))
+  vi.spyOn(foodly, 'getRecipeShares').mockImplementation(() => Promise.resolve(server))
+  const without = (ids: number[], gone: number[]) => ids.filter((id) => !gone.includes(id))
+  setEditors = vi.spyOn(foodly, 'setEditors').mockImplementation((_id, ids) => {
+    server = { ...server, editors: ids, viewers: without(server.viewers, ids) }
+    return Promise.resolve(server)
+  })
+  setViewers = vi.spyOn(foodly, 'setViewers').mockImplementation((_id, ids) => {
+    server = { ...server, viewers: ids, editors: without(server.editors, ids) }
+    return Promise.resolve(server)
+  })
+  setGroupShares = vi.spyOn(foodly, 'setGroupShares').mockImplementation((_id, input) => {
+    server = { ...server, editorGroups: input.editors, viewerGroups: input.viewers }
+    return Promise.resolve(server)
+  })
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -149,7 +174,7 @@ describe('ShareRecipeDialog', () => {
     expect(setViewers).toHaveBeenCalledTimes(1)
     expect(setViewers).toHaveBeenCalledWith(5, [3])
     expect(setEditors.mock.invocationCallOrder[0]).toBeLessThan(setViewers.mock.invocationCallOrder[0])
-    expect(onSaved).toHaveBeenCalledWith({ editors: [], viewers: [3] })
+    expect(onSaved).toHaveBeenLastCalledWith(members({ editors: [2], viewers: [3] }))
   })
 
   it('shows a person picked from the search by name at once, without blanking the list', async () => {
@@ -222,32 +247,6 @@ describe('ShareRecipeDialog', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(searchField())
-  })
-
-  // AC 3
-  it('adds the missing people of a group as Betrachter, keeps existing roles and leaves me out', async () => {
-    const group: Group = { id: 7, name: 'WG', owner: 4, members: [1, 2, 3] }
-    vi.mocked(foodly.listGroups).mockResolvedValue([group])
-    const { onClose } = renderDialog(recipe({ editors: [2] }))
-    fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
-    await screen.findByText('2 Personen hinzugefügt')
-    expect(onClose).not.toHaveBeenCalled()
-    expect(screen.getByRole('combobox', { name: 'Rolle von Mara' }).textContent).toBe('Bearbeiter')
-    expect(screen.getByRole('combobox', { name: 'Rolle von Jonas' }).textContent).toBe('Betrachter')
-    expect(screen.getByRole('combobox', { name: 'Rolle von Lena' }).textContent).toBe('Betrachter')
-    fireEvent.click(screen.getByRole('button', { name: 'WG' }))
-    await screen.findByText('Alle aus WG haben schon Zugriff')
-    fireEvent.click(saveButton())
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(setEditors).toHaveBeenCalledWith(5, [2])
-    expect(setViewers).toHaveBeenCalledWith(5, [4, 3])
-  })
-
-  it('announces a single person from a group', async () => {
-    vi.mocked(foodly.listGroups).mockResolvedValue([{ id: 8, name: 'Duo', owner: 1, members: [3] }])
-    renderDialog()
-    fireEvent.click(await screen.findByRole('button', { name: 'Duo' }))
-    await screen.findByText('1 Person hinzugefügt')
   })
 
   it('has no group section while the groups fail to load', async () => {
@@ -340,12 +339,11 @@ describe('ShareRecipeDialog', () => {
   it('after a half-done save, the next save compares against what the server holds', async () => {
     const { onClose, onSaved } = renderDialog(recipe({ viewers: [2] }))
     await chooseRole('Mara', 'Bearbeiter')
-    setEditors.mockResolvedValueOnce({ editors: [2], viewers: [] })
     setViewers.mockRejectedValueOnce(new Error('offline'))
     fireEvent.click(saveButton())
     await screen.findByRole('alert')
     // The head already shows Mara as editor: that part is on the server.
-    expect(onSaved).toHaveBeenCalledWith({ editors: [2], viewers: [] })
+    expect(onSaved).toHaveBeenCalledWith(members({ editors: [2] }))
     // Back to Betrachter: a real change against the server, so both PUTs go out again (Mara keeps her date).
     await chooseRole('Mara', 'Betrachter')
     fireEvent.click(saveButton())
@@ -396,7 +394,7 @@ describe('ShareRecipeDialog', () => {
 
   it('locks everything while saving', async () => {
     let finish!: () => void
-    setEditors.mockImplementationOnce(() => new Promise((r) => (finish = () => r({ editors: [], viewers: [] }))))
+    setEditors.mockImplementationOnce(() => new Promise((r) => (finish = () => r(members()))))
     const { onClose } = renderDialog(recipe({ viewers: [2] }))
     fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
     fireEvent.click(saveButton())
@@ -567,5 +565,183 @@ describe('ShareRecipeDialog: Zum Besitzer machen (#553)', () => {
     fireEvent.click(makeOwnerOption()!)
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Besitzer machen' }))
     await waitFor(() => expect(onTransferred).toHaveBeenCalledWith(handedOver()))
+  })
+})
+
+// #600
+describe('ShareRecipeDialog: groups', () => {
+  const wg: Group = { id: 7, name: 'WG', owner: 4, members: [1, 2, 3] }
+  const duo: Group = { id: 8, name: 'Duo', owner: 1, members: [3] }
+  const rowOf = (name: string) => within(accessList()).getByText(name).closest('li')!
+
+  beforeEach(() => {
+    vi.mocked(foodly.listGroups).mockResolvedValue([duo, wg])
+  })
+
+  it('adds a group as one entry with its member count and saves only the group lists', async () => {
+    const { onClose, onSaved } = renderDialog(recipe({ viewers: [3], editorGroups: [8] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
+    await screen.findByText('Gruppe WG hinzugefügt')
+    expect(rowOf('WG').textContent).toContain('4 Mitglieder')
+    // Not resolved into its people, and no longer offered.
+    expect(within(accessList()).queryByText('Mara')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'WG' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'WG entfernen' })))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setGroupShares).toHaveBeenCalledTimes(1)
+    expect(setGroupShares).toHaveBeenCalledWith(5, { editors: [8], viewers: [7] })
+    expect(setEditors).not.toHaveBeenCalled()
+    expect(setViewers).not.toHaveBeenCalled()
+    expect(onSaved).toHaveBeenLastCalledWith(members({ viewers: [3], editorGroups: [8], viewerGroups: [7] }))
+  })
+
+  it('changes a group’s role and takes one out', async () => {
+    const { onClose } = renderDialog(recipe({ viewerGroups: [7, 8] }))
+    await screen.findByText('WG')
+    await chooseRole('WG', 'Bearbeiter')
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Duo entfernen' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setGroupShares).toHaveBeenCalledWith(5, { editors: [7], viewers: [] })
+  })
+
+  it('saves the groups last, after the people', async () => {
+    const { onClose } = renderDialog(recipe({ viewers: [2], viewerGroups: [7] }))
+    await screen.findByText('WG')
+    fireEvent.click(screen.getByRole('button', { name: 'WG entfernen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setViewers.mock.invocationCallOrder[0]).toBeLessThan(setGroupShares.mock.invocationCallOrder[0])
+  })
+
+  it('keeps shares that came in after the recipe was read, also on a second try', async () => {
+    // An offline copy from before group shares: no group fields at all.
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    server = members({ editors: [4], viewers: [2, 3], editorGroups: [98], viewerGroups: [99] })
+    await addPerson('jo', 'Jonas')
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
+    setGroupShares.mockRejectedValueOnce(new Error('down'))
+    fireEvent.click(saveButton())
+    await screen.findByRole('alert')
+    expect(setEditors).toHaveBeenCalledWith(5, [4])
+    expect(setViewers).toHaveBeenCalledWith(5, [3])
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setGroupShares).toHaveBeenLastCalledWith(5, { editors: [98], viewers: [99, 7] })
+    expect(server).toEqual(members({ editors: [4], viewers: [3], editorGroups: [98], viewerGroups: [99, 7] }))
+  })
+
+  it('says when a person has access through a group, too', async () => {
+    renderDialog(recipe({ editors: [2], viewers: [3], viewerGroups: [7, 8] }))
+    await screen.findByText('WG')
+    expect(rowOf('Mara').textContent).toContain('auch über Gruppe WG')
+    expect(rowOf('Jonas').textContent).toContain('auch über die Gruppen Duo, WG')
+  })
+
+  it('shows a group I am not in without its name; it can go, but not change its role', async () => {
+    renderDialog(recipe({ viewerGroups: [99] }))
+    await screen.findByText('Andere Gruppe')
+    expect(screen.queryByRole('combobox', { name: 'Rolle von Andere Gruppe' })).toBeNull()
+    screen.getByRole('button', { name: 'Andere Gruppe entfernen' })
+  })
+})
+
+describe('ShareRecipeDialog: by role', () => {
+  const wg: Group = { id: 7, name: 'WG', owner: 4, members: [1, 2, 3] }
+  const HINT = 'Du kannst weitere Personen zum Ansehen einladen. Entfernen können Besitzer und Bearbeiter.'
+  const openRoleMenu = async (name: string) => {
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: `Rolle von ${name}` }), { key: 'Enter' })
+    await screen.findByRole('option', { name: /^Bearbeiter/ })
+  }
+
+  beforeEach(() => {
+    vi.mocked(foodly.listGroups).mockResolvedValue([wg])
+  })
+
+  it('owner: changes everything and hands the recipe on', async () => {
+    renderDialog(recipe({ editors: [2], viewers: [3], myRole: 'owner' }))
+    expect(screen.queryByText(HINT)).toBeNull()
+    screen.getByRole('button', { name: 'Jonas entfernen' })
+    await openRoleMenu('Mara')
+    screen.getByRole('option', { name: 'Zum Besitzer machen' })
+  })
+
+  it('editor: changes everything but the owner and their own row, no „Zum Besitzer machen“', async () => {
+    me.id = 3
+    renderDialog(recipe({ editors: [2, 3], viewers: [4], myRole: 'editor' }))
+    expect(screen.queryByText(HINT)).toBeNull()
+    expect(within(accessList()).getAllByRole('listitem')[0].textContent).toBe('KKoljaBesitzer')
+    expect(screen.getByText('(du)').closest('li')!.textContent).toContain('Jonas')
+    expect(screen.queryByRole('button', { name: 'Jonas entfernen' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Rolle von Jonas' })).toBeNull()
+    screen.getByRole('button', { name: 'Lena entfernen' })
+    screen.getByRole('button', { name: 'Mara entfernen' })
+    await openRoleMenu('Mara')
+    expect(screen.queryByRole('option', { name: 'Zum Besitzer machen' })).toBeNull()
+  })
+
+  it('editor only through a group: may change everything, too', async () => {
+    me.id = 3
+    renderDialog(recipe({ viewers: [4], editorGroups: [7], myRole: 'editor' }))
+    await screen.findByRole('button', { name: 'Lena entfernen' })
+  })
+
+  describe('viewer', () => {
+    const shared = (over: Partial<Recipe> = {}) =>
+      recipe({ editors: [2], viewers: [3], editorGroups: [98], viewerGroups: [99], myRole: 'viewer', ...over })
+    beforeEach(() => {
+      me.id = 3
+    })
+
+    it('sees the list read-only, with the hint', async () => {
+      renderDialog(shared())
+      screen.getByText(HINT)
+      await screen.findAllByText('Andere Gruppe')
+      expect(within(accessList()).getAllByRole('listitem')).toHaveLength(5)
+      expect(screen.queryByRole('button', { name: /entfernen$/ })).toBeNull()
+      expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('adds a person: the request keeps everyone who is in by now', async () => {
+      const { onClose } = renderDialog(shared())
+      // Someone (5) joined since the recipe was opened.
+      server = { ...server, viewers: [3, 5] }
+      await addPerson('le', 'Lena')
+      expect(screen.queryByRole('combobox')).toBeNull()
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(setViewers).toHaveBeenCalledWith(5, [3, 5, 4])
+      expect(setEditors).not.toHaveBeenCalled()
+      expect(setGroupShares).not.toHaveBeenCalled()
+    })
+
+    it('adds a group as Betrachter: the other groups stay as they are', async () => {
+      const { onClose } = renderDialog(shared())
+      fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(setGroupShares).toHaveBeenCalledWith(5, { editors: [98], viewers: [99, 7] })
+      expect(setViewers).not.toHaveBeenCalled()
+    })
+
+    it('can take a new entry out again before saving', async () => {
+      renderDialog(shared())
+      await addPerson('le', 'Lena')
+      fireEvent.click(screen.getByRole('button', { name: 'Lena entfernen' }))
+      expect(within(accessList()).queryByText('Lena')).toBeNull()
+    })
+
+    it('leaves someone alone who became an editor meanwhile', async () => {
+      const { onClose } = renderDialog(shared())
+      server = { ...server, editors: [2, 4] }
+      await addPerson('le', 'Lena')
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(setViewers).not.toHaveBeenCalled()
+    })
   })
 })

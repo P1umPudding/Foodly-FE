@@ -117,4 +117,12 @@ describe('REST ratings', () => {
     await expect(foodly.setMyRating(5, 6)).rejects.toThrow()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
+
+  it('rateImported sends the rating and loads no recipe afterwards (#831)', async () => {
+    const { foodly } = await import('./index')
+    await foodly.rateImported(5, 4.5)
+    expect(serverRating).toBe(4.5)
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/recipes/5'))).toHaveLength(0)
+    await expect(foodly.rateImported(5, 4.1)).rejects.toThrow('Viertelschritten')
+  })
 })

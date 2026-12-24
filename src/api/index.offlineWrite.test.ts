@@ -199,6 +199,23 @@ describe('offline editing (REST)', () => {
     expect(await foodly.listTags()).toEqual([{ id: 'Meal Prep', svg: null }])
   })
 
+  it('a tag variant created offline keeps its id through the sync: name and ref, nothing the server hands out (#772)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+    expect(await foodly.listTags()).toEqual([])
+
+    online = false
+    await foodly.updateRecipe(5, { ...body('mit Symbol'), tags: ['Vegan~fluent:1f331'] })
+    expect((await foodly.listTags()).map((t) => t.id)).toEqual(['Vegan~fluent:1f331'])
+
+    online = true
+    await foodly.offline.upload()
+    expect(serverTags.get(5)).toEqual(['Vegan~fluent:1f331'])
+    expect((await foodly.getRecipe(5)).tags).toEqual(['Vegan~fluent:1f331'])
+    expect((await foodly.listTags()).map((t) => t.id)).toEqual(['Vegan~fluent:1f331'])
+  })
+
   it('an offline rating shows at once and uploads through the rating endpoint (#476)', async () => {
     enableOffline()
     const foodly = await load()

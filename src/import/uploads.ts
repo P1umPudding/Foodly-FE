@@ -16,6 +16,8 @@ export async function patiently<T>(call: () => Promise<T>, signal?: AbortSignal)
 }
 
 async function pause(ms: number, signal?: AbortSignal) {
+  // Aborted while the call ran: its listener would never fire.
+  signal?.throwIfAborted()
   await new Promise<void>((resolve) => {
     const done = () => {
       clearTimeout(timer)

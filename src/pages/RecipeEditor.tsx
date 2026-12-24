@@ -474,6 +474,15 @@ export function RecipeEditor() {
             : `Rezept angelegt, ${photosFailed} von ${photos.length} Bildern konnten nicht hochgeladen werden.`,
         )
       }
+      // Its own request (#831). The recipe exists by now, so a failure is only told.
+      const rating = imported?.rating
+      if (rating !== undefined) {
+        try {
+          await patiently(() => foodly.rateImported(recipe.id, rating))
+        } catch {
+          toast.error('Rezept angelegt, deine Bewertung konnte nicht übernommen werden.')
+        }
+      }
       // Categories are per user and set by the client (#541, #637), through the catalog so the list, sidebar and Start
       // sort the recipe in at once. Read fresh: the PUT replaces a category's whole list. Offline the PUTs queue under
       // the temp id, which the queue swaps for the real one after the upload; one after another, since each offline

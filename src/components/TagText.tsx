@@ -134,7 +134,7 @@ export function TagText({ value, size = 'sm' }: { value: string; size?: TagSize 
 
     const token = tokenTag(id, byId)
     if (!token) {
-      nodes.push(full) // unknown tag → keep literal (incl. braces / leading !)
+      nodes.push(id) // not in the catalog → its name: GET /tags leaves out only unused tags without a symbol (#610)
     } else if (bang === '!' || !hasTagSymbol(token.tag)) {
       nodes.push(token.name) // forced name, or no symbol → name without braces
     } else {

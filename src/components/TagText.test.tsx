@@ -138,6 +138,13 @@ describe('TagIcon', () => {
   })
 })
 
+describe('TagText with a tag the catalog does not have (#610)', () => {
+  it('reads it as its name, without braces and `!`', () => {
+    const { container } = render(<TagText value="{Backzeit} 30 min, {!Foo}" />)
+    expect(container.textContent).toBe('Backzeit 30 min, Foo')
+  })
+})
+
 describe('TagText with tag variants (#765)', () => {
   const HEX = 'ab'.repeat(32)
 
@@ -146,7 +153,7 @@ describe('TagText with tag variants (#765)', () => {
     const { container } = render(
       <TagText value="A {Vegan~fluent:1f331} B {!Vegan~lucide:leaf} C {Unbekannt} D {x~lucide:}" />,
     )
-    expect(container.textContent).toBe('A  B Vegan C {Unbekannt} D {x~lucide:}')
+    expect(container.textContent).toBe('A  B Vegan C Unbekannt D x~lucide:')
     expect(screen.getByRole('img', { name: 'Vegan' })).toBeTruthy()
     expect(spy).not.toHaveBeenCalled()
   })

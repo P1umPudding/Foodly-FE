@@ -1,22 +1,34 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Input } from '@postxl/ui-components'
-import { X } from 'lucide-react'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Input,
+} from '@postxl/ui-components'
+import { Smile, X } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { TagIcon } from '../TagText'
+import { TriggerButton } from '../TriggerButton'
 import { CatalogLoadError } from '../CatalogLoadError'
 import {
   TAG_MAX_LENGTH,
   canonicalTagName,
   findTag,
+  newTagId,
   normalizeTagName,
   parseTagId,
   sameTag,
+  tagIconRef,
+  tagIdFor,
   tagLength,
   tagName,
 } from '../../api/tags'
 import { tagOptions, type TagOption } from './tagOptions'
 import { useTagSearch } from './useTagSearch'
 import { TagOptionList } from './TagOptionList'
+import { VariantIconPicker } from './VariantIconPicker'
 import { similarTag } from '../../lib/similarTag'
 import type { Tag, TagId } from '../../api/protocol'
 
@@ -32,10 +44,13 @@ export function TagPicker({
   inputId,
   value,
   onChange,
+  onReplace,
 }: {
   inputId: string
   value: TagId[]
   onChange: (tags: TagId[]) => void
+  // „Symbol ändern …“ (#773): `to` takes the place of `from`, in the recipe's texts too.
+  onReplace: (from: TagId, to: TagId) => void
 }) {
   const { byId, list, status, retry, add: addToCatalog, forget } = useTags()
   const listId = useId()
@@ -49,6 +64,13 @@ export function TagPicker({
   const [hint, setHint] = useState<{ created: TagId; similar: TagId } | null>(null)
   // Focus handed back after removing a chip shouldn't pop the suggestions open.
   const skipOpen = useRef(false)
+  // The symbol picker is open: for a new tag „mit Symbol …“ (#772), or for the chip whose symbol changes (#773).
+  const [symbolFor, setSymbolFor] = useState<{ name: string; chip?: TagId } | null>(null)
+  // The chip „Symbol ändern …“ was chosen on, until its menu has closed.
+  const changing = useRef<TagId | null>(null)
+  // The chip the focus returns to after the picker; null: the field.
+  const backTo = useRef<TagId | null>(null)
+  const chipButtons = useRef(new Map<TagId, HTMLButtonElement>())
 
   const chosen = (id: TagId) => value.some((v) => sameTag(v, id))
   const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
@@ -81,7 +103,8 @@ export function TagPicker({
       return { ok: true, tags: [...current, local ? local.id : addToCatalog(existing).id] }
     }
     if (current.some((v) => sameTag(v, name))) return { ok: true, tags: current }
-    const canonical = canonicalTagName(name)
+    // The spelling of a same-named variant, else canonical (#714, #772).
+    const canonical = newTagId([...list, ...found], name)
     if (tagLength(canonical) > TAG_MAX_LENGTH) return { ok: false, tags: current }
     const tag = addToCatalog(canonical)
     const similar = similarTag(
@@ -102,6 +125,11 @@ export function TagPicker({
     if (option.kind === 'tag') {
       choose(option)
       setQuery('')
+      setActive(-1)
+    } else if (option.kind === 'symbol') {
+      backTo.current = null
+      setSymbolFor({ name: option.name })
+      setOpen(false)
       setActive(-1)
     } else {
       const { tags } = takeText(option.name, value)
@@ -157,6 +185,25 @@ export function TagPicker({
     }
   }
 
+  // The new variant, offline too: its id is name and ref, nothing the server hands out.
+  const takeVariant = (name: string, ref: string | null) => {
+    const id = tagIdFor(name, ref)
+    const from = symbolFor?.chip
+    if (from !== undefined && sameTag(from, id)) return
+    // A server hit of just this variant joins with its numbers, as a picked hit does.
+    const taken = addToCatalog(findTag(list, id) ?? findTag(found, id) ?? id).id
+    if (from !== undefined) {
+      onReplace(from, taken)
+      forget(from)
+      setHint(null)
+      backTo.current = value.find((v) => sameTag(v, taken)) ?? taken
+      return
+    }
+    if (!chosen(taken)) onChange([...value, taken])
+    setQuery('')
+    setHint(null)
+  }
+
   const remove = (id: TagId) => {
     onChange(value.filter((t) => t !== id))
     forget(id)
@@ -185,7 +232,7 @@ export function TagPicker({
         {/* Hand-built field look (border, shadow, focus) because the chips sit inside it: the postxl Input only styles
           itself. Clicks on the field's free space focus the input, as in a native field. */}
         <div
-          className="flex min-h-[38px] cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-[5px] shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
+          className="flex min-h-[38px] cursor-text flex-wrap items-center gap-1.5 touch:gap-x-2.5 touch:gap-y-[18px] rounded-md border border-input bg-transparent px-2 py-[5px] shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               e.preventDefault()
@@ -196,16 +243,51 @@ export function TagPicker({
           {value.map((id) => (
             <span
               key={id}
-              className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
+              className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 touch:gap-2.5 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
             >
-              <TagIcon tag={tagOf(id)} alt="" size="xs" hashFallback />
-              <span className="truncate">{tagName(tagOf(id))}</span>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <TriggerButton
+                    ref={(el) => {
+                      if (el) chipButtons.current.set(id, el)
+                      else chipButtons.current.delete(id)
+                    }}
+                    variant="bare"
+                    // 40 px hit areas on touch (design.md §7) around the 22 px chip: this one and the ✕ meet, and the
+                    // field's gaps keep them off the neighbouring chips, so no tap for the menu removes a tag.
+                    className="relative inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm touch:min-w-8 touch:after:absolute touch:after:-inset-y-[9px] touch:after:right-0 touch:after:-left-2"
+                  >
+                    <TagIcon tag={tagOf(id)} alt="" size="xs" hashFallback />
+                    <span className="truncate">{tagName(tagOf(id))}</span>
+                  </TriggerButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  // The picker opens once the menu is gone: its focus going back to the chip would close the picker.
+                  onCloseAutoFocus={(e) => {
+                    if (changing.current === null) return
+                    e.preventDefault()
+                    backTo.current = changing.current
+                    setSymbolFor({ name: tagName(tagOf(changing.current)), chip: changing.current })
+                    changing.current = null
+                  }}
+                >
+                  <DropdownMenuItem
+                    className="gap-2"
+                    onSelect={() => {
+                      changing.current = id
+                    }}
+                  >
+                    <Smile className="size-4" />
+                    Symbol ändern …
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label={`${tagName(tagOf(id))} entfernen`}
-                // The hit area grows past the 22 px chip on touch (design.md §7) without growing the chip.
-                className="relative size-4 shrink-0 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-3"
+                className="relative size-4 shrink-0 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-y-3 touch:after:-right-3.5 touch:after:-left-2.5"
                 onClick={() => {
                   remove(id)
                   // The chip and its ✕ are gone: keep focus in the field.
@@ -255,6 +337,19 @@ export function TagPicker({
             className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 rounded-md border bg-popover text-popover-foreground shadow-md"
           />
         )}
+        <VariantIconPicker
+          name={symbolFor?.name ?? null}
+          current={symbolFor?.chip === undefined ? null : tagIconRef(tagOf(symbolFor.chip))}
+          onPick={takeVariant}
+          onClose={() => setSymbolFor(null)}
+          // Back to the chip, or into the field without popping the suggestions open, picked or not.
+          onRefocus={() => {
+            const chip = backTo.current === null ? undefined : chipButtons.current.get(backTo.current)
+            if (chip) chip.focus()
+            else keepFocus()
+            return true
+          }}
+        />
         {/* Outside the listbox (only options belong in there); a live region, so typing into nothing is announced. */}
         <p role="status" id={hintId} className="absolute inset-x-0 top-full z-20">
           {noMatch && (

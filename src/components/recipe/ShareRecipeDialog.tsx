@@ -1,7 +1,8 @@
-// „Rezept teilen“ (#480): who may edit or view the recipe. Dialog on the desktop, bottom sheet on the phone, the same
+// „Rezept teilen“ (#480): who may edit or view the recipe, people and groups (#600). For every role: owner and editors
+// change everything, a viewer only adds viewers, only the owner hands the recipe on. Dialog on the desktop, bottom sheet on the phone, the same
 // shell as CategoryEditDialog (design note in #480). Nothing is saved before „Speichern“; the caller keys it per
 // opening, so every opening starts from the recipe's lists. „Zum Besitzer machen“ (#553) is saved at once after its own
-// confirmation; the dialog then closes, because the former owner may no longer share.
+// confirmation; the dialog then closes, because the rights in it have changed.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
 import {
@@ -28,17 +29,20 @@ import {
 } from '@postxl/ui-components'
 import { foodly, ApiError } from '../../api'
 import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
+import { membersOf, myRole } from '../../api/views'
 import { useRequest } from '../../hooks/useRequest'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
-import { useTags, useUserLookup } from '../../catalog/CatalogProvider'
+import { useCurrentUserId, useTags, useUserLookup } from '../../catalog/CatalogProvider'
 import { BottomSheet } from '../BottomSheet'
-import { PeoplePicker, type PickedPerson } from '../people/PeoplePicker'
+import { PeoplePicker, type PickedGroup, type PickedPerson } from '../people/PeoplePicker'
 
 const TITLE = 'Rezept teilen'
 const DESCRIPTION = 'Lege fest, wer dieses Rezept sehen oder bearbeiten kann.'
+const VIEWER_DESCRIPTION = 'Sieh, wer Zugriff auf dieses Rezept hat, und lade weitere Personen ein.'
+const VIEWER_HINT = 'Du kannst weitere Personen zum Ansehen einladen. Entfernen können Besitzer und Bearbeiter.'
 export const SHARE_OFFLINE_HINT = 'Teilen geht nur online.'
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
 const NO_LONGER = 'Du kannst dieses Rezept nicht mehr teilen.'
@@ -53,12 +57,63 @@ function initialPeople(recipe: Recipe): PickedPerson[] {
   ]
 }
 
-const sameIds = (a: UserId[], b: UserId[]) => a.length === b.length && a.every((id) => b.includes(id))
+function initialGroups(recipe: Recipe): PickedGroup[] {
+  const { editorGroups, viewerGroups } = membersOf(recipe)
+  return [
+    ...editorGroups.map((id): PickedGroup => ({ id, role: 'editor', initialRole: 'editor' })),
+    ...viewerGroups.map((id): PickedGroup => ({ id, role: 'viewer', initialRole: 'viewer' })),
+  ]
+}
 
-const listsOf = (people: PickedPerson[]): RecipeMembers => ({
-  editors: people.filter((p) => p.role === 'editor').map((p) => p.id),
-  viewers: people.filter((p) => p.role === 'viewer').map((p) => p.id),
+const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((id) => b.includes(id))
+
+const idsWith = (role: 'editor' | 'viewer', picked: (PickedPerson | PickedGroup)[]) =>
+  picked.filter((p) => p.role === role).map((p) => p.id)
+const listsOf = (people: PickedPerson[], groups: PickedGroup[]): RecipeMembers => ({
+  editors: idsWith('editor', people),
+  viewers: idsWith('viewer', people),
+  editorGroups: idsWith('editor', groups),
+  viewerGroups: idsWith('viewer', groups),
 })
+const samePeople = (a: RecipeMembers, b: RecipeMembers) =>
+  sameIds(a.editors, b.editors) && sameIds(a.viewers, b.viewers)
+const sameGroups = (a: RecipeMembers, b: RecipeMembers) =>
+  sameIds(a.editorGroups, b.editorGroups) && sameIds(a.viewerGroups, b.viewerGroups)
+
+type Lists = { editors: number[]; viewers: number[] }
+const groupsOf = (m: RecipeMembers): Lists => ({ editors: m.editorGroups, viewers: m.viewerGroups })
+const roleIn = (l: Lists, id: number) => (l.editors.includes(id) ? 'editor' : l.viewers.includes(id) ? 'viewer' : null)
+
+// `now` with what changed from `base` to `wanted`. Someone added here who got in meanwhile keeps the higher role.
+function mergeLists(now: Lists, base: Lists, wanted: Lists): Lists {
+  const ids = [...new Set([...now.editors, ...now.viewers, ...wanted.editors, ...wanted.viewers])]
+  const roleOfId = (id: number) => {
+    const [is, was, want] = [roleIn(now, id), roleIn(base, id), roleIn(wanted, id)]
+    if (want === was) return is
+    return was === null && is === 'editor' ? is : want
+  }
+  return {
+    editors: ids.filter((id) => roleOfId(id) === 'editor'),
+    viewers: ids.filter((id) => roleOfId(id) === 'viewer'),
+  }
+}
+
+function applyChanges(now: RecipeMembers, base: RecipeMembers, wanted: RecipeMembers): RecipeMembers {
+  const people = mergeLists(now, base, wanted)
+  const groups = mergeLists(groupsOf(now), groupsOf(base), groupsOf(wanted))
+  return { ...people, editorGroups: groups.editors, viewerGroups: groups.viewers }
+}
+
+function onlyKnown(members: RecipeMembers, ...known: RecipeMembers[]): RecipeMembers {
+  const people = new Set(known.flatMap((m) => [...m.editors, ...m.viewers]))
+  const groups = new Set(known.flatMap((m) => [...m.editorGroups, ...m.viewerGroups]))
+  return {
+    editors: members.editors.filter((id) => people.has(id)),
+    viewers: members.viewers.filter((id) => people.has(id)),
+    editorGroups: members.editorGroups.filter((id) => groups.has(id)),
+    viewerGroups: members.viewerGroups.filter((id) => groups.has(id)),
+  }
+}
 
 export function ShareRecipeDialog({
   open,
@@ -80,21 +135,25 @@ export function ShareRecipeDialog({
   const offline = useOffline()
   const { byId: tags } = useTags()
   const searchRef = useRef<HTMLInputElement>(null)
+  const me = useCurrentUserId()
+  const role = myRole(recipe, me)
+  const addOnly = role !== 'owner' && role !== 'editor'
   const [people, setPeople] = useState(() => initialPeople(recipe))
+  const [pickedGroups, setPickedGroups] = useState(() => initialGroups(recipe))
   // What the server holds, as far as this dialog knows: the recipe's lists on opening, then each PUT's answer. After
   // a half-done save (editors PUT ok, viewers PUT failed) the next „Speichern“ compares against this, not the old lists.
-  const [saved, setSaved] = useState<RecipeMembers>(() => ({ editors: recipe.editors, viewers: recipe.viewers }))
+  const [saved, setSaved] = useState<RecipeMembers>(() => membersOf(recipe))
   const formRef = useRef<HTMLFormElement>(null)
   const [pending, setPending] = useState(false)
-  // 'failed': try again; 'gone': the recipe is no longer mine or no longer there (403/404), only closing is left.
+  // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
   const [error, setError] = useState<'failed' | 'gone' | null>(null)
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
-  // Only a shortcut: still loading or failed, the section just isn't there.
+  // Names and chips: failed, there are no chips and shared groups stay without a name.
   const groups = useRequest(() => foodly.listGroups(), [])
   const [newOwner, setNewOwner] = useState<UserId | null>(null)
-  const lists = listsOf(people)
-  const unsaved = !sameIds(lists.editors, saved.editors) || !sameIds(lists.viewers, saved.viewers)
+  const lists = listsOf(people, pickedGroups)
+  const unsaved = !samePeople(lists, saved) || !sameGroups(lists, saved)
 
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
@@ -108,10 +167,33 @@ export function ShareRecipeDialog({
     else (e.target as HTMLElement | null)?.focus()
   }
 
+  // The server's lists may have moved on since the recipe was read (others share, too), so each save reads them again and
+  // puts only the changes made here on top. A viewer's save depends on it: the server refuses lists that lack someone.
+  const save = async () => {
+    const now = await foodly.getRecipeShares(recipe.id)
+    const next = applyChanges(now, saved, lists)
+    // `saved` only ever knows the entries this dialog shows; anyone else in an answer would look removed here later.
+    const keep = (members: RecipeMembers) => {
+      setSaved((before) => onlyKnown(members, before, lists))
+      onSaved(members)
+    }
+    if (!samePeople(next, now)) {
+      if (!addOnly) {
+        // Editors first, then viewers, as the spec has it. Demoted editors stay in the first list: the viewers PUT then
+        // moves them over and they keep their access date (`myAccessSince`); dropped from editors first, they'd lose it.
+        const demoted = now.editors.filter((id) => next.viewers.includes(id))
+        keep(await foodly.setEditors(recipe.id, [...next.editors, ...demoted]))
+      }
+      keep(await foodly.setViewers(recipe.id, next.viewers))
+    }
+    // Last: taking out the group that makes me an editor ends my right to save the rest.
+    if (!sameGroups(next, now))
+      keep(await foodly.setGroupShares(recipe.id, { editors: next.editorGroups, viewers: next.viewerGroups }))
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (inFlight.current || offline || error === 'gone') return
-    const { editors, viewers } = lists
     if (!unsaved) {
       onClose()
       return
@@ -120,17 +202,9 @@ export function ShareRecipeDialog({
     setPending(true)
     setError(null)
     try {
-      // Editors first, then viewers, as the spec has it. Demoted editors stay in the first list: the viewers PUT then
-      // moves them over and they keep their access date (`myAccessSince`); dropped from editors first, they'd lose it.
-      const demoted = saved.editors.filter((id) => viewers.includes(id))
-      const half = await foodly.setEditors(recipe.id, [...editors, ...demoted])
-      setSaved(half)
-      // The head follows what the server holds, even if the second PUT fails.
-      onSaved(half)
-      const members = await foodly.setViewers(recipe.id, viewers)
+      await save()
       inFlight.current = false
       setPending(false)
-      onSaved(members)
       onClose()
     } catch (err) {
       inFlight.current = false
@@ -150,19 +224,35 @@ export function ShareRecipeDialog({
       owner={recipe.owner}
       people={people}
       onChange={setPeople}
-      groups={groups.data ?? []}
+      ownerIsMe={recipe.owner === me}
+      me={me}
+      addOnly={addOnly}
+      groups={{
+        picked: pickedGroups,
+        onChange: setPickedGroups,
+        mine: groups.data ?? [],
+        loading: groups.status === 'loading',
+      }}
       disabled={pending || error === 'gone'}
       emptyText="Noch mit niemandem geteilt."
       searchRef={searchRef}
       listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
-      // Only someone who is an editor on the server and still one here: anyone else, the server refuses (422).
-      makeOwner={{
-        eligible: (p) => p.role === 'editor' && saved.editors.includes(p.id),
-        disabled: offline,
-        onPick: setNewOwner,
-      }}
+      // Only the owner, and only to someone who is a direct editor on the server and still one here: anyone else, the
+      // server refuses (422).
+      makeOwner={
+        role === 'owner'
+          ? {
+              eligible: (p) => p.role === 'editor' && saved.editors.includes(p.id),
+              disabled: offline,
+              onPick: setNewOwner,
+            }
+          : undefined
+      }
     />
   )
+
+  const description = addOnly ? VIEWER_DESCRIPTION : DESCRIPTION
+  const hint = addOnly && <p className="text-sm text-muted-foreground">{VIEWER_HINT}</p>
 
   const notices = (
     <>
@@ -248,8 +338,9 @@ export function ShareRecipeDialog({
           <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
-              <DialogDescription className="sr-only">{DESCRIPTION}</DialogDescription>
+              <DialogDescription className="sr-only">{description}</DialogDescription>
             </DialogHeader>
+            {hint}
             {content}
             {notices}
             <DialogFooter>{footer(DialogClose)}</DialogFooter>
@@ -265,11 +356,12 @@ export function ShareRecipeDialog({
       <BottomSheet
         scroll
         title={TITLE}
-        description={DESCRIPTION}
+        description={description}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+          {hint}
           {content}
           {notices}
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>

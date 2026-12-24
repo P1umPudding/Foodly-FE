@@ -1,5 +1,5 @@
 // The recipe of a new plan entry (#667): a search field over a scrolling list. The list comes from useRecipeSearch
-// (with a group chosen: only the recipes every member sees, `filters.group`); the name search runs in the browser over
+// (with a group chosen: only the recipes shared with it, `filters.group`); the name search runs in the browser over
 // the loaded recipes (matchesSearch) and the list loads more as it scrolls, like the group page.
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '@postxl/ui-components'

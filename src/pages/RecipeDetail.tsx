@@ -59,11 +59,10 @@ import { TriggerButton } from '../components/TriggerButton'
 import { Page } from '../components/shell/Page'
 import { RecipeCategoryChips } from '../components/category/RecipeCategoryChips'
 import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
-import { ShareLinkButton } from '../components/recipe/ShareLinkButton'
 import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
-import type { Recipe, UserId } from '../api/protocol'
+import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
-import { formatRecipeTimes } from '../api/views'
+import { formatRecipeTimes, roleOf } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
 import { isNative } from '../native/platform'
 import { openExternal } from '../native/openExternal'
@@ -103,7 +102,6 @@ export function RecipeDetail() {
   // them at once, without reloading the recipe. Tied to the loaded object, so the next load (another recipe, a retry)
   // brings its own.
   const [shared, setShared] = useState<{ base: Recipe; members: Partial<Recipe> } | null>(null)
-  const titleRef = useRef<HTMLHeadingElement>(null)
   const recipe = useMemo(
     () => (loaded && shared?.base === loaded ? { ...loaded, ...shared.members } : loaded),
     [loaded, shared],
@@ -190,7 +188,18 @@ export function RecipeDetail() {
   const owner = recipe ? isOwner(recipe, currentUserId) : false
   const hasPhoto = allImages.length > 0
   const hasSteps = recipe ? recipe.sections.some((s) => s.steps.length > 0) : false
-  const menuActions = recipeMenuActions({ isDesktop, owner, offlineEnabled, wakeSupported })
+  const canLeave = recipe !== null && currentUserId !== null && roleOf(recipe, currentUserId) !== 'other'
+  const menuActions = recipeMenuActions({ isDesktop, owner, canLeave, offlineEnabled, wakeSupported })
+
+  const onShared = (members: RecipeMembers) => {
+    if (!loaded || !recipe || currentUserId === null) return
+    setShared({ base: loaded, members })
+    // An editor only through a group may have just taken that group out or down to viewer. What is left to them, only
+    // the server knows, so the recipe is read again.
+    const editorGroupLost = recipe.editorGroups?.some((g) => !members.editorGroups.includes(g))
+    const direct = roleOf(recipe, currentUserId)
+    if (editorGroupLost && direct !== 'owner' && direct !== 'editor') reload()
+  }
 
   return (
     <Page className="pb-10">
@@ -199,21 +208,14 @@ export function RecipeDetail() {
           <HeaderCrumbName name={plainName} />
           <HeaderActions>
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
-                erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Link teilen ·
-                Einplanen · Auf Einkaufsliste · Kopie erstellen · Bearbeiten (redesign README, #513, #669, #826). The owner gets „Link teilen“
-                inside the Teilen dialog instead, so only non-owners (who have no Teilen) see it here (#653). */}
-            {owner && (
-              <ShareRecipeButton
-                recipe={recipe}
-                onSaved={(members) => loaded && setShared({ base: loaded, members })}
-                onTransferred={(updated) => {
-                  if (loaded) setShared({ base: loaded, members: updated })
-                  // „Teilen“ leaves with the ownership, so the focus can't go back to it.
-                  requestAnimationFrame(() => titleRef.current?.focus())
-                }}
-              />
-            )}
-            {!owner && <ShareLinkButton recipeId={recipe.id} name={plainName} />}
+                erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Einplanen · Auf
+                Einkaufsliste · Kopie erstellen · Bearbeiten (redesign README, #513, #669, #826). Teilen is there for
+                every role (#600); „Link teilen“ sits in its dialog (#653). */}
+            <ShareRecipeButton
+              recipe={recipe}
+              onSaved={onShared}
+              onTransferred={(updated) => loaded && setShared({ base: loaded, members: updated })}
+            />
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton
@@ -291,6 +293,24 @@ export function RecipeDetail() {
             )}
             {/* Löschen isn't in the mockup's header; it sits behind ⋯. On phones ⋯ also takes the action row's two toggles
                 (#301). One element for both layouts, so an open menu survives a resize across the breakpoint. */}
+            {/* A single action is no menu (design.md §3, #520): someone with access only through a group exports. */}
+            {menuActions.length === 1 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <TriggerButton
+                    ref={actionsTrigger}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Als Datei exportieren"
+                    onClick={() => setExportOpen(true)}
+                    className={HEADER_HIT}
+                  >
+                    <FileDown className="h-4 w-4" />
+                  </TriggerButton>
+                </TooltipTrigger>
+                <TooltipContent>Als Datei exportieren</TooltipContent>
+              </Tooltip>
+            )}
             {menuActions.length >= 2 && (
               <DropdownMenu modal={false}>
                 <Tooltip>
@@ -505,8 +525,15 @@ export function RecipeDetail() {
               recipeId={recipe.id}
               name={plainName}
               owner={recipe.owner}
+              sharedGroups={[...(recipe.editorGroups ?? []), ...(recipe.viewerGroups ?? [])]}
               // replace: Back must not lead to a recipe the user no longer has access to.
-              onLeft={() => {
+              onLeft={(stillVisible) => {
+                if (stillVisible) {
+                  toast.success('Direkte Freigabe entfernt')
+                  setLeaveOpen(false)
+                  reload()
+                  return
+                }
                 toast.success('Aus deiner Liste entfernt')
                 refreshCategories()
                 void navigate('/recipes', { replace: true })
@@ -595,11 +622,9 @@ export function RecipeDetail() {
                   tracking are spec values without a token. The arbitrary 32 px brings no line height, so without one a
                   two-line title overlapped itself (body's 20 px). */}
               <h1
-                ref={titleRef}
-                tabIndex={-1}
                 // Leading after the size: tailwind-merge drops a line height that precedes a font size.
                 className={cn(
-                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground outline-none',
+                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground',
                   hasPhoto ? 'text-2xl' : 'text-[32px]',
                   'leading-[1.15]',
                 )}
