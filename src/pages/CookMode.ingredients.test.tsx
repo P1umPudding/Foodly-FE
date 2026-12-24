@@ -152,6 +152,13 @@ describe('CookMode ingredients', () => {
     expect(need()!.textContent).toBe('450 g Tomaten')
   })
 
+  it('takes a decimal size over from the recipe', async () => {
+    renderCook('/recipes/5/cook?servings=2.5')
+    await ready()
+    expect((within(column()).getByLabelText('Portionen') as HTMLInputElement).value).toBe('2,5')
+    expect(within(column()).getByText(quantityCell('125 g'))).toBeTruthy()
+  })
+
   it('shows the section’s ingredients as „Dafür“ chips, ticked ones dimmed, none in a section without', async () => {
     renderCook()
     await ready()

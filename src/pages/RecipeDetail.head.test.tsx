@@ -304,6 +304,18 @@ describe('RecipeDetail size in the URL', () => {
     expect(screen.getByText(quantityCell('250 g'))).toBeTruthy()
   })
 
+  it('a typed decimal lands in the URL and in the cook-mode link', async () => {
+    renderDetail('/recipes/5', { 5: recipe() })
+    await heading()
+
+    fireEvent.change(screen.getByLabelText('Portionen'), { target: { value: '2,5' } })
+    fireEvent.blur(screen.getByLabelText('Portionen'))
+
+    expect(location()).toBe('/recipes/5?servings=2.5 REPLACE')
+    expect(screen.getByText(quantityCell('125 g'))).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Kochen/ }).getAttribute('href')).toBe('/recipes/5/cook?servings=2.5')
+  })
+
   it('the stepper writes ?factor for a fixed-size recipe and drops it again at ×1', async () => {
     renderDetail('/recipes/5', { 5: recipe({ sizeNumber: null, sizeText: null }) })
     await heading()
@@ -323,7 +335,7 @@ describe('RecipeDetail size in the URL', () => {
     expect(screen.getByText(quantityCell('400 g'))).toBeTruthy()
   })
 
-  it.each(['servings=abc', 'servings=0', 'servings=-2', 'servings=2.5', 'factor=2'])(
+  it.each(['servings=abc', 'servings=0', 'servings=-2', 'servings=2,5', 'servings=1000', 'factor=2'])(
     'opening with an invalid %s shows the base amounts',
     async (query) => {
       renderDetail(`/recipes/5?${query}`, { 5: recipe() })
