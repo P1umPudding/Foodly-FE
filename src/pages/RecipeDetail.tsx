@@ -525,9 +525,15 @@ export function RecipeDetail() {
               recipeId={recipe.id}
               name={plainName}
               owner={recipe.owner}
-              groupShared={Boolean(recipe.editorGroups?.length || recipe.viewerGroups?.length)}
+              sharedGroups={[...(recipe.editorGroups ?? []), ...(recipe.viewerGroups ?? [])]}
               // replace: Back must not lead to a recipe the user no longer has access to.
-              onLeft={() => {
+              onLeft={(stillVisible) => {
+                if (stillVisible) {
+                  toast.success('Direkte Freigabe entfernt')
+                  setLeaveOpen(false)
+                  reload()
+                  return
+                }
                 toast.success('Aus deiner Liste entfernt')
                 refreshCategories()
                 void navigate('/recipes', { replace: true })
@@ -618,7 +624,7 @@ export function RecipeDetail() {
               <h1
                 // Leading after the size: tailwind-merge drops a line height that precedes a font size.
                 className={cn(
-                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground outline-none',
+                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground',
                   hasPhoto ? 'text-2xl' : 'text-[32px]',
                   'leading-[1.15]',
                 )}

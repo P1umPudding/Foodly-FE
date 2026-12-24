@@ -28,8 +28,8 @@ import {
   toast,
 } from '@postxl/ui-components'
 import { foodly, ApiError } from '../../api'
-import type { GroupId, Recipe, RecipeMembers, UserId } from '../../api/protocol'
-import { myRole } from '../../api/views'
+import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
+import { membersOf, myRole } from '../../api/views'
 import { useRequest } from '../../hooks/useRequest'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
@@ -65,13 +65,6 @@ function initialGroups(recipe: Recipe): PickedGroup[] {
   ]
 }
 
-const membersOf = (recipe: Recipe): RecipeMembers => ({
-  editors: recipe.editors,
-  viewers: recipe.viewers,
-  editorGroups: recipe.editorGroups ?? [],
-  viewerGroups: recipe.viewerGroups ?? [],
-})
-
 const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((id) => b.includes(id))
 
 const idsWith = (role: 'editor' | 'viewer', picked: (PickedPerson | PickedGroup)[]) =>
@@ -86,6 +79,41 @@ const samePeople = (a: RecipeMembers, b: RecipeMembers) =>
   sameIds(a.editors, b.editors) && sameIds(a.viewers, b.viewers)
 const sameGroups = (a: RecipeMembers, b: RecipeMembers) =>
   sameIds(a.editorGroups, b.editorGroups) && sameIds(a.viewerGroups, b.viewerGroups)
+
+type Lists = { editors: number[]; viewers: number[] }
+const groupsOf = (m: RecipeMembers): Lists => ({ editors: m.editorGroups, viewers: m.viewerGroups })
+const roleIn = (l: Lists, id: number) => (l.editors.includes(id) ? 'editor' : l.viewers.includes(id) ? 'viewer' : null)
+
+// `now` with what changed from `base` to `wanted`. Someone added here who got in meanwhile keeps the higher role.
+function mergeLists(now: Lists, base: Lists, wanted: Lists): Lists {
+  const ids = [...new Set([...now.editors, ...now.viewers, ...wanted.editors, ...wanted.viewers])]
+  const roleOfId = (id: number) => {
+    const [is, was, want] = [roleIn(now, id), roleIn(base, id), roleIn(wanted, id)]
+    if (want === was) return is
+    return was === null && is === 'editor' ? is : want
+  }
+  return {
+    editors: ids.filter((id) => roleOfId(id) === 'editor'),
+    viewers: ids.filter((id) => roleOfId(id) === 'viewer'),
+  }
+}
+
+function applyChanges(now: RecipeMembers, base: RecipeMembers, wanted: RecipeMembers): RecipeMembers {
+  const people = mergeLists(now, base, wanted)
+  const groups = mergeLists(groupsOf(now), groupsOf(base), groupsOf(wanted))
+  return { ...people, editorGroups: groups.editors, viewerGroups: groups.viewers }
+}
+
+function onlyKnown(members: RecipeMembers, ...known: RecipeMembers[]): RecipeMembers {
+  const people = new Set(known.flatMap((m) => [...m.editors, ...m.viewers]))
+  const groups = new Set(known.flatMap((m) => [...m.editorGroups, ...m.viewerGroups]))
+  return {
+    editors: members.editors.filter((id) => people.has(id)),
+    viewers: members.viewers.filter((id) => people.has(id)),
+    editorGroups: members.editorGroups.filter((id) => groups.has(id)),
+    viewerGroups: members.viewerGroups.filter((id) => groups.has(id)),
+  }
+}
 
 export function ShareRecipeDialog({
   open,
@@ -139,42 +167,28 @@ export function ShareRecipeDialog({
     else (e.target as HTMLElement | null)?.focus()
   }
 
-  // Each PUT's answer is what the server holds now, even if a later one fails: the head and the next „Speichern“ go by it.
-  const keep = (members: RecipeMembers) => {
-    setSaved(members)
-    onSaved(members)
-  }
-
-  const saveAll = async () => {
-    if (!samePeople(lists, saved)) {
-      // Editors first, then viewers, as the spec has it. Demoted editors stay in the first list: the viewers PUT then
-      // moves them over and they keep their access date (`myAccessSince`); dropped from editors first, they'd lose it.
-      const demoted = saved.editors.filter((id) => lists.viewers.includes(id))
-      keep(await foodly.setEditors(recipe.id, [...lists.editors, ...demoted]))
-      keep(await foodly.setViewers(recipe.id, lists.viewers))
+  // The server's lists may have moved on since the recipe was read (others share, too), so each save reads them again and
+  // puts only the changes made here on top. A viewer's save depends on it: the server refuses lists that lack someone.
+  const save = async () => {
+    const now = await foodly.getRecipeShares(recipe.id)
+    const next = applyChanges(now, saved, lists)
+    // `saved` only ever knows the entries this dialog shows; anyone else in an answer would look removed here later.
+    const keep = (members: RecipeMembers) => {
+      setSaved((before) => onlyKnown(members, before, lists))
+      onSaved(members)
+    }
+    if (!samePeople(next, now)) {
+      if (!addOnly) {
+        // Editors first, then viewers, as the spec has it. Demoted editors stay in the first list: the viewers PUT then
+        // moves them over and they keep their access date (`myAccessSince`); dropped from editors first, they'd lose it.
+        const demoted = now.editors.filter((id) => next.viewers.includes(id))
+        keep(await foodly.setEditors(recipe.id, [...next.editors, ...demoted]))
+      }
+      keep(await foodly.setViewers(recipe.id, next.viewers))
     }
     // Last: taking out the group that makes me an editor ends my right to save the rest.
-    if (!sameGroups(lists, saved))
-      keep(await foodly.setGroupShares(recipe.id, { editors: lists.editorGroups, viewers: lists.viewerGroups }))
-  }
-
-  // A viewer's lists must contain everyone who is in by now, or the server refuses them; so the additions go on top of
-  // the current lists, not the ones from when the recipe was opened.
-  const saveAdditions = async () => {
-    const newPeople = lists.viewers.filter((id) => !saved.viewers.includes(id))
-    const newGroups = lists.viewerGroups.filter((id) => !saved.viewerGroups.includes(id))
-    const now = membersOf(await foodly.getRecipe(recipe.id, { opened: false }))
-    const missing = (ids: number[], ...present: number[][]) => ids.filter((id) => !present.flat().includes(id))
-    const people: UserId[] = missing(newPeople, now.editors, now.viewers)
-    if (people.length > 0) keep(await foodly.setViewers(recipe.id, [...now.viewers, ...people]))
-    const groups: GroupId[] = missing(newGroups, now.editorGroups, now.viewerGroups)
-    if (groups.length > 0)
-      keep(
-        await foodly.setGroupShares(recipe.id, {
-          editors: now.editorGroups,
-          viewers: [...now.viewerGroups, ...groups],
-        }),
-      )
+    if (!sameGroups(next, now))
+      keep(await foodly.setGroupShares(recipe.id, { editors: next.editorGroups, viewers: next.viewerGroups }))
   }
 
   const submit = async (e: FormEvent) => {
@@ -188,7 +202,7 @@ export function ShareRecipeDialog({
     setPending(true)
     setError(null)
     try {
-      await (addOnly ? saveAdditions() : saveAll())
+      await save()
       inFlight.current = false
       setPending(false)
       onClose()

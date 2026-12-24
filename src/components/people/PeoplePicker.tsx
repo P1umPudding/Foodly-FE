@@ -219,7 +219,7 @@ export function PeoplePicker({
                 key={personKey(p.id)}
                 isMe={p.id === me}
                 alsoVia={alsoVia(p.id)}
-                locked={p.id === me || (addOnly && p.initialRole !== null)}
+                locked={p.initialRole !== null && (addOnly || p.id === me)}
                 roleLocked={addOnly}
                 fallback={picked.get(p.id)}
                 person={p}

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { ShareRecipeDialog } from './ShareRecipeDialog'
 import { foodly, ApiError } from '../../api'
+import { membersOf } from '../../api/views'
 import { setViewport } from '../../test/viewport'
 import type { Group, Recipe, RecipeMembers, User } from '../../api/protocol'
 
@@ -68,7 +69,11 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
   }
 }
 
+// The recipe's lists on the server: the dialog's PUTs change them, a test can change them behind its back.
+let server: RecipeMembers
+
 function renderDialog(r: Recipe = recipe()) {
+  server = membersOf(r)
   const onClose = vi.fn()
   const onSaved = vi.fn()
   const onTransferred = vi.fn()
@@ -119,17 +124,20 @@ beforeEach(() => {
   vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
     Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
   )
-  setEditors = vi
-    .spyOn(foodly, 'setEditors')
-    .mockImplementation((_id, ids) => Promise.resolve(members({ editors: ids })))
-  setViewers = vi
-    .spyOn(foodly, 'setViewers')
-    .mockImplementation((_id, ids) => Promise.resolve(members({ viewers: ids })))
-  setGroupShares = vi
-    .spyOn(foodly, 'setGroupShares')
-    .mockImplementation((_id, input) =>
-      Promise.resolve(members({ editorGroups: input.editors, viewerGroups: input.viewers })),
-    )
+  vi.spyOn(foodly, 'getRecipeShares').mockImplementation(() => Promise.resolve(server))
+  const without = (ids: number[], gone: number[]) => ids.filter((id) => !gone.includes(id))
+  setEditors = vi.spyOn(foodly, 'setEditors').mockImplementation((_id, ids) => {
+    server = { ...server, editors: ids, viewers: without(server.viewers, ids) }
+    return Promise.resolve(server)
+  })
+  setViewers = vi.spyOn(foodly, 'setViewers').mockImplementation((_id, ids) => {
+    server = { ...server, viewers: ids, editors: without(server.editors, ids) }
+    return Promise.resolve(server)
+  })
+  setGroupShares = vi.spyOn(foodly, 'setGroupShares').mockImplementation((_id, input) => {
+    server = { ...server, editorGroups: input.editors, viewerGroups: input.viewers }
+    return Promise.resolve(server)
+  })
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -166,7 +174,7 @@ describe('ShareRecipeDialog', () => {
     expect(setViewers).toHaveBeenCalledTimes(1)
     expect(setViewers).toHaveBeenCalledWith(5, [3])
     expect(setEditors.mock.invocationCallOrder[0]).toBeLessThan(setViewers.mock.invocationCallOrder[0])
-    expect(onSaved).toHaveBeenCalledWith(members({ viewers: [3] }))
+    expect(onSaved).toHaveBeenLastCalledWith(members({ editors: [2], viewers: [3] }))
   })
 
   it('shows a person picked from the search by name at once, without blanking the list', async () => {
@@ -331,7 +339,6 @@ describe('ShareRecipeDialog', () => {
   it('after a half-done save, the next save compares against what the server holds', async () => {
     const { onClose, onSaved } = renderDialog(recipe({ viewers: [2] }))
     await chooseRole('Mara', 'Bearbeiter')
-    setEditors.mockResolvedValueOnce(members({ editors: [2] }))
     setViewers.mockRejectedValueOnce(new Error('offline'))
     fireEvent.click(saveButton())
     await screen.findByRole('alert')
@@ -586,7 +593,7 @@ describe('ShareRecipeDialog: groups', () => {
     expect(setGroupShares).toHaveBeenCalledWith(5, { editors: [8], viewers: [7] })
     expect(setEditors).not.toHaveBeenCalled()
     expect(setViewers).not.toHaveBeenCalled()
-    expect(onSaved).toHaveBeenLastCalledWith(members({ editorGroups: [8], viewerGroups: [7] }))
+    expect(onSaved).toHaveBeenLastCalledWith(members({ viewers: [3], editorGroups: [8], viewerGroups: [7] }))
   })
 
   it('changes a group’s role and takes one out', async () => {
@@ -602,13 +609,30 @@ describe('ShareRecipeDialog: groups', () => {
 
   it('saves the groups last, after the people', async () => {
     const { onClose } = renderDialog(recipe({ viewers: [2], viewerGroups: [7] }))
-    setViewers.mockResolvedValueOnce(members({ viewerGroups: [7] }))
     await screen.findByText('WG')
     fireEvent.click(screen.getByRole('button', { name: 'WG entfernen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
     fireEvent.click(saveButton())
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(setViewers.mock.invocationCallOrder[0]).toBeLessThan(setGroupShares.mock.invocationCallOrder[0])
+  })
+
+  it('keeps shares that came in after the recipe was read, also on a second try', async () => {
+    // An offline copy from before group shares: no group fields at all.
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    server = members({ editors: [4], viewers: [2, 3], editorGroups: [98], viewerGroups: [99] })
+    await addPerson('jo', 'Jonas')
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
+    setGroupShares.mockRejectedValueOnce(new Error('down'))
+    fireEvent.click(saveButton())
+    await screen.findByRole('alert')
+    expect(setEditors).toHaveBeenCalledWith(5, [4])
+    expect(setViewers).toHaveBeenCalledWith(5, [3])
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setGroupShares).toHaveBeenLastCalledWith(5, { editors: [98], viewers: [99, 7] })
+    expect(server).toEqual(members({ editors: [4], viewers: [3], editorGroups: [98], viewerGroups: [99, 7] }))
   })
 
   it('says when a person has access through a group, too', async () => {
@@ -683,9 +707,9 @@ describe('ShareRecipeDialog: by role', () => {
     })
 
     it('adds a person: the request keeps everyone who is in by now', async () => {
-      // Someone (5) joined since the recipe was opened.
-      vi.spyOn(foodly, 'getRecipe').mockResolvedValue(shared({ viewers: [3, 5] }))
       const { onClose } = renderDialog(shared())
+      // Someone (5) joined since the recipe was opened.
+      server = { ...server, viewers: [3, 5] }
       await addPerson('le', 'Lena')
       expect(screen.queryByRole('combobox')).toBeNull()
       fireEvent.click(saveButton())
@@ -696,7 +720,6 @@ describe('ShareRecipeDialog: by role', () => {
     })
 
     it('adds a group as Betrachter: the other groups stay as they are', async () => {
-      vi.spyOn(foodly, 'getRecipe').mockResolvedValue(shared())
       const { onClose } = renderDialog(shared())
       fireEvent.click(await screen.findByRole('button', { name: 'WG' }))
       fireEvent.click(saveButton())
@@ -713,8 +736,8 @@ describe('ShareRecipeDialog: by role', () => {
     })
 
     it('leaves someone alone who became an editor meanwhile', async () => {
-      vi.spyOn(foodly, 'getRecipe').mockResolvedValue(shared({ editors: [2, 4] }))
       const { onClose } = renderDialog(shared())
+      server = { ...server, editors: [2, 4] }
       await addPerson('le', 'Lena')
       fireEvent.click(saveButton())
       await waitFor(() => expect(onClose).toHaveBeenCalled())

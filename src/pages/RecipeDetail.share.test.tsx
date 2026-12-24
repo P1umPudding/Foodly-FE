@@ -72,6 +72,12 @@ function renderDetail() {
 
 beforeEach(() => {
   setViewport(1200)
+  vi.spyOn(foodly, 'getRecipeShares').mockResolvedValue({
+    editors: [],
+    viewers: [],
+    editorGroups: [],
+    viewerGroups: [],
+  })
   me.id = 1
   offline.value = false
 })
@@ -98,6 +104,12 @@ describe('RecipeDetail Teilen (#480)', () => {
     const getRecipe = vi.spyOn(foodly, 'getRecipe').mockResolvedValueOnce(mine)
     getRecipe.mockResolvedValue({ ...mine, editorGroups: [], viewers: [1], myRole: 'viewer' })
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 4, name: 'WG', owner: 2, members: [1] }])
+    vi.mocked(foodly.getRecipeShares).mockResolvedValue({
+      editors: [],
+      viewers: [1],
+      editorGroups: [4],
+      viewerGroups: [],
+    })
     vi.spyOn(foodly, 'setGroupShares').mockResolvedValue({
       editors: [],
       viewers: [1],

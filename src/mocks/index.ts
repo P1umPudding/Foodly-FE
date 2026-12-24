@@ -17,7 +17,6 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   Recipe,
-  RecipeMembers,
   GroupSharesInput,
   RecipeId,
   RecognizedRecipe,
@@ -30,7 +29,7 @@ import type {
 } from '../api/protocol'
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
-import { assertRating, roleOf, sharedWithGroup } from '../api/views'
+import { assertRating, membersOf, roleOf, sharedWithGroup } from '../api/views'
 import { dropGroupShares, effectiveRole, everyoneSees } from './access'
 import {
   TAG_MAX_LENGTH,
@@ -112,13 +111,6 @@ function readableRecipe(id: RecipeId): Recipe {
   if (!isVisible(recipe)) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
   return recipe
 }
-
-const membersOf = (recipe: Recipe): RecipeMembers => ({
-  editors: [...recipe.editors],
-  viewers: [...recipe.viewers],
-  editorGroups: [...(recipe.editorGroups ?? [])],
-  viewerGroups: [...(recipe.viewerGroups ?? [])],
-})
 
 // `myRole` depends on the groups, so it is worked out on every read and never stored.
 function toWire(recipe: Recipe): Recipe {
@@ -669,7 +661,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const other = list === 'editors' ? 'viewers' : 'editors'
       recipe[list] = ids
       recipe[other] = recipe[other].filter((u) => !ids.includes(u))
-      return membersOf(recipe)
+      return structuredClone(membersOf(recipe))
     }
     case 'recipes.shareGroups': {
       // Same rules as PUT /recipes/:id/groups (Backend #598/#599).
@@ -693,7 +685,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
         throw new ApiError('unknown group', 422, 'UNPROCESSABLE', true)
       recipe.editorGroups = next.editors
       recipe.viewerGroups = next.viewers
-      return membersOf(recipe)
+      return structuredClone(membersOf(recipe))
     }
     case 'recipes.transferOwner': {
       // Same rules as PUT /recipes/:id/owner (#552): only the owner, only to a direct editor.
@@ -743,16 +735,14 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
     }
     case 'ratings.set': {
       const { rating } = payload as { rating: number }
-      const recipe = mockData.recipes.find((r) => r.id === id)
-      if (!recipe) throw new Error(`recipe ${id} not found`)
+      const recipe = readableRecipe(id as RecipeId)
       assertRating(rating)
       recipe.rating = [...recipe.rating.filter((r) => r.user !== CURRENT_USER_ID), { user: CURRENT_USER_ID, rating }]
       // A fresh object: callers hold the stored one, and React skips identical state.
       return toWire(recipe)
     }
     case 'ratings.clear': {
-      const recipe = mockData.recipes.find((r) => r.id === id)
-      if (!recipe) throw new Error(`recipe ${id} not found`)
+      const recipe = readableRecipe(id as RecipeId)
       recipe.rating = recipe.rating.filter((r) => r.user !== CURRENT_USER_ID)
       return toWire(recipe)
     }

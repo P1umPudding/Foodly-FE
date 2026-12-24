@@ -3,7 +3,7 @@
 // no I/O.
 
 import { catalogName, type Countable } from '../glossary/plural'
-import type { Group, GroupId, Recipe, RecipeIngredient, UserId } from './protocol'
+import type { Group, GroupId, Recipe, RecipeIngredient, RecipeMembers, UserId } from './protocol'
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
 
@@ -30,6 +30,15 @@ export function myRole(recipe: Recipe, currentUserId: UserId | null): Role {
 // never rendered. No current user → nothing is viewable.
 export function canViewRecipe(recipe: Recipe, currentUserId: UserId | null): boolean {
   return myRole(recipe, currentUserId) !== 'other'
+}
+
+export function membersOf(recipe: Recipe): RecipeMembers {
+  return {
+    editors: recipe.editors,
+    viewers: recipe.viewers,
+    editorGroups: recipe.editorGroups ?? [],
+    viewerGroups: recipe.viewerGroups ?? [],
+  }
 }
 
 export type Collaboration = 'private' | 'shared' | 'collaborative'

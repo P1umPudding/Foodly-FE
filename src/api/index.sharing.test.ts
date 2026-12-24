@@ -33,6 +33,18 @@ it('setEditors, setViewers and setGroupShares PUT their lists and answer all fou
   ])
 })
 
+it('getRecipeShares reads the lists from the server; one from before group shares has none', async () => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+    Promise.resolve(jsonResponse(200, { id: 5, owner: 1, editors: [2], viewers: [], viewerGroups: [4] })),
+  )
+  await expect(foodly.getRecipeShares(5)).resolves.toEqual({
+    editors: [2],
+    viewers: [],
+    editorGroups: [],
+    viewerGroups: [4],
+  })
+})
+
 it('searchUsers asks /users/search with the encoded term', async () => {
   const fetchSpy = vi
     .spyOn(globalThis, 'fetch')

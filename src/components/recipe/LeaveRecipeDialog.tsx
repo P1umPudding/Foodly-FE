@@ -14,9 +14,10 @@ import {
 } from '@postxl/ui-components'
 import { foodly } from '../../api'
 import { useUsers } from '../../catalog/CatalogProvider'
+import { useRequest } from '../../hooks/useRequest'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
-import type { RecipeId, UserId } from '../../api/protocol'
+import type { GroupId, RecipeId, UserId } from '../../api/protocol'
 
 export function LeaveRecipeDialog({
   open,
@@ -24,7 +25,7 @@ export function LeaveRecipeDialog({
   recipeId,
   name,
   owner,
-  groupShared,
+  sharedGroups,
   onLeft,
   onCloseAutoFocus,
 }: {
@@ -33,9 +34,10 @@ export function LeaveRecipeDialog({
   recipeId: RecipeId
   name: string
   owner: UserId
-  // Shared with groups too: whoever is in one keeps the access.
-  groupShared: boolean
-  onLeft: () => void
+  // The groups the recipe is shared with: whoever is in one keeps the access.
+  sharedGroups: GroupId[]
+  // `stillVisible`: through a group the user is in.
+  onLeft: (stillVisible: boolean) => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const [pending, setPending] = useState(false)
@@ -43,6 +45,12 @@ export function LeaveRecipeDialog({
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
   const ownerName = useUsers([owner])[0]?.name ?? 'Der Besitzer'
+  const groups = useRequest(
+    () => (open && sharedGroups.length > 0 ? foodly.listGroups() : Promise.resolve([])),
+    [open, sharedGroups.length],
+  )
+  const groupsPending = sharedGroups.length > 0 && groups.status === 'loading'
+  const via = groups.data?.find((g) => sharedGroups.includes(g.id))
   // Leaving needs the server; a dialog opened online stays, its confirm waits.
   const offline = useOffline()
   const offlineHintId = useId()
@@ -56,13 +64,13 @@ export function LeaveRecipeDialog({
   }
 
   const onConfirm = async () => {
-    if (inFlight.current || offline) return
+    if (inFlight.current || offline || groupsPending) return
     inFlight.current = true
     setPending(true)
     setError(null)
     try {
-      await foodly.leaveRecipe(recipeId)
-      onLeft()
+      await foodly.leaveRecipe(recipeId, { keepCopy: via !== undefined })
+      onLeft(via !== undefined)
     } catch (e) {
       setError(errorMessage(e, 'Entfernen fehlgeschlagen'))
       setPending(false)
@@ -76,10 +84,9 @@ export function LeaveRecipeDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>‚{name}‘ aus deiner Liste entfernen?</AlertDialogTitle>
           <AlertDialogDescription>
-            {groupShared
-              ? `Du verlierst den Zugriff, außer du bist in einer Gruppe, mit der das Rezept geteilt ist.`
-              : `Du verlierst den Zugriff.`}{' '}
-            {ownerName} müsste es dir erneut freigeben. Eigene Kopien bleiben erhalten.
+            {via
+              ? `Du siehst das Rezept weiter über die Gruppe ${via.name}, solange du in ihr bist.`
+              : `Du verlierst den Zugriff. ${ownerName} müsste es dir erneut freigeben. Eigene Kopien bleiben erhalten.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {offline && (
@@ -99,7 +106,7 @@ export function LeaveRecipeDialog({
           <Button
             variant="destructive"
             onClick={() => void onConfirm()}
-            aria-disabled={pending || offline}
+            aria-disabled={pending || offline || groupsPending}
             aria-describedby={offline ? offlineHintId : undefined}
             className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
