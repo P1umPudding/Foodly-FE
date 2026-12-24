@@ -205,6 +205,7 @@ describe('CookMode text size (#894)', () => {
   it('changes the step text in five sizes, disabled at both ends, with the focus kept', async () => {
     await openCook()
     expect(stepText('Zwiebeln hacken')).toContain('text-[30px]')
+    expect(stepText('Zwiebeln hacken')).toContain('leading-[1.3]')
     button('Schrift vergrößern').focus()
     fireEvent.click(button('Schrift vergrößern'))
     expect(document.activeElement).toBe(button('Schrift vergrößern'))

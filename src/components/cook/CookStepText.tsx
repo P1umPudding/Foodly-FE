@@ -37,8 +37,9 @@ export function CookStepText({
     <p
       className={cn(
         'mt-2 wrap-anywhere',
-        view === 'steps' ? 'mb-5 leading-[1.3] font-semibold tracking-[-0.02em]' : 'leading-[1.45] font-medium',
         SIZES[view][size],
+        // After the size: cn drops a line height that comes before one.
+        view === 'steps' ? 'mb-5 leading-[1.3] font-semibold tracking-[-0.02em]' : 'leading-[1.45] font-medium',
       )}
     >
       <StepText value={value} timerLabel={timerLabel} variant="cook" />
