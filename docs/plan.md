@@ -399,6 +399,16 @@ Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen 
 - **Backend:** #841 (Modell, Migration, alte Apps) → #842 (Slots verwalten) → #843 (in anderen Plan kopieren).
 - **Frontend:** #844 → #845 → #846 → #847 → #848 → #849 und #850; #851 nach #847; #852 nach #847 → #853. Gates in der Spec.
 
+## Teilen: Kategorien und Einladungslinks (#866)  (geplant, Stand 2026-12-24, kein Baustart freigegeben)
+
+Kategorien mit Personen und Gruppen teilen, dazu Einladungslinks mit Rolle und öffentliche Links, für Rezepte und
+Kategorien. Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`, dort auch die offenen Fragen P1–P6.
+
+- **Vorher:** #600 → #516.
+- **Teil 1, Rezepte:** Backend #868, #869; Frontend #873 → #874 → #875 und #876.
+- **Teil 2, Kategorien teilen:** Backend #870 → #871; Frontend #877 → #878 → #879 und #880.
+- **Teil 3, Links für Kategorien:** Backend #872; Frontend #881 → #882. Merge-Gates in der Spec.
+
 ## Phase 11 — Einkauf  ✅ erledigt
 
 Einkaufslisten, persönlich oder für eine Gruppe. Positionen lassen sich aus dem Plan (Zeitraum) oder aus einzelnen
