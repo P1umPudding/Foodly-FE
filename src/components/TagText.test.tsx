@@ -138,6 +138,13 @@ describe('TagIcon', () => {
   })
 })
 
+describe('TagText with a tag the catalog does not have (#610)', () => {
+  it('reads it as its name, without braces and `!`', () => {
+    const { container } = render(<TagText value="{Backzeit} 30 min, {!Foo}" />)
+    expect(container.textContent).toBe('Backzeit 30 min, Foo')
+  })
+})
+
 describe('TagText with tag variants (#765)', () => {
   const HEX = 'ab'.repeat(32)
 

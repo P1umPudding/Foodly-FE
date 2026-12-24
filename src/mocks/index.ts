@@ -274,8 +274,8 @@ function withCounts(tag: Tag): Tag {
 
 // GET /tags: the curated tags and those on recipes the user can see, not those only on other people's private recipes
 // (#694); `usage` sorts own use first, then all use, then the name. Unlike the backend, unused tags without an icon stay
-// listed: the seed recipes name some only as text tokens ({Portionen}, {Backzeit}), which would otherwise render with
-// their braces.
+// listed: the seed recipes name some only as text tokens ({Portionen}, {Backzeit}), which the editor's chips would
+// otherwise call unknown.
 function listTags(sort: 'name' | 'usage'): Tag[] {
   const listed = mockData.tags
     .filter((tag) => !(tag.id in HIDDEN_TAG_USES) || mockData.recipes.some((r) => r.tags.includes(tag.id)))
