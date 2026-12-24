@@ -101,3 +101,49 @@ describe('a request that breaks off without an answer', () => {
     expect(await sendItems(4, items(3))).toMatchObject({ reason: 'changed' })
   })
 })
+
+describe('a takeover of which only a part arrived (#912)', () => {
+  const failSecond = (error: Error) =>
+    add()
+      .mockImplementationOnce(async (_, batch) => stored(batch.length))
+      .mockRejectedValueOnce(error)
+
+  it.each([
+    new NetworkError('weg'),
+    new ApiError('nein', 400, 'BAD_REQUEST'),
+    refusal('a list holds at most 500 items'),
+  ])('asks before everything is sent again, although the list is unchanged (%s)', async (error) => {
+    failSecond(error)
+    expect(await sendItems(4, items(250))).toMatchObject({ status: 'failed', added: 200 })
+    expect(await sendItems(4, items(250))).toMatchObject({ reason: 'changed', added: 0, list: { version: 2 } })
+    expect(add()).toHaveBeenCalledTimes(2)
+
+    expect(await sendItems(4, items(250), { confirmed: true })).toMatchObject({ status: 'done', added: 250 })
+    expect(await sendItems(4, items(3))).toMatchObject({ status: 'done' })
+  })
+
+  it('sends the rest without asking, and asks again if that fails and everything is to be sent', async () => {
+    failSecond(new NetworkError('weg'))
+    await sendItems(4, items(250))
+    add().mockRejectedValueOnce(new NetworkError('weg'))
+    expect(await sendItems(4, items(50), { rest: true })).toMatchObject({ reason: 'unsure', added: 0 })
+    expect(await sendItems(4, items(250))).toMatchObject({ reason: 'changed' })
+    expect(await sendItems(4, items(50), { rest: true })).toMatchObject({ status: 'done', added: 50 })
+    expect(await sendItems(4, items(3))).toMatchObject({ status: 'done' })
+  })
+
+  it('says that a part is there for sure, also when the list changed since', async () => {
+    failSecond(new NetworkError('weg'))
+    await sendItems(4, items(250))
+    stored(50)
+    const result = await sendItems(4, items(250))
+    expect(result).toMatchObject({ reason: 'changed' })
+    expect('message' in result && result.message).toContain('Ein Teil der Artikel steht schon auf der Liste.')
+  })
+
+  it('leaves other lists alone', async () => {
+    failSecond(new NetworkError('weg'))
+    await sendItems(4, items(250))
+    expect(await sendItems(5, items(3))).toMatchObject({ status: 'done' })
+  })
+})

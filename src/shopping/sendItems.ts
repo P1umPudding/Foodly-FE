@@ -10,7 +10,7 @@ export type SendFailure =
   | 'refused'
   /** A request broke off; whether it was stored shows only the next attempt. */
   | 'unsure'
-  /** The list changed since that request, maybe by it. Only the person can tell. */
+  /** The list changed since that request, maybe by it, or a part is on it already. Only the person can tell. */
   | 'changed'
   | 'gone'
 /** `added`: how many of the given items are on the list for sure, from the first on. `list`: its newest known state. */
@@ -21,6 +21,8 @@ export type SendResult = { added: number; list: ShoppingList | null } & (
 
 export const LIST_FULL = `Die Liste ist voll, höchstens ${SHOPPING_LIST_ITEMS_MAX} Artikel.`
 const CHANGED = 'Die Verbindung brach ab, und die Liste hat sich seitdem geändert. Vielleicht ist ein Teil schon da.'
+const PARTLY =
+  'Die letzte Übernahme brach mittendrin ab. Ein Teil der Artikel steht schon auf der Liste. Schau nach, bevor du sie noch einmal hinzufügst.'
 const UNSURE = 'Vielleicht ist ein Teil schon auf der Liste. Beim nächsten Versuch prüft Foodly das zuerst.'
 const FAILED = 'Hinzufügen fehlgeschlagen'
 const BUSY = 'Auf diese Liste wird gerade schon etwas übernommen. Versuch es gleich noch einmal.'
@@ -28,10 +30,13 @@ const BUSY = 'Auf diese Liste wird gerade schon etwas übernommen. Versuch es gl
 // The list's version before a request whose outcome is unknown. Outside the dialog: closing it (or browser Back) must
 // not forget the doubt.
 const doubts = new Map<ShoppingListId, number>()
+// Lists that got only a part of a takeover. Which part only its dialog knows: another one would send all of it again.
+const partly = new Set<ShoppingListId>()
 // Lists a send is running for: closing the dialog doesn't stop it, and one from a reopened dialog would add it all twice.
 const running = new Set<ShoppingListId>()
 export const forgetDoubts = () => {
   doubts.clear()
+  partly.clear()
   running.clear()
 }
 
@@ -62,16 +67,22 @@ async function addBatch(listId: ShoppingListId, batch: ShoppingItemInput[]): Pro
   }
 }
 
-/** `confirmed`: the person looked at the list after `changed` and wants the items sent anyway. */
+type SendOptions = {
+  /** The person looked at the list after `changed` and wants the items sent anyway. */
+  confirmed?: boolean
+  /** The items are what a send that got only partly through left over. */
+  rest?: boolean
+}
+
 export async function sendItems(
   listId: ShoppingListId,
   items: ShoppingItemInput[],
-  { confirmed = false }: { confirmed?: boolean } = {},
+  options: SendOptions = {},
 ): Promise<SendResult> {
   if (running.has(listId)) return { status: 'failed', reason: 'refused', message: BUSY, added: 0, list: null }
   running.add(listId)
   try {
-    return await sendBatches(listId, items, confirmed)
+    return await sendBatches(listId, items, options)
   } finally {
     running.delete(listId)
   }
@@ -80,7 +91,7 @@ export async function sendItems(
 async function sendBatches(
   listId: ShoppingListId,
   items: ShoppingItemInput[],
-  confirmed: boolean,
+  { confirmed = false, rest = false }: SendOptions,
 ): Promise<SendResult> {
   let added = 0
   let list: ShoppingList | null = null
@@ -93,6 +104,7 @@ async function sendBatches(
   })
   const gone = () => {
     doubts.delete(listId)
+    partly.delete(listId)
     return failed('gone', 'Diese Liste gibt es nicht mehr.')
   }
 
@@ -104,6 +116,7 @@ async function sendBatches(
     const message = errorMessage(e, FAILED)
     return doubts.has(listId) ? failed('unsure', `${message} ${UNSURE}`) : failed('refused', message)
   }
+  if (partly.has(listId) && !rest && !confirmed) return failed('changed', PARTLY)
   const doubt = doubts.get(listId)
   if (doubt !== undefined && doubt !== known.version && !confirmed) return failed('changed', CHANGED)
   doubts.delete(listId)
@@ -125,6 +138,8 @@ async function sendBatches(
       )
     }
     added += batch.length
+    if (added < items.length) partly.add(listId)
   }
+  partly.delete(listId)
   return { status: 'done', added, list }
 }
