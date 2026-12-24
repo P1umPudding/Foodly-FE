@@ -146,7 +146,7 @@ describe('TagText with tag variants (#765)', () => {
     const { container } = render(
       <TagText value="A {Vegan~fluent:1f331} B {!Vegan~lucide:leaf} C {Unbekannt} D {x~lucide:}" />,
     )
-    expect(container.textContent).toBe('A  B Vegan C {Unbekannt} D {x~lucide:}')
+    expect(container.textContent).toBe('A  B Vegan C Unbekannt D x~lucide:')
     expect(screen.getByRole('img', { name: 'Vegan' })).toBeTruthy()
     expect(spy).not.toHaveBeenCalled()
   })

@@ -17,6 +17,6 @@ const entry = (name: string): MealPlanEntry => ({
 describe('entryText (#766)', () => {
   it('reads a tag variant in the recipe name by its name', () => {
     expect(entryText(entry('Guacamole {Vegan~fluent:1f331}'), {})).toBe('Guacamole Vegan')
-    expect(entryText(entry('Guacamole {Unbekannt}'), {})).toBe('Guacamole {Unbekannt}')
+    expect(entryText(entry('Guacamole {Unbekannt}'), {})).toBe('Guacamole Unbekannt')
   })
 })

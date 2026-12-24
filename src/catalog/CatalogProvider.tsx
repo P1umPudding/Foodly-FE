@@ -397,7 +397,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   // Graceful degrade: render children once every load has *settled* (ready or
   // error). A failed catalog just yields an empty map + 'error' status; the UI
-  // degrades (tokens stay literal) rather than crashing. Users aren't waited for: names fill in as they arrive.
+  // degrades (tokens show as names) rather than crashing. Users aren't waited for: names fill in as they arrive.
   // Reloading `me` (its retry below) shows the loader again: nothing works without the current user.
   const settled = [tagsReq, meReq, ingredientsReq].every((r) => r.status !== 'loading')
   if (meReq.status === 'loading' || (!pastFirstLoad && !settled)) {

@@ -12,7 +12,8 @@ export function tagTokenRanges(value: string): Array<{ start: number; end: numbe
 }
 
 // The tag a token names, rendered from its id (#765): one in the catalog, or a variant whose id carries a symbol ref
-// (`{Vegan~fluent:1f331}`) even without a catalog entry. null: an unknown name, which stays literal text.
+// (`{Vegan~fluent:1f331}`) even without a catalog entry. null: a name the
+// catalog doesn't have. GET /tags leaves out unused tags without a symbol (#610), so it has none: it reads as its name.
 export function tokenTag(id: string, byId: Record<string, Tag>): { tag: Tag; name: string } | null {
   const known = byId[id]
   if (known) return { tag: known, name: tagName(known) }
@@ -20,8 +21,8 @@ export function tokenTag(id: string, byId: Record<string, Tag>): { tag: Tag; nam
   return icon ? { tag: { id, svg: null }, name } : null
 }
 
-// A tag-token string as plain text (e.g. for a timer label): tags become their name, unknown tokens stay literal — the
-// same choice TagText makes.
+// A tag-token string as plain text (e.g. for a timer label): every token becomes its tag's name, one the catalog
+// doesn't have too — the same choice TagText makes.
 export function plainTagText(value: string, byId: Record<string, Tag>): string {
-  return value.replace(TAG_TOKEN, (full, _bang: string, id: string) => tokenTag(id, byId)?.name ?? full)
+  return value.replace(TAG_TOKEN, (_full, _bang: string, id: string) => tokenTag(id, byId)?.name ?? id)
 }
