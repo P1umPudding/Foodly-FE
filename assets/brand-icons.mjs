@@ -1,4 +1,4 @@
-// Renders every raster icon from public/favicon.svg (the BrandMark: ChefHat in a foreground square, #525):
+// Renders every raster icon from public/favicon.svg (the BrandMark: ChefHat on a dark square, #525, #839):
 // the PWA and Apple touch icons in public/icons/ and the native sources in assets/ (icon, adaptive-icon layers, splash).
 // Run `node assets/brand-icons.mjs`, then `npm run cap:assets` for android/ and ios/ (docs/native.md).
 import { readFile } from 'node:fs/promises'

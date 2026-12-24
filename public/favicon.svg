@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <!-- BrandMark (src/components/shell/BrandMark.tsx): lucide ChefHat (ISC) in a foreground square, inverted in dark
-       mode. Source of the PNG icons: assets/brand-icons.mjs. -->
+  <!-- BrandMark (src/components/shell/BrandMark.tsx): lucide ChefHat (ISC) in light green on a dark square (#839), the
+       colours of --brand-mark and --brand-glyph in src/styles/theme.css. Source of the PNG icons: assets/brand-icons.mjs. -->
   <style>
     .mark { fill: #161616 }
-    .glyph { stroke: #fafafa }
+    .glyph { stroke: #a6f01e }
     @media (prefers-color-scheme: dark) {
-      .mark { fill: #eeeeee }
-      .glyph { stroke: #0f0f0f }
+      .mark { fill: #2a2a2a }
+      .glyph { stroke: #a6f01e }
     }
   </style>
   <rect class="mark" width="32" height="32" rx="7" />

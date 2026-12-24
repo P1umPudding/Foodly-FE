@@ -147,7 +147,7 @@ Der WebView kennt keine Downloads. `src/native/cacheFile.ts` (`@capacitor/filesy
 speichern“, „Dateien“, Messenger …). Die Datei geht in 1,5-MB-Stücken als Base64 über die Brücke. Frühere Exporte löscht
 erst der nächste Export, nicht das Schließen des Menüs: Die empfangende App liest dann womöglich noch.
 
-- **Neue Hülle:** `android/shell-version` ist 4. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
+- **Neue Hülle:** seit `android/shell-version` 4. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
 - **iOS:** Vor einer Abgabe im App Store braucht das Plugin einen Eintrag in `PrivacyInfo.xcprivacy`
   (`NSPrivacyAccessedAPICategoryFileTimestamp`, Grund `C617.1`). Die Datei gibt es noch nicht.
 
@@ -250,7 +250,7 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 ## Icon, Splash, Statusleiste
 
 - **Quellen:** `assets/` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`,
-  `splash-dark.png`), abgeleitet aus `public/favicon.svg` (Kochmütze wie `BrandMark`, #525):
+  `splash-dark.png`), abgeleitet aus `public/favicon.svg` (Kochmütze wie `BrandMark`, #525; hellgrün, #839):
   `node assets/brand-icons.mjs` rendert sie zusammen mit den PWA-Icons in `public/icons/` aus dem SVG neu (nach jeder
   Änderung am Favicon). `npm run cap:assets` erzeugt aus `assets/` die Dateien unter `android/app/src/main/res/` und
   `ios/App/App/Assets.xcassets/`; sie sind committet. `cap:assets` läuft nur für Android und iOS und lässt `public/`
@@ -264,7 +264,8 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
   es der 3-s-Fallback noch einmal.
 - **Android:** Der System-Splash zeigt das App-Icon auf `#fafafa` bzw. `#0f0f0f` (`windowSplashScreenBackground`,
   `values(-night)/colors.xml`); `splash.png` ist der Fensterhintergrund dahinter. Am Gerät auf Android < 12 und ≥ 12
-  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die helle Kochmütze.
+  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die hellgrüne Kochmütze.
+  **Neue Hülle:** Das hellgrüne Icon (#839) kommt mit `android/shell-version` 5, also erst mit einer neuen APK.
   **iOS:** `splash.png` bzw. `splash-dark.png` im Launch-Screen.
 - **Statusleiste:** Die Symbole folgen dem aufgelösten Theme (dunkel → helle Symbole), auch bei „System“ und einem
   Wechsel im OS. Keine Hintergrundfarbe, das Layout bleibt Edge-to-Edge.
@@ -452,7 +453,7 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
       Bildschirm frei.
 - [ ] Quelle-Link eines Rezepts öffnet im In-App-Browser; Schließen („Fertig“ bzw. Android-Zurück) führt zurück zum
       Rezept.
-- [ ] Icon auf dem Home-Bildschirm: Android rund und adaptiv (Kochmütze hell auf Dunkel, scharf, nichts abgeschnitten),
+- [ ] Icon auf dem Home-Bildschirm: Android rund und adaptiv (Kochmütze hellgrün auf Dunkel, scharf, nichts abgeschnitten),
       iOS.
 - [ ] Splash hell und dunkel: Systemmodus umstellen, App neu starten. Der Splash verschwindet beim ersten Render;
       ein kurzes Skelett einer noch ladenden Seite danach ist in Ordnung.

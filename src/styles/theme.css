@@ -4,7 +4,8 @@
    generic. Edit VALUES here, not in components.
 
    No accent colour: the chrome is greyscale, `--primary` is the text colour.
-   Colour only ever comes from categories (see the --cat-* block). */
+   Colour only ever comes from categories (see the --cat-* block); the one
+   exception is the logo (--brand-*, #839). */
 
 :root {
   color-scheme: light;
@@ -49,6 +50,9 @@
   --success: hsl(161.4 93.5% 30.4%);
   --warning: hsl(32.1 94.6% 43.7%);
   --star: oklch(0.78 0.15 75); /* rating stars */
+  /* logo (#839), like public/favicon.svg; for BrandMark only, no accent colour */
+  --brand-mark: #161616;
+  --brand-glyph: #a6f01e;
   --skel: oklch(0.94 0 0); /* skeleton base; the shimmer runs over --muted (mockup dir-a.css) */
 
   /* lines / focus */
@@ -129,6 +133,8 @@
   --success: hsl(160.1 84.1% 39.4%);
   --warning: hsl(37.7 92.1% 50.2%);
   --star: oklch(0.82 0.14 80);
+  --brand-mark: #2a2a2a;
+  --brand-glyph: #a6f01e;
   --skel: oklch(0.27 0 0);
 
   --border: oklch(0.32 0 0);

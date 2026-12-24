@@ -7,7 +7,7 @@ export function BrandMark({ small = false }: { small?: boolean }) {
     <span
       aria-hidden
       className={cn(
-        'inline-grid shrink-0 place-items-center rounded-md bg-foreground text-background',
+        'inline-grid shrink-0 place-items-center rounded-md bg-brand-mark text-brand-glyph',
         small ? 'size-6' : 'size-6.5',
       )}
     >
