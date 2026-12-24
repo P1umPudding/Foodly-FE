@@ -18,6 +18,11 @@ describe('canEdit', () => {
     expect(canEdit(recipe({ owner: 1, viewers: [7] }), 7)).toBe(false)
   })
 
+  it('follows myRole for access through a group (#600)', () => {
+    expect(canEdit(recipe({ owner: 1, editorGroups: [4], myRole: 'editor' }), 7)).toBe(true)
+    expect(canEdit(recipe({ owner: 1, viewerGroups: [4], myRole: 'viewer' }), 7)).toBe(false)
+  })
+
   it('denies an unrelated user and an unknown user', () => {
     expect(canEdit(recipe({ owner: 1 }), 7)).toBe(false)
     expect(canEdit(recipe({ owner: 1 }), null)).toBe(false)

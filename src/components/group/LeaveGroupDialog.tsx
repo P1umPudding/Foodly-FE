@@ -65,7 +65,8 @@ export function LeaveGroupDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Gruppe ‚{group.name}‘ verlassen?</AlertDialogTitle>
           <AlertDialogDescription>
-            Du siehst sie danach nicht mehr. Rezepte, die dir über die Gruppe freigegeben wurden, bleiben erhalten.
+            Du siehst sie danach nicht mehr. Rezepte, die nur über die Gruppe mit dir geteilt sind, siehst du dann auch
+            nicht mehr.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {offline && (

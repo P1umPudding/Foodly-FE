@@ -17,6 +17,8 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   Recipe,
+  RecipeMembers,
+  GroupSharesInput,
   RecipeId,
   RecognizedRecipe,
   Tag,
@@ -29,6 +31,7 @@ import type {
 import { applyQuery, PAGE_SIZE } from '../list/query'
 import { ApiError } from '../api/http'
 import { assertRating, roleOf, sharedWithGroup } from '../api/views'
+import { dropGroupShares, effectiveRole, everyoneSees } from './access'
 import {
   TAG_MAX_LENGTH,
   canonicalTagName,
@@ -100,10 +103,45 @@ let nextId = 10_000
 const mockNotes = new Map<RecipeId, string>()
 const mockComments = new Map<RecipeId, RecipeComment[]>()
 
+const myRoleOn = (recipe: Recipe) => effectiveRole(recipe, mockData.groups, CURRENT_USER_ID)
+const isVisible = (recipe: Recipe) => myRoleOn(recipe) !== 'other'
+
 function readableRecipe(id: RecipeId): Recipe {
   const recipe = mockData.recipes.find((r) => r.id === id)
   if (!recipe) throw new Error(`recipe ${id} not found`)
+  if (!isVisible(recipe)) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
   return recipe
+}
+
+const membersOf = (recipe: Recipe): RecipeMembers => ({
+  editors: [...recipe.editors],
+  viewers: [...recipe.viewers],
+  editorGroups: [...(recipe.editorGroups ?? [])],
+  viewerGroups: [...(recipe.viewerGroups ?? [])],
+})
+
+// `myRole` depends on the groups, so it is worked out on every read and never stored.
+function toWire(recipe: Recipe): Recipe {
+  const role = myRoleOn(recipe)
+  return { ...recipe, ...membersOf(recipe), ...(role !== 'other' && { myRole: role }) }
+}
+
+// Who may change the share lists (Backend #599): owner and editors freely, a viewer only adds viewers.
+function sharableRecipe(id: number | undefined): { recipe: Recipe; onlyAdding: boolean } {
+  const recipe = mockData.recipes.find((r) => r.id === id)
+  if (!recipe) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
+  if (!isVisible(recipe)) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
+  return { recipe, onlyAdding: myRoleOn(recipe) === 'viewer' }
+}
+
+const sortedIds = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b)
+const includesAll = (ids: number[], wanted: number[]) => wanted.every((id) => ids.includes(id))
+const sameIds = (a: number[], b: number[]) => includesAll(a, b) && includesAll(b, a)
+
+// A recipe the user no longer sees also leaves their categories.
+function dropFromCategoriesIfHidden(recipe: Recipe): void {
+  if (isVisible(recipe)) return
+  for (const category of mockData.categories) category.recipes = category.recipes.filter((r) => r !== recipe.id)
 }
 
 function commentsOf(id: RecipeId): RecipeComment[] {
@@ -146,6 +184,8 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     owner,
     editors: [],
     viewers: [],
+    editorGroups: [],
+    viewerGroups: [],
     ...stamps,
     rating: [],
     name: input.name,
@@ -315,7 +355,7 @@ function inMyPlans(entry: MockPlanEntry): boolean {
 
 function planEntryToWire({ recipeId, ...entry }: MockPlanEntry): MealPlanEntry {
   const recipe = recipeId === null ? undefined : mockData.recipes.find((r) => r.id === recipeId)
-  const visible = recipe !== undefined && roleOf(recipe, CURRENT_USER_ID) !== 'other'
+  const visible = recipe !== undefined && isVisible(recipe)
   return {
     ...entry,
     recipe:
@@ -339,11 +379,11 @@ function myGroup(id: GroupId): Group {
 
 // Rule 4: the caller must see the recipe; in a group plan every person of the group must.
 function unplanableRecipe(recipeId: RecipeId, groupId: GroupId | null): ApiError | null {
-  const recipe = mockData.recipes.find((r) => r.id === recipeId && roleOf(r, CURRENT_USER_ID) !== 'other')
+  const recipe = mockData.recipes.find((r) => r.id === recipeId && isVisible(r))
   // Like the backend, an unknown recipe gets the same 422, so ids are not confirmed.
   if (groupId === null)
     return recipe ? null : new ApiError('you cannot see this recipe', 422, 'RECIPE_NOT_VISIBLE', true)
-  if (!recipe || !sharedWithGroup(recipe, myGroup(groupId)))
+  if (!recipe || !everyoneSees(recipe, myGroup(groupId), mockData.groups))
     return new ApiError('not everyone in the group can see this recipe', 422, 'RECIPE_NOT_VISIBLE_TO_GROUP', true)
   return null
 }
@@ -372,12 +412,9 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       return null
     }
     case 'recipes.list':
-      return mockData.recipes
-    case 'recipes.get': {
-      const recipe = mockData.recipes.find((r) => r.id === id)
-      if (!recipe) throw new Error(`recipe ${id} not found`)
-      return recipe
-    }
+      return mockData.recipes.filter(isVisible).map(toWire)
+    case 'recipes.get':
+      return toWire(readableRecipe(id as RecipeId))
     case 'categories.list':
       // A snapshot, like a REST response: copy/delete change the live arrays in place. Sorted like the backend.
       return structuredClone(mockData.categories).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id)
@@ -496,11 +533,14 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       if (!group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
       if (group.owner === CURRENT_USER_ID) throw new ApiError('Owner cannot leave', 409, 'CONFLICT', true)
       group.members = group.members.filter((m) => m !== CURRENT_USER_ID)
+      mockData.recipes.forEach(dropFromCategoriesIfHidden)
       return undefined
     }
     case 'groups.delete': {
       mockData.groups.splice(mockData.groups.indexOf(ownGroup(id)), 1)
       mockData.mealPlan = mockData.mealPlan.filter((e) => e.groupId !== id)
+      dropGroupShares(mockData.recipes, id as GroupId)
+      mockData.recipes.forEach(dropFromCategoriesIfHidden)
       return undefined
     }
     case 'recipes.search': {
@@ -508,15 +548,14 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       // The backend filters by category; applyQuery can't, it doesn't know the categories. A recipe in any of them
       // matches (only the category page sends one, so AND vs. OR, Backend #17, doesn't matter yet).
       const wanted = query.filters?.categories ?? []
+      const visible = mockData.recipes.filter(isVisible).map(toWire)
       const inCategories = wanted.length
-        ? mockData.recipes.filter((r) =>
-            mockData.categories.some((c) => wanted.includes(c.id) && c.recipes.includes(r.id)),
-          )
-        : mockData.recipes
+        ? visible.filter((r) => mockData.categories.some((c) => wanted.includes(c.id) && c.recipes.includes(r.id)))
+        : visible
       const groupId = query.filters?.group
       const group = groupId === undefined ? undefined : mockData.groups.find((g) => g.id === groupId && isMyGroup(g))
       if (groupId !== undefined && !group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
-      const inGroup = group ? inCategories.filter((r) => sharedWithGroup(r, group)) : inCategories
+      const inGroup = group ? inCategories.filter((r) => sharedWithGroup(r, group.id)) : inCategories
       const all = applyQuery(inGroup, query, CURRENT_USER_ID)
       const start = (page - 1) * PAGE_SIZE
       const items = all.slice(start, start + PAGE_SIZE)
@@ -553,7 +592,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const { input: raw } = payload as { input: CreateRecipe }
       const copy = expand({ ...raw, tags: storeTags(raw.tags) }, nextId++, CURRENT_USER_ID, freshStamps())
       mockData.recipes.push(copy)
-      return copy
+      return toWire(copy)
     }
     case 'recipes.delete': {
       const index = mockData.recipes.findIndex((r) => r.id === id)
@@ -565,19 +604,17 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       }
       return undefined
     }
-    // Like the backend (#544): editors and viewers leave, the owner gets 409, anyone else 404. The mock store is the
-    // current user's view (every mock recipe is visible to them), so a left recipe leaves the store too.
+    // Like the backend (#544): direct editors and viewers leave, the owner and someone with access only through a group
+    // get 409, anyone else 404. Access through a group stays.
     case 'recipes.leave': {
-      const index = mockData.recipes.findIndex((r) => r.id === id)
-      const recipe = mockData.recipes[index]
-      if (!recipe) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
+      const recipe = mockData.recipes.find((r) => r.id === id)
+      if (!recipe || !isVisible(recipe)) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
       if (recipe.owner === CURRENT_USER_ID) throw new ApiError('Owner cannot leave', 409, 'CONFLICT', true)
-      if (!recipe.editors.includes(CURRENT_USER_ID) && !recipe.viewers.includes(CURRENT_USER_ID))
-        throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
-      mockData.recipes.splice(index, 1)
-      for (const category of mockData.categories) {
-        category.recipes = category.recipes.filter((r) => r !== id)
-      }
+      if (roleOf(recipe, CURRENT_USER_ID) === 'other')
+        throw new ApiError('Access only through a group', 409, 'CONFLICT', true)
+      recipe.editors = recipe.editors.filter((u) => u !== CURRENT_USER_ID)
+      recipe.viewers = recipe.viewers.filter((u) => u !== CURRENT_USER_ID)
+      dropFromCategoriesIfHidden(recipe)
       return undefined
     }
     case 'recipes.create': {
@@ -585,13 +622,15 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const input = { ...raw, tags: storeTags(raw.tags) }
       const created = expand(input, nextId++, CURRENT_USER_ID, freshStamps())
       mockData.recipes.push(created)
-      return created
+      return toWire(created)
     }
     case 'recipes.update': {
       const { input: raw, baseUpdatedAt } = payload as { input: CreateRecipe; baseUpdatedAt?: string }
       const index = mockData.recipes.findIndex((r) => r.id === id)
       if (index === -1) throw new Error(`recipe ${id} not found`)
       const existing = mockData.recipes[index]
+      const role = myRoleOn(existing)
+      if (role !== 'owner' && role !== 'editor') throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
       // Like the backend (#557): compared as times, not as text; without a base there is no check.
       if (baseUpdatedAt !== undefined) {
         const base = Date.parse(baseUpdatedAt)
@@ -605,30 +644,56 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
         updatedAt: nowIso(),
         myAccessSince: existing.myAccessSince,
       })
-      updated.editors = existing.editors
-      updated.viewers = existing.viewers
+      Object.assign(updated, membersOf(existing))
       updated.rating = existing.rating
       // Like the backend: an absent field keeps the value (the editor never sends it, #351), null clears it.
       updated.nutrition = input.nutrition === undefined ? existing.nutrition : input.nutrition
       mockData.recipes[index] = updated
-      return updated
+      return toWire(updated)
     }
     case 'recipes.share': {
-      // Same rules as PUT /recipes/:id/editors|viewers (#479).
+      // Same rules as PUT /recipes/:id/editors|viewers (#479, Backend #599).
       const { list, userIds } = payload as { list: 'editors' | 'viewers'; userIds: UserId[] }
-      const recipe = mockData.recipes.find((r) => r.id === id)
-      if (!recipe) throw new ApiError('Recipe not found', 404, 'NOT_FOUND', true)
-      if (recipe.owner !== CURRENT_USER_ID) throw new ApiError('Access denied', 403, 'FORBIDDEN', true)
-      const ids = [...new Set(userIds)]
+      const { recipe, onlyAdding } = sharableRecipe(id)
+      const ids = sortedIds(userIds)
+      const allowed =
+        list === 'editors'
+          ? sameIds(ids, recipe.editors)
+          : includesAll(ids, recipe.viewers) && !ids.some((u) => recipe.editors.includes(u))
+      if (onlyAdding && !allowed) throw new ApiError('viewers may only add viewers', 403, 'FORBIDDEN', true)
       if (ids.length > 100) throw new ApiError('userIds accepts at most 100 entries', 422, 'UNPROCESSABLE', true)
       if (ids.includes(recipe.owner))
         throw new ApiError('userIds must not contain the owner', 422, 'UNPROCESSABLE', true)
       if (!ids.every((u) => mockData.users.some((user) => user.id === u)))
         throw new ApiError('userIds contains unknown users', 422, 'UNPROCESSABLE', true)
       const other = list === 'editors' ? 'viewers' : 'editors'
-      recipe[list] = [...ids].sort((a, b) => a - b)
+      recipe[list] = ids
       recipe[other] = recipe[other].filter((u) => !ids.includes(u))
-      return { editors: [...recipe.editors], viewers: [...recipe.viewers] }
+      return membersOf(recipe)
+    }
+    case 'recipes.shareGroups': {
+      // Same rules as PUT /recipes/:id/groups (Backend #598/#599).
+      const { input } = payload as { input: GroupSharesInput }
+      const { recipe, onlyAdding } = sharableRecipe(id)
+      const next = { editors: sortedIds(input.editors), viewers: sortedIds(input.viewers) }
+      const now = membersOf(recipe)
+      if (onlyAdding && !(sameIds(next.editors, now.editorGroups) && includesAll(next.viewers, now.viewerGroups)))
+        throw new ApiError('viewers may only add viewer groups', 403, 'FORBIDDEN', true)
+      if (next.editors.length > 100 || next.viewers.length > 100)
+        throw new ApiError('a list accepts at most 100 entries', 422, 'UNPROCESSABLE', true)
+      if (next.editors.some((g) => next.viewers.includes(g)))
+        throw new ApiError('a group must not be in both lists', 422, 'UNPROCESSABLE', true)
+      // A group the caller can't see passes only in the role it already has.
+      const known = (g: GroupId, current: GroupId[]) =>
+        current.includes(g) || mockData.groups.some((group) => group.id === g && isMyGroup(group))
+      if (
+        !next.editors.every((g) => known(g, now.editorGroups)) ||
+        !next.viewers.every((g) => known(g, now.viewerGroups))
+      )
+        throw new ApiError('unknown group', 422, 'UNPROCESSABLE', true)
+      recipe.editorGroups = next.editors
+      recipe.viewerGroups = next.viewers
+      return membersOf(recipe)
     }
     case 'recipes.transferOwner': {
       // Same rules as PUT /recipes/:id/owner (#552): only the owner, only to a direct editor.
@@ -642,7 +707,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       recipe.owner = userId
       // The caller is an editor from now on, with a fresh access date.
       recipe.myAccessSince = new Date().toISOString()
-      return structuredClone(recipe)
+      return structuredClone(toWire(recipe))
     }
     case 'comments.list':
       return [...commentsOf(id as RecipeId)]
@@ -683,13 +748,13 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       assertRating(rating)
       recipe.rating = [...recipe.rating.filter((r) => r.user !== CURRENT_USER_ID), { user: CURRENT_USER_ID, rating }]
       // A fresh object: callers hold the stored one, and React skips identical state.
-      return { ...recipe }
+      return toWire(recipe)
     }
     case 'ratings.clear': {
       const recipe = mockData.recipes.find((r) => r.id === id)
       if (!recipe) throw new Error(`recipe ${id} not found`)
       recipe.rating = recipe.rating.filter((r) => r.user !== CURRENT_USER_ID)
-      return { ...recipe }
+      return toWire(recipe)
     }
     case 'images.upload': {
       return imageRef(nextId++)

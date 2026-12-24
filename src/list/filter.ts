@@ -10,7 +10,7 @@ export function groupingCategories(categories: UserCategory[], selected: number[
   return selected.length > 0 ? categories.filter((c) => selected.includes(c.id)) : categories
 }
 import type { ListState } from './state'
-import { roleOf, collaborationState } from '../api/views'
+import { myRole, collaborationState } from '../api/views'
 import { matchesSearch } from './search'
 
 function isUncategorised(recipe: Recipe, categories: UserCategory[]): boolean {
@@ -56,7 +56,7 @@ export function filterRecipes(
       hasAllTags(recipe, state.tags) &&
       hasAllIngredients(recipe, state.ingredients) &&
       withinDuration(recipe, state.durationMax) &&
-      (state.role === 'any' || (currentUserId !== null && roleOf(recipe, currentUserId) === state.role)) &&
+      (state.role === 'any' || (currentUserId !== null && myRole(recipe, currentUserId) === state.role)) &&
       (state.collab === 'any' || collaborationState(recipe) === state.collab) &&
       matchesSearch(recipe, state.search),
   )

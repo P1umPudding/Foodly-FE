@@ -27,7 +27,7 @@ import {
   roundAmount,
   shoppingUnprocessable,
 } from '../api/shopping'
-import { roleOf } from '../api/views'
+import { effectiveRole } from './access'
 
 // The recipe's name is looked up on every read, so a renamed or no longer visible recipe shows that.
 type MockSource = Omit<ShoppingItemSource, 'recipeName'>
@@ -118,7 +118,10 @@ export function createShoppingMock(data: Data, me: UserId) {
         sources: item.sources
           .map((source) => {
             const recipe = recipeOf(source.recipeId)
-            return { ...source, recipeName: recipe && roleOf(recipe, me) !== 'other' ? recipe.name : null }
+            return {
+              ...source,
+              recipeName: recipe && effectiveRole(recipe, data.groups, me) !== 'other' ? recipe.name : null,
+            }
           })
           .sort((a, b) => a.recipeId - b.recipeId || (a.mealPlanEntryId ?? 0) - (b.mealPlanEntryId ?? 0)),
       })),
@@ -138,7 +141,7 @@ export function createShoppingMock(data: Data, me: UserId) {
   function checkSource({ recipeId, mealPlanEntryId }: ShoppingItemInput) {
     if (recipeId === undefined) return
     const recipe = recipeOf(recipeId)
-    if (!recipe || roleOf(recipe, me) === 'other')
+    if (!recipe || effectiveRole(recipe, data.groups, me) === 'other')
       throw shoppingUnprocessable('items.recipeId: you cannot see this recipe')
     if (mealPlanEntryId === undefined) return
     const entry = data.mealPlan.find((e) => e.id === mealPlanEntryId && e.recipeId === recipeId)

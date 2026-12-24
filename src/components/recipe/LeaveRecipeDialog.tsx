@@ -24,6 +24,7 @@ export function LeaveRecipeDialog({
   recipeId,
   name,
   owner,
+  groupShared,
   onLeft,
   onCloseAutoFocus,
 }: {
@@ -32,6 +33,8 @@ export function LeaveRecipeDialog({
   recipeId: RecipeId
   name: string
   owner: UserId
+  // Shared with groups too: whoever is in one keeps the access.
+  groupShared: boolean
   onLeft: () => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
@@ -73,7 +76,10 @@ export function LeaveRecipeDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>‚{name}‘ aus deiner Liste entfernen?</AlertDialogTitle>
           <AlertDialogDescription>
-            Du verlierst den Zugriff. {ownerName} müsste es dir erneut freigeben. Eigene Kopien bleiben erhalten.
+            {groupShared
+              ? `Du verlierst den Zugriff, außer du bist in einer Gruppe, mit der das Rezept geteilt ist.`
+              : `Du verlierst den Zugriff.`}{' '}
+            {ownerName} müsste es dir erneut freigeben. Eigene Kopien bleiben erhalten.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {offline && (

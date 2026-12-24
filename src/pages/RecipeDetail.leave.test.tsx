@@ -199,3 +199,16 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     expect(leave).not.toHaveBeenCalled()
   })
 })
+
+describe('access through a group (#600)', () => {
+  it('only through a group: nothing to leave, the export gets its own button', async () => {
+    await renderDetail(recipe({ viewers: [], viewerGroups: [4], myRole: 'viewer' }))
+    screen.getByRole('button', { name: 'Als Datei exportieren' })
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+  })
+
+  it('directly and maybe through a group: the confirmation says the group keeps the access', async () => {
+    await renderDetail(recipe({ viewerGroups: [4], myRole: 'viewer' }))
+    ;(await openDialog()).getByText(/^Du verlierst den Zugriff, außer du bist in einer Gruppe/)
+  })
+})

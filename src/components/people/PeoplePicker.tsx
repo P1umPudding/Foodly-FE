@@ -1,5 +1,6 @@
 // Pick people for a recipe (Teilen, #480) or a group (#481): name search, optional group chips, and the list of who
-// is in, each with a role or without (`roles={false}`). The list lives in the caller, which saves it as a whole.
+// is in, each with a role or without (`roles={false}`). A group is one entry of its own (#600), never its people. The
+// lists live in the caller, which saves them as a whole.
 // Look and wording: design note in #480 (§3, §5).
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Crown, Plus, Search, Users, X } from 'lucide-react'
@@ -21,9 +22,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { foodly } from '../../api'
 import { userImageSrc } from '../../api/assets'
-import type { Group, User, UserId } from '../../api/protocol'
+import type { Group, GroupId, User, UserId } from '../../api/protocol'
 import { useUserLookup, useUsersSettled } from '../../catalog/CatalogProvider'
+import { groupMemberIds } from '../../api/views'
 import { Skeleton } from '../Skeleton'
+import { memberCount } from '../group/GroupRows'
 import { ROW_DIVIDER } from '../rowDivider'
 import { TriggerButton } from '../TriggerButton'
 
@@ -31,6 +34,16 @@ export type PersonRole = 'editor' | 'viewer'
 // `initialRole` null: added since the picker opened. Those stay at the bottom in the order they came, so a row
 // doesn't jump away while the user works on it; the others sort by the role they had when it opened.
 export type PickedPerson = { id: UserId; role: PersonRole; initialRole: PersonRole | null }
+export type PickedGroup = { id: GroupId; role: PersonRole; initialRole: PersonRole | null }
+
+export type GroupShares = {
+  picked: PickedGroup[]
+  onChange: (groups: PickedGroup[]) => void
+  // The groups the user is in: offered as chips, and the source of the names in the list.
+  mine: Group[]
+  // While they load, the list waits for its names.
+  loading: boolean
+}
 
 export const ROLE_LABEL: Record<PersonRole, string> = { editor: 'Bearbeiter', viewer: 'Betrachter' }
 const ROLE_HINT: Record<PersonRole, string> = {
@@ -47,6 +60,8 @@ export const MIN_QUERY = 2
 const DEBOUNCE_MS = 300
 const MAX_HITS = 5
 const UNKNOWN_NAME = 'Unbekannte Person'
+// A recipe can be shared with a group the user isn't in; the server doesn't tell its name.
+const UNKNOWN_GROUP = 'Andere Gruppe'
 
 const SECTION_HEAD = 'px-1 text-xs font-semibold text-muted-foreground'
 
@@ -55,7 +70,9 @@ export function PeoplePicker({
   people,
   onChange,
   roles = true,
-  groups = [],
+  groups,
+  addOnly = false,
+  me = null,
   disabled = false,
   listLabel = 'Zugriff',
   emptyText,
@@ -69,8 +86,13 @@ export function PeoplePicker({
   people: PickedPerson[]
   onChange: (people: PickedPerson[]) => void
   roles?: boolean
-  // Chips for „Gruppe hinzufügen“; none, no section.
-  groups?: Group[]
+  // Groups as entries of their own; none, no group section.
+  groups?: GroupShares
+  // The user may only add viewers (a viewer in „Teilen“): the entries that were there on opening are read-only, new ones
+  // can still be taken out again.
+  addOnly?: boolean
+  // Marked „(du)“ and locked in the list: nobody takes their own rights away halfway through a save.
+  me?: UserId | null
   disabled?: boolean
   listLabel?: string
   emptyText?: string
@@ -102,55 +124,75 @@ export function PeoplePicker({
     setAnnouncement(`${user.name} hinzugefügt`)
   }
 
-  // Group owner and members, without me and whoever is already in; they come in as viewers, the rest keep their role.
+  const pickedGroups = groups?.picked ?? []
+  const groupOf = (id: GroupId) => groups?.mine.find((g) => g.id === id)
+  const groupName = (id: GroupId) => groupOf(id)?.name ?? UNKNOWN_GROUP
+  const addable = groups?.mine.filter((g) => !pickedGroups.some((p) => p.id === g.id)) ?? []
+
   const addGroup = (group: Group) => {
-    const present = new Set([owner, ...ids])
-    const fresh = [...new Set([group.owner, ...group.members])].filter((id) => !present.has(id))
-    onChange([...people, ...fresh.map((id): PickedPerson => ({ id, role: 'viewer', initialRole: null }))])
-    setAnnouncement(
-      fresh.length === 0
-        ? `Alle aus ${group.name} haben schon Zugriff`
-        : fresh.length === 1
-          ? '1 Person hinzugefügt'
-          : `${fresh.length} Personen hinzugefügt`,
+    groups?.onChange([...pickedGroups, { id: group.id, role: 'viewer', initialRole: null }])
+    setAnnouncement(`Gruppe ${group.name} hinzugefügt`)
+    // Its chip is gone; the new entry takes the focus over.
+    requestAnimationFrame(() =>
+      listRef.current?.querySelector<HTMLElement>(`[data-remove="${groupKey(group.id)}"]`)?.focus(),
     )
   }
 
   const setRole = (id: UserId, role: PersonRole) => onChange(people.map((p) => (p.id === id ? { ...p, role } : p)))
 
-  const remove = (id: UserId) => {
-    // Focus goes to the next row's ✕ (the previous one at the end), or the search field once the list is empty.
-    const order = sorted.map((p) => p.id)
-    const index = order.indexOf(id)
+  // Focus goes to the next row's ✕ (the previous one at the end), or the search field once none is left.
+  const focusAfterRemoving = (key: string) => {
+    const order = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-remove]') ?? [])]
+    const index = order.findIndex((el) => el.dataset.remove === key)
     const next = order[index + 1] ?? order[index - 1]
-    onChange(people.filter((p) => p.id !== id))
-    setAnnouncement(`${nameOf(id)} entfernt`)
-    requestAnimationFrame(() => {
-      const target = next === undefined ? null : listRef.current?.querySelector<HTMLElement>(`[data-remove="${next}"]`)
-      ;(target ?? inputRef.current)?.focus()
-    })
+    requestAnimationFrame(() => (next?.isConnected ? next : inputRef.current)?.focus())
   }
 
-  const rank = (p: PickedPerson) => ROLE_ORDER.indexOf(p.initialRole ?? 'viewer')
+  const remove = (id: UserId) => {
+    focusAfterRemoving(personKey(id))
+    onChange(people.filter((p) => p.id !== id))
+    setAnnouncement(`${nameOf(id)} entfernt`)
+  }
+
+  const removeGroup = (id: GroupId) => {
+    focusAfterRemoving(groupKey(id))
+    groups?.onChange(pickedGroups.filter((g) => g.id !== id))
+    setAnnouncement(`Gruppe ${groupName(id)} entfernt`)
+  }
+
+  const rank = (p: PickedPerson | PickedGroup) => ROLE_ORDER.indexOf(p.initialRole ?? 'viewer')
   const byName = (a: PickedPerson, b: PickedPerson) => nameOf(a.id).localeCompare(nameOf(b.id), 'de')
   const initial = people
     .filter((p) => p.initialRole !== null)
     .sort((a, b) => (roles ? rank(a) - rank(b) : 0) || byName(a, b))
   const sorted = [...initial, ...people.filter((p) => p.initialRole === null)]
+  const sortedGroups = [
+    ...pickedGroups
+      .filter((g) => g.initialRole !== null)
+      .sort((a, b) => rank(a) - rank(b) || groupName(a.id).localeCompare(groupName(b.id), 'de')),
+    ...pickedGroups.filter((g) => g.initialRole === null),
+  ]
+  // Only groups whose people are known, i.e. the user's own.
+  const alsoVia = (id: UserId) =>
+    sortedGroups.flatMap((g) => {
+      const group = groupOf(g.id)
+      return group && groupMemberIds(group).includes(id) ? [group.name] : []
+    })
+  const namesReady = settled && !(groups?.loading && pickedGroups.some((g) => g.initialRole !== null))
 
   return (
     <div className="space-y-3">
       <PersonSearch exclude={[owner, ...ids]} onPick={add} disabled={disabled} inputRef={inputRef} />
 
-      {groups.length > 0 && (
+      {addable.length > 0 && (
         <section className="space-y-1.5">
-          <GroupChips groups={groups} onPick={addGroup} disabled={disabled} />
+          <GroupChips groups={addable} onPick={addGroup} disabled={disabled} />
         </section>
       )}
 
       <section className="space-y-1">
         <h3 className={SECTION_HEAD}>{listLabel}</h3>
-        {!settled ? (
+        {!namesReady ? (
           <div className="space-y-2" aria-busy>
             <span className="sr-only">Personen werden geladen</span>
             <Skeleton className="h-7 w-full" />
@@ -160,9 +202,25 @@ export function PeoplePicker({
         ) : (
           <ul ref={listRef} className={cn('space-y-0', listClassName)}>
             <OwnerRow id={owner} isMe={ownerIsMe} />
+            {sortedGroups.map((g) => (
+              <GroupRow
+                key={groupKey(g.id)}
+                share={g}
+                group={groupOf(g.id)}
+                locked={addOnly && g.initialRole !== null}
+                roleLocked={addOnly}
+                disabled={disabled}
+                onRole={(role) => groups?.onChange(pickedGroups.map((p) => (p.id === g.id ? { ...p, role } : p)))}
+                onRemove={() => removeGroup(g.id)}
+              />
+            ))}
             {sorted.map((p) => (
               <PersonRow
-                key={p.id}
+                key={personKey(p.id)}
+                isMe={p.id === me}
+                alsoVia={alsoVia(p.id)}
+                locked={p.id === me || (addOnly && p.initialRole !== null)}
+                roleLocked={addOnly}
                 fallback={picked.get(p.id)}
                 person={p}
                 roles={roles}
@@ -178,7 +236,7 @@ export function PeoplePicker({
             ))}
           </ul>
         )}
-        {settled && people.length === 0 && emptyText && (
+        {namesReady && people.length === 0 && pickedGroups.length === 0 && emptyText && (
           <p className="px-1 text-sm text-muted-foreground">{emptyText}</p>
         )}
       </section>
@@ -369,6 +427,9 @@ function PersonAvatar({ user }: { user: User | undefined }) {
   )
 }
 
+const personKey = (id: UserId) => `person-${id}`
+const groupKey = (id: GroupId) => `group-${id}`
+
 const ROW = cn('flex min-h-10 items-center gap-2 px-1 py-1', ROW_DIVIDER)
 
 function OwnerRow({ id, isMe }: { id: UserId; isMe: boolean }) {
@@ -385,22 +446,36 @@ function OwnerRow({ id, isMe }: { id: UserId; isMe: boolean }) {
   )
 }
 
+type RowProps = {
+  // Read-only: no ✕, the role as text.
+  locked: boolean
+  // The role can't be chosen, the row can still be removed.
+  roleLocked: boolean
+  disabled: boolean
+  onRole: (role: PersonRole) => void
+  onRemove: () => void
+}
+
 function PersonRow({
   person,
   fallback,
   roles,
+  isMe,
+  alsoVia,
+  locked,
+  roleLocked,
   disabled,
   onRole,
   onRemove,
   makeOwner,
-}: {
+}: RowProps & {
   person: PickedPerson
   // The user as the search returned it, until (or if never) the catalog has them.
   fallback: User | undefined
   roles: boolean
-  disabled: boolean
-  onRole: (role: PersonRole) => void
-  onRemove: () => void
+  isMe: boolean
+  // Names of the shared groups that give this person access, too.
+  alsoVia: string[]
   makeOwner?: { disabled: boolean; onPick: () => void }
 }) {
   const user = useUserLookup(person.id).user ?? fallback
@@ -408,56 +483,148 @@ function PersonRow({
   return (
     <li className={ROW}>
       <PersonAvatar user={user} />
-      <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
-      {roles && (
-        <Select
-          value={person.role}
-          onValueChange={(v) => (v === MAKE_OWNER ? makeOwner?.onPick() : onRole(v as PersonRole))}
-          disabled={disabled}
-        >
-          <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={`Rolle von ${name}`} data-role-of={person.id}>
-            {/* Explicit value text: the items also carry their explanation line, which the trigger must not show. */}
-            <SelectValue>{ROLE_LABEL[person.role]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {ROLE_ORDER.map((role) => (
-              <SelectItem key={role} value={role}>
-                <span className="flex flex-col">
-                  <span>{ROLE_LABEL[role]}</span>
-                  <span className="text-xs text-muted-foreground">{ROLE_HINT[role]}</span>
-                </span>
-              </SelectItem>
-            ))}
-            {makeOwner && (
-              <>
-                <SelectSeparator />
-                <SelectItem value={MAKE_OWNER} disabled={makeOwner.disabled}>
-                  <span className="flex items-center gap-2">
-                    <Crown aria-hidden className="size-4" />
-                    Zum Besitzer machen
-                  </span>
-                </SelectItem>
-              </>
-            )}
-          </SelectContent>
-        </Select>
-      )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <TriggerButton
-            variant="ghost"
-            size="icon"
-            data-remove={person.id}
-            aria-label={`${name} entfernen`}
-            onClick={onRemove}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm">
+          {name}
+          {isMe && <span className="text-muted-foreground"> (du)</span>}
+        </span>
+        {alsoVia.length > 0 && (
+          <span className="text-xs text-muted-foreground">
+            auch über {alsoVia.length === 1 ? 'Gruppe' : 'die Gruppen'} {alsoVia.join(', ')}
+          </span>
+        )}
+      </span>
+      {roles &&
+        (locked || roleLocked ? (
+          <span className="shrink-0 text-sm text-muted-foreground">{ROLE_LABEL[person.role]}</span>
+        ) : (
+          <RoleSelect
+            role={person.role}
+            name={name}
+            personId={person.id}
             disabled={disabled}
-            className="size-8 shrink-0 phone:size-10"
-          >
-            <X className="size-4" />
-          </TriggerButton>
-        </TooltipTrigger>
-        <TooltipContent>Entfernen</TooltipContent>
-      </Tooltip>
+            onRole={onRole}
+            makeOwner={makeOwner}
+          />
+        ))}
+      {!locked && <RemoveButton rowKey={personKey(person.id)} name={name} onRemove={onRemove} disabled={disabled} />}
     </li>
+  )
+}
+
+function GroupRow({
+  share,
+  group,
+  locked,
+  roleLocked,
+  disabled,
+  onRole,
+  onRemove,
+}: RowProps & {
+  share: PickedGroup
+  // Missing for a group the user isn't in: it can be removed, but the server refuses another role for it.
+  group: Group | undefined
+}) {
+  const name = group?.name ?? UNKNOWN_GROUP
+  return (
+    <li className={ROW}>
+      {/* Grey, never a colour: groups aren't categories (design note #480). */}
+      <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted">
+        <Users className="size-4 text-muted-foreground" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm">{name}</span>
+        <span className="text-xs text-muted-foreground">
+          {group ? memberCount(groupMemberIds(group).length) : 'Du bist nicht in dieser Gruppe'}
+        </span>
+      </span>
+      {locked || roleLocked || !group ? (
+        <span className="shrink-0 text-sm text-muted-foreground">{ROLE_LABEL[share.role]}</span>
+      ) : (
+        <RoleSelect role={share.role} name={name} disabled={disabled} onRole={onRole} />
+      )}
+      {!locked && <RemoveButton rowKey={groupKey(share.id)} name={name} onRemove={onRemove} disabled={disabled} />}
+    </li>
+  )
+}
+
+function RoleSelect({
+  role,
+  name,
+  personId,
+  disabled,
+  onRole,
+  makeOwner,
+}: {
+  role: PersonRole
+  name: string
+  personId?: UserId
+  disabled: boolean
+  onRole: (role: PersonRole) => void
+  makeOwner?: { disabled: boolean; onPick: () => void }
+}) {
+  return (
+    <Select
+      value={role}
+      onValueChange={(v) => (v === MAKE_OWNER ? makeOwner?.onPick() : onRole(v as PersonRole))}
+      disabled={disabled}
+    >
+      <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={`Rolle von ${name}`} data-role-of={personId}>
+        {/* Explicit value text: the items also carry their explanation line, which the trigger must not show. */}
+        <SelectValue>{ROLE_LABEL[role]}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {ROLE_ORDER.map((r) => (
+          <SelectItem key={r} value={r}>
+            <span className="flex flex-col">
+              <span>{ROLE_LABEL[r]}</span>
+              <span className="text-xs text-muted-foreground">{ROLE_HINT[r]}</span>
+            </span>
+          </SelectItem>
+        ))}
+        {makeOwner && (
+          <>
+            <SelectSeparator />
+            <SelectItem value={MAKE_OWNER} disabled={makeOwner.disabled}>
+              <span className="flex items-center gap-2">
+                <Crown aria-hidden className="size-4" />
+                Zum Besitzer machen
+              </span>
+            </SelectItem>
+          </>
+        )}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function RemoveButton({
+  rowKey,
+  name,
+  onRemove,
+  disabled,
+}: {
+  rowKey: string
+  name: string
+  onRemove: () => void
+  disabled: boolean
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <TriggerButton
+          variant="ghost"
+          size="icon"
+          data-remove={rowKey}
+          aria-label={`${name} entfernen`}
+          onClick={onRemove}
+          disabled={disabled}
+          className="size-8 shrink-0 phone:size-10"
+        >
+          <X className="size-4" />
+        </TriggerButton>
+      </TooltipTrigger>
+      <TooltipContent>Entfernen</TooltipContent>
+    </Tooltip>
   )
 }

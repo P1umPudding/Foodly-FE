@@ -20,15 +20,16 @@ const callsOf = (spy: { mock: { calls: unknown[][] } }) =>
     return { url: String(url), method: req?.method ?? 'GET', body: req?.body ? JSON.parse(String(req.body)) : null }
   })
 
-it('setEditors and setViewers PUT the list and answer both lists', async () => {
-  const fetchSpy = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(() => Promise.resolve(jsonResponse(200, { editors: [2], viewers: [3] })))
-  await expect(foodly.setEditors(5, [2])).resolves.toEqual({ editors: [2], viewers: [3] })
+it('setEditors, setViewers and setGroupShares PUT their lists and answer all four', async () => {
+  const members = { editors: [2], viewers: [3], editorGroups: [4], viewerGroups: [9] }
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, members)))
+  await expect(foodly.setEditors(5, [2])).resolves.toEqual(members)
   await foodly.setViewers(5, [3])
+  await expect(foodly.setGroupShares(5, { editors: [4], viewers: [9] })).resolves.toEqual(members)
   expect(callsOf(fetchSpy)).toEqual([
     { url: '/api/v1/recipes/5/editors', method: 'PUT', body: { userIds: [2] } },
     { url: '/api/v1/recipes/5/viewers', method: 'PUT', body: { userIds: [3] } },
+    { url: '/api/v1/recipes/5/groups', method: 'PUT', body: { editors: [4], viewers: [9] } },
   ])
 })
 

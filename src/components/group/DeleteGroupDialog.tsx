@@ -64,7 +64,9 @@ export function DeleteGroupDialog({
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>Gruppe löschen?</AlertDialogTitle>
-          <AlertDialogDescription>Rezepte, die du geteilt hast, bleiben geteilt.</AlertDialogDescription>
+          <AlertDialogDescription>
+            Freigaben an diese Gruppe fallen weg. Wer ein Rezept nur über sie sieht, verliert den Zugriff.
+          </AlertDialogDescription>
         </AlertDialogHeader>
         {offline && (
           <p id={offlineHintId} className="text-sm text-muted-foreground">

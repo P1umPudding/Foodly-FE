@@ -119,6 +119,7 @@ import type {
   RecipeId,
   RecipePreview,
   RecipeMembers,
+  GroupSharesInput,
   RecipeSearchQuery,
   Tag,
   MealPlanCopyInput,
@@ -1230,10 +1231,27 @@ export const foodly = {
     )
   },
 
-  // Sharing needs the server and only the owner may do it (#479, F3 a). Each call replaces one list; editors and
-  // viewers exclude each other, so the answer carries both. A cached copy takes the new lists.
-  setEditors: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> => shareRecipe(id, 'editors', userIds),
-  setViewers: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> => shareRecipe(id, 'viewers', userIds),
+  // Sharing needs the server (#479). Owner and editors change the lists freely, a viewer may only add viewers and viewer
+  // groups (Backend #599), anything else is 403. Each call replaces its list(s) and answers all four; a cached copy takes
+  // them.
+  setEditors: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> =>
+    shareRecipe(
+      id,
+      () => socket.request<RecipeMembers>('recipes.share', { id, list: 'editors', userIds }),
+      () => rest.put<RecipeMembers>(`/recipes/${id}/editors`, { userIds }),
+    ),
+  setViewers: (id: RecipeId, userIds: UserId[]): Promise<RecipeMembers> =>
+    shareRecipe(
+      id,
+      () => socket.request<RecipeMembers>('recipes.share', { id, list: 'viewers', userIds }),
+      () => rest.put<RecipeMembers>(`/recipes/${id}/viewers`, { userIds }),
+    ),
+  setGroupShares: (id: RecipeId, input: GroupSharesInput): Promise<RecipeMembers> =>
+    shareRecipe(
+      id,
+      () => socket.request<RecipeMembers>('recipes.shareGroups', { id, input }),
+      () => rest.put<RecipeMembers>(`/recipes/${id}/groups`, input),
+    ),
 
   // The owner hands the recipe to one of its editors (#553) and becomes an editor; the answer is the recipe as GET now
   // returns it to them.
@@ -1280,7 +1298,7 @@ export const foodly = {
     cacheMe((me) => ({ ...me, profilePicture: null }))
   },
 
-  // Groups (#479, F1 a): lists of people for sharing quickly. Owner and members see one, only the owner changes it.
+  // Groups (#479): recipes and plans are shared with them. Owner and members see one, only the owner changes it.
   // The list comes sorted by name.
   listGroups: (): Promise<Group[]> =>
     USE_MOCKS ? socket.request<Group[]>('groups.list') : rest.get<{ data: Group[] }>('/groups').then((r) => r.data),
@@ -1301,14 +1319,14 @@ export const foodly = {
     requireOnline()
     return USE_MOCKS ? socket.request<Group>('groups.update', { id, input }) : rest.put<Group>(`/groups/${id}`, input)
   },
-  // A member leaves (#544); like deleting, recipe access stays. 404 (already out) counts as success.
+  // A member leaves (#544) and loses the access they had only through the group. 404 (already out) counts as success.
   leaveGroup: async (id: GroupId): Promise<void> => {
     requireOnline()
     await (USE_MOCKS ? socket.request<void>('groups.leave', { id }) : rest.del(`/groups/${id}/members/me`)).catch(
       alreadyLeft,
     )
   },
-  // Recipe access stays: whoever got a recipe through the group keeps it.
+  // The group's recipe shares go with it; direct shares and other groups' shares stay.
   deleteGroup: async (id: GroupId): Promise<void> => {
     requireOnline()
     return USE_MOCKS ? socket.request<void>('groups.delete', { id }) : rest.del(`/groups/${id}`)
@@ -1415,11 +1433,13 @@ export const foodly = {
   },
 }
 
-async function shareRecipe(id: RecipeId, list: 'editors' | 'viewers', userIds: UserId[]): Promise<RecipeMembers> {
+async function shareRecipe(
+  id: RecipeId,
+  mock: () => Promise<RecipeMembers>,
+  put: () => Promise<RecipeMembers>,
+): Promise<RecipeMembers> {
   requireOnline()
-  const members = USE_MOCKS
-    ? await socket.request<RecipeMembers>('recipes.share', { id, list, userIds })
-    : await rest.put<RecipeMembers>(`/recipes/${id}/${list}`, { userIds })
+  const members = await (USE_MOCKS ? mock() : put())
   const userId = currentUserId()
   if (userId !== null && offlineEnabled())
     inBackground(
