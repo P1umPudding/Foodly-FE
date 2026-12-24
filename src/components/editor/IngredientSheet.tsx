@@ -5,6 +5,7 @@ import { Button, Input, Label, Sheet, SheetClose } from '@postxl/ui-components'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { BottomSheet } from '../BottomSheet'
 import { IngredientPicker } from './IngredientPicker'
+import { FREE_TEXT_HINT, isFreeText } from './FreeTextMarker'
 import { TagTextField } from './TagTextField'
 import { UnitInput, pickHandlers } from './IngredientRow'
 import type { DraftIngredient } from '../../editor/draft'
@@ -130,10 +131,11 @@ export function IngredientSheet({
               keepListInView
               value={line.ingredient}
               text={line.text}
+              marker="plain"
               {...pickHandlers(line, onChange)}
             />
             <p id={`${id}-name-hint`} className={HINT}>
-              Aus dem Zutaten-Katalog, sonst Freitext.
+              {isFreeText(line) ? FREE_TEXT_HINT : 'Aus dem Zutaten-Katalog, sonst Freitext.'}
             </p>
           </div>
           <div>

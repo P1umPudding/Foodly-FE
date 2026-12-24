@@ -95,7 +95,7 @@ export function IngredientRow({
         onChange={(e) => onChange({ amount: e.target.value })}
       />
       <UnitInput value={line.unit} onChange={(unit) => onChange({ unit })} />
-      <IngredientPicker value={line.ingredient} text={line.text} {...pickHandlers(line, onChange)} />
+      <IngredientPicker value={line.ingredient} text={line.text} marker="tooltip" {...pickHandlers(line, onChange)} />
       {/* Free text keeps its whole name in `text` (nothing is split), so there is no Zusatz to edit. */}
       <TagTextField
         aria-label="Zusatz"

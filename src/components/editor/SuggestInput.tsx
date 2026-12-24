@@ -1,16 +1,20 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { Input, cn } from '@postxl/ui-components'
 
 export type Suggestion = { id: string; label: ReactNode }
+
+export type SuggestInputHandle = { open: () => void }
 
 // The nearest ancestor that scrolls, stopping short of the page itself.
 export function scrollParent(el: HTMLElement): HTMLElement | null {
@@ -33,6 +37,8 @@ export function bringIntoView(container: HTMLElement, el: HTMLElement) {
 // the list is rendered inline (no portal), the keyboard stays on the input and drives it via aria-activedescendant.
 // It opens on typing or ArrowDown, never on focus, so tabbing through a table row doesn't pop lists open. `openOnClick`
 // also opens it on a click or tap, for fields that look like a choice (Einheit) and would otherwise hide their list.
+// `handle` lets a control beside the field open it (the free-text marker, #606); `action` is that control, in place of
+// the icon.
 // `keepListInView` (phone sheet, #306): the list opens inside the sheet's scroll region, where the on-screen keyboard
 // leaves little room, so that region scrolls to show it, input first. Desktop callers leave it off: there it would
 // scroll whatever ancestor happens to scroll.
@@ -46,7 +52,9 @@ export function SuggestInput({
   onBlur,
   openOnClick = false,
   keepListInView = false,
+  handle,
   icon,
+  action,
   label,
   placeholder,
   className,
@@ -65,7 +73,9 @@ export function SuggestInput({
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void
   openOnClick?: boolean
   keepListInView?: boolean
+  handle?: Ref<SuggestInputHandle>
   icon?: ReactNode
+  action?: ReactNode
   label: string
   placeholder?: string
   className?: string
@@ -84,6 +94,14 @@ export function SuggestInput({
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+
+  useImperativeHandle(handle, () => ({
+    open: () => {
+      inputRef.current?.focus()
+      setActive(0)
+      setOpen(true)
+    },
+  }))
 
   const reveal = () => {
     const root = rootRef.current
@@ -169,7 +187,7 @@ export function SuggestInput({
         autoComplete="off"
         placeholder={placeholder}
         value={value}
-        className={cn(icon && 'pr-7', inputClassName)}
+        className={cn(icon && 'pr-7', action && 'pr-8', inputClassName)}
         onChange={(e) => {
           onValueChange(e.target.value)
           setActive(0)
@@ -182,7 +200,8 @@ export function SuggestInput({
         }}
         onKeyDown={onKeyDown}
       />
-      {icon && (
+      {action && <span className="absolute top-1/2 right-1 flex -translate-y-1/2">{action}</span>}
+      {icon && !action && (
         <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-subtle-foreground">
           {icon}
         </span>

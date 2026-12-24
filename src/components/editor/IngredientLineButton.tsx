@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { FreeTextMarker, isFreeText } from './FreeTextMarker'
 import { TagText } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
 import { useIngredients } from '../../catalog/CatalogProvider'
@@ -31,6 +32,12 @@ export const IngredientLineButton = forwardRef<HTMLButtonElement, { line: DraftI
           <span className="min-w-0">
             {/* An amount alone, or a catalog entry not loaded yet: the row still needs a name to be told apart. */}
             {name === '' ? <span className="text-muted-foreground">Ohne Zutat</span> : <TagText value={name} />}
+            {isFreeText(line) && (
+              <>
+                {' '}
+                <FreeTextMarker />
+              </>
+            )}
             {extra !== '' && (
               <>
                 {' '}
