@@ -118,6 +118,8 @@ import type {
   Recipe,
   RecipeId,
   RecipePreview,
+  PublicLink,
+  PublicRecipe,
   RecipeMembers,
   GroupSharesInput,
   RecipeSearchQuery,
@@ -1260,6 +1262,31 @@ export const foodly = {
       () => socket.request<RecipeMembers>('recipes.shareGroups', { id, input }),
       () => rest.put<RecipeMembers>(`/recipes/${id}/groups`, input),
     ),
+
+  // Public links (#516): owner and editors manage them (403 otherwise), at most 20 active ones per recipe (409).
+  listPublicLinks: async (id: RecipeId): Promise<PublicLink[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink[]>('publicLinks.list', { id })
+      : rest.get<{ data: PublicLink[] }>(`/recipes/${id}/public-links`).then((r) => r.data)
+  },
+  createPublicLink: async (id: RecipeId, expiresAt: string | null): Promise<PublicLink> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink>('publicLinks.create', { id, expiresAt })
+      : rest.post<PublicLink>(`/recipes/${id}/public-links`, { expiresAt })
+  },
+  deletePublicLink: async (id: RecipeId, linkId: number): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('publicLinks.delete', { id, linkId })
+      : rest.del(`/recipes/${id}/public-links/${linkId}`)
+  },
+  // Works signed out and never touches the offline copies.
+  publicRecipe: (token: string): Promise<PublicRecipe> =>
+    USE_MOCKS
+      ? socket.request<PublicRecipe>('publicLinks.read', { token })
+      : rest.getPublic<PublicRecipe>(`/public/recipes/${encodeURIComponent(token)}`),
 
   // The owner hands the recipe to one of its editors (#553) and becomes an editor; the answer is the recipe as GET now
   // returns it to them.

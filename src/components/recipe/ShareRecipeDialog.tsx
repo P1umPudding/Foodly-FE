@@ -37,6 +37,7 @@ import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
 import { useCurrentUserId, useTags, useUserLookup } from '../../catalog/CatalogProvider'
 import { BottomSheet } from '../BottomSheet'
+import { PublicLinks } from './PublicLinks'
 import { PeoplePicker, type PickedGroup, type PickedPerson } from '../people/PeoplePicker'
 
 const TITLE = 'Rezept teilen'
@@ -251,6 +252,10 @@ export function ShareRecipeDialog({
     />
   )
 
+  const publicLinks = !addOnly && error !== 'gone' && (
+    <PublicLinks recipeId={recipe.id} title={plainTagText(recipe.name, tags)} />
+  )
+
   const description = addOnly ? VIEWER_DESCRIPTION : DESCRIPTION
   const hint = addOnly && <p className="text-sm text-muted-foreground">{VIEWER_HINT}</p>
 
@@ -333,7 +338,7 @@ export function ShareRecipeDialog({
           showCloseButton={false}
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
-          className="sm:max-w-md"
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
         >
           <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
@@ -342,6 +347,7 @@ export function ShareRecipeDialog({
             </DialogHeader>
             {hint}
             {content}
+            {publicLinks}
             {notices}
             <DialogFooter>{footer(DialogClose)}</DialogFooter>
           </form>
@@ -363,6 +369,7 @@ export function ShareRecipeDialog({
         <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
           {hint}
           {content}
+          {publicLinks}
           {notices}
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>

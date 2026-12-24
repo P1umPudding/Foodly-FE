@@ -1,0 +1,122 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+import { ApiError, foodly } from '../api'
+import { NetworkError } from '../api/http'
+import type { PublicRecipe } from '../api/protocol'
+import { ThemeProvider } from '../theme/ThemeProvider'
+import { setViewport } from '../test/viewport'
+
+const line = { amountPrefix: null, ingredient: null, unit: null, text: null }
+const RECIPE: PublicRecipe = {
+  name: 'Ofengemüse',
+  author: { displayName: 'Anna' },
+  tags: ['vegan'],
+  source: 'https://example.com/ofen',
+  time: null,
+  workMinutes: 15,
+  overallMinutes: 45,
+  sizeNumber: 2,
+  sizeText: '{Portionen}',
+  sizeNote: null,
+  notes: ['Schmeckt auch kalt'],
+  mainImage: { id: 3, hash: 'ab12', name: null },
+  images: [{ id: 4, hash: 'cd34', name: null }],
+  sections: [
+    {
+      id: 1,
+      name: null,
+      ingredients: [{ ...line, id: 1, amount: '3', ingredient: { id: 9, name: 'Karotte' } }],
+      steps: ['Mit {Salz} mischen', '20 Minuten backen'],
+    },
+  ],
+  nutrition: null,
+  updatedAt: null,
+}
+
+function open(path = '/r/tok') {
+  return render(
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </ThemeProvider>,
+  )
+}
+
+describe('public recipe view (#516)', () => {
+  beforeEach(() => setViewport(1280))
+  afterEach(() => vi.restoreAllMocks())
+
+  it('shows title, pictures, ingredients and steps without loading anything that needs a session', async () => {
+    const read = vi.spyOn(foodly, 'publicRecipe').mockResolvedValue(RECIPE)
+    const me = vi.spyOn(foodly, 'me')
+    const tags = vi.spyOn(foodly, 'listTags')
+    open()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ofengemüse' })).toBeTruthy()
+    expect(read).toHaveBeenCalledWith('tok')
+    expect(screen.getByText('Mit Foodly geteilt von Anna')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Anmelden' })?.getAttribute('href')).toBe('/login')
+    expect(screen.getByRole('button', { name: 'Foto groß ansehen' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Fotos' })).toBeTruthy()
+    expect(screen.getByText('Karotte')).toBeTruthy()
+    // Tags read as their names although no catalog is loaded.
+    expect(screen.getByText('Portionen')).toBeTruthy()
+    expect(screen.getByText(/Mit Salz mischen/)).toBeTruthy()
+    expect(screen.getByText('vegan')).toBeTruthy()
+    expect(screen.getByText('Schmeckt auch kalt')).toBeTruthy()
+    expect(me).not.toHaveBeenCalled()
+    expect(tags).not.toHaveBeenCalled()
+  })
+
+  it('leaves out everything of the signed-in page, timers included', async () => {
+    vi.spyOn(foodly, 'publicRecipe').mockResolvedValue(RECIPE)
+    open()
+    await screen.findByRole('heading', { level: 1, name: 'Ofengemüse' })
+    expect(screen.getByText('20 Minuten backen')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Timer|Teilen|Bewert|Bearbeiten|Aktionen/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Kochen|Bearbeiten/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: /Kommentare|Notiz/ })).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  it('scales the amounts', async () => {
+    vi.spyOn(foodly, 'publicRecipe').mockResolvedValue(RECIPE)
+    open()
+    const row = (await screen.findByText('Karotte')).closest('tr')!
+    expect(within(row).getByText('3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
+    expect(within(row).getByText('6')).toBeTruthy()
+  })
+
+  it.each([
+    [404, 'Diesen Link gibt es nicht.'],
+    [410, 'Dieser Link ist abgelaufen oder wurde zurückgezogen.'],
+  ])('says what is wrong with the link on %i, without a retry', async (status, text) => {
+    vi.spyOn(foodly, 'publicRecipe').mockRejectedValue(new ApiError('x', status))
+    open()
+    expect(await screen.findByText(text)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Anmelden' })).toBeTruthy()
+  })
+
+  it('offers a retry on a network error', async () => {
+    const read = vi.spyOn(foodly, 'publicRecipe').mockRejectedValueOnce(new NetworkError(new TypeError('x')))
+    open()
+    const retry = await screen.findByRole('button', { name: 'Erneut versuchen' })
+    read.mockResolvedValueOnce(RECIPE)
+    fireEvent.click(retry)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ofengemüse' })).toBeTruthy()
+  })
+
+  it('is noindex only while it is open', async () => {
+    vi.spyOn(foodly, 'publicRecipe').mockResolvedValue(RECIPE)
+    const { unmount } = open()
+    await screen.findByRole('heading', { level: 1, name: 'Ofengemüse' })
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
+    unmount()
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull()
+  })
+})

@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { mockData, mockRequest } from './index'
+import { MAX_PUBLIC_LINKS, MOCK_EXPIRED_TOKEN, MOCK_PUBLIC_TOKEN } from './publicLinks'
+import type { PublicLink, PublicRecipe } from '../api/protocol'
+
+const create = (id: number, expiresAt: string | null = null) =>
+  mockRequest('publicLinks.create', { id, expiresAt }) as Promise<PublicLink>
+const list = (id: number) => mockRequest('publicLinks.list', { id }) as Promise<PublicLink[]>
+const read = (token: string) => mockRequest('publicLinks.read', { token }) as Promise<PublicRecipe>
+const own = mockData.recipes.filter((r) => r.owner === 1 && r.id !== 1)
+
+describe('mock public links (#516)', () => {
+  it('reads the fixtures: a recipe without ids of people, an expired link, an unknown one', async () => {
+    const recipe = await read(MOCK_PUBLIC_TOKEN)
+    expect(recipe.name).toBe(mockData.recipes.find((r) => r.id === 1)?.name)
+    for (const key of ['id', 'owner', 'editors', 'viewers', 'rating', 'myRole']) expect(recipe).not.toHaveProperty(key)
+    await expect(read(MOCK_EXPIRED_TOKEN)).rejects.toMatchObject({ status: 410, code: 'LINK_GONE' })
+    await expect(read('nope')).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('creates, lists newest first and revokes', async () => {
+    const { id } = own[0]
+    const first = await create(id)
+    const second = await create(id, new Date(Date.now() + 60_000).toISOString())
+    expect((await list(id)).map((l) => l.id)).toEqual([second.id, first.id])
+    await mockRequest('publicLinks.delete', { id, linkId: first.id })
+    expect((await list(id)).map((l) => l.id)).toEqual([second.id])
+    await expect(read(first.token)).rejects.toMatchObject({ status: 410 })
+    await expect(create(id, '2020-01-01T00:00:00Z')).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('stops at the limit and refuses viewers', async () => {
+    const { id } = own[1]
+    for (let i = 0; i < MAX_PUBLIC_LINKS; i++) await create(id)
+    await expect(create(id)).rejects.toMatchObject({ status: 409 })
+    // Recipe 7 is shared with user 1 for viewing only, through a group.
+    await expect(list(7)).rejects.toMatchObject({ status: 403 })
+  }, 20_000)
+})

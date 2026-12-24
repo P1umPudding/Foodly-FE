@@ -121,6 +121,7 @@ beforeEach(() => {
   me.id = 1
   catalog.knows = new Set(USERS.map((u) => u.id))
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+  vi.spyOn(foodly, 'listPublicLinks').mockResolvedValue([])
   vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
     Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
   )
@@ -190,7 +191,7 @@ describe('ShareRecipeDialog', () => {
     catalog.knows.delete(2)
     renderDialog(recipe({ viewers: [2] }))
     screen.getByText('Personen werden geladen')
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /^Rolle von/ })).toBeNull()
   })
 
   it('explains each role in the open select', async () => {
@@ -743,5 +744,26 @@ describe('ShareRecipeDialog: by role', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       expect(setViewers).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('public links (#516)', () => {
+  it.each(['owner', 'editor'] as const)('are managed by an %s, without saving the dialog', async (myRole) => {
+    const create = vi
+      .spyOn(foodly, 'createPublicLink')
+      .mockResolvedValue({ id: 1, token: 'neu', createdAt: '', createdBy: 1, expiresAt: null })
+    const { onClose } = renderDialog(recipe({ owner: myRole === 'owner' ? 1 : 2, myRole }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Link erzeugen' }))
+    expect(await screen.findByText('läuft nicht ab')).toBeTruthy()
+    expect(create).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+  })
+
+  it('stay hidden from a viewer', async () => {
+    renderDialog(recipe({ owner: 2, viewers: [1], myRole: 'viewer' }))
+    await screen.findByText('Zugriff')
+    expect(screen.queryByText('Öffentlicher Link')).toBeNull()
+    expect(foodly.listPublicLinks).not.toHaveBeenCalled()
   })
 })

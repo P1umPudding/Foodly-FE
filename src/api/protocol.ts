@@ -65,6 +65,34 @@ export type Recipe = {
   nutrition?: Nutrition | null
 }
 
+// A read-only link to one recipe (#516), for anyone who has it.
+export type PublicLink = {
+  id: number
+  token: string
+  createdAt: string
+  createdBy: UserId | null // null: that account no longer exists
+  expiresAt: string | null // null: never expires
+}
+
+// What such a link shows: the recipe's content without ids of people, ratings or shares.
+export type PublicRecipe = Pick<
+  Recipe,
+  | 'name'
+  | 'tags'
+  | 'source'
+  | 'time'
+  | 'workMinutes'
+  | 'overallMinutes'
+  | 'sizeNumber'
+  | 'sizeText'
+  | 'notes'
+  | 'mainImage'
+  | 'images'
+  | 'sections'
+  | 'nutrition'
+  | 'updatedAt'
+> & { author: { displayName: string }; sizeNote: string | null }
+
 // kcal and grams.
 export type Nutrition = {
   kcal: number

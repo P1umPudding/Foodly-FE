@@ -59,3 +59,32 @@ it('listGroups reads GET /groups', async () => {
   await expect(foodly.listGroups()).resolves.toEqual([group])
   expect(callsOf(fetchSpy)[0].url).toBe('/api/v1/groups')
 })
+
+it('the public link methods use their routes (#516)', async () => {
+  const link = { id: 7, token: 't', createdAt: '', createdBy: 1, expiresAt: null }
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((_url, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : jsonResponse(200, init?.method === 'POST' ? link : { data: [link], cursor: null }),
+      ),
+    )
+  await expect(foodly.listPublicLinks(5)).resolves.toEqual([link])
+  await expect(foodly.createPublicLink(5, null)).resolves.toEqual(link)
+  await foodly.deletePublicLink(5, 7)
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/5/public-links', method: 'GET', body: null },
+    { url: '/api/v1/recipes/5/public-links', method: 'POST', body: { expiresAt: null } },
+    { url: '/api/v1/recipes/5/public-links/7', method: 'DELETE', body: null },
+  ])
+})
+
+it('publicRecipe sends no bearer and never refreshes, whatever the answer (#516)', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(() => Promise.resolve(jsonResponse(401, { error: { code: 'UNAUTHORIZED', message: 'x' } })))
+  await expect(foodly.publicRecipe('a/b')).rejects.toMatchObject({ status: 401 })
+  expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/recipes/a%2Fb', {})
+})

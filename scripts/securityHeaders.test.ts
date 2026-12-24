@@ -42,7 +42,7 @@ describe('security headers (#498)', () => {
       expect(file).toContain(header)
   })
 
-  it('serves the APK with its type and version.json uncached and readable from any origin (#560)', () => {
+  it('serves the APK with its type, version.json uncached from any origin (#560), and keeps public links out of search engines (#516)', () => {
     const lines = headersFile(indexHtml, '/api/v1', sha256).split('\n')
     const rule = (path: string) => {
       const rest = lines.slice(lines.indexOf(path) + 1)
@@ -51,6 +51,7 @@ describe('security headers (#498)', () => {
         rest.findIndex((line) => !line.startsWith('  ')),
       )
     }
+    expect(rule('/r/*')).toEqual(['  X-Robots-Tag: noindex'])
     expect(rule('/app/foodly.apk')).toEqual(['  Content-Type: application/vnd.android.package-archive'])
     expect(rule('/app/version.json')).toEqual(['  Cache-Control: no-cache', '  Access-Control-Allow-Origin: *'])
   })

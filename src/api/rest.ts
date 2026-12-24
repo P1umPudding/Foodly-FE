@@ -80,6 +80,14 @@ async function requestBlob(path: string): Promise<Blob> {
   return res.blob()
 }
 
+// The public routes (#516): no bearer and no refresh, so a link reads the same signed in or out and a broken session
+// can't get in its way.
+async function requestPublic<T>(path: string): Promise<T> {
+  const res = await fetchOrNetworkError(apiUrl(path), {})
+  if (!res.ok) throw await apiError(res)
+  return (await res.json()) as T
+}
+
 export const rest = {
   get: <T>(path: string) => request<T>('GET', path),
   getIfChanged: <T>(path: string, etag: string, signal?: AbortSignal) => requestIfChanged<T>(path, etag, signal),
@@ -90,6 +98,7 @@ export const rest = {
   postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
   putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),
   getBlob: (path: string) => requestBlob(path),
+  getPublic: <T>(path: string) => requestPublic<T>(path),
 }
 
 // Drain a cursor-paginated endpoint into a single list. The backend sets
