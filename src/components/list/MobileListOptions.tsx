@@ -12,8 +12,6 @@ import { FocusToggleGroupItem } from './FocusToggleGroupItem'
 import { DETAIL_OPTIONS, LAYOUT_OPTIONS, SORT_CRITERIA, SORT_DIRS, dirLabel } from './listOptions'
 import { Segment } from './Segment'
 
-const TITLE = 'Sortieren & Ansicht'
-
 // 40 px segments (in a 44 px track): the phone's tap-target height (docs/design.md §7, measured on the clickable
 // item, not the track) instead of the mockup's 32.
 const SHEET_SEG_ITEM = 'h-10'
@@ -75,10 +73,13 @@ export function MobileListOptions({
   state,
   set,
   showLayout = true,
+  showView = true,
 }: {
   state: ListState
   set: (patch: Partial<ListState>) => void
   showLayout?: boolean
+  // Off: only sorting (the dialog that adds recipes to a category, #899).
+  showView?: boolean
 }) {
   const ids = useId()
   const sortHeading = `${ids}-sort`
@@ -89,11 +90,19 @@ export function MobileListOptions({
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <TriggerButton variant="outline" size="icon" aria-label="Sortieren und Ansicht" className="size-10 shrink-0">
+        <TriggerButton
+          variant="outline"
+          size="icon"
+          aria-label={showView ? 'Sortieren und Ansicht' : 'Sortieren'}
+          className="size-10 shrink-0"
+        >
           <SlidersHorizontal aria-hidden />
         </TriggerButton>
       </SheetTrigger>
-      <BottomSheet title={TITLE} description="Sortierung und Ansicht einstellen">
+      <BottomSheet
+        title={showView ? 'Sortieren & Ansicht' : 'Sortieren'}
+        description={showView ? 'Sortierung und Ansicht einstellen' : 'Sortierung einstellen'}
+      >
         <div className="space-y-5">
           <Section id={sortHeading} title="Sortieren nach">
             <CriterionList
@@ -112,18 +121,20 @@ export function MobileListOptions({
               itemClassName={SHEET_SEG_ITEM}
             />
           </Section>
-          <Section id={viewHeading} title="Ansicht">
-            <Segment
-              aria-labelledby={viewHeading}
-              full
-              withLabels
-              value={state.detail}
-              onChange={(detail) => set({ detail })}
-              options={DETAIL_OPTIONS}
-              itemClassName={SHEET_SEG_ITEM}
-            />
-          </Section>
-          {showLayout && (
+          {showView && (
+            <Section id={viewHeading} title="Ansicht">
+              <Segment
+                aria-labelledby={viewHeading}
+                full
+                withLabels
+                value={state.detail}
+                onChange={(detail) => set({ detail })}
+                options={DETAIL_OPTIONS}
+                itemClassName={SHEET_SEG_ITEM}
+              />
+            </Section>
+          )}
+          {showView && showLayout && (
             <Section id={layoutHeading} title="Gliederung">
               <Segment
                 aria-labelledby={layoutHeading}

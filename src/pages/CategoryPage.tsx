@@ -1,10 +1,11 @@
 // One category: its tinted head and the recipes in it, with the list's search, sort and view but no filters or layout.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router'
 import { Button, buttonVariants, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { EyeOff, FolderOpen, Pencil, Search, Settings } from 'lucide-react'
+import { EyeOff, FolderOpen, Pencil, Plus, Search, Settings } from 'lucide-react'
 import { useCategories, useCurrentUserId } from '../catalog/CatalogProvider'
+import { AddRecipesDialog } from '../components/category/AddRecipesDialog'
 import { CategoryEditDialog } from '../components/category/CategoryEditDialog'
 import { CategoryMark } from '../components/category/CategoryMark'
 import { CategoryPageSkeleton } from '../components/category/CategoryPageSkeleton'
@@ -78,17 +79,52 @@ export function CategoryPage() {
         </div>
       )}
 
-      {catalog.status === 'ready' && category && (
-        <>
-          <CategoryHead category={category} />
-          <CategoryRecipes category={category} allCategories={catalog.list} />
-        </>
-      )}
+      {catalog.status === 'ready' && category && <CategoryContent category={category} allCategories={catalog.list} />}
     </Page>
   )
 }
 
-function CategoryHead({ category }: { category: UserCategory }) {
+// Holds the dialog that adds recipes (#899): the head and the empty state both open it.
+function CategoryContent({ category, allCategories }: { category: UserCategory; allCategories: UserCategory[] }) {
+  const [adding, setAdding] = useState(false)
+  // The search below doesn't follow the category: after adding it starts over.
+  const [additions, setAdditions] = useState(0)
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const headButton = useRef<HTMLButtonElement>(null)
+  const openAdd = (from: HTMLButtonElement) => {
+    opener.current = from
+    setAdding(true)
+  }
+  return (
+    <>
+      <CategoryHead category={category} onAdd={openAdd} addRef={headButton} />
+      <CategoryRecipes key={additions} category={category} allCategories={allCategories} onAdd={openAdd} />
+      {adding && (
+        <AddRecipesDialog
+          category={category}
+          onClose={() => setAdding(false)}
+          onAdded={() => setAdditions((n) => n + 1)}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            // The empty state's button is gone once something was added.
+            const target = opener.current?.isConnected ? opener.current : headButton.current
+            target?.focus()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function CategoryHead({
+  category,
+  onAdd,
+  addRef,
+}: {
+  category: UserCategory
+  onAdd: (opener: HTMLButtonElement) => void
+  addRef: RefObject<HTMLButtonElement>
+}) {
   const isDesktop = useIsDesktop()
   // Editing needs the server (docs/architecture.md §1).
   const offline = useOffline()
@@ -125,6 +161,19 @@ function CategoryHead({ category }: { category: UserCategory }) {
         )}
       </div>
       {isDesktop && (
+        // Not blocked offline: the assignment waits for the upload, like the one on the recipe.
+        <TriggerButton
+          ref={addRef}
+          variant="outline"
+          size="sm"
+          onClick={(e) => onAdd(e.currentTarget)}
+          className="gap-1.5 touch:h-10"
+        >
+          <Plus aria-hidden className="size-4" />
+          Rezepte hinzufügen
+        </TriggerButton>
+      )}
+      {isDesktop && (
         // aria-disabled offline, not disabled: the closing dialog returns focus here.
         <TriggerButton
           variant="outline"
@@ -142,6 +191,21 @@ function CategoryHead({ category }: { category: UserCategory }) {
       )}
       {!isDesktop && (
         <HeaderActions>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <TriggerButton
+                ref={addRef}
+                variant="ghost"
+                size="icon"
+                aria-label="Rezepte hinzufügen"
+                onClick={(e) => onAdd(e.currentTarget)}
+                className={cn(HEADER_HIT, 'phone:size-10 touch:size-10')}
+              >
+                <Plus aria-hidden className="size-4" />
+              </TriggerButton>
+            </TooltipTrigger>
+            <TooltipContent>Rezepte hinzufügen</TooltipContent>
+          </Tooltip>
           {/* No sidebar here, so this is the way to the category management (#654). A Link styled via
               buttonVariants, not <Button asChild>: the postxl Button would drop the tooltip's ref. Plain navigation,
               so it stays enabled offline. */}
@@ -202,7 +266,15 @@ function CategoryHead({ category }: { category: UserCategory }) {
 }
 
 // Mounted once the category is known, so an unknown id sends no search.
-function CategoryRecipes({ category, allCategories }: { category: UserCategory; allCategories: UserCategory[] }) {
+function CategoryRecipes({
+  category,
+  allCategories,
+  onAdd,
+}: {
+  category: UserCategory
+  allCategories: UserCategory[]
+  onAdd: (opener: HTMLButtonElement) => void
+}) {
   const { state, set, setSearch } = useCategoryPageState()
   const currentUserId = useCurrentUserId()
   const isDesktop = useIsDesktop()
@@ -281,7 +353,11 @@ function CategoryRecipes({ category, allCategories }: { category: UserCategory; 
             <EmptyState
               icon={FolderOpen}
               title={`Noch nichts in „${category.name}“`}
-              description="Öffne ein Rezept und füg es über „+“ hinzu."
+              action={
+                <TriggerButton variant="outline" size="sm" onClick={(e) => onAdd(e.currentTarget)}>
+                  Rezepte hinzufügen
+                </TriggerButton>
+              }
             />
           ) : (
             <EmptyState

@@ -15,12 +15,15 @@ export function FilterButton({
   icon: Icon,
   value,
   onClear,
+  modal,
   children,
 }: {
   label: string
   icon: LucideIcon
   value: FilterValue | null
   onClear: () => void
+  // As in ResponsivePanel.
+  modal?: boolean
   children: ReactNode
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -66,6 +69,7 @@ export function FilterButton({
       )}
     >
       <ResponsivePanel
+        modal={modal}
         trigger={
           <TriggerButton
             ref={triggerRef}
