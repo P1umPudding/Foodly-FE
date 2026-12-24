@@ -4,8 +4,10 @@ import { recipeMenuActions } from './recipeActions'
 const bools = [false, true]
 const combos = bools.flatMap((isDesktop) =>
   bools.flatMap((owner) =>
-    bools.flatMap((offlineEnabled) =>
-      bools.map((wakeSupported) => ({ isDesktop, owner, offlineEnabled, wakeSupported })),
+    bools.flatMap((canLeave) =>
+      bools.flatMap((offlineEnabled) =>
+        bools.map((wakeSupported) => ({ isDesktop, owner, canLeave, offlineEnabled, wakeSupported })),
+      ),
     ),
   ),
 )
@@ -19,7 +21,7 @@ const expected = (c: (typeof combos)[number]) =>
     !c.isDesktop && 'copy',
     c.offlineEnabled && 'offline',
     'export',
-    c.owner ? 'delete' : 'leave',
+    c.owner ? 'delete' : c.canLeave && 'leave',
   ].filter(Boolean)
 
 describe('recipeMenuActions', () => {
@@ -28,9 +30,17 @@ describe('recipeMenuActions', () => {
   })
 
   it.each([
-    [{ isDesktop: true, owner: true, offlineEnabled: false, wakeSupported: true }, ['export', 'delete']],
-    [{ isDesktop: true, owner: false, offlineEnabled: false, wakeSupported: true }, ['export', 'leave']],
-  ])('keeps two entries at least for %o', (c, actions) => {
+    [
+      { isDesktop: true, owner: true, canLeave: false, offlineEnabled: false, wakeSupported: true },
+      ['export', 'delete'],
+    ],
+    [
+      { isDesktop: true, owner: false, canLeave: true, offlineEnabled: false, wakeSupported: true },
+      ['export', 'leave'],
+    ],
+    // Access only through a group: nothing to leave (#600).
+    [{ isDesktop: true, owner: false, canLeave: false, offlineEnabled: false, wakeSupported: true }, ['export']],
+  ])('lists for %o', (c, actions) => {
     expect(recipeMenuActions(c)).toEqual(actions)
   })
 })

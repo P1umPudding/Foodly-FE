@@ -24,28 +24,35 @@ afterEach(() => {
 
 const WAIT = { timeout: 3000 }
 
-it('hands recipe 1 to Mara: afterwards Teilen is gone and the head says „von Mara“', { timeout: 15_000 }, async () => {
-  render(
-    <MemoryRouter useTransitions={false} initialEntries={['/recipes/1']}>
-      <App />
-    </MemoryRouter>,
-  )
-  await lazyPageLoaded()
-  fireEvent.click(await screen.findByRole('button', { name: 'Teilen' }, WAIT))
-  const dialog = await screen.findByRole('dialog', { name: 'Rezept teilen' }, WAIT)
-  fireEvent.keyDown(await within(dialog).findByRole('combobox', { name: 'Rolle von Mara' }, WAIT), { key: 'Enter' })
-  fireEvent.click(await screen.findByRole('option', { name: 'Zum Besitzer machen' }))
-  const confirm = await screen.findByRole('alertdialog')
-  fireEvent.click(within(confirm).getByRole('button', { name: 'Abbrechen' }))
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  screen.getByRole('dialog', { name: 'Rezept teilen' })
+it(
+  'hands recipe 1 to Mara: afterwards I am an editor, without „Zum Besitzer machen“, and the head says „von Mara“',
+  { timeout: 15_000 },
+  async () => {
+    render(
+      <MemoryRouter useTransitions={false} initialEntries={['/recipes/1']}>
+        <App />
+      </MemoryRouter>,
+    )
+    await lazyPageLoaded()
+    fireEvent.click(await screen.findByRole('button', { name: 'Teilen' }, WAIT))
+    const dialog = await screen.findByRole('dialog', { name: 'Rezept teilen' }, WAIT)
+    fireEvent.keyDown(await within(dialog).findByRole('combobox', { name: 'Rolle von Mara' }, WAIT), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Zum Besitzer machen' }))
+    const confirm = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    screen.getByRole('dialog', { name: 'Rezept teilen' })
 
-  fireEvent.keyDown(within(dialog).getByRole('combobox', { name: 'Rolle von Mara' }), { key: 'Enter' })
-  fireEvent.click(await screen.findByRole('option', { name: 'Zum Besitzer machen' }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Besitzer machen' }))
+    fireEvent.keyDown(within(dialog).getByRole('combobox', { name: 'Rolle von Mara' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Zum Besitzer machen' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Besitzer machen' }))
 
-  await screen.findByText('Mara ist jetzt Besitzer', {}, WAIT)
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
-  expect(screen.queryByRole('button', { name: 'Teilen' })).toBeNull()
-  await screen.findByText('von Mara', {}, WAIT)
-})
+    await screen.findByText('Mara ist jetzt Besitzer', {}, WAIT)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
+    await screen.findByText('von Mara', {}, WAIT)
+    fireEvent.click(screen.getByRole('button', { name: 'Teilen' }))
+    const again = await screen.findByRole('dialog', { name: 'Rezept teilen' }, WAIT)
+    await within(again).findByText('(du)', {}, WAIT)
+    expect(within(again).queryByRole('combobox', { name: 'Rolle von Kolja' })).toBeNull()
+  },
+)

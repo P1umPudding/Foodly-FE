@@ -1,5 +1,5 @@
 // One group (#481): head like the category page, the members as an avatar row, and the group's recipes — those shared
-// with every person of the group (F1 a, `filters.group`), listed like on the category page. Only the owner edits or
+// with the group (`filters.group`), listed like on the category page. Only the owner edits or
 // deletes the group; a member can leave it (#544). Unknown or not mine → NotFound.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
@@ -423,7 +423,7 @@ function GroupRecipes({ group, onCount }: { group: Group; onCount: (count: numbe
         {allLoaded && visible.length === 0 && !searching && (
           <EmptyState
             icon={Share2}
-            title="Noch keine Rezepte mit allen geteilt"
+            title="Noch keine Rezepte mit dieser Gruppe geteilt"
             description="Teile ein Rezept über „Teilen“ → „Gruppe hinzufügen“."
           />
         )}

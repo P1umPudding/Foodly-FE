@@ -107,7 +107,7 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
     setServings(portionsOf(next))
     setError(null)
   }
-  // A group's list only holds the recipes every member sees (filters.group), so a recipe chosen for oneself may not be
+  // A group's list only holds the recipes shared with it (filters.group), so a recipe chosen for oneself may not be
   // plannable there: the choice starts over instead of failing with the 422 on save. A preset recipe (from the recipe
   // itself, P7) is the point of the dialog and stays; the 422 explains a group that can't see it.
   const fixedRecipe = target.preset?.recipe !== undefined

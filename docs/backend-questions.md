@@ -39,7 +39,7 @@ Kolja) · `später` (nicht blockierend).
 | B9  | `tagId = name`                          | später      | nein                    | –             |
 | B10 | Schritt-Timer (`Step.duration`)         | später      | nein                    | –             |
 | B11 | `UserCategory.icon`                     | später      | nein                    | –             |
-| B12 | Gruppen ↔ Rezepte-Modell                | gelöst (F1 a) | –                     | –             |
+| B12 | Gruppen ↔ Rezepte-Modell                | gelöst (#598, vorher F1 a) | –                     | –             |
 | B13 | Verwaiste Bilder (GC)                   | später      | nein                    | –             |
 | B14 | Doku-Drift (Status-Codes, Pagination)   | später      | nein                    | –             |
 | B15 | Sortierung nach `created_at`/`updated_at` | gelöst (Fork #475, FE #476) | –     | [#16](https://github.com/klassenserver7b/Foodly-backend/issues/16) |
@@ -162,6 +162,7 @@ jemanden als Editor, fliegt er aus `viewers`) oder antwortet 422.
 
 **Gelöst (2026-12-14):** im Fork umgesetzt (#479): nur der Owner teilt (F3 a), Editor und Viewer schließen sich aus, wer
 die Rolle wechselt, behält sein `added_at`. Beide PUTs antworten `{ editors, viewers }`. FE: Teilen-Dialog (#480).
+**Abgelöst (#599/#600):** F3 (a) gilt nicht mehr. Bearbeiter teilen frei, Betrachter fügen nur Betrachter hinzu.
 
 ### B5 — Groups-Endpoints
 
@@ -300,6 +301,7 @@ Backend-Umbau der Zugriffsabfrage.
 
 **Gelöst:** Daniel hat (a) entschieden (F1 a, 2026-12-13, `dec_c05b7f73`). „Rezepte der Gruppe“ liefert das Backend
 über `filters.group` (#479), die Gruppenseite zeigt sie (#481).
+**Abgelöst (Daniel, 16.12., #598/#600):** doch (b), Rezepte werden mit Gruppen geteilt (`PUT /recipes/{id}/groups`).
 
 ---
 

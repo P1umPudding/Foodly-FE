@@ -51,5 +51,7 @@ it('listRecipesForExport lists every visible recipe by name', async () => {
   expect(list.length).toBeGreaterThan(5)
   expect(list.some((r) => r.owner === 1)).toBe(true)
   expect(list.some((r) => r.owner !== 1)).toBe(true)
-  for (const r of list) expect([r.owner, ...r.editors, ...r.viewers]).toContain(1)
+  for (const r of list) expect(r.myRole).toMatch(/^(owner|editor|viewer)$/)
+  // Shared only with a group (#600).
+  expect(list.find((r) => r.id === 7)).toMatchObject({ viewers: [], viewerGroups: [2], myRole: 'viewer' })
 })

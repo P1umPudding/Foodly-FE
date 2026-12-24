@@ -158,7 +158,7 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     const dialog = await openDialog()
     fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes', { replace: true }))
-    expect(leave).toHaveBeenCalledWith(5)
+    expect(leave).toHaveBeenCalledWith(5, { keepCopy: false })
     expect(toast.success).toHaveBeenCalledWith('Aus deiner Liste entfernt')
     expect(refreshCategories).toHaveBeenCalled()
   })
@@ -197,5 +197,26 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     screen.getByText('Entfernen ist offline nicht möglich.')
     fireEvent.click(confirm)
     expect(leave).not.toHaveBeenCalled()
+  })
+})
+
+describe('access through a group (#600)', () => {
+  it('only through a group: nothing to leave, the export gets its own button', async () => {
+    await renderDetail(recipe({ viewers: [], viewerGroups: [4], myRole: 'viewer' }))
+    screen.getByRole('button', { name: 'Als Datei exportieren' })
+    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+  })
+
+  it('directly and through a group of mine: says so, stays on the recipe and keeps its offline copy', async () => {
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 4, name: 'WG', owner: 2, members: [1] }])
+    const leave = vi.spyOn(foodly, 'leaveRecipe').mockResolvedValue()
+    await renderDetail(recipe({ viewerGroups: [4, 9], myRole: 'viewer' }))
+    const dialog = await openDialog()
+    await dialog.findByText('Du siehst das Rezept weiter über die Gruppe WG, solange du in ihr bist.')
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Direkte Freigabe entfernt'))
+    expect(leave).toHaveBeenCalledWith(5, { keepCopy: true })
+    expect(navigate).not.toHaveBeenCalled()
+    expect(foodly.getRecipe).toHaveBeenCalledTimes(2)
   })
 })

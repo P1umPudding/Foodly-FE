@@ -29,6 +29,13 @@ export type Recipe = {
   owner: UserId // "my recipes" area im frontend (mit personal filter für alle rezepte die nicht geshared sind)
   editors: UserId[] // jeder viewer (und editor und owner) kann eine kopie des rezeptes erstellen wo er dann owner ist (viewers und editors sind dort erst leer)
   viewers: UserId[]
+  // Groups the recipe is shared with, one role per group (#600); they can include groups the user isn't in. Optional
+  // like `myRole`: offline copies from before v0.5.1 of the backend lack all three.
+  editorGroups?: GroupId[]
+  viewerGroups?: GroupId[]
+  // The requesting user's highest role over every way they have access, groups included. Read it through `myRole()` in
+  // views.ts, never derive the own role from the lists.
+  myRole?: RecipeAccessRight
 
   createdAt: string | null
   updatedAt: string | null
@@ -202,9 +209,15 @@ export type Group = {
 // POST /groups and PUT /groups/:id (there both optional). `members` never holds the owner.
 export type GroupInput = { name: string; members: UserId[] }
 
-// PUT /recipes/:id/editors and /viewers take { userIds } and answer both lists: they exclude each other, so one PUT
-// can move a user out of the other list.
-export type RecipeMembers = { editors: UserId[]; viewers: UserId[] }
+// PUT /recipes/:id/editors and /viewers take { userIds }, PUT /groups takes both group lists. Each answers all four:
+// editors and viewers exclude each other, so one PUT can move a user out of the other list.
+export type RecipeMembers = {
+  editors: UserId[]
+  viewers: UserId[]
+  editorGroups: GroupId[]
+  viewerGroups: GroupId[]
+}
+export type GroupSharesInput = { editors: GroupId[]; viewers: GroupId[] }
 
 // --- REST wire additions -------------------------------------------------
 
@@ -234,7 +247,7 @@ export type RecipeFilters = {
   maxWorkTime?: number
   accessRights?: RecipeAccessRight[]
   shareStates?: RecipeShareStateWire[]
-  // Recipes every person of the group (owner and members) can see: "the group's recipes" (#479, F1 a).
+  // Recipes shared with the group (Backend #598), as editor or viewer group.
   group?: GroupId
 }
 export type RecipeSort = { field: RecipeSortField; order: SortOrder }

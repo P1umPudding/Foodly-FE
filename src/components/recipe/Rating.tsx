@@ -223,7 +223,7 @@ function RatingDetails({
 }) {
   const currentUserId = useCurrentUserId()
   const collaborative = collaborationState(recipe) === 'collaborative'
-  const rows = collaborative ? ratingsByRole(recipe) : []
+  const rows = collaborative ? ratingsByRole(recipe, currentUserId) : []
 
   return (
     <>
