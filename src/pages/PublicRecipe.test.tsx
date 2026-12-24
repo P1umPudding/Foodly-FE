@@ -38,7 +38,7 @@ const RECIPE: PublicRecipe = {
 function open(path = '/r/tok') {
   return render(
     <ThemeProvider>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter useTransitions={false} initialEntries={[path]}>
         <App />
       </MemoryRouter>
     </ThemeProvider>,
