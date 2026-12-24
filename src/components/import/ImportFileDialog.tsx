@@ -19,7 +19,7 @@ import {
 } from '@postxl/ui-components'
 import { FileUp } from 'lucide-react'
 import { foodly } from '../../api'
-import { useIngredients, useTags } from '../../catalog/CatalogProvider'
+import { useCurrentUserId, useIngredients, useTags } from '../../catalog/CatalogProvider'
 import type { ImportedDraft } from '../../editor/imported'
 import { useDisconnected } from '../../hooks/useOffline'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -39,6 +39,7 @@ const DESCRIPTION =
 
 const recipesText = (n: number) => (n === 1 ? '1 Rezept' : `${n} Rezepte`)
 const imagesText = (n: number) => (n === 1 ? '1 Bild' : `${n} Bilder`)
+const ratingsText = (n: number) => (n === 1 ? '1 Bewertung' : `${n} Bewertungen`)
 const imageCount = (recipe: FileRecipe) => recipe.images.length + (recipe.imageUrl === null ? 0 : 1)
 
 type Row = { recipe: FileRecipe; error?: string }
@@ -63,6 +64,7 @@ export function ImportFileDialog({
   // Without them every ingredient would become plain text and every tag a new one.
   const catalogFailed = tagsStatus === 'error' || ingredientsStatus === 'error'
   const catalogReady = tagsStatus === 'ready' && ingredientsStatus === 'ready'
+  const me = useCurrentUserId()
   const inputId = useId()
   const reasonId = useId()
 
@@ -73,6 +75,7 @@ export function ImportFileDialog({
   const [run, setRun] = useState<Run | null>(null)
   // Over all attempts of this opening.
   const [created, setCreated] = useState(0)
+  const [missingRatings, setMissingRatings] = useState(0)
   const [summary, setSummary] = useState<string | null>(null)
   const running = useRef<AbortController | null>(null)
   const alive = useRef(true)
@@ -109,6 +112,7 @@ export function ImportFileDialog({
   const catalog = () => ({
     tags: Object.values(tagsById).filter((t) => t !== undefined),
     ingredients: Object.values(ingredientsById).filter((i) => i !== undefined),
+    me,
   })
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -167,16 +171,17 @@ export function ImportFileDialog({
     running.current = null
     // New tags are the server's now, with their counts.
     if (outcome.imported > 0) refreshTags()
+    const ratings = missingRatings + outcome.missingRatings
     const complete = outcome.failed.length === 0 && outcome.remaining.length === 0
     if (!alive.current) {
       // Left by the browser's Back: nothing else tells what was created.
-      if (complete) report(created + outcome.imported, outcome.missingImages)
+      if (complete) report(created + outcome.imported, outcome.missingImages, ratings)
       else toast.warning('Import abgebrochen', { description: summaryText(outcome) })
       return
     }
     setRun(null)
     if (complete) {
-      report(created + outcome.imported, outcome.missingImages)
+      report(created + outcome.imported, outcome.missingImages, ratings)
       onFinished()
       return
     }
@@ -185,6 +190,7 @@ export function ImportFileDialog({
       ...outcome.remaining.map((recipe) => ({ recipe })),
     ]
     setCreated(created + outcome.imported)
+    setMissingRatings(ratings)
     setRows(left)
     setPicked(new Set(left.map((row) => row.recipe)))
     setSummary(summaryText(outcome))
@@ -350,21 +356,27 @@ export function ImportFileDialog({
   )
 }
 
-const missingText = (n: number) => `${imagesText(n)} ${n === 1 ? 'konnte' : 'konnten'} nicht übernommen werden.`
+const missingText = (images: number, ratings: number) =>
+  [images > 0 && imagesText(images), ratings > 0 && ratingsText(ratings)]
+    .filter((part) => part !== false)
+    .map((part) => `${part} ${part.startsWith('1 ') ? 'konnte' : 'konnten'} nicht übernommen werden.`)
+    .join(' ')
 
-function report(imported: number, missingImages: number) {
+function report(imported: number, missingImages: number, missingRatings: number) {
   const title = `${recipesText(imported)} importiert`
-  if (missingImages === 0) toast.success(title)
-  else toast.warning(title, { description: missingText(missingImages) })
+  const missing = missingText(missingImages, missingRatings)
+  if (missing === '') toast.success(title)
+  else toast.warning(title, { description: missing })
 }
 
-function summaryText({ imported, failed, remaining, missingImages }: ImportOutcome): string {
+function summaryText({ imported, failed, remaining, missingImages, missingRatings }: ImportOutcome): string {
+  const missing = missingText(missingImages, missingRatings)
   const counts = [
     `${recipesText(imported)} importiert`,
     failed.length > 0 && `${failed.length} fehlgeschlagen`,
     remaining.length > 0 && `${remaining.length} noch offen`,
   ].filter((part) => part !== false)
-  return `${counts.join(', ')}.${missingImages > 0 ? ` ${missingText(missingImages)}` : ''}`
+  return `${counts.join(', ')}.${missing && ` ${missing}`}`
 }
 
 function Checklist({

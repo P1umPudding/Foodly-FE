@@ -36,7 +36,7 @@ werden hier nicht wiederholt.
   `foodly.listRecipesForExport`/`getRecipeForExport` direkt vom Server, nie aus dem Offline-Cache.
 - Import aus Datei (`src/import/recipeFile.ts`, #647): ein Rezept wird ein Entwurf im Editor, mehrere legt
   `importRecipes` nacheinander über `foodly.createRecipeOnline` an (nie über die Offline-Warteschlange). IDs aus der
-  Datei zählen nicht, Zutaten und Tags werden über Namen gefunden.
+  Datei zählen nicht, Zutaten und Tags werden über Namen gefunden. Einzige Ausnahme ist die Nutzer-ID der eigenen Bewertung (#831).
 - Offline-Speicher (`src/api/offline`, #354/#355): gerätelokal (IndexedDB +
   Einstellungen in `localStorage`). Bei aktivem Offline-Modus schreiben
   `getRecipe`, `searchRecipes` und die Katalog-Reads in `foodly.*` durch und
