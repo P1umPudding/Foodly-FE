@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_STATE } from '../list/state'
 import { loadPersisted, savePersisted } from '../list/persistence'
-import { setViewport } from '../test/viewport'
+import { setCoarsePointer, setViewport } from '../test/viewport'
 import { lazyPageLoaded } from '../test/lazyRoutes'
 
 // Fresh mock data for every test, as in CategoryPage.mock.test.
@@ -18,6 +18,7 @@ beforeEach(async () => {
   ;({ default: App } = await import('../App'))
   await api.bootstrap()
   setViewport(1200)
+  setCoarsePointer(false)
   localStorage.clear()
 })
 afterEach(() => {
@@ -198,6 +199,25 @@ describe('Category page: add recipes', () => {
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sortieren' })).toBeNull())
       fireEvent.click(within(dialog()).getByRole('button', { name: 'Abbrechen' }))
       await waitFor(() => expect(document.activeElement).toBe(plus))
+    },
+    SLOW,
+  )
+
+  it.each([
+    ['desktop', false],
+    ['tablet', true],
+  ])(
+    'puts the focus into the search with a mouse, on touch not (#639): %s',
+    async (_name, touch) => {
+      setCoarsePointer(touch)
+      await renderAt('/categories/2')
+      await openDialog()
+      const field = within(dialog()).getByRole('textbox', { name: 'Rezepte suchen' })
+      expect(document.activeElement).toBe(touch ? dialog() : field)
+      search('gibt es nicht')
+      fireEvent.click(await within(dialog()).findByRole('button', { name: /zurücksetzen/i }, WAIT))
+      expect(dialog().contains(document.activeElement)).toBe(true)
+      expect(document.activeElement === field).toBe(!touch)
     },
     SLOW,
   )

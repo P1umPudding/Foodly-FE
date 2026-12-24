@@ -21,6 +21,7 @@ import {
 } from '@postxl/ui-components'
 import { ApiError, foodly } from '../../api'
 import { NetworkError } from '../../api/http'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { BottomSheet } from '../BottomSheet'
@@ -100,11 +101,7 @@ export function ChangePasswordDialog({
     if (!next && !pending) onClose()
   }
 
-  // The sheet's first focusable is its ✕, so focus the first field explicitly in both variants.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    refs.current.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(refs.current)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

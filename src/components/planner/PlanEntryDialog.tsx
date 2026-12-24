@@ -35,7 +35,7 @@ import type {
 } from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { stepServings } from '../../cook/size'
-import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
@@ -217,7 +217,6 @@ export function PlanEntryDialog({
   onCloseAutoFocus?: (e: Event) => void
 } & PlanEntryTarget) {
   const isDesktop = useIsDesktop()
-  const coarse = useCoarsePointer()
   const firstFieldRef = useRef<HTMLInputElement>(null)
   const gone = onGone ?? onClose
   const draft = usePlanEntryDraft(target, onSaved, gone)
@@ -229,13 +228,7 @@ export function PlanEntryDialog({
     if (!next && !draft.pending) onClose()
   }
 
-  // A mouse goes straight into the search (editing a free text: into the text); touch focuses the container so the
-  // keyboard stays shut (#639).
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    if (!coarse && firstFieldRef.current) firstFieldRef.current.focus()
-    else (e.target as HTMLElement | null)?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(firstFieldRef)
 
   // Radix returns focus only to a DialogTrigger, and this dialog has none (it opens from many places): it goes back to
   // what had focus when it opened, unless the caller sends it elsewhere.

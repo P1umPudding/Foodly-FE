@@ -25,6 +25,7 @@ import { BottomSheet } from '../BottomSheet'
 import { Segment } from '../list/Segment'
 import { foodly } from '../../api'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { extractRecipe, MAX_SOURCE_LENGTH, NoRecipeError } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
@@ -249,11 +250,7 @@ export function ImportRecipeDialog({
     setQrHint(null)
   }
 
-  // Radix would focus the switcher, the first focusable; the address is what the user came to enter.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    ;(e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('#import-url')?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen('#import-url')
 
   const onOpenChange = (next: boolean) => {
     if (next) return

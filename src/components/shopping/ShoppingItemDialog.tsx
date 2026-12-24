@@ -14,7 +14,7 @@ import {
 import type { IngredientId, ShoppingItem, ShoppingItemId, ShoppingItemPatch, ShoppingList } from '../../api/protocol'
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { catalogMatches } from '../../editor/catalogMatches'
-import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { useStillOpen } from '../../hooks/useStillOpen'
@@ -53,7 +53,7 @@ export function ShoppingItemDialog({
 }) {
   const id = useId()
   const isDesktop = useIsDesktop()
-  const coarse = useCoarsePointer()
+  const onOpenAutoFocus = useFocusOnOpen(`[id="${id}-name"]`)
   const offline = useOffline()
   const { byId } = useIngredients()
   const catalog = Object.values(byId)
@@ -198,12 +198,7 @@ export function ShoppingItemDialog({
       pending={pending}
       error={error}
       onSubmit={submit}
-      // Touch focuses the container, so the keyboard stays shut (#639).
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-        if (coarse) (e.target as HTMLElement | null)?.focus()
-        else focusField('name')
-      }}
+      onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
       onEscapeKeyDown={(e) => {
         // The first Escape in an open suggestion list only closes the list (see SuggestInput).

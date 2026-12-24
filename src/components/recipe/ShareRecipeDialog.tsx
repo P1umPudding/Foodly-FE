@@ -31,6 +31,7 @@ import { foodly, ApiError } from '../../api'
 import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
 import { membersOf, myRole } from '../../api/views'
 import { useRequest } from '../../hooks/useRequest'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { recipeLink, shareLink } from '../../lib/shareLink'
@@ -163,12 +164,7 @@ export function ShareRecipeDialog({
     if (!next && !pending && !creatingLink) onClose()
   }
 
-  // Desktop: straight into the search. Phone: the sheet itself, so the keyboard doesn't jump up.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    if (isDesktop) searchRef.current?.focus()
-    else (e.target as HTMLElement | null)?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(searchRef)
 
   // The server's lists may have moved on since the recipe was read (others share, too), so each save reads them again and
   // puts only the changes made here on top. A viewer's save depends on it: the server refuses lists that lack someone.

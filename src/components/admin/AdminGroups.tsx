@@ -7,6 +7,7 @@ import { foodly } from '../../api'
 import { ApiError } from '../../api/http'
 import type { AdminGroup, GroupId, UserId } from '../../api/protocol'
 import { useCurrentUserId, useUser, useUsers } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { usePagedList } from '../../hooks/usePagedList'
@@ -188,6 +189,7 @@ function RenameDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: Dialo
   const id = useId()
   const errorId = useId()
   const ref = useRef<HTMLInputElement>(null)
+  const onOpenAutoFocus = useFocusOnOpen(ref)
   const [name, setName] = useState(group.name)
   const [nameError, setNameError] = useState<string | null>(null)
   const { pending, error, save } = useSave(onSaved, onClose)
@@ -208,10 +210,7 @@ function RenameDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: Dialo
           (e) => isUnprocessable(e) && (setNameError('Der Name ist ungültig (1 bis 60 Zeichen).'), true),
         )
       }}
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-        ref.current?.focus()
-      }}
+      onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <AdminField id={id} label="Name" error={nameError} errorId={errorId}>
@@ -240,6 +239,7 @@ const asPeople = (ids: UserId[]): PickedPerson[] => ids.map((id) => ({ id, role:
 function MembersDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: DialogProps) {
   const me = useCurrentUserId()
   const searchRef = useRef<HTMLInputElement>(null)
+  const onOpenAutoFocus = useFocusOnOpen(searchRef)
   const isDesktop = useIsDesktop()
   const [people, setPeople] = useState(() => asPeople(group.memberIds))
   const [membersError, setMembersError] = useState<string | null>(null)
@@ -265,11 +265,8 @@ function MembersDialog({ open, group, onClose, onSaved, onCloseAutoFocus }: Dial
           (e) => isUnprocessable(e) && (setMembersError('Diese Mitglieder lassen sich nicht speichern.'), true),
         )
       }}
-      // The sheet's first focusable is its ✕; start in the search instead (as GroupEditDialog does with the name).
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-        searchRef.current?.focus()
-      }}
+      // The sheet's first focusable is its ✕; with a mouse start in the search instead (as GroupEditDialog does with the name).
+      onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <PeoplePicker

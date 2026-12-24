@@ -5,6 +5,7 @@ import { Button, Card, cn } from '@postxl/ui-components'
 import { CategoryFormFields, CategorySaveButton, useCategoryDraft } from './CategoryForm'
 import { COL_HEAD } from '../editor/EditorSidebar'
 import type { UserCategory } from '../../api/protocol'
+import { useFocusOnMount } from '../../hooks/useFocusOnOpen'
 
 export function CategoryEditorCard({
   category,
@@ -27,8 +28,8 @@ export function CategoryEditorCard({
 
   useEffect(() => {
     formRef.current?.scrollIntoView?.({ block: 'nearest' })
-    inputRef.current?.focus({ preventScroll: true })
   }, [])
+  useFocusOnMount(inputRef, formRef)
 
   // Like a dialog's Escape. Not mid-save: closing would leave the request running behind a vanished form.
   const onKeyDown = (e: KeyboardEvent) => {
@@ -42,10 +43,11 @@ export function CategoryEditorCard({
     <Card className="mt-2 p-4">
       <form
         ref={formRef}
+        tabIndex={-1}
         aria-labelledby={titleId}
         onSubmit={(e) => void draft.submit(e)}
         onKeyDown={onKeyDown}
-        className="flex flex-col"
+        className="flex flex-col outline-none"
       >
         <h3 id={titleId} className={cn(COL_HEAD, 'mb-2')}>
           {category ? 'Kategorie bearbeiten' : 'Neue Kategorie'}

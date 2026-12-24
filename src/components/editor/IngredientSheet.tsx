@@ -8,6 +8,7 @@ import { IngredientPicker } from './IngredientPicker'
 import { FREE_TEXT_HINT, isFreeText } from './FreeTextMarker'
 import { TagTextField } from './TagTextField'
 import { UnitInput, pickHandlers } from './IngredientRow'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import type { DraftIngredient } from '../../editor/draft'
 
 // The mockup's quick picks, a subset of UNITS; the field still offers all of them.
@@ -29,7 +30,7 @@ export function IngredientSheet({
 }: {
   line: DraftIngredient
   open: boolean
-  // A new row: start in Menge. An existing one keeps Radix' default (✕), so a tap doesn't pop up the keyboard.
+  // A new row: with a mouse, start in Menge. An existing one keeps Radix' default (✕), so a tap doesn't pop up the keyboard.
   focusAmount: boolean
   canMoveUp: boolean
   canMoveDown: boolean
@@ -61,11 +62,7 @@ export function IngredientSheet({
     else escaping.current = true
   }
 
-  const onOpenAutoFocus = (e: Event) => {
-    if (!focusAmount) return
-    e.preventDefault()
-    amount.current?.focus()
-  }
+  const focusOnOpen = useFocusOnOpen(amount)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -74,7 +71,7 @@ export function IngredientSheet({
         description="Menge, Einheit, Zutat und Zusatz dieser Zeile"
         scroll={false}
         onEscapeKeyDown={onEscapeKeyDown}
-        onOpenAutoFocus={onOpenAutoFocus}
+        onOpenAutoFocus={focusAmount ? focusOnOpen : undefined}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         {/* pb-8: room for the suggestion lists below the last fields, which open inside this scroll region;

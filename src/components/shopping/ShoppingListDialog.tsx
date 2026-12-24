@@ -22,7 +22,7 @@ import {
 import { ApiError, foodly } from '../../api'
 import { SHOPPING_LIST_NAME_MAX } from '../../api/shopping'
 import type { Group, ShoppingList } from '../../api/protocol'
-import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { useStillOpen } from '../../hooks/useStillOpen'
@@ -58,7 +58,6 @@ export function ShoppingListDialog({
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const isDesktop = useIsDesktop()
-  const coarse = useCoarsePointer()
   const offline = useOffline()
   const nameId = useId()
   const nameErrorId = useId()
@@ -83,12 +82,7 @@ export function ShoppingListDialog({
     if (!next && !pending) onClose()
   }
 
-  // Touch focuses the container, so the keyboard stays shut (#639).
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    if (coarse) (e.target as HTMLElement | null)?.focus()
-    else nameRef.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(nameRef)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

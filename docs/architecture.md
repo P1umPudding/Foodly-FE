@@ -232,6 +232,11 @@ unkontrollierter Tooltip nie, #519), Tailwind first, keine Inline-Styles, Theme-
 Light/Dark-Werte. Wiederverwendetes Styling = React-Komponente. Komponenten nach
 Feature in `src/components/<feature>/`.
 
+**Fokus beim Öffnen** (#639): Beim Öffnen auf Touch (`pointer: coarse`) bekommt kein Eingabefeld den Fokus, sonst springt
+die Tastatur auf; der Dialog bzw. das Sheet selbst bekommt ihn. Mit Maus geht er ins Feld. Dafür `useFocusOnOpen`
+(`onOpenAutoFocus`) und `useFocusOnMount` aus `src/hooks/useFocusOnOpen.ts` nutzen. Ausgenommen sind Felder, die man
+gerade zum Schreiben angetippt hat, sowie Anmelden und Registrieren.
+
 Kategorie-Farben (ADR [0002](decisions/0002-category-colors.md)): eine gespeicherte
 Farbe, Rollen `dot/soft/ink/line` pro Theme aus `src/lib/categoryColor.ts`.
 Einzige Inline-Ausnahme: der eine Helper setzt `--cat-*`-Custom-Properties am

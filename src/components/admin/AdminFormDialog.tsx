@@ -16,6 +16,8 @@ import {
   Sheet,
   SheetClose,
 } from '@postxl/ui-components'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { focusContainer } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { BottomSheet } from '../BottomSheet'
@@ -61,6 +63,9 @@ export function AdminFormDialog({
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
+  // Radix would pick the first field on a tablet, too, and with it the keyboard (#639).
+  const touch = useCoarsePointer()
+  const openAutoFocus = onOpenAutoFocus ?? (touch ? focusContainer : undefined)
   const offline = useOffline() && !local
   const offlineHintId = useId()
   const blocked = pending || offline || submitDisabled
@@ -120,7 +125,7 @@ export function AdminFormDialog({
         {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
         <DialogContent
           showCloseButton={false}
-          onOpenAutoFocus={onOpenAutoFocus}
+          onOpenAutoFocus={openAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={onEscapeKeyDown}
           className="sm:max-w-md"
@@ -144,7 +149,7 @@ export function AdminFormDialog({
         scroll
         title={title}
         description={description}
-        onOpenAutoFocus={onOpenAutoFocus}
+        onOpenAutoFocus={openAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={onEscapeKeyDown}
       >

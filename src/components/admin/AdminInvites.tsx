@@ -8,6 +8,7 @@ import { foodly } from '../../api'
 import { ApiError } from '../../api/http'
 import type { AdminInvite, UserId } from '../../api/protocol'
 import { useUser } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useOffline } from '../../hooks/useOffline'
 import { useRequest } from '../../hooks/useRequest'
 import { appUrl } from '../../lib/shareLink'
@@ -212,6 +213,7 @@ function CreateInvitesDialog({
   const noteId = useId()
   const noteErrorId = useId()
   const countRef = useRef<HTMLInputElement>(null)
+  const onOpenAutoFocus = useFocusOnOpen(countRef)
   const [count, setCount] = useState('1')
   const [note, setNote] = useState('')
   const [countError, setCountError] = useState<string | null>(null)
@@ -286,10 +288,7 @@ function CreateInvitesDialog({
       pending={pending}
       error={error}
       onSubmit={() => void submit()}
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-        countRef.current?.focus()
-      }}
+      onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <AdminField id={countId} label={`Anzahl (1–${COUNT_MAX})`} error={countError} errorId={countErrorId}>
