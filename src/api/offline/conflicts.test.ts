@@ -44,6 +44,14 @@ describe('isConflictError', () => {
 })
 
 describe('recipeText', () => {
+  it('names an ingredient as it was entered (#608)', () => {
+    const [section] = input.sections
+    const ingredients = [{ ...section.ingredients[0], displayName: 'Berglinsen' }]
+    expect(recipeText({ ...input, sections: [{ ...section, ingredients }] }, { ingredientName })).toContain(
+      '- 200 g Berglinsen',
+    )
+  })
+
   it('writes the recipe as plain text', () => {
     const text = recipeText(input, { ingredientName })
     expect(text).toContain('Linsensuppe')

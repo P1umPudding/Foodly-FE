@@ -117,7 +117,7 @@ describe('round trip', () => {
     const recipe = fixture()
     recipe.sections[0].ingredients[0].displayName = 'Berglinse'
     const shown = async (ingredients: object[]) =>
-      (await roundTrip(recipe, 'foodly', { tags: [], ingredients: ingredients as Ingredient[] })).sections[0]
+      (await roundTrip(recipe, 'foodly', { tags: [], ingredients: ingredients as Ingredient[], me: 1 })).sections[0]
         .ingredients[0]
 
     expect(await shown([{ id: 7, name: 'Linse', aliases: ['berglinse'] }])).toMatchObject({
@@ -126,6 +126,11 @@ describe('round trip', () => {
     })
     expect((await shown([{ id: 7, name: 'Linse' }])).displayName).toBeNull()
     expect((await shown([{ id: 9, name: 'Hülsenfrucht', aliases: ['Linse'] }])).displayName).toBe('Linse')
+    expect(await shown([{ id: 9, name: 'Hülsenfrucht', aliases: ['Berglinse'] }])).toMatchObject({
+      ingredient: 9,
+      text: 'rot',
+      displayName: 'Berglinse',
+    })
     expect(await shown([])).toMatchObject({ ingredient: null, text: 'Berglinse rot', displayName: null })
   })
 

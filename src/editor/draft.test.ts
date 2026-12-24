@@ -338,7 +338,15 @@ describe('replaceTag (#773)', () => {
           id: 10,
           name: `{${t}}`,
           ingredients: [
-            { id: 100, ingredient: null, text: `Salz {${t}}`, amount: `1 {${t}}`, amountPrefix: null, unit: `{!${t}}` },
+            {
+              id: 100,
+              ingredient: null,
+              text: `Salz {${t}}`,
+              amount: `1 {${t}}`,
+              amountPrefix: null,
+              displayName: null,
+              unit: `{!${t}}`,
+            },
           ],
           steps: [`{!${t}} und {${t}} kochen.`],
         },

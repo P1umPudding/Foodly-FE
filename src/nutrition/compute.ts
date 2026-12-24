@@ -91,6 +91,8 @@ export function computeNutrition(
   const base = zero()
   const missing = noneMissing()
   let counted = 0
+  // An entry shown by an alias on one line and by its name on another is still one ingredient (#608): the first label.
+  const labels = new Map<string, string>()
   for (const line of recipe.sections.flatMap((s) => s.ingredients)) {
     const entry = line.ingredient ? catalog[line.ingredient.id] : undefined
     const per100g = entry?.nutritionPer100g ?? null
@@ -105,7 +107,8 @@ export function computeNutrition(
     // with its tags as their names (#766).
     const catalogName = entry?.name ?? line.ingredient?.name
     const alias = line.ingredient && line.displayName ? `${line.displayName} · ` : ''
-    const name = (catalogName === undefined ? (line.text ?? '') : alias + catalogName)
+    if (catalogName !== undefined && !labels.has(catalogName)) labels.set(catalogName, alias + catalogName)
+    const name = (catalogName === undefined ? (line.text ?? '') : (labels.get(catalogName) ?? catalogName))
       .replace(TAG_TOKEN, (_full, _bang: string, id: string) => parseTagId(id).name)
       .trim()
     if (!name) continue

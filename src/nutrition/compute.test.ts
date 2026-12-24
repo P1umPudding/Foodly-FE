@@ -181,6 +181,10 @@ describe('an alias as the shown name (#608)', () => {
     const bare = { ...line(1, null, null), displayName: 'Mehl' }
     const { missing } = computeNutrition({ sections: [{ id: 1, name: null, steps: [], ingredients: [bare] }] }, catalog)
     expect(missing.noAmount).toEqual(['Mehl · Mehl (Type 405)'])
+
+    const ingredients = [bare, line(1, null, null)]
+    const twice = computeNutrition({ sections: [{ id: 1, name: null, steps: [], ingredients }] }, catalog).missing
+    expect(missingCount(twice)).toBe(1)
   })
 })
 

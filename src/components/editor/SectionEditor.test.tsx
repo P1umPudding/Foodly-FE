@@ -396,6 +396,7 @@ describe('SectionEditor on the phone', () => {
       text: 'gehackt',
       amount: '1',
       unit: 'kg',
+      displayName: null,
     })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Fertig' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

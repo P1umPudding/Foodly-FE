@@ -57,7 +57,12 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
         const { name } = line.ingredient
         // Only an alias this catalog has too: the server refuses any other.
         const alias = line.displayName ?? null
-        const match = matchCatalog(name, catalog.ingredients)
+        const byName = matchCatalog(name, catalog.ingredients)
+        // Named otherwise here, the entry may still know the spelling the line shows.
+        const match =
+          alias && (byName.ingredient === null || byName.text !== '')
+            ? matchCatalog(alias, catalog.ingredients)
+            : byName
         return match.ingredient !== null && match.text === ''
           ? {
               ...line,
