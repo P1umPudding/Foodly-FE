@@ -1,6 +1,5 @@
-// The planner's head (spec Phase 10, designer 16.12.): „Heute“, ‹ ›, the period's title, and the Woche/Monat segment on
-// the right; on the phone the segment spans the full width below the row. The week has „⋯“ with „Woche kopieren …“
-// (#670).
+// The planner's head as in the design concept (#861): the Woche/Monat segment and „Heute“ on the left, ‹ period › and
+// the week's „⋯“ with „Woche kopieren …“ (#670) on the right; on the phone ‹ period › has a row of its own below.
 import { useId, type ReactNode, type RefObject } from 'react'
 import { Button } from '@postxl/ui-components'
 import { ChevronLeft, ChevronRight, Copy, MoreHorizontal } from 'lucide-react'
@@ -51,35 +50,46 @@ export function PlannerHeader({
     />
   )
 
-  return (
-    <div className="flex flex-col gap-3">
+  const todayButton = (
+    <Button variant="outline" size="sm" className="touch:h-10" onClick={onToday}>
+      Heute
+    </Button>
+  )
+  const period = (
+    <div className="flex items-center gap-1">
+      <StepButton label={previous} onClick={onPrevious}>
+        <ChevronLeft aria-hidden className="size-4" />
+      </StepButton>
+      {/* A fixed least width: ‹ › stay under the pointer while stepping through periods. */}
+      <h2 className="min-w-44 flex-1 text-center text-base font-semibold tabular-nums phone:min-w-0" aria-live="polite">
+        {title}
+      </h2>
+      <StepButton label={next} onClick={onNext}>
+        <ChevronRight aria-hidden className="size-4" />
+      </StepButton>
+    </div>
+  )
+
+  if (desktop) {
+    return (
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" className="touch:h-10" onClick={onToday}>
-          Heute
-        </Button>
-        <StepButton label={previous} onClick={onPrevious}>
-          <ChevronLeft aria-hidden className="size-4" />
-        </StepButton>
-        <StepButton label={next} onClick={onNext}>
-          <ChevronRight aria-hidden className="size-4" />
-        </StepButton>
-        <h2 className="ml-1 min-w-0 text-lg font-semibold tabular-nums" aria-live="polite">
-          {title}
-        </h2>
-        {desktop && (
-          <div className="ml-auto flex items-center gap-2">
-            {menu}
-            {segment(false)}
-          </div>
-        )}
-      </div>
-      {/* On the phone ⋯ sits beside the segment: next to the title it would wrap „28. Dez. – 3. Jan.“ at 360 px. */}
-      {!desktop && (
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">{segment(true)}</div>
+        {segment(false)}
+        {todayButton}
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          {period}
           {menu}
         </div>
-      )}
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">{segment(true)}</div>
+        {todayButton}
+        {menu}
+      </div>
+      {period}
     </div>
   )
 }

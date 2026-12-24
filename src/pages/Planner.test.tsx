@@ -91,7 +91,7 @@ describe('Planner', () => {
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage()
     await screen.findByTestId('week-grid')
-    expect(todayMark()?.textContent).toBe('Mi 16.12.')
+    expect(todayMark()?.textContent).toBe('Mi 16.12.Heute')
     expect(list).toHaveBeenCalledWith({ from: '2026-12-14', to: '2026-12-20' })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('14.–20. Dez.')
     expect(within(cell('Mo 14.12., Abend')).getByRole('link', { name: 'Pfannkuchen' }).getAttribute('href')).toBe(
@@ -357,7 +357,7 @@ describe('Planner', () => {
     screen.getByText('Reste')
     await screen.findByText('Suppe')
     expect(list).toHaveBeenCalledTimes(2)
-    await waitFor(() => expect(todayMark()?.textContent).toBe('Do 17.12.'))
+    await waitFor(() => expect(todayMark()?.textContent).toBe('Do 17.12.Heute'))
   })
 
   it('loads again when the network is back', async () => {

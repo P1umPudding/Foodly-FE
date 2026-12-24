@@ -32,7 +32,12 @@ const entry = (over: Partial<MealPlanEntry> & Pick<MealPlanEntry, 'id'>): MealPl
   recipe: null,
   ...over,
 })
-const recipe = (id: number, name: string | null) => ({ id, name, mainImage: null })
+const recipe = (id: number, name: string | null, photo?: string) => ({
+  id,
+  name,
+  mainImage: photo ? { id: 1, hash: photo, name: null } : null,
+})
+const photos = () => document.querySelectorAll<HTMLImageElement>('img[loading="lazy"]')
 
 const wrap = (ui: ReactNode) =>
   render(
@@ -59,14 +64,15 @@ describe('PlannerEntry', () => {
     )
     const link = screen.getByRole('link', { name: 'Pfannkuchen' })
     expect(link.getAttribute('href')).toBe('/recipes/3')
-    const dot = within(link).getByTestId('planner-dot')
+    const dot = screen.getByTestId('planner-dot')
     expect(dot.hasAttribute('data-cat')).toBe(true)
     const expected = categoryColorVars(categories.list[1]).style as Record<string, string>
     expect(dot.style.getPropertyValue('--cat-dot-l')).toBe(expected['--cat-dot-l'])
     expect(expected['--cat-dot-l']).not.toBe(
       (categoryColorVars(categories.list[2]).style as Record<string, string>)['--cat-dot-l'],
     )
-    expect(link.className).toContain('touch:min-h-10')
+    // The whole card is the link's hit area.
+    expect(link.className).toContain('after:inset-0')
   })
 
   it('keeps the dot neutral for a recipe in none of the user’s categories', () => {
@@ -81,6 +87,47 @@ describe('PlannerEntry', () => {
     const dot = screen.getByTestId('planner-dot')
     expect(dot.hasAttribute('data-cat')).toBe(false)
     expect(dot.className).toContain('bg-cat-dot')
+  })
+
+  it('shows the photo, loaded near the screen only; without one the card has no picture part', () => {
+    const { unmount } = wrap(
+      <PlannerEntry
+        entry={entry({ id: 1, recipe: recipe(3, 'Pfannkuchen', 'abc') })}
+        groupName={undefined}
+        variant="cell"
+        onEdit={vi.fn()}
+      />,
+    )
+    expect(photos()).toHaveLength(1)
+    // A photo that doesn't load leaves its place, so the cards below don't jump, and the entry stays usable.
+    fireEvent.error(photos()[0])
+    expect(photos()).toHaveLength(0)
+    screen.getByTestId('image-fallback')
+    screen.getByRole('link', { name: 'Pfannkuchen' })
+    unmount()
+    for (const over of [{ recipe: recipe(4, 'Suppe') }, { recipe: recipe(8, null, 'def') }, { text: 'Essen gehen' }]) {
+      const view = wrap(
+        <PlannerEntry entry={entry({ id: 1, ...over })} groupName={undefined} variant="cell" onEdit={vi.fn()} />,
+      )
+      expect(document.querySelector('.bg-muted')).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it('shows meal, name and thumbnail in a row; a free text and „Kein Zugriff“ have no thumbnail', () => {
+    const { unmount } = wrap(
+      <PlannerEntry
+        entry={entry({ id: 1, recipe: recipe(3, 'Pfannkuchen', 'xyz') })}
+        groupName={undefined}
+        variant="row"
+        onEdit={vi.fn()}
+      />,
+    )
+    screen.getByText('Abend')
+    expect(photos()).toHaveLength(1)
+    unmount()
+    wrap(<PlannerEntry entry={entry({ id: 1, text: 'Reste' })} groupName={undefined} variant="row" onEdit={vi.fn()} />)
+    expect(document.querySelector('.bg-muted')).toBeNull()
   })
 
   it('shows a free text as a plain line', () => {
@@ -184,6 +231,73 @@ describe('WeekGrid', () => {
     expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'dinner')
   })
 
+  it('gives only a cell’s first card a photo, and an empty cell one „+“ over the whole field', () => {
+    const entries = [1, 2].map((id) => entry({ id, position: id, recipe: recipe(id, `Rezept ${id}`, `week-${id}`) }))
+    const onAdd = vi.fn()
+    wrap(
+      <WeekGrid
+        days={groupByDayAndMeal(entries, from, to)}
+        today="2026-12-16"
+        groups={[]}
+        onAdd={onAdd}
+        onEdit={vi.fn()}
+      />,
+    )
+    const dinner = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
+    expect(within(dinner).getAllByRole('link')).toHaveLength(2)
+    expect(photos()).toHaveLength(1)
+    // One „+“ per meal, in the filled cell too.
+    within(dinner).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' })
+    const empty = screen.getByRole('button', { name: 'Mi 16.12., Mittag: einplanen' })
+    expect(empty.className).toContain('grow')
+    expect(empty.className).not.toContain('opacity-0')
+    fireEvent.click(empty)
+    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'lunch')
+  })
+
+  it('keeps the focus on „+“ while the cell fills up', () => {
+    const grid = (n: number) => (
+      <MemoryRouter useTransitions={false}>
+        <TooltipProvider>
+          <WeekGrid
+            days={groupByDayAndMeal(
+              Array.from({ length: n }, (_, i) => entry({ id: i + 1, position: i, text: `Gang ${i + 1}` })),
+              from,
+              to,
+            )}
+            today="2026-12-16"
+            groups={[]}
+            onAdd={vi.fn()}
+            onEdit={vi.fn()}
+          />
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+    const { rerender } = render(grid(0))
+    const add = screen.getByRole('button', { name: 'Mi 16.12., Abend: einplanen' })
+    add.focus()
+    for (const n of [1, 2, 3]) {
+      rerender(grid(n))
+      expect(document.activeElement).toBe(add)
+    }
+  })
+
+  it('shows „Kein Zugriff“ as a card without a link', () => {
+    wrap(
+      <WeekGrid
+        days={groupByDayAndMeal([entry({ id: 1, recipe: recipe(8, null) })], from, to)}
+        today="2026-12-16"
+        groups={[]}
+        onAdd={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    )
+    const dinner = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
+    within(dinner).getByText('Kein Zugriff')
+    expect(within(dinner).queryByRole('link')).toBeNull()
+    within(dinner).getByRole('button', { name: 'Kein Zugriff bearbeiten' })
+  })
+
   it('marks today in its column head', () => {
     wrap(
       <WeekGrid
@@ -195,13 +309,13 @@ describe('WeekGrid', () => {
       />,
     )
     const today = document.querySelector('[aria-current="date"]') as HTMLElement
-    expect(today.textContent).toBe('Mi 16.12.')
-    expect(today.querySelector('.bg-sidebar-accent')).not.toBeNull()
+    expect(today.textContent).toBe('Mi 16.12.Heute')
+    expect(screen.getAllByText('Heute')).toHaveLength(1)
   })
 })
 
 describe('WeekList', () => {
-  it('has a sticky head per day, „+ Frühstück“ rows for empty meals, and scrolls to today once per week', () => {
+  it('has a sticky head per day, „Frühstück planen“ rows for empty meals, and scrolls to today once per week', () => {
     const scroll = vi.fn()
     // jsdom has no scrollIntoView.
     Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true })
@@ -221,7 +335,8 @@ describe('WeekList', () => {
     expect(heads[0].className).toContain('sticky')
     const today = screen.getByRole('region', { name: 'Mi 16.12.Heute' })
     within(today).getByText('Suppe')
-    within(today).getByRole('button', { name: 'Mi 16.12., Frühstück: einplanen' })
+    const breakfast = within(today).getByRole('button', { name: 'Mi 16.12., Frühstück: einplanen' })
+    expect(breakfast.textContent).toBe('Frühstück planen')
     fireEvent.click(within(today).getByRole('button', { name: 'Mi 16.12., Mittag: einplanen' }))
     expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'lunch')
     // A filled meal keeps a „+“ for a further entry.

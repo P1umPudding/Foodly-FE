@@ -1,5 +1,5 @@
 // „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plan in the FE. The week is a 7 × 3
-// grid on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
+// grid of cards on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
 // URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -20,6 +20,7 @@ import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanFilter } from '../components/planner/PlanFilter'
 import { PlannerHeader } from '../components/planner/PlannerHeader'
 import { Page } from '../components/shell/Page'
+import { TodayBadge } from '../components/planner/TodayBadge'
 import { PlannerSkeleton } from '../components/planner/PlannerSkeleton'
 import { WeekGrid } from '../components/planner/WeekGrid'
 import { WeekList } from '../components/planner/WeekList'
@@ -224,9 +225,7 @@ export function Planner() {
                       {selected === today && (
                         <>
                           <span className="sr-only">, Heute</span>
-                          <span aria-hidden className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">
-                            Heute
-                          </span>
+                          <TodayBadge hidden />
                         </>
                       )}
                     </h3>

@@ -1,4 +1,4 @@
-// The planner's loading state in the shape of the view: the week's 7 × 3 grid on the desktop and its list of days on
+// The planner's loading state in the shape of the view: the week's cards on the desktop and its days with rows on
 // the phone, or the month's grid. Also the route's fallback while the page's chunk loads (the week).
 import { cn } from '@postxl/ui-components'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -42,23 +42,38 @@ export function PlannerSkeleton({ view = 'week', days = 35 }: { view?: PlannerVi
     return (
       <div
         data-testid="planner-skeleton"
-        className="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] border-t border-l border-divider"
+        className="grid grid-cols-[4rem_repeat(7,minmax(0,1fr))] gap-1.5 min-[1101px]:gap-2"
       >
-        {Array.from({ length: 32 }, (_, i) => (
-          <div key={i} className="min-h-16 border-r border-b border-divider p-2">
-            {i > 8 && i % 8 !== 0 && i % 3 !== 0 && <Skeleton className="h-4 w-4/5" />}
-          </div>
-        ))}
+        {Array.from({ length: 32 }, (_, i) =>
+          i < 8 || i % 8 === 0 ? (
+            <div key={i} className="px-1.5 py-1">
+              {i > 0 && <Skeleton className="h-4 w-4/5" />}
+            </div>
+          ) : (
+            <div key={i} className="min-h-30 overflow-hidden rounded-lg border">
+              {i % 3 !== 0 && (
+                <>
+                  <Skeleton className="aspect-[16/10] w-full rounded-none" />
+                  <Skeleton className="mx-2.5 mt-2 h-4 w-3/5" />
+                </>
+              )}
+            </div>
+          ),
+        )}
       </div>
     )
   }
   return (
-    <div data-testid="planner-skeleton" className="flex flex-col gap-5">
-      {Array.from({ length: 4 }, (_, i) => (
-        <div key={i} className="flex flex-col gap-2">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-64 max-w-full" />
-          <Skeleton className="h-4 w-48 max-w-full" />
+    <div data-testid="planner-skeleton" className="flex flex-col gap-4">
+      {Array.from({ length: 3 }, (_, i) => (
+        <div key={i} className="flex flex-col">
+          <Skeleton className="my-1.5 h-4 w-24" />
+          {Array.from({ length: 3 }, (_, row) => (
+            <div key={row} className="flex min-h-12 items-center gap-3 px-1 py-1">
+              <Skeleton className="size-9 shrink-0 rounded-lg" />
+              <Skeleton className="h-4 w-48 max-w-full" />
+            </div>
+          ))}
         </div>
       ))}
     </div>

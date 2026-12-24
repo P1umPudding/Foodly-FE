@@ -55,7 +55,7 @@ it('moves an entry from Wednesday lunch to the end of Friday dinner', { timeout:
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   const friday = await cell('Fr 18.12., Abend')
   await within(friday).findByText('Reste')
-  const texts = [...friday.querySelectorAll('span.truncate')].map((s) => s.textContent)
+  const texts = [...friday.querySelectorAll('span.line-clamp-3')].map((s) => s.textContent)
   expect(texts).toEqual(['Pizza', 'Reste'])
   expect(within(await cell('Mi 16.12., Mittag')).queryByText('Reste')).toBeNull()
   // Still in the shown week: no toast.
