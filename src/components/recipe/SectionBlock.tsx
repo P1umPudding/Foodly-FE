@@ -14,6 +14,7 @@ export function SectionBlock({
   checkable = false,
   checkedIds,
   onToggle,
+  timers = true,
 }: {
   section: Section
   // Only recipes with more than one section show section titles.
@@ -25,6 +26,8 @@ export function SectionBlock({
   checkable?: boolean
   checkedIds?: ReadonlySet<RecipeIngredientId>
   onToggle?: (id: RecipeIngredientId) => void
+  // Off where there is no TimerProvider (public view, #516): time spans stay plain text.
+  timers?: boolean
 }) {
   const title = showTitle ? section.name : null
   // Column titles sit one level below the section title, or take its place, so heading levels never skip.
@@ -70,7 +73,11 @@ export function SectionBlock({
                       </span>
                     </span>
                     <span className="min-w-0">
-                      <StepText value={step} timerLabel={`${recipeName} · Schritt ${n}`} />
+                      {timers ? (
+                        <StepText value={step} timerLabel={`${recipeName} · Schritt ${n}`} />
+                      ) : (
+                        <TagText value={step} />
+                      )}
                     </span>
                   </li>
                 )

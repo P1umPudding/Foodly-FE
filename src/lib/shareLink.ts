@@ -19,6 +19,12 @@ export function recipeLink(id: number): string | null {
   return base === null ? null : `${base}/recipes/${id}`
 }
 
+// Readable without an account (#516).
+export function publicLink(token: string): string | null {
+  const base = appUrl()
+  return base === null ? null : `${base}/r/${token}`
+}
+
 // navigator.share only on touch devices: desktop browsers that have it (Safari, Chrome on Windows) copy instead.
 function webShareAvailable(): boolean {
   return typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches

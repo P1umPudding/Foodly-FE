@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   CalendarPlus,
   ChefHat,
-  Clock,
   Copy,
   FileDown,
   ListChecks,
@@ -28,8 +27,16 @@ import {
   toast,
 } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { Skeleton } from '../components/Skeleton'
 import { EmptyState } from '../components/StateCard'
+import {
+  HEAD_GRID,
+  HERO_WIDTH,
+  RecipeNotes,
+  RecipeSkeleton,
+  RecipeSource,
+  RecipeTime,
+  RecipeTitle,
+} from '../components/recipe/RecipeParts'
 import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { foodly } from '../api'
 import { useRequest } from '../hooks/useRequest'
@@ -39,7 +46,6 @@ import { useOffline, useOfflineConflicts, useOfflineEnabled } from '../hooks/use
 import { useRecipePin } from '../components/recipe/useRecipePin'
 import { canEdit, isOwner } from '../editor/access'
 import { useCurrentUserId, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
-import { TagText } from '../components/TagText'
 import { plainTagText } from '../lib/tagTokens'
 import { Rating } from '../components/recipe/Rating'
 import { TagChips } from '../components/recipe/TagChips'
@@ -62,17 +68,9 @@ import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
 import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
 import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
-import { formatRecipeTimes, roleOf } from '../api/views'
+import { roleOf } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
-import { isNative } from '../native/platform'
-import { openExternal } from '../native/openExternal'
 import { HEADER_HIT } from '../components/shell/headerHit'
-
-// With a photo: image and infos side by side from 1100 px, stacked below (image max. 640 px wide). grid-cols-1 is
-// minmax(0, 1fr): an implicit `auto` column would grow to the infos' min-content, and the size row's (a long size
-// text that only truncates) is wider than a phone (#719).
-const HEAD_GRID = 'grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-2 min-[1100px]:gap-8'
-const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 
 // Lazy: they would otherwise push the entry chunk over its limit (vite.config.ts).
 const ExportRecipesDialog = lazy(() =>
@@ -89,10 +87,6 @@ const MyNote = lazy(() => import('../components/recipe/MyNote').then((m) => ({ d
 const RecipeComments = lazy(() =>
   import('../components/recipe/RecipeComments').then((m) => ({ default: m.RecipeComments })),
 )
-
-function isUrl(s: string): boolean {
-  return /^https?:\/\//i.test(s.trim())
-}
 
 export function RecipeDetail() {
   const { id } = useParams()
@@ -210,7 +204,7 @@ export function RecipeDetail() {
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
                 erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Einplanen · Auf
                 Einkaufsliste · Kopie erstellen · Bearbeiten (redesign README, #513, #669, #826). Teilen is there for
-                every role (#600); „Link teilen“ sits in its dialog (#653). */}
+                every role (#600); „Link zum Rezept“ sits in its dialog (#653). */}
             <ShareRecipeButton
               recipe={recipe}
               onSaved={onShared}
@@ -560,17 +554,7 @@ export function RecipeDetail() {
         </>
       )}
 
-      {status === 'loading' && (
-        <div data-testid="detail-skeleton" className={HEAD_GRID}>
-          <Skeleton className={cn('aspect-[4/3] w-full rounded-lg', HERO_WIDTH)} />
-          <div className="space-y-3">
-            <Skeleton className="h-5 w-1/3" />
-            <Skeleton className="h-8 w-2/3" />
-            <Skeleton className="h-5 w-1/2" />
-            <Skeleton className="mt-5 h-8 w-3/4" />
-          </div>
-        </div>
-      )}
+      {status === 'loading' && <RecipeSkeleton />}
 
       {status === 'error' && createRejected && (
         <>
@@ -618,19 +602,7 @@ export function RecipeDetail() {
             )}
             <div>
               <RecipeCategoryChips key={recipe.id} recipe={recipe} />
-              {/* 26 px matches the text-2xl token; the 32 px of the photo-less head, the 650 weight, line height and
-                  tracking are spec values without a token. The arbitrary 32 px brings no line height, so without one a
-                  two-line title overlapped itself (body's 20 px). */}
-              <h1
-                // Leading after the size: tailwind-merge drops a line height that precedes a font size.
-                className={cn(
-                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground',
-                  hasPhoto ? 'text-2xl' : 'text-[32px]',
-                  'leading-[1.15]',
-                )}
-              >
-                <TagText value={recipe.name} size="lg" />
-              </h1>
+              <RecipeTitle name={recipe.name} hasPhoto={hasPhoto} />
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
                 <Rating recipe={ratedRecipe?.id === recipe.id ? ratedRecipe : recipe} onChange={setRatedRecipe} />
@@ -645,15 +617,7 @@ export function RecipeDetail() {
                 </div>
               )}
 
-              {recipe.notes.length > 0 && (
-                <ul className="mt-4 list-disc space-y-1 pl-[18px] text-base text-muted-foreground marker:text-subtle-foreground">
-                  {recipe.notes.map((note, i) => (
-                    <li key={i}>
-                      <TagText value={note} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <RecipeNotes notes={recipe.notes} />
 
               {/* One row on both layouts. A phone can't fit stepper, size text, both 40 px toggles and „Kochen“ in
                   358 px, so there the toggles live in the header's ⋯ menu instead (#301). */}
@@ -712,31 +676,7 @@ export function RecipeDetail() {
 
           <RecipeImages images={allImages} onOpen={setLightboxIndex} />
 
-          {recipe.source && (
-            <footer className="mt-7 text-sm text-muted-foreground">
-              Quelle:{' '}
-              {isUrl(recipe.source) ? (
-                <a
-                  href={recipe.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                  onClick={
-                    isNative()
-                      ? (e) => {
-                          e.preventDefault()
-                          openExternal(e.currentTarget.href)
-                        }
-                      : undefined
-                  }
-                >
-                  {recipe.source}
-                </a>
-              ) : (
-                <TagText value={recipe.source} />
-              )}
-            </footer>
-          )}
+          <RecipeSource source={recipe.source} />
 
           {currentUserId !== null && (
             <Suspense fallback={null}>
@@ -755,24 +695,6 @@ export function RecipeDetail() {
         </article>
       )}
     </Page>
-  )
-}
-
-// Minutes win over the legacy free-text `time`: the editor only maintains the minutes, so `time` is shown only for old
-// data without them. The free text may wrap, the minutes stay on one line like in the list.
-function RecipeTime({ recipe }: { recipe: Recipe }) {
-  const minutes = formatRecipeTimes(recipe.workMinutes, recipe.overallMinutes)
-  const text = minutes ? (
-    <span className="whitespace-nowrap tabular-nums">{minutes}</span>
-  ) : (
-    recipe.time && <TagText value={recipe.time} />
-  )
-  if (!text) return null
-  return (
-    <span data-testid="recipe-time" className="inline-flex items-center gap-1.5">
-      <Clock className="size-4 shrink-0" />
-      {text}
-    </span>
   )
 }
 

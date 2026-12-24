@@ -7,7 +7,6 @@ import {
   Alert,
   AlertDescription,
   Button,
-  Calendar,
   Dialog,
   DialogClose,
   DialogContent,
@@ -17,14 +16,11 @@ import {
   DialogTitle,
   Input,
   Label,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Sheet,
   SheetClose,
   Spinner,
 } from '@postxl/ui-components'
-import { CalendarDays, Minus, Plus } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, foodly } from '../../api'
 import { MEALS } from '../../api/mealPlan'
@@ -43,13 +39,12 @@ import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
-import { formatDayLabel, localISODate, parseISODate } from '../../planner/dates'
+import { localISODate, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
 import { BottomSheet } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { Segment } from '../list/Segment'
-import { TriggerButton } from '../TriggerButton'
-import { calendarText } from './calendarText'
+import { DayField } from './DayField'
 import { DeleteEntryButton } from './DeleteEntryButton'
 import { PlanFilter } from './PlanFilter'
 import { RecipePicker } from './RecipePicker'
@@ -471,50 +466,6 @@ function EntryRecipe({ recipe, link = true }: { recipe: { id: number; name: stri
         </Button>
       )}
     </div>
-  )
-}
-
-function DayField({ date, onChange, inline }: { date: Date; onChange: (d: Date) => void; inline: boolean }) {
-  const [open, setOpen] = useState(false)
-  const calendar = (
-    <Calendar
-      mode="single"
-      required
-      selected={date}
-      defaultMonth={date}
-      weekStartsOn={1}
-      onSelect={(d: Date | undefined) => {
-        if (!d) return
-        onChange(d)
-        setOpen(false)
-      }}
-      {...calendarText}
-    />
-  )
-  if (inline) {
-    return (
-      <div className="flex flex-col items-start gap-1">
-        <span className="text-sm font-medium tabular-nums">{formatDayLabel(date)}</span>
-        {calendar}
-      </div>
-    )
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <TriggerButton
-          variant="outline"
-          className="justify-start gap-2 self-start tabular-nums"
-          aria-label={`Tag: ${formatDayLabel(date)}`}
-        >
-          <CalendarDays aria-hidden className="size-4" />
-          {formatDayLabel(date)}
-        </TriggerButton>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
-        {calendar}
-      </PopoverContent>
-    </Popover>
   )
 }
 

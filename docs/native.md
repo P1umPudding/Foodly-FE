@@ -134,8 +134,8 @@ erhalten bleibt (E7). Im Web bleibt er ein normaler Link in einem neuen Tab.
 
 ## Link teilen (Share, #513)
 
-`src/native/share.ts` (`@capacitor/share`): „Link teilen“ im Teilen-Dialog (für alle Rollen, #600) öffnet nativ das
-System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>`. Ein abgebrochenes Menü ist kein Fehler. Im Web nutzt
+`src/native/share.ts` (`@capacitor/share`): „Link zum Rezept“ im Teilen-Dialog (für alle Rollen, #600) und „Link teilen“ an öffentlichen Links (#516) öffnet nativ das
+System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>` bzw. `/r/<token>`. Ein abgebrochenes Menü ist kein Fehler. Im Web nutzt
 `src/lib/shareLink.ts` `navigator.share` nur auf Touch-Geräten (`pointer: coarse`), sonst die Zwischenablage mit dem
 Toast „Link kopiert“; das Plugin wird dort nie geladen. App Links / Universal Links (der Link öffnet die App) sind
 nicht Teil davon.
@@ -474,7 +474,7 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
 - [ ] Anmelden, App beenden (aus dem App-Umschalter wischen), neu starten: weiterhin angemeldet, ohne kurzes
       „abgemeldet“.
 - [ ] Abmelden, App beenden, neu starten: abgemeldet, die Anmeldeseite erscheint.
-- [ ] Rezept öffnen, „Teilen“ → „Link teilen“: Das System-Teilen-Menü öffnet sich mit
+- [ ] Rezept öffnen, „Teilen“ → „Link zum Rezept“: Das System-Teilen-Menü öffnet sich mit
       `https://<domain>/recipes/<id>`. Menü schließen: keine Meldung. Link per „Kopieren“ im Menü einfügen: richtige
       Adresse, kein `capacitor://` oder `localhost`.
 - [ ] Offline „Nur WLAN“ (Standard, #362): lädt im WLAN, nicht im Mobilfunk. Bei offener App von Mobilfunk zu WLAN
