@@ -5,9 +5,11 @@ import { useFlip } from './useFlip'
 
 const ROW = 50
 
-function List({ order, skip = null }: { order: number[]; skip?: number | null }) {
+function List({ order, settled = false }: { order: number[]; settled?: boolean }) {
   const ref = useRef<HTMLUListElement>(null)
-  useFlip(ref, order, skip)
+  const settledRef = useRef(settled)
+  settledRef.current = settled
+  useFlip(ref, order, settledRef)
   return (
     <ul ref={ref}>
       {order.map((id) => (
@@ -63,11 +65,13 @@ describe('useFlip', () => {
     expect(animate.mock.calls[1][0][0]).toEqual({ transform: 'translateY(-50px)' })
   })
 
-  it('leaves the dragged row to the pointer', () => {
+  it('slides nothing for an order whose rows already stand there, but the next one again', () => {
     reduceMotion(false)
-    const { rerender } = render(<List order={[1, 2, 3]} skip={1} />)
-    rerender(<List order={[2, 1, 3]} skip={1} />)
-    expect(animate).toHaveBeenCalledTimes(1)
+    const { rerender } = render(<List order={[1, 2, 3]} />)
+    rerender(<List order={[2, 1, 3]} settled />)
+    expect(animate).not.toHaveBeenCalled()
+    rerender(<List order={[1, 2, 3]} />)
+    expect(animate).toHaveBeenCalledTimes(2)
   })
 
   it('continues a row that is still sliding from where it visibly is', () => {

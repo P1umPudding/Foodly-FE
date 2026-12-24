@@ -383,7 +383,7 @@ restating its name and signature. Don't do that.
   `transform` while a finger pulls past the page's end on touch, #628; the `Lightbox` moves its image track by `transform`
   while a finger drags it and while it slides to the next image, #613, and scales and moves the shown image while it is
   zoomed, #614; the symbol picker's virtual grid (`components/tags/IconPicker.tsx`, `@tanstack/react-virtual`) sets its
-  full height and each row's `transform`, #769.) Tailwind covers almost every
+  full height and each row's `transform`, #769; `useGripReorder` sets each row's offset `--drag-y` while one is dragged, #630.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

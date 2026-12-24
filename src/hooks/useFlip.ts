@@ -6,11 +6,12 @@ import { reducedMotion } from '../lib/reducedMotion'
 
 const DURATION = 150
 
-// `keys` is the rows' order (their `data-flip-key`); `skip` is a row that moves by itself (the dragged one).
+// `keys` is the rows' order (their `data-flip-key`). `settled`: true while an order is rendered whose rows already stand in
+// their places (a drop, useGripReorder), so nothing slides.
 export function useFlip(
   listRef: RefObject<HTMLElement | null>,
   keys: readonly (string | number)[],
-  skip: string | number | null = null,
+  settled?: RefObject<boolean>,
 ) {
   const previous = useRef(new Map<string, number>())
   const lastOrder = useRef<string | null>(null)
@@ -34,14 +35,14 @@ export function useFlip(
     const next = new Map(rows.map((row) => [row.dataset.flipKey ?? '', row.offsetTop]))
     const before = previous.current
     previous.current = next
-    if (reducedMotion()) return
+    if (settled?.current || reducedMotion()) return
 
     // Read everything first, then cancel and animate: interleaving reads and writes would force a layout per row.
     const listTop = list.getBoundingClientRect().top
     const moves = rows.flatMap((row) => {
       const key = row.dataset.flipKey ?? ''
       const old = before.get(key)
-      if (old === undefined || key === String(skip) || typeof row.animate !== 'function') return []
+      if (old === undefined || typeof row.animate !== 'function') return []
       // Still sliding from an earlier move: continue from where it visibly is.
       const running = row.getAnimations?.() ?? []
       const sliding = running.length > 0 ? row.getBoundingClientRect().top - listTop - row.offsetTop : 0
