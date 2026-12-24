@@ -4,15 +4,11 @@ import { Button } from '@postxl/ui-components'
 import { NewRecipeMenu } from '../components/NewRecipeMenu'
 import { TriggerButton } from '../components/TriggerButton'
 import { Search, UtensilsCrossed } from 'lucide-react'
-import { useRecipeSearch } from '../hooks/useRecipeSearch'
-import { useCategories, useCurrentUserId, useTags, useIngredients } from '../catalog/CatalogProvider'
+import { useCurrentUserId } from '../catalog/CatalogProvider'
+import { useListResults } from '../list/useListResults'
 import { useListState } from '../list/useListState'
-import { groupingCategories, inSelectedCategory } from '../list/filter'
+import { groupingCategories } from '../list/filter'
 import { hasDisplayableImages } from '../list/rowData'
-import { buildSearchQuery } from '../list/query'
-import { matchesSearch } from '../list/search'
-import { byFrequency, recipeIngredientIds, usedIngredients } from '../list/counts'
-import { canViewRecipe } from '../api/views'
 import { isFacetActive, isFilterActive } from '../list/state'
 import { loadCollapsed, saveCollapsed } from '../list/persistence'
 import { FilterBar } from '../components/list/FilterBar'
@@ -56,48 +52,11 @@ export function RecipeList() {
   const { state, set, setSearch, clear } = useListState()
   const currentUserId = useCurrentUserId()
   const isDesktop = useIsDesktop()
-  const tags = useTags()
-  const ingredients = useIngredients()
-
-  // Server-side filter/sort/pagination. Query changes (by value) reset to page 1.
-  const search = useRecipeSearch(buildSearchQuery(state))
-  const categoriesCatalog = useCategories()
-
-  // Access guard is redundant (backend enforces it) but harmless.
-  const accessibleRecipes = search.recipes.filter((r) => canViewRecipe(r, currentUserId))
+  const { search, accessibleRecipes, visible, categoriesCatalog, categoriesFailed, awaitingCategories, ...results } =
+    useListResults(state)
+  const { categoryState, filterBar } = results
   const categories = categoriesCatalog.list
-
-  // Category selection and grouping need the categories. While they load, the list waits for them instead of
-  // briefly showing everything as "Ohne Kategorie" or "Keine Treffer" (and paging through every page looking
-  // for matches). When they failed, the list works without them: the selection is ignored (it stays in the
-  // URL and applies again after a successful retry) and the grouped view shows a flat list.
-  const categoriesFailed = categoriesCatalog.status === 'error'
-  const awaitingCategories = categoriesCatalog.status === 'loading' && (state.categories.length > 0 || state.grouped)
-  const categoryState = categoriesFailed ? { ...state, categories: [] } : state
   const grouped = state.grouped && !categoriesFailed
-  const tagList = tags.list
-
-  // Ingredient facet: prefer ingredients actually present on loaded recipes; when
-  // those carry no ingredient data (REST previews), fall back to the full catalog
-  // so the ingredient filter stays usable.
-  const usedIngredientList = usedIngredients(accessibleRecipes, ingredients.byId)
-  const ingredientCatalog = Object.values(ingredients.byId)
-  const ingredientFallback =
-    usedIngredientList.length > 0
-      ? usedIngredientList
-      : [...ingredientCatalog].sort((a, b) => a.name.localeCompare(b.name, 'de'))
-  // Most used on the loaded recipes first (mockup). REST previews carry no sections, so there the ingredients keep
-  // the alphabetical fallback. Tags sort themselves by name in the filter (variants side by side, #774).
-  const ingredientOptions = byFrequency(ingredientFallback, accessibleRecipes, recipeIngredientIds, (i) => i.id)
-
-  // The server (or the mock) applies tag/ingredient/duration/role/collab facets and
-  // sorting. The client narrows the loaded set by category selection and free-text
-  // search. Category stays client-side (driven by the mocked category catalog):
-  // selecting one must HIDE non-matching recipes, not dump them into the grouped
-  // view's "Ohne Kategorie" bucket.
-  const visible = accessibleRecipes.filter(
-    (r) => inSelectedCategory(r, categoryState.categories, categories) && matchesSearch(r, state.search),
-  )
 
   const listReady = search.status === 'ready' && !awaitingCategories
   const pending = listReady && search.hasMore
@@ -243,19 +202,7 @@ export function RecipeList() {
         </div>
 
         <div className="mt-3">
-          <FilterBar
-            state={categoryState}
-            set={set}
-            categories={categories}
-            categoriesStatus={categoriesCatalog.status}
-            tags={tagList}
-            tagsStatus={tags.status}
-            onRetryTags={tags.retry}
-            ingredients={ingredientOptions}
-            ingredientsStatus={ingredients.status}
-            onRetryIngredients={ingredients.retry}
-            labelIngredients={ingredientCatalog}
-          />
+          <FilterBar state={categoryState} set={set} {...filterBar} />
         </div>
 
         {/* min-h fits the 26 px reset link (mockup .link-btn) and ResultCount always renders (invisible while

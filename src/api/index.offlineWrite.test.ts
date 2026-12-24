@@ -279,6 +279,42 @@ describe('offline editing (REST)', () => {
     expect(writes).toEqual(['POST /recipes neu', 'PUT /categories/7/recipes [3,42]', 'PUT /categories/8/recipes [42]'])
   })
 
+  it('adds recipes to a category as it is on the server, and offline to what is already waiting (#899)', async () => {
+    serverCategories.set(7, [3])
+    enableOffline()
+    const foodly = await load()
+    await foodly.listCategories()
+    // Another device added 4 meanwhile.
+    serverCategories.set(7, [3, 4])
+    expect((await foodly.addCategoryRecipes(7, [4, 5])).recipes).toEqual([3, 4, 5])
+    expect(writes).toEqual(['PUT /categories/7/recipes [3,4,5]'])
+
+    online = false
+    await foodly.addCategoryRecipes(7, [6])
+    expect((await foodly.addCategoryRecipes(7, [8])).recipes).toEqual([3, 4, 5, 6, 8])
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 4, 5, 6, 8])
+
+    online = true
+    await foodly.offline.sync()
+    expect(serverCategories.get(7)).toEqual([3, 4, 5, 6, 8])
+    await expect(foodly.addCategoryRecipes(99, [1])).rejects.toThrow('Diese Kategorie gibt es nicht mehr.')
+  })
+
+  it('online with waiting changes, builds on them and not on the server that lacks them (#899)', async () => {
+    serverCategories.set(7, [3])
+    enableOffline('wifi')
+    Object.defineProperty(navigator, 'connection', { value: { type: 'cellular' }, configurable: true })
+    onTestFinished(() => {
+      Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true })
+    })
+    const foodly = await load()
+    await foodly.listCategories()
+    online = false
+    await foodly.addCategoryRecipes(7, [6])
+    online = true
+    expect((await foodly.addCategoryRecipes(7, [8])).recipes).toEqual([3, 6, 8])
+  })
+
   it('online with the upload not allowed, a recipe keeps its local edits', async () => {
     enableOffline('wifi')
     // jsdom reports no connection type, which counts as Wi-Fi (#362).

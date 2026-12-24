@@ -284,6 +284,10 @@ export function hasPendingOps(recipeIds: RecipeId[], categoryId?: UserCategoryId
   )
 }
 
+// The category's recipes as the waiting changes leave them; undefined with none waiting.
+export const queuedCategoryRecipes = (id: UserCategoryId): RecipeId[] | undefined =>
+  ops.flatMap((o) => (o.kind === 'categoryRecipes' && o.categoryId === id ? [o.recipeIds] : [])).pop()
+
 export const hasPendingCategoryOps = () => ops.some((o) => o.kind === 'categoryRecipes')
 
 export function queuedTagNames(): Set<TagId> {

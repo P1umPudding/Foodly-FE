@@ -48,6 +48,8 @@ export function useCategoryActions() {
       },
       setRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
         replace(await foodly.setCategoryRecipes(id, recipeIds)),
+      addRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
+        replace(await foodly.addCategoryRecipes(id, recipeIds)),
       reorder: writer.reorder,
     }
   }, [writer])

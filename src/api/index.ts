@@ -75,6 +75,7 @@ import {
   onQueueEvent,
   onTempIdResolved,
   pendingRecipeIds,
+  queuedCategoryRecipes,
   queuedTagNames,
   queueConflicts,
   queuedTicks,
@@ -472,6 +473,20 @@ async function writeOrQueue<T>(
   const value = await queued(userId)
   inBackground(upload().catch(ignore))
   return value
+}
+
+// After a write that reached the server: the stored list is the base of the next offline change, which would drop what
+// was just saved (#899).
+async function storeCategoryRecipes(id: UserCategoryId, recipes: RecipeId[]): Promise<void> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return
+  const categories = await readCatalog<UserCategory[]>(userId, 'categories')
+  if (!categories) return
+  await writeCatalog(
+    userId,
+    'categories',
+    categories.map((c) => (c.id === id ? { ...c, recipes } : c)),
+  )
 }
 
 async function queueRecipeWrite(
@@ -944,7 +959,11 @@ export const foodly = {
     const ids = recipeIds.map(resolveRecipeId)
     return writeOrQueue(
       { recipeIds: ids, categoryId: id },
-      () => liveWrite.setCategoryRecipes(id, ids),
+      async () => {
+        const saved = await liveWrite.setCategoryRecipes(id, ids)
+        await storeCategoryRecipes(id, ids).catch(ignore)
+        return saved
+      },
       async (userId) => {
         const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
         const current = categories.find((c) => c.id === id)
@@ -959,6 +978,16 @@ export const foodly = {
         return updated
       },
     )
+  },
+
+  // Appends to the category as it is now, not as the caller last saw it (#899). Changes still waiting for the upload
+  // come first: the server doesn't know them yet, and the new list replaces theirs.
+  addCategoryRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> => {
+    const userId = currentUserId()
+    if (userId !== null && offlineEnabled()) await ensureQueueLoaded(userId)
+    const current = queuedCategoryRecipes(id) ?? (await foodly.listCategories()).find((c) => c.id === id)?.recipes
+    if (!current) throw new Error('Diese Kategorie gibt es nicht mehr.')
+    return foodly.setCategoryRecipes(id, [...new Set([...current, ...recipeIds].map(resolveRecipeId))])
   },
 
   // The backend answers the new orders ({ data: [{ id, order }] }); the caller already knows them.
