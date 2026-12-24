@@ -27,7 +27,7 @@ import {
 } from '@postxl/ui-components'
 import { Tag as TagIconGlyph, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
-import { findTag, hasTagSymbol } from '../../api/tags'
+import { findTag, hasTagSymbol, tagIdFor } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
@@ -46,6 +46,7 @@ import { bringIntoView, scrollParent } from './SuggestInput'
 import { TagOptionList } from './TagOptionList'
 import { takeTagName, tagOptions, type TagOption } from './tagOptions'
 import { useTagSearch } from './useTagSearch'
+import { VariantIconPicker } from './VariantIconPicker'
 import {
   CHIP,
   getOffsets,
@@ -240,6 +241,8 @@ export function TagTextField({
   )
   // The `#` that Escape closed: it stays closed until no `#` is active any more or another one is.
   const [dismissed, setDismissed] = useState<number | null>(null)
+  // „mit Symbol …“ picked in the `#` list (#772): the name and the `#word` the token will replace.
+  const [symbolFor, setSymbolFor] = useState<{ name: string; start: number; end: number } | null>(null)
   // The highlighted option, valid for the query it was picked in; otherwise the first one once text follows the `#`.
   const [nav, setNav] = useState<{ query: string; index: number } | null>(null)
 
@@ -393,7 +396,8 @@ export function TagTextField({
     if (!trigger || caret === null) return
     // The whole `#word`, also the part behind the caret: a pick inside „#veg|etarisch“ leaves no tail.
     const tail = /^[^\s{}#]*/.exec(value.slice(caret))?.[0].length ?? 0
-    insert(option.kind === 'tag' ? option.id : option.name, trigger.start, caret + tail)
+    if (option.kind === 'symbol') setSymbolFor({ name: option.name, start: trigger.start, end: caret + tail })
+    else insert(option.kind === 'tag' ? option.id : option.name, trigger.start, caret + tail)
     setNav(null)
   }
 
@@ -680,6 +684,17 @@ export function TagTextField({
           onClosed={refocus}
         />
       )}
+      {!disabled && (
+        <VariantIconPicker
+          name={symbolFor?.name ?? null}
+          onPick={(name, ref) => {
+            if (symbolFor) insert(tagIdFor(name, ref), symbolFor.start, symbolFor.end)
+          }}
+          onClose={() => setSymbolFor(null)}
+          // Back to the caret: behind the new token, or in the `#word` when nothing was picked.
+          onRefocus={refocus}
+        />
+      )}
       {expanded && (
         // The keyboard stays in the field (combobox): mousedown on the switch or the list would blur it and close all.
         <div
@@ -867,6 +882,10 @@ export function TagInsertPanel({
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(-1)
+  const ownSearch = useRef<HTMLInputElement>(null)
+  const search = searchRef ?? ownSearch
+  // „mit Symbol …“ (#772): the symbol picker opens over this panel; a pick inserts and closes both.
+  const [symbolFor, setSymbolFor] = useState<string | null>(null)
 
   const found = useTagSearch(query)
   const options = tagOptions(list, query, { tokenOnly: true, found })
@@ -896,14 +915,27 @@ export function TagInsertPanel({
 
   const take = (option: TagOption) => {
     if (option.kind === 'create') return onTake(option.name)
+    if (option.kind === 'symbol') return setSymbolFor(option.name)
     onTake(option.tag ? add(option.tag).id : option.id)
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <VariantIconPicker
+        name={symbolFor}
+        onPick={(name, ref) => onTake(tagIdFor(name, ref))}
+        onClose={() => setSymbolFor(null)}
+        // Not picked: back to the search. Picked, this panel closes too and its own close moves the focus.
+        onRefocus={(picked) => {
+          if (picked || !search.current) return false
+          search.current.focus()
+          return true
+        }}
+        anchorClassName="absolute top-0 left-0"
+      />
       <div className="p-2 phone:px-4 phone:pt-1.5">
         <Input
-          ref={searchRef}
+          ref={search}
           role="combobox"
           aria-label="Tag suchen"
           aria-expanded={options.length > 0}

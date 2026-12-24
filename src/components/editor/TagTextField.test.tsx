@@ -25,6 +25,36 @@ const catalog = vi.hoisted(() => {
   ]
   return { list: seed(), seed }
 })
+// The symbol picker is #769/#770's; here only what it hands back counts (#772).
+vi.mock('../tags/IconPicker', () => ({
+  // Closing runs the caller's onCloseAutoFocus, as Radix does.
+  IconPicker: ({
+    open,
+    onPick,
+    onOpenChange,
+    onCloseAutoFocus,
+  }: {
+    open?: boolean
+    onPick: (ref: string) => void
+    onOpenChange?: (open: boolean) => void
+    onCloseAutoFocus?: (e: Event) => void
+  }) => {
+    const close = () => {
+      onOpenChange?.(false)
+      onCloseAutoFocus?.(new Event('focusout', { cancelable: true }))
+    }
+    return open ? (
+      <div role="dialog" aria-label="Symbol wählen">
+        <button type="button" onClick={() => (onPick('fluent:1f331'), close())}>
+          Keimling
+        </button>
+        <button type="button" onClick={close}>
+          Schließen
+        </button>
+      </div>
+    ) : null
+  },
+}))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useIngredients: () => ({ byId: { 1: { id: 1, name: 'Salz' } }, status: 'ready' }),
   useTags: () => ({
@@ -230,6 +260,44 @@ describe('TagTextField · Symbol | Wort beim Einfügen (#759)', () => {
     expect(fieldText(field)).toBe(token)
   })
 
+  it.each([
+    ['Symbol', '{Vegan~fluent:1f331}', 'Tag Vegan, als Symbol'],
+    ['Wort', '{!Vegan~fluent:1f331}', 'Tag Vegan, als Wort'],
+  ] as const)('panel: „Vegan“ mit Symbol, „%s“ → %s (#772)', async (mode, token, chipName) => {
+    const { field, addRecipeTag } = setup('')
+    const panel = await openPanel()
+    pickMode(panel, mode)
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Tag suchen' }), { target: { value: 'vegan' } })
+    fireEvent.click(within(panel).getByRole('option', { name: '„Vegan“ mit Symbol …' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keimling' }))
+    expect(fieldText(field)).toBe(token)
+    expect(chipNames()).toEqual([chipName])
+    expect(addRecipeTag).toHaveBeenCalledWith('Vegan~fluent:1f331')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tag einfügen' })).toBeNull())
+  })
+
+  it.each([
+    ['Symbol', 'Dazu {Vegan~fluent:1f331} gut'],
+    ['Wort', 'Dazu {!Vegan~fluent:1f331} gut'],
+  ] as const)('#: „Vegan“ mit Symbol, „%s“ → %s, the whole #word replaced (#772)', (mode, text) => {
+    const { field, addRecipeTag } = setup('')
+    type(field, 'Dazu #veg gut')
+    caretAt(field, 9)
+    pickMode(suggestions()!.parentElement!, mode)
+    fireEvent.click(screen.getByRole('option', { name: '„Veg“ mit Symbol …' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keimling' }))
+    expect(fieldText(field)).toBe(text.replace('Vegan', 'Veg'))
+    expect(addRecipeTag).toHaveBeenCalledWith('Veg~fluent:1f331')
+  })
+
+  it('#: closed without a pick, the text stays as it was (#772)', () => {
+    const { field } = setup('')
+    type(field, '#vegan')
+    fireEvent.click(screen.getByRole('option', { name: '„Vegan“ mit Symbol …' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))
+    expect(fieldText(field)).toBe('#vegan')
+  })
+
   it('remembers the choice on the device (after a reload too)', async () => {
     setup('')
     pickMode(await openPanel(), 'Wort')
@@ -258,7 +326,12 @@ describe('TagTextField · #', () => {
 
     type(field, 'Dazu #veg')
     const options = within(screen.getByRole('listbox', { name: 'Tag-Vorschläge' })).getAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['Vegan', 'Vegetarisch', '„Veg“ hinzufügen'])
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Vegan',
+      'Vegetarisch',
+      '„Veg“ hinzufügen',
+      '„Veg“ mit Symbol …',
+    ])
     expect(field.getAttribute('aria-activedescendant')).toBe(options[0].id)
 
     fireEvent.keyDown(field, { key: 'Enter' })
@@ -315,7 +388,7 @@ describe('TagTextField · #', () => {
   it('creates an unknown tag on Enter in its canonical spelling (#714): #neu → {Neu}, in the catalog and on the recipe', () => {
     const { field, addRecipeTag } = setup()
     type(field, '#neu')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„Neu“ hinzufügen'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['„Neu“ hinzufügen', '„Neu“ mit Symbol …'])
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(fieldText(field)).toBe('{Neu}')
     expect(catalog.list.map((t) => t.id)).toContain('Neu')
@@ -750,7 +823,10 @@ describe('TagTextField · server search (#700)', () => {
     expect(search).toHaveBeenLastCalledWith('pas', 10)
     // The exact name is the server's: no „hinzufügen“ for „pastagericht“.
     type(field, 'Dazu #pastagericht')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Pastagericht · 3, in 3 Rezepten'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Pastagericht · 3, in 3 Rezepten',
+      '„Pastagericht“ mit Symbol …',
+    ])
     fireEvent.keyDown(field, { key: 'Enter' })
 
     expect(fieldText(field)).toBe('Dazu {Pastagericht}')

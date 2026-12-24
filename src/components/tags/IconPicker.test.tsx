@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IconPicker } from './IconPicker'
+import { VariantIconPicker } from '../editor/VariantIconPicker'
 import { TriggerButton } from '../TriggerButton'
 import { setViewport } from '../../test/viewport'
 import { stubLayout } from '../../test/virtualLayout'
@@ -426,5 +428,59 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
     open()
     await cell('Roter Apfel')
     expect(screen.queryByTestId('icon-picker-name')).toBeNull()
+  })
+})
+
+describe('IconPicker opened by its caller (#772)', () => {
+  it('opens with `open`, hands back the pick and reports the close', async () => {
+    const onPick = vi.fn()
+    const onOpenChange = vi.fn()
+    render(<IconPicker trigger={<span />} open onOpenChange={onOpenChange} onPick={onPick} />)
+    fireEvent.click(await cell('Roter Apfel'))
+    expect(onPick).toHaveBeenCalledWith(expect.stringMatching(/^fluent:/))
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('VariantIconPicker: the focus after the close (#772)', () => {
+  const setup = () => {
+    const onPick = vi.fn()
+    const onRefocus = vi.fn(() => true)
+    function Harness() {
+      const [name, setName] = useState<string | null>('Vegan')
+      return (
+        <>
+          <input aria-label="Woanders" />
+          <VariantIconPicker name={name} onPick={onPick} onClose={() => setName(null)} onRefocus={onRefocus} />
+        </>
+      )
+    }
+    render(<Harness />)
+    return { onPick, onRefocus }
+  }
+
+  it('after a pick: the name and the ref, then the caller refocuses', async () => {
+    const { onPick, onRefocus } = setup()
+    fireEvent.click(await cell('Roter Apfel'))
+    expect(onPick).toHaveBeenCalledWith('Vegan', 'fluent:1f34e')
+    await waitFor(() => expect(onRefocus).toHaveBeenCalledWith(true))
+  })
+
+  it('after Escape: the caller refocuses, nothing picked', async () => {
+    const { onPick, onRefocus } = setup()
+    await cell('Roter Apfel')
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Symbol wählen' }), { key: 'Escape' })
+    await waitFor(() => expect(onRefocus).toHaveBeenCalledWith(false))
+    expect(onPick).not.toHaveBeenCalled()
+  })
+
+  it('after a click elsewhere on the desktop: the focus stays there', async () => {
+    const { onRefocus } = setup()
+    await cell('Roter Apfel')
+    const elsewhere = screen.getByRole('textbox', { name: 'Woanders' })
+    fireEvent.pointerDown(elsewhere)
+    elsewhere.focus()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Symbol wählen' })).toBeNull())
+    expect(onRefocus).not.toHaveBeenCalled()
   })
 })

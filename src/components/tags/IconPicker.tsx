@@ -200,13 +200,27 @@ export function IconPicker({
   trigger,
   current = null,
   onPick,
+  open: controlled,
+  onOpenChange,
+  onCloseAutoFocus,
+  onInteractOutside,
 }: {
-  // Rendered via asChild (ResponsivePanel): it must forward its ref, focus returns to it on close.
+  // Rendered via asChild (ResponsivePanel): it must forward its ref, focus returns to it on close. Opened from a list
+  // option instead (#772): an empty anchor, and the caller holds `open` and steers the focus on close.
   trigger: ReactElement
   current?: string | null
   onPick: (ref: string | null) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  onCloseAutoFocus?: (e: Event) => void
+  onInteractOutside?: (e: Event) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const open = controlled ?? own
+  const setOpen = (next: boolean) => {
+    setOwn(next)
+    onOpenChange?.(next)
+  }
   const pick = (ref: string | null) => {
     onPick(ref)
     setOpen(false)
@@ -216,6 +230,8 @@ export function IconPicker({
       trigger={trigger}
       open={open}
       onOpenChange={setOpen}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onInteractOutside={onInteractOutside}
       popover={{
         align: 'start',
         className: 'flex h-[min(420px,var(--radix-popover-content-available-height))] w-[344px] flex-col p-0',

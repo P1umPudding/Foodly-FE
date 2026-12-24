@@ -1,10 +1,23 @@
 // The tag suggestions shared by the TagPicker and the text fields' tag insertion (#569): one ordering, one rule for
 // when a typed name offers „hinzufügen“, one rule for taking a typed name.
-import { TAG_MAX_LENGTH, canonicalTagName, findTag, normalizeTagName, tagKey, tagLength, tagName } from '../../api/tags'
+import {
+  TAG_MAX_LENGTH,
+  findTag,
+  newTagId,
+  normalizeTagName,
+  parseTagId,
+  tagKey,
+  tagLength,
+  tagName,
+} from '../../api/tags'
 import type { Tag, TagId } from '../../api/protocol'
 
-// `tag`: a server hit (#700) the local catalog doesn't know, with its icon and numbers.
-export type TagOption = { kind: 'tag'; id: TagId; tag?: Tag } | { kind: 'create'; name: TagId }
+// `tag`: a server hit (#700) the local catalog doesn't know, with its icon and numbers. `symbol`: „„X“ mit Symbol …“,
+// a new variant of the name, whose symbol the IconPicker asks for (#772).
+export type TagOption =
+  | { kind: 'tag'; id: TagId; tag?: Tag }
+  | { kind: 'create'; name: TagId }
+  | { kind: 'symbol'; name: string }
 
 export const SUGGESTED_TAGS = 8
 
@@ -45,17 +58,23 @@ export function tagOptions(
   const remote = found.filter(
     (t, i) => usable(t.id) && nameKey(t).includes(key) && !findTag(list, t.id) && findTag(found, t.id) === found[i],
   )
-  const name = canonicalTagName(typed)
+  const name = newTagId([...list, ...found], typed)
   const creatable = !findTag(list, typed) && !findTag(found, typed) && usable(name) && tagLength(name) <= TAG_MAX_LENGTH
+  // Also for a name that exists: a variant takes its spelling. Not for a typed ref (`Vegan~lucide:leaf`): that's a
+  // tag of its own.
+  const variant = tagName({ id: newTagId([...list, ...found], typed) })
+  const symbolic =
+    !parseTagId(typed).icon && (!tokenOnly || tokenizable(variant)) && tagLength(variant) <= TAG_MAX_LENGTH
   return [
     ...local.map((t): TagOption => ({ kind: 'tag', id: t.id })),
     ...remote.map((t): TagOption => ({ kind: 'tag', id: t.id, tag: t })),
     ...(creatable ? [{ kind: 'create' as const, name }] : []),
+    ...(symbolic ? [{ kind: 'symbol' as const, name: variant }] : []),
   ]
 }
 
 // A typed name as a tag for a text token: the existing one (case-insensitively, its spelling wins), locally or among
-// the server's hits, or a new one in its canonical spelling (#714); both join the catalog. `created`: new to the
+// the server's hits, or a new one in the spelling of a same-named variant, else canonical (#714); both join the catalog. `created`: new to the
 // catalog. `tag`: the catalog's entry, for its icon. null: nothing to take (empty, too long, or no valid token).
 export function takeTagName(
   list: Tag[],
@@ -73,7 +92,8 @@ export function takeTagName(
     const tag = add(remote)
     return { id: tag.id, created: true, tag }
   }
-  const canonical = canonicalTagName(name)
+  // A new variant (`Name~ref`, #772) takes the spelling of an existing one; a plain new name too.
+  const canonical = newTagId([...list, ...found], name)
   if (tagLength(canonical) > TAG_MAX_LENGTH || !tokenizable(canonical)) return null
   const tag = add(canonical)
   return { id: tag.id, created: true, tag }

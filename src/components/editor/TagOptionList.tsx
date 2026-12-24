@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import { cn } from '@postxl/ui-components'
+import { SmilePlus } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { findTag, tagName } from '../../api/tags'
 import { TagIcon } from '../TagText'
@@ -7,7 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import type { Tag } from '../../api/protocol'
 import type { TagOption } from './tagOptions'
 
-export const tagOptionKey = (option: TagOption) => (option.kind === 'tag' ? option.id : `+${option.name}`)
+export const tagOptionKey = (option: TagOption) =>
+  option.kind === 'tag' ? option.id : `${option.kind === 'create' ? '+' : '~'}${option.name}`
 
 // The listbox of tag suggestions (TagPicker, the text fields' `#` list and the „Tag einfügen“ panel). The keyboard
 // stays on the caller's input, which points at the active option via aria-activedescendant (`optionId`).
@@ -50,8 +52,13 @@ export const TagOptionList = forwardRef<
         >
           {option.kind === 'tag' ? (
             <TagRow tag={option.tag ?? byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
-          ) : (
+          ) : option.kind === 'create' ? (
             <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
+          ) : (
+            <>
+              <SmilePlus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate">„{option.name}“ mit Symbol …</span>
+            </>
           )}
         </div>
       ))}

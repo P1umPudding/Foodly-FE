@@ -8,15 +8,18 @@ import {
   TAG_MAX_LENGTH,
   canonicalTagName,
   findTag,
+  newTagId,
   normalizeTagName,
   parseTagId,
   sameTag,
+  tagIdFor,
   tagLength,
   tagName,
 } from '../../api/tags'
 import { tagOptions, type TagOption } from './tagOptions'
 import { useTagSearch } from './useTagSearch'
 import { TagOptionList } from './TagOptionList'
+import { VariantIconPicker } from './VariantIconPicker'
 import { similarTag } from '../../lib/similarTag'
 import type { Tag, TagId } from '../../api/protocol'
 
@@ -49,6 +52,8 @@ export function TagPicker({
   const [hint, setHint] = useState<{ created: TagId; similar: TagId } | null>(null)
   // Focus handed back after removing a chip shouldn't pop the suggestions open.
   const skipOpen = useRef(false)
+  // The name „mit Symbol …“ was picked for: the symbol picker is open (#772).
+  const [symbolFor, setSymbolFor] = useState<string | null>(null)
 
   const chosen = (id: TagId) => value.some((v) => sameTag(v, id))
   const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
@@ -81,7 +86,8 @@ export function TagPicker({
       return { ok: true, tags: [...current, local ? local.id : addToCatalog(existing).id] }
     }
     if (current.some((v) => sameTag(v, name))) return { ok: true, tags: current }
-    const canonical = canonicalTagName(name)
+    // The spelling of a same-named variant, else canonical (#714, #772).
+    const canonical = newTagId([...list, ...found], name)
     if (tagLength(canonical) > TAG_MAX_LENGTH) return { ok: false, tags: current }
     const tag = addToCatalog(canonical)
     const similar = similarTag(
@@ -102,6 +108,10 @@ export function TagPicker({
     if (option.kind === 'tag') {
       choose(option)
       setQuery('')
+      setActive(-1)
+    } else if (option.kind === 'symbol') {
+      setSymbolFor(option.name)
+      setOpen(false)
       setActive(-1)
     } else {
       const { tags } = takeText(option.name, value)
@@ -155,6 +165,16 @@ export function TagPicker({
     } else if (e.key === 'Backspace' && query === '' && value.length > 0) {
       remove(value[value.length - 1])
     }
+  }
+
+  // The new variant, offline too: its id is name and ref, nothing the server hands out.
+  const takeVariant = (name: string, ref: string) => {
+    const id = tagIdFor(name, ref)
+    // A server hit of just this variant joins with its numbers, as a picked hit does.
+    const taken = addToCatalog(findTag(list, id) ?? findTag(found, id) ?? id).id
+    if (!chosen(taken)) onChange([...value, taken])
+    setQuery('')
+    setHint(null)
   }
 
   const remove = (id: TagId) => {
@@ -255,6 +275,16 @@ export function TagPicker({
             className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 rounded-md border bg-popover text-popover-foreground shadow-md"
           />
         )}
+        <VariantIconPicker
+          name={symbolFor}
+          onPick={takeVariant}
+          onClose={() => setSymbolFor(null)}
+          // Back into the field, picked or not, without popping the suggestions open.
+          onRefocus={() => {
+            keepFocus()
+            return true
+          }}
+        />
         {/* Outside the listbox (only options belong in there); a live region, so typing into nothing is announced. */}
         <p role="status" id={hintId} className="absolute inset-x-0 top-full z-20">
           {noMatch && (
