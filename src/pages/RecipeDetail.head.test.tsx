@@ -10,7 +10,7 @@ import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
 import { redTokens } from '../test/redTokens'
 
-// The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
+// The quantity is its own element (IngredientPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
 const quantityCell = (text: string) => (_: string, el: Element | null) =>
   el?.tagName === 'TD' && el.textContent?.trim() === text
 
