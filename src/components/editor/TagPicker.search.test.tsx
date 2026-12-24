@@ -43,6 +43,7 @@ function Picker({ onChange = vi.fn() }: { onChange?: (tags: TagId[]) => void }) 
   return (
     <TagPicker
       inputId="tags"
+      onReplace={() => {}}
       value={tags}
       onChange={(next) => {
         onChange(next)

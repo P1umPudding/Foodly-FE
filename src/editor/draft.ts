@@ -10,6 +10,8 @@
 import { joinAmount, splitAmount } from './amount'
 import { catalogName, type Countable } from '../glossary/plural'
 import { amountUpper } from '../api/views'
+import { sameTag } from '../api/tags'
+import { TAG_TOKEN } from '../lib/tagTokens'
 import type { CreateRecipe, ImageRef, IngredientId, Recipe, TagId } from '../api/protocol'
 
 export type DraftIngredient = {
@@ -196,6 +198,34 @@ export function appendIngredients(rows: DraftIngredient[], added: Omit<DraftIngr
   let end = rows.length
   while (end > 0 && isBlank(rows[end - 1])) end--
   return [...rows.slice(0, end), ...added.map((line) => ({ ...newIngredient(), ...line }))]
+}
+
+// Another variant of a recipe tag (#773): on the recipe's tags and in every token of its texts, `{X}` stays `{X}` and
+// `{!X}` stays `{!X}`. A variant already on the recipe isn't added twice.
+export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
+  const text = (value: string) =>
+    value.replace(TAG_TOKEN, (full, bang: string, id: string) => (sameTag(id, from) ? `{${bang}${to}}` : full))
+  const present = draft.tags.some((t) => !sameTag(t, from) && sameTag(t, to))
+  return {
+    ...draft,
+    name: text(draft.name),
+    source: text(draft.source),
+    sizeText: text(draft.sizeText),
+    time: draft.time === null ? null : text(draft.time),
+    tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
+    notes: draft.notes.map((note) => ({ ...note, text: text(note.text) })),
+    sections: draft.sections.map((section) => ({
+      ...section,
+      name: text(section.name),
+      ingredients: section.ingredients.map((line) => ({
+        ...line,
+        text: text(line.text),
+        amount: text(line.amount),
+        unit: text(line.unit),
+      })),
+      steps: section.steps.map((step) => ({ ...step, text: text(step.text) })),
+    })),
+  }
 }
 
 // Applied to the current draft per finished upload, so a batch of uploads (or an edit made meanwhile) never works
