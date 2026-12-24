@@ -2,6 +2,22 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.11.0 — 24.12.2026
+
+**Neu**
+- Tags mit eigenem Symbol, letzter Teil (Epic #695): im Editor einen neuen Tag mit Symbol anlegen (#772) und am
+  Rezept-Tag „Symbol ändern …“ (#773).
+- Editor: Freitext-Zutaten sind markiert („Nicht im Katalog – zählt nicht für Nährwerte“), der Marker öffnet die
+  Vorschläge (#606).
+- Import aus einem Foodly-Export übernimmt die eigene Bewertung (#831).
+
+**Verbessert**
+- Unbekannte Tags im Text erscheinen als Name ohne Klammern (#610).
+
+**Technik**
+- Lizenz: PolyForm Noncommercial 1.0.0 statt AGPL-3.0 (#895).
+- Native Hülle bleibt Version 4: 0.11.0 kommt in der Android-App als Live-Update.
+
 ## 0.10.1 — 23.12.2026
 
 **Behoben**
