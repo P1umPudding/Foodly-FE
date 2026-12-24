@@ -191,7 +191,7 @@ There's no server code and no secrets in the repo.
   `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
   amounts, #824),
   `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
-  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826), `createOnce.ts` (never the same list twice, #862; the list choice shared by recipe and planner is `components/shopping/useListTarget`). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
+  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `quickEntry.ts` („Mehrere auf einmal“: a typed or dictated sentence → items, #838), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826), `createOnce.ts` (never the same list twice, #862; the list choice shared by recipe and planner is `components/shopping/useListTarget`). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and

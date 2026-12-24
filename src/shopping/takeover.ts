@@ -23,7 +23,7 @@ export function servingsFactor(servings: number | null, sizeNumber: number | nul
 }
 
 // In characters like the backend, so an emoji is never cut in half.
-const cut = (text: string, max: number) => [...text.trim()].slice(0, max).join('').trim()
+export const cut = (text: string, max: number) => [...text.trim()].slice(0, max).join('').trim()
 
 const BASICS = '(?:salz|pfeffer|wasser)'
 // „Salz“, and free text like „Salz und Pfeffer“ or „Salz, Pfeffer“.

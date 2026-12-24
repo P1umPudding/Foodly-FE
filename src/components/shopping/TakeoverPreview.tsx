@@ -40,7 +40,8 @@ export function TakeoverPreview({ groups, ...rows }: { groups: TakeoverGroup[] }
   )
 }
 
-function PreviewRow({ row, isTicked, sent, disabled, onToggle }: { row: TakeoverRow } & RowState) {
+/** Also the rows of „Mehrere auf einmal“ (#838). */
+export function PreviewRow({ row, isTicked, sent, disabled, onToggle }: { row: TakeoverRow } & RowState) {
   const id = useId()
   const { name, amount = null, unit = null, note } = row.input
   const quantity = itemQuantity({ amount, unit })
