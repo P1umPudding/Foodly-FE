@@ -3,7 +3,7 @@
 // shell as CategoryEditDialog (design note in #480). Nothing is saved before „Speichern“; the caller keys it per
 // opening, so every opening starts from the recipe's lists. „Zum Besitzer machen“ (#553) is saved at once after its own
 // confirmation; the dialog then closes, because the rights in it have changed.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
 import {
   Alert,
@@ -145,6 +145,7 @@ export function ShareRecipeDialog({
   // a half-done save (editors PUT ok, viewers PUT failed) the next „Speichern“ compares against this, not the old lists.
   const [saved, setSaved] = useState<RecipeMembers>(() => membersOf(recipe))
   const formRef = useRef<HTMLFormElement>(null)
+  const linkHintId = useId()
   const [pending, setPending] = useState(false)
   const [creatingLink, setCreatingLink] = useState(false)
   // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
@@ -272,17 +273,24 @@ export function ShareRecipeDialog({
   )
 
   const link = recipeLink(recipe.id)
-  // Left of the dialog's own buttons: it shares, it doesn't save or close. type="button", or it would submit the form.
-  const shareLinkButton = link !== null && (
-    <Button
-      type="button"
-      variant="ghost"
-      onClick={() => void shareLink({ url: link, title: plainTagText(recipe.name, tags) })}
-      className="mr-auto gap-1.5"
-    >
-      <Link2 aria-hidden className="size-4" />
-      Link teilen
-    </Button>
+  // Not „Link teilen“: that is what the public links are for (#516).
+  // Above the dialog's own buttons: it shares, it doesn't save or close. type="button", or it would submit the form.
+  const recipeLinkRow = link !== null && error !== 'gone' && (
+    <div className="-mx-3 flex items-center">
+      <Button
+        type="button"
+        variant="ghost"
+        aria-describedby={linkHintId}
+        onClick={() => void shareLink({ url: link, title: plainTagText(recipe.name, tags) })}
+        className="gap-1.5"
+      >
+        <Link2 aria-hidden className="size-4" />
+        Link zum Rezept
+      </Button>
+      <p id={linkHintId} className="text-xs text-muted-foreground">
+        Nur für Personen mit Zugriff
+      </p>
+    </div>
   )
 
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
@@ -293,7 +301,6 @@ export function ShareRecipeDialog({
       </Button>
     ) : (
       <>
-        {shareLinkButton}
         <Button asChild variant="outline">
           <Close disabled={pending}>Abbrechen</Close>
         </Button>
@@ -349,6 +356,7 @@ export function ShareRecipeDialog({
             {hint}
             {content}
             {publicLinks}
+            {recipeLinkRow}
             {notices}
             <DialogFooter>{footer(DialogClose)}</DialogFooter>
           </form>
@@ -371,6 +379,7 @@ export function ShareRecipeDialog({
           {hint}
           {content}
           {publicLinks}
+          {recipeLinkRow}
           {notices}
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>

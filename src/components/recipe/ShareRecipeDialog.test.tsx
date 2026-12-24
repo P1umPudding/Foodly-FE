@@ -280,7 +280,11 @@ describe('ShareRecipeDialog', () => {
   // #513
   it('shares the recipe link without saving or closing', () => {
     const { onClose } = renderDialog()
-    fireEvent.click(screen.getByRole('button', { name: 'Link teilen' }))
+    const button = screen.getByRole('button', { name: 'Link zum Rezept' })
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Nur für Personen mit Zugriff',
+    )
+    fireEvent.click(button)
     expect(shareLink).toHaveBeenCalledWith({ url: `${window.location.origin}/recipes/5`, title: 'Suppe' })
     expect(setEditors).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
@@ -288,7 +292,7 @@ describe('ShareRecipeDialog', () => {
 
   it('shares with the tag name in the title, never a variant id (#766)', () => {
     renderDialog(recipe({ name: 'Suppe {Vegan~fluent:1f331}' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Link teilen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link zum Rezept' }))
     expect(shareLink).toHaveBeenCalledWith({ url: `${window.location.origin}/recipes/5`, title: 'Suppe Vegan' })
   })
 

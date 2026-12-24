@@ -204,7 +204,7 @@ export function RecipeDetail() {
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
                 erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Einplanen · Auf
                 Einkaufsliste · Kopie erstellen · Bearbeiten (redesign README, #513, #669, #826). Teilen is there for
-                every role (#600); „Link teilen“ sits in its dialog (#653). */}
+                every role (#600); „Link zum Rezept“ sits in its dialog (#653). */}
             <ShareRecipeButton
               recipe={recipe}
               onSaved={onShared}
