@@ -78,6 +78,8 @@ export function IngredientPicker({
           <FreeTextMarker
             tooltip={marker === 'tooltip'}
             onActivate={() => {
+              // A field just emptied asks for the stored text, too.
+              if (q === '') setTyped(null)
               setAsked(true)
               suggest.current?.open()
             }}
