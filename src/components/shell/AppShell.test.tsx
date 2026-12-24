@@ -682,7 +682,7 @@ describe('AppShell on the phone', () => {
     const bar = mainNav().className.split(/\s+/)
     expect(bar).toContain('h-[calc(4rem+env(safe-area-inset-bottom))]')
     expect(bar).toContain('pb-[env(safe-area-inset-bottom)]')
-    const fab = screen.getByRole('button', { name: 'Neues Rezept' }).className.split(/\s+/)
+    const fab = screen.getByRole('button', { name: 'Neues Rezept' }).parentElement!.className.split(/\s+/)
     expect(fab).toContain('bottom-[calc(5rem+env(safe-area-inset-bottom))]')
   })
 

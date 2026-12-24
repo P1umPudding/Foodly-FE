@@ -1,4 +1,4 @@
-// „+ Rezept“ and „Aus dem Plan“ on a list, „Auf Einkaufsliste“ on a recipe (#826) and „Einkaufsliste erstellen“ in the
+// „Aus Rezept“ and „Aus dem Plan“ on a list, „Auf Einkaufsliste“ on a recipe (#826) and „Einkaufsliste erstellen“ in the
 // planner (#862): where the ingredients come from,
 // then always a preview, whose ticked rows go onto the list. The caller keys it per opening.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'

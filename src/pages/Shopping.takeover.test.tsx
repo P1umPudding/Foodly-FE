@@ -1,4 +1,4 @@
-// „+ Rezept“ and „Aus dem Plan“ on the shopping page (#826): source, preview, what is sent, and what can go wrong.
+// „Aus Rezept“ and „Aus dem Plan“ on the shopping page (#826): source, preview, what is sent, and what can go wrong.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Toaster, TooltipProvider } from '@postxl/ui-components'
@@ -70,6 +70,11 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 const tick = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
 
+async function chooseAdd(entry: string) {
+  fireEvent.keyDown(button('Hinzufügen'), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: entry }))
+}
+
 async function renderPage() {
   render(
     <MemoryRouter useTransitions={false} initialEntries={['/shopping/4']}>
@@ -86,7 +91,7 @@ async function renderPage() {
 async function previewPlan(entries: MealPlanEntry[]) {
   vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(entries)
   await renderPage()
-  click('Aus dem Plan')
+  await chooseAdd('Aus dem Plan')
   click('Weiter')
 }
 
@@ -122,10 +127,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('„+ Rezept“', () => {
+describe('„Aus Rezept“', () => {
   const choosePizza = async () => {
     await renderPage()
-    click('Rezept')
+    await chooseAdd('Aus Rezept')
     fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }))
   }
 
@@ -146,7 +151,7 @@ describe('„+ Rezept“', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(add()).toHaveBeenCalledWith(4, [{ name: 'Mehl', ingredientId: 1, amount: 250, unit: 'g', recipeId: 3 }])
     await screen.findByText('1 Artikel hinzugefügt')
-    await waitFor(() => expect(document.activeElement).toBe(button('Rezept')))
+    await waitFor(() => expect(document.activeElement).toBe(button('Hinzufügen')))
   })
 
   it('sends a pantry item once it is ticked', async () => {
@@ -210,7 +215,7 @@ describe('„Aus dem Plan“', () => {
 
   it('refuses a period that ends before it starts or is too long', async () => {
     await renderPage()
-    click('Aus dem Plan')
+    await chooseAdd('Aus dem Plan')
     const to = screen.getByLabelText('Bis')
     fireEvent.change(to, { target: { value: '2026-12-15' } })
     screen.getByText('„Bis“ liegt vor „Von“.')
@@ -265,7 +270,7 @@ describe('when sending fails', () => {
 
     // It was stored after all.
     server = { ...server, version: server.version + 1, name: 'WG neu' }
-    click('Aus dem Plan')
+    await chooseAdd('Aus dem Plan')
     click('Weiter')
     await screen.findByRole('group', { name: 'Vorschau' })
     click('1 Artikel hinzufügen')
@@ -297,7 +302,11 @@ describe('when sending fails', () => {
 it('can’t be opened offline', async () => {
   network.offline = true
   await renderPage()
-  click('Aus dem Plan')
-  click('Rezept')
+  button('Hinzufügen').focus()
+  expect(document.activeElement).toBe(button('Hinzufügen'))
+  fireEvent.keyDown(button('Hinzufügen'), { key: 'Enter' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  setViewport(390)
+  click('Hinzufügen')
   expect(screen.queryByRole('dialog')).toBeNull()
 })

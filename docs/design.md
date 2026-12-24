@@ -178,6 +178,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   oder verwerfen“) und öffnet den Passwort-Dialog bzw. das Bottom-Sheet (#579). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
   `/profile` ist eine Hauptseite (kein Zurück-Pfeil, Handy-Titel „Profil“);
   Elternseite von `/categories` und `/glossary` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
+  Auf einer geöffneten Einkaufsliste steht dort das Plus „Hinzufügen“ (#859): „Neuer Artikel“, „Aus Rezept“, „Aus dem Plan“; ab 761 px
+  ist es ein Outline-Button „+ Hinzufügen“ in der Leiste über der Liste. Weitere runde Knöpfe stapeln sich darüber (`FloatingButtons`).
 - **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`), Planer (`/planner`,
   #672), Einkauf (`/shopping`, #823; aktiv auch auf einer Liste) und Gruppen (`/groups`, #495; aktiv auch auf einer Gruppenseite, am Handy nur über das Profil), auf dem Handy
   dazu Profil (#537). Keine Platzhalter-Einträge.
