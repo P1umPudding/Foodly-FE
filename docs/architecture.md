@@ -68,6 +68,9 @@ werden hier nicht wiederholt.
   Invariante: Eine Kopie trägt `syncVersion` nur, wenn ihr Inhalt genau so vom Server kam. Lokale Änderungen
   (`offline/localWrites.ts`) und Teiländerungen (`patchCachedRecipe`) lassen sie weg.
   Neue Felder im Rezept-Detail müssen im Backend die Version erhöhen.
+  Kataloge (`me`, Tags, Zutaten, Kategorien, #626) fragt der Sync mit dem gespeicherten ETag an; bei 304 bleibt die
+  Kopie. Daten und ETag schreibt `writeCatalog` in einer Transaktion, lokale Änderungen ohne ETag (verwirft den alten).
+  Auch die normalen Katalog-Reads speichern den ETag. Mehrseitige Kategorien (> 100) haben keinen und laden immer.
   Einkaufslisten (#827, `offline/shoppingLists.ts`, Store `shopping`): jede Antwort zu einer geöffneten Liste wird
   gespeichert, sofern „Einkaufslisten speichern“ (Aus · Nur WLAN · Immer) es erlaubt; ohne Netz kommen Übersicht und
   Liste von dort. Offline geht nur das Abhaken. Bei gespeicherten Listen läuft **jeder** Haken durch die Warteschlange,
