@@ -128,9 +128,9 @@ describe('mock meal plan writes', () => {
   })
 
   it('copies a plan’s range and skips recipes the group no longer sees', async () => {
-    // Entry 7 (recipe 14) in group 1: take user 3's access away.
+    // Entry 7 (recipe 14) in group 1: take the group's access away.
     const recipe = mockData.recipes.find((r) => r.id === 14)!
-    recipe.owner = 2
+    recipe.editorGroups = []
     const result = (await mockRequest('mealPlan.copy', {
       input: { groupId: 1, from: day(0), to: day(6), targetFrom: day(7) },
     })) as MealPlanCopyResult

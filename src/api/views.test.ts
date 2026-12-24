@@ -55,6 +55,17 @@ describe('roleOf / myRole', () => {
   it('myRole returns other for null user', () => {
     expect(myRole(r({ owner: 1 }), null)).toBe('other')
   })
+  // #600
+  it('takes the server’s myRole over the lists', () => {
+    expect(myRole(r({ owner: 2, viewerGroups: [4], myRole: 'viewer' }), 1)).toBe('viewer')
+    expect(myRole(r({ owner: 2, viewers: [1], editorGroups: [4], myRole: 'editor' }), 1)).toBe('editor')
+  })
+  it('falls back to the lists for offline copies without myRole', () => {
+    expect(myRole(r({ owner: 1 }), 1)).toBe('owner')
+    expect(myRole(r({ owner: 2, editors: [1] }), 1)).toBe('editor')
+    expect(myRole(r({ owner: 2, viewers: [1] }), 1)).toBe('viewer')
+    expect(myRole(r({ owner: 2 }), 1)).toBe('other')
+  })
 })
 
 describe('canViewRecipe', () => {
@@ -68,6 +79,9 @@ describe('canViewRecipe', () => {
   })
   it('hides a recipe shared only with other users', () => {
     expect(canViewRecipe(r({ owner: 2, viewers: [3], editors: [] }), 1)).toBe(false)
+  })
+  it('shows a recipe shared only with a group of mine (#600)', () => {
+    expect(canViewRecipe(r({ owner: 2, viewerGroups: [4], myRole: 'viewer' }), 1)).toBe(true)
   })
   it('hides everything when there is no current user', () => {
     expect(canViewRecipe(r({ owner: 1 }), null)).toBe(false)

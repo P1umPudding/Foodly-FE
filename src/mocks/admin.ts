@@ -6,6 +6,7 @@ import ingredientTexts from './data/adminIngredientTexts.json'
 import ingredientUsage from './data/adminIngredientUsage.json'
 import { ADMIN_PAGE_SIZE, type AdminPage } from '../api/admin'
 import { groupMemberIds, sharedWithGroup } from '../api/views'
+import { dropGroupShares } from './access'
 import type {
   AdminGroup,
   AdminIngredientText,
@@ -103,8 +104,7 @@ export function createAdminMock(data: Data, currentUser: UserId) {
     name: group.name,
     ownerId: group.owner,
     memberIds: [...group.members],
-    // The mock has no group shares of its own; recipes everyone in the group can see stand in for them.
-    recipeCount: data.recipes.filter((r) => sharedWithGroup(r, group)).length,
+    recipeCount: data.recipes.filter((r) => sharedWithGroup(r, group.id)).length,
   })
 
   const findUser = (id: UserId) => {
@@ -201,7 +201,8 @@ export function createAdminMock(data: Data, currentUser: UserId) {
       case 'admin.groups.delete': {
         const group = findGroup(p.id as number)
         data.groups.splice(data.groups.indexOf(group), 1)
-        // Like groups.delete: the group's plan goes with it.
+        // Like groups.delete: the group's plan and recipe shares go with it.
+        dropGroupShares(data.recipes, group.id)
         data.mealPlan = data.mealPlan.filter((e) => e.groupId !== group.id)
         return undefined
       }

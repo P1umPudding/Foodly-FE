@@ -35,7 +35,7 @@ function renderAt(path: string) {
 
 describe('Group page (mock mode)', () => {
   it(
-    'shows name, members and the recipes shared with everyone in the group (#481)',
+    'shows name, members and the recipes shared with the group (#481, #600)',
     async () => {
       renderAt('/groups/1')
       await lazyPageLoaded()
@@ -49,9 +49,10 @@ describe('Group page (mock mode)', () => {
           .map((b) => b.getAttribute('aria-label')),
       ).toEqual(['Kolja', 'Mara', 'Jonas'])
       await screen.findByText('Saftiger Schokokuchen', {}, WAIT)
-      screen.getByText('Gedeckter Apfelkuchen')
+      screen.getByText('Kürbissuppe')
       screen.getByText('Asiatische Gemüsepfanne mit Reis')
-      expect(screen.queryByText('Pfannkuchen')).toBeNull()
+      // Shared with each of its people, but not with the group.
+      expect(screen.queryByText('Gedeckter Apfelkuchen')).toBeNull()
       await screen.findByText('3 Mitglieder · 3 Rezepte', {}, WAIT)
     },
     SLOW,
@@ -71,7 +72,9 @@ describe('Group page (mock mode)', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Gruppe löschen' }))
       const confirm = await screen.findByRole('alertdialog', { name: 'Gruppe löschen?' }, WAIT)
-      within(confirm).getByText('Rezepte, die du geteilt hast, bleiben geteilt.')
+      within(confirm).getByText(
+        'Freigaben an diese Gruppe fallen weg. Wer ein Rezept nur über sie sieht, verliert den Zugriff.',
+      )
       fireEvent.click(within(confirm).getByRole('button', { name: 'Löschen' }))
       await screen.findByRole('heading', { level: 1, name: /Hallo/ }, WAIT)
     },
@@ -101,3 +104,13 @@ describe('Group page (mock mode)', () => {
     SLOW,
   )
 })
+
+it(
+  'lists a recipe a member sees only through the group',
+  async () => {
+    renderAt('/groups/2')
+    await lazyPageLoaded()
+    await screen.findByText('Hähnchen-Curry mit Reis', {}, WAIT)
+  },
+  SLOW,
+)

@@ -1,4 +1,4 @@
-// „Teilen“ in the recipe head (#480), only for the owner (F3 a; the caller checks). Text button on the desktop, icon
+// „Teilen“ in the recipe head (#480), for every role (#600; the dialog knows what each may do). Text button on the desktop, icon
 // on the phone. Offline it stays visible but does nothing and says why. The dialog loads on first use.
 import { Suspense, lazy, useId, useRef, useState } from 'react'
 import { Share2 } from 'lucide-react'

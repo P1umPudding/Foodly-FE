@@ -91,7 +91,10 @@ export function emptyDraft(): Draft {
 }
 
 // What a draft takes from a recipe; an export file's has no more than that (#647).
-export type RecipeContent = Omit<Recipe, 'id' | 'owner' | 'editors' | 'viewers' | 'rating' | 'myAccessSince'>
+export type RecipeContent = Omit<
+  Recipe,
+  'id' | 'rating' | 'owner' | 'editors' | 'viewers' | 'editorGroups' | 'viewerGroups' | 'myRole' | 'myAccessSince'
+>
 
 export function toDraft(recipe: RecipeContent): Draft {
   return {

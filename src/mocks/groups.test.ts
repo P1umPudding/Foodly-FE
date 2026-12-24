@@ -49,11 +49,11 @@ describe('mock group writes and filters.group (#481)', () => {
     expect(await status(mockRequest('groups.delete', { id: 3 }))).toBe(404)
   })
 
-  it('searches the recipes shared with every person of a group; an unknown group is 404', async () => {
+  it('searches the recipes shared with a group, not those its people see one by one; an unknown group is 404', async () => {
     const page = (await mockRequest('recipes.search', { query: { filters: { group: 1 } }, page: 1 })) as {
       items: { id: number }[]
     }
-    expect(page.items.map((r) => r.id).sort((a, b) => a - b)).toEqual([2, 13, 14])
+    expect(page.items.map((r) => r.id).sort((a, b) => a - b)).toEqual([2, 6, 14])
     await expect(mockRequest('recipes.search', { query: { filters: { group: 3 } }, page: 1 })).rejects.toMatchObject({
       status: 404,
     })

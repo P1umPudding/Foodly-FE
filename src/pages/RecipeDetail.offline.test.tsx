@@ -76,7 +76,7 @@ afterEach(() => {
 
 describe('RecipeDetail „Offline behalten“', () => {
   it('is not offered while offline mode is off', async () => {
-    await renderDetail(recipe({ owner: 2 }))
+    await renderDetail(recipe({ owner: 2, viewers: [1] }))
     openMenu()
     await screen.findByRole('menu')
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Offline behalten' })).toBeNull()
@@ -86,7 +86,7 @@ describe('RecipeDetail „Offline behalten“', () => {
     saveOfflineSettings({ ...DEFAULT_OFFLINE_SETTINGS, enabled: true })
     vi.spyOn(foodly.offline, 'isPinned').mockResolvedValue(false)
     const setPinned = vi.spyOn(foodly.offline, 'setPinned').mockResolvedValue()
-    const r = recipe({ owner: 2 })
+    const r = recipe({ owner: 2, viewers: [1] })
     await renderDetail(r)
 
     expect(screen.queryByRole('button', { name: 'Offline behalten' })).toBeNull()
@@ -140,7 +140,7 @@ describe('RecipeDetail „Als Datei exportieren“ (#646)', () => {
     ['owner', 1],
     ['viewer', 2],
   ])('opens the export with this recipe picked for the %s; focus returns to ⋯', async (_, owner) => {
-    const r = recipe({ owner })
+    const r = recipe({ owner, viewers: owner === 1 ? [] : [1] })
     vi.spyOn(foodly, 'listRecipesForExport').mockResolvedValue([r])
     await renderDetail(r)
     openMenu()

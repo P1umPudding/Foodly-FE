@@ -276,7 +276,7 @@ describe('RecipeDetail on phones (#301)', () => {
       )
     cleanup()
     await renderDetail({ ...VIEWER, editors: [] })
-    expect(classesOf(screen.getByRole('button', { name: 'Link teilen' }))).toEqual(
+    expect(classesOf(screen.getByRole('button', { name: 'Teilen' }))).toEqual(
       expect.arrayContaining(HEADER_HIT.split(' ')),
     )
   })
