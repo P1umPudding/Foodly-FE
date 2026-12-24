@@ -180,6 +180,22 @@ describe('offline editing (REST)', () => {
     expect(foodly.offline.queueState().pending).toBe(0)
   })
 
+  it('an alias as the shown name is kept offline and uploaded (#608)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+
+    online = false
+    const line = { ingredient: 7, text: null, amount: '200', amountPrefix: null, unit: 'g', displayName: 'Mehl' }
+    await foodly.updateRecipe(5, { ...body('Brot'), sections: [{ name: null, steps: [], ingredients: [line] }] })
+    expect((await foodly.getRecipe(5)).sections[0].ingredients[0].displayName).toBe('Mehl')
+
+    online = true
+    await foodly.offline.upload()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body)).sections[0].ingredients[0].displayName).toBe('Mehl')
+  })
+
   it('a tag created offline stays in the tag catalog, also after a restart, and is on the recipe after the upload (#568)', async () => {
     enableOffline()
     let foodly = await load()

@@ -113,6 +113,22 @@ describe('round trip', () => {
     ])
   })
 
+  it('Foodly: the alias a line shows stays where the entry has it, else what this catalog calls it (#608)', async () => {
+    const recipe = fixture()
+    recipe.sections[0].ingredients[0].displayName = 'Berglinse'
+    const shown = async (ingredients: object[]) =>
+      (await roundTrip(recipe, 'foodly', { tags: [], ingredients: ingredients as Ingredient[] })).sections[0]
+        .ingredients[0]
+
+    expect(await shown([{ id: 7, name: 'Linse', aliases: ['berglinse'] }])).toMatchObject({
+      ingredient: 7,
+      displayName: 'berglinse',
+    })
+    expect((await shown([{ id: 7, name: 'Linse' }])).displayName).toBeNull()
+    expect((await shown([{ id: 9, name: 'Hülsenfrucht', aliases: ['Linse'] }])).displayName).toBe('Linse')
+    expect(await shown([])).toMatchObject({ ingredient: null, text: 'Berglinse rot', displayName: null })
+  })
+
   it('Foodly: an unknown ingredient becomes text, a token without its tag plain words', async () => {
     const recipe = fixture({ tags: [], notes: ['{Vegan} und {Pilz~lucide:leaf}'] })
     const body = await roundTrip(recipe, 'foodly', { tags: [], ingredients: [], me: 1 })
@@ -146,8 +162,8 @@ describe('round trip', () => {
           name: null,
           ingredients: [
             same.sections[0].ingredients[0],
-            { ingredient: null, text: 'Vegan Brühe', amount: '1', amountPrefix: null, unit: 'l' },
-            { ingredient: null, text: 'Petersilie', amount: null, amountPrefix: null, unit: null },
+            { ingredient: null, text: 'Vegan Brühe', amount: '1', amountPrefix: null, unit: 'l', displayName: null },
+            { ingredient: null, text: 'Petersilie', amount: null, amountPrefix: null, unit: null, displayName: null },
           ],
           steps: ['Linsen Vegan waschen.', 'Kochen.'],
         },

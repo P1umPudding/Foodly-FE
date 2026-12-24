@@ -348,6 +348,7 @@ describe('RecipeEditor · edit', () => {
               text: 'gehackt',
               amount: '1',
               amountPrefix: null,
+              displayName: null,
               unit: null,
             },
           ],

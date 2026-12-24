@@ -8,7 +8,7 @@ import type { PublicRecipe } from '../api/protocol'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import { setViewport } from '../test/viewport'
 
-const line = { amountPrefix: null, ingredient: null, unit: null, text: null }
+const line = { amountPrefix: null, ingredient: null, unit: null, text: null, displayName: null }
 const RECIPE: PublicRecipe = {
   name: 'Ofengemüse',
   author: { displayName: 'Anna' },

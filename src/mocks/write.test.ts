@@ -104,8 +104,15 @@ describe('mock writes', () => {
           name: null,
           steps: [],
           ingredients: [
-            { ingredient: 1, text: null, amount: null, amountPrefix: null, unit: null },
-            { ingredient: null, text: 'etwas Freitext', amount: null, amountPrefix: null, unit: null },
+            { ingredient: 1, text: null, amount: null, amountPrefix: null, displayName: null, unit: null },
+            {
+              ingredient: null,
+              text: 'etwas Freitext',
+              amount: null,
+              amountPrefix: null,
+              displayName: null,
+              unit: null,
+            },
           ],
         },
       ],
@@ -117,6 +124,26 @@ describe('mock writes', () => {
     expect(resolved.ingredient).toEqual({ id: 1, name: 'Spaghetti' })
     expect(freeText.ingredient).toBeNull()
     expect(freeText.text).toBe('etwas Freitext')
+  })
+
+  it('keeps an alias as the shown name in the catalog spelling, refuses anything else (#608)', async () => {
+    const create = (displayName: string, ingredient: number) =>
+      mockRequest('recipes.create', {
+        input: {
+          ...input,
+          sections: [
+            {
+              name: null,
+              steps: [],
+              ingredients: [{ ingredient, text: null, amount: null, amountPrefix: null, unit: null, displayName }],
+            },
+          ],
+        },
+      }) as Promise<Recipe>
+    const flour = mockData.ingredients.find((i) => i.name === 'Mehl (Type 405)')!.id
+    expect((await create('mEHL', flour)).sections[0].ingredients[0].displayName).toBe('Mehl')
+    expect((await create('Mehl (Type 405)', flour)).sections[0].ingredients[0].displayName).toBeNull()
+    await expect(create('Zucker', flour)).rejects.toMatchObject({ status: 422, code: 'INVALID_DISPLAY_NAME' })
   })
 
   it('deletes a recipe and drops it from its categories', async () => {

@@ -21,8 +21,8 @@ const section: DraftSection = {
   key: 1,
   name: 'Sugo',
   ingredients: [
-    { key: 10, ingredient: 1, text: '', amount: '1', unit: '' },
-    { key: 11, ingredient: null, text: 'Salz', amount: '', unit: '' },
+    { key: 10, ingredient: 1, text: '', amount: '1', unit: '', displayName: null },
+    { key: 11, ingredient: null, text: 'Salz', amount: '', unit: '', displayName: null },
   ],
   steps: [
     { key: 20, text: 'Hacken.' },
@@ -209,9 +209,9 @@ describe('SectionEditor: Mehrere einfügen', () => {
     return screen.getByRole('textbox', { name: 'Zutaten, eine pro Zeile' })
   }
   const added = [
-    { ingredient: null, text: 'Hackfleisch', amount: '500', unit: 'g' },
-    { ingredient: 3, text: '', amount: '2', unit: 'EL' },
-    { ingredient: 2, text: 'nach Geschmack', amount: '', unit: '' },
+    { ingredient: null, text: 'Hackfleisch', amount: '500', unit: 'g', displayName: null },
+    { ingredient: 3, text: '', amount: '2', unit: 'EL', displayName: null },
+    { ingredient: 2, text: 'nach Geschmack', amount: '', unit: '', displayName: null },
   ]
   const withoutKeys = (rows: { key: number }[]) => rows.map(({ key: _key, ...rest }) => rest)
 
@@ -238,7 +238,7 @@ describe('SectionEditor: Mehrere einfügen', () => {
   it('replaces the empty placeholder row of a new section', () => {
     const onChange = setup(vi.fn(), {
       ...section,
-      ingredients: [{ key: 30, ingredient: null, text: '', amount: '', unit: '' }],
+      ingredients: [{ key: 30, ingredient: null, text: '', amount: '', unit: '', displayName: null }],
     })
 
     fireEvent.change(openPaste(), { target: { value: lines } })
@@ -317,9 +317,9 @@ describe('SectionEditor on the phone', () => {
   const phone: DraftSection = {
     ...section,
     ingredients: [
-      { key: 30, ingredient: 1, text: 'gehackt', amount: 'ca. 800', unit: 'g' },
-      { key: 31, ingredient: null, text: 'Salz', amount: '', unit: '' },
-      { key: 32, ingredient: 3, text: '', amount: '2', unit: 'EL' },
+      { key: 30, ingredient: 1, text: 'gehackt', amount: 'ca. 800', unit: 'g', displayName: null },
+      { key: 31, ingredient: null, text: 'Salz', amount: '', unit: '', displayName: null },
+      { key: 32, ingredient: 3, text: '', amount: '2', unit: 'EL', displayName: null },
     ],
   }
 
@@ -482,7 +482,7 @@ describe('SectionEditor on the phone', () => {
   it('drops the blank row a new section starts with when its sheet closes', async () => {
     const onChange = setupPhone({
       ...phone,
-      ingredients: [{ key: 40, ingredient: null, text: '', amount: '', unit: '' }],
+      ingredients: [{ key: 40, ingredient: null, text: '', amount: '', unit: '', displayName: null }],
     })
 
     const sheet = await openRow(/Neue Zutat/)

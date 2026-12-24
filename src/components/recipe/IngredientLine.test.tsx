@@ -63,6 +63,26 @@ describe('IngredientLine — "nicht skaliert" hint', () => {
   })
 })
 
+describe('IngredientLine — alias (#608)', () => {
+  it('shows the ingredient as entered, unchanged by the amount', () => {
+    const line = {
+      id: 1,
+      ingredient: { id: 4, name: 'Zwiebel' },
+      text: 'rot',
+      amount: '3',
+      displayName: 'Gemüsezwiebel',
+    }
+    render(
+      <table>
+        <tbody>
+          <IngredientLine line={line as RecipeIngredient} />
+        </tbody>
+      </table>,
+    )
+    expect(screen.getAllByRole('cell')[1].textContent).toBe('Gemüsezwiebel rot')
+  })
+})
+
 describe('IngredientLine — extra text', () => {
   function renderWith(over: Partial<RecipeIngredient>) {
     const line = { id: 1, ingredient: null, text: null, amount: null, amountPrefix: null, unit: null, ...over }

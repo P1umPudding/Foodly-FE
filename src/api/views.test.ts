@@ -109,14 +109,48 @@ describe('ingredientParts', () => {
       text: 'gehackt',
       amount: '1',
       amountPrefix: null,
+      displayName: null,
       unit: null,
     }
     expect(ingredientParts(line).name).toBe('Zwiebel gehackt')
   })
 
   it('uses the text as the whole name for free text', () => {
-    const line = { id: 2, ingredient: null, text: 'Salz', amount: null, amountPrefix: null, unit: null }
+    const line = {
+      id: 2,
+      ingredient: null,
+      text: 'Salz',
+      amount: null,
+      amountPrefix: null,
+      displayName: null,
+      unit: null,
+    }
     expect(ingredientParts(line).name).toBe('Salz')
+  })
+})
+
+describe('ingredientParts with an alias (#608)', () => {
+  const line = {
+    id: 1,
+    ingredient: { id: 4, name: 'Zwiebel' },
+    text: 'gehackt',
+    amount: '3',
+    amountPrefix: null,
+    unit: null,
+    displayName: 'Gemüsezwiebel',
+  }
+  const entry = { name: 'Zwiebel', plural: 'Zwiebeln', weightPlural: true }
+
+  it('shows it as entered, never a plural, with and without the catalog', () => {
+    expect(ingredientParts(line, entry)).toMatchObject({
+      ingredientName: 'Gemüsezwiebel',
+      name: 'Gemüsezwiebel gehackt',
+    })
+    expect(ingredientParts(line).ingredientName).toBe('Gemüsezwiebel')
+  })
+
+  it('without one the catalog name and its plural', () => {
+    expect(ingredientParts({ ...line, displayName: null }, entry).ingredientName).toBe('Zwiebeln')
   })
 })
 

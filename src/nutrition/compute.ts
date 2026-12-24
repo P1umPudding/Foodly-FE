@@ -101,8 +101,11 @@ export function computeNutrition(
       for (const key of NUTRIENT_KEYS) base[key] += ((per100g[key] ?? 0) * grams) / 100
       continue
     }
-    // The catalog name only ("Salz", not "Salz nach Geschmack"); free text with its tags as their names (#766).
-    const name = (entry?.name ?? line.ingredient?.name ?? line.text ?? '')
+    // Without the Zusatz ("Salz", not "Salz nach Geschmack"); an alias is followed by the catalog name (#608); free text
+    // with its tags as their names (#766).
+    const catalogName = entry?.name ?? line.ingredient?.name
+    const alias = line.ingredient && line.displayName ? `${line.displayName} · ` : ''
+    const name = (catalogName === undefined ? (line.text ?? '') : alias + catalogName)
       .replace(TAG_TOKEN, (_full, _bang: string, id: string) => parseTagId(id).name)
       .trim()
     if (!name) continue

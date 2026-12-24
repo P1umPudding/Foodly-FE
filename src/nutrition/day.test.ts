@@ -50,8 +50,16 @@ const D = recipe(4, {
       name: null,
       steps: [],
       ingredients: [
-        { id: 1, ingredient: { id: 7, name: 'Mehl' }, text: null, amount: '200', amountPrefix: null, unit: 'g' },
-        { id: 2, ingredient: null, text: 'Liebe', amount: null, amountPrefix: null, unit: null },
+        {
+          id: 1,
+          ingredient: { id: 7, name: 'Mehl' },
+          text: null,
+          amount: '200',
+          amountPrefix: null,
+          displayName: null,
+          unit: 'g',
+        },
+        { id: 2, ingredient: null, text: 'Liebe', amount: null, amountPrefix: null, displayName: null, unit: null },
       ],
     },
   ],
@@ -63,7 +71,9 @@ const E = recipe(5, {
       id: 2,
       name: null,
       steps: [],
-      ingredients: [{ id: 3, ingredient: null, text: 'Wasser', amount: '1', amountPrefix: null, unit: 'l' }],
+      ingredients: [
+        { id: 3, ingredient: null, text: 'Wasser', amount: '1', amountPrefix: null, displayName: null, unit: 'l' },
+      ],
     },
   ],
 })

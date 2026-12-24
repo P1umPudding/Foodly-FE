@@ -19,8 +19,8 @@ const input: CreateRecipe = {
     {
       name: null,
       ingredients: [
-        { ingredient: 7, text: null, amount: '200', amountPrefix: null, unit: 'g' },
-        { ingredient: null, text: 'eine Prise Salz', amount: null, amountPrefix: null, unit: null },
+        { ingredient: 7, text: null, amount: '200', amountPrefix: null, displayName: null, unit: 'g' },
+        { ingredient: null, text: 'eine Prise Salz', amount: null, amountPrefix: null, displayName: null, unit: null },
       ],
       steps: ['Linsen waschen', 'Kochen'],
     },

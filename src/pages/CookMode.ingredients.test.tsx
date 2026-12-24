@@ -19,7 +19,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
 }))
 
 function ing(id: number, text: string, amount: string | null, unit: string | null = null): RecipeIngredient {
-  return { id, ingredient: null, text, amount, amountPrefix: null, unit }
+  return { id, ingredient: null, text, amount, amountPrefix: null, displayName: null, unit }
 }
 
 function recipe(sections: Section[], over: Partial<Recipe> = {}): Recipe {

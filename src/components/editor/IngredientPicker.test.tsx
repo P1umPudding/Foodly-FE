@@ -43,7 +43,7 @@ describe('IngredientPicker', () => {
     type('Zucc')
     fireEvent.click(screen.getByRole('option', { name: 'Zucchini' }))
 
-    expect(onPick).toHaveBeenCalledWith(2)
+    expect(onPick).toHaveBeenCalledWith(2, null)
     expect(onText).not.toHaveBeenCalled()
     expect(screen.queryByRole('listbox')).toBeNull()
   })
@@ -52,11 +52,11 @@ describe('IngredientPicker', () => {
     const { onPick } = setup()
 
     type('gemüsezwi')
-    expect(screen.getByRole('option', { name: 'Zwiebel' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Gemüsezwiebel · Zwiebel' })).toBeTruthy()
 
     type('Zwiebeln')
     fireEvent.blur(field())
-    expect(onPick).toHaveBeenCalledWith(1)
+    expect(onPick).toHaveBeenCalledWith(1, null)
   })
 
   it('links the entry named as typed over one listing it as an alias', () => {
@@ -65,7 +65,7 @@ describe('IngredientPicker', () => {
     type('Hähnchenbrust')
     fireEvent.keyDown(field(), { key: 'Enter' })
 
-    expect(onPick).toHaveBeenCalledWith(31)
+    expect(onPick).toHaveBeenCalledWith(31, null)
   })
 
   it('picks the active match with Enter', () => {
@@ -74,7 +74,7 @@ describe('IngredientPicker', () => {
     type('zwi')
     fireEvent.keyDown(field(), { key: 'Enter' })
 
-    expect(onPick).toHaveBeenCalledWith(1)
+    expect(onPick).toHaveBeenCalledWith(1, null)
   })
 
   it('does not open the list on focus alone', () => {
@@ -160,7 +160,7 @@ describe('IngredientPicker', () => {
 
     type('Zuc')
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(onPick).toHaveBeenCalledWith(2)
+    expect(onPick).toHaveBeenCalledWith(2, null)
   })
 
   it('takes a capitalisation fix on a free-text row', () => {
@@ -178,7 +178,7 @@ describe('IngredientPicker', () => {
     type('zucchini')
     fireEvent.blur(field())
 
-    expect(onPick).toHaveBeenCalledWith(2)
+    expect(onPick).toHaveBeenCalledWith(2, null)
     expect(onText).not.toHaveBeenCalled()
   })
 
@@ -197,7 +197,7 @@ describe('IngredientPicker', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Tomaten', 'Tomaten (gehackt)'])
     fireEvent.keyDown(field(), { key: 'Enter' })
 
-    expect(onPick).toHaveBeenCalledWith(20)
+    expect(onPick).toHaveBeenCalledWith(20, null)
   })
 
   it('confirms the typed text with Enter after Escape closed the list', () => {
