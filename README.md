@@ -190,3 +190,13 @@ Cloudflare Pages).
 - Serve `/api` **same-origin** (reverse proxy to the backend), or point
   `VITE_API_URL` at the backend and add the app's origin to its
   `CORS_ALLOWED_ORIGINS` (see "Signing in" above). HTTPS only.
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE). The source is public to read, and you may use, change and share it for
+noncommercial purposes. Commercial use, including selling or distributing it commercially, needs permission from the
+copyright holders. This is source-available, not open source as defined by the OSI.
+
+Versions published before the switch stay available under AGPL-3.0 to everyone who received them. Third-party parts keep
+their own licenses (e.g. `assets/*/LICENSE` and the npm packages). Why and with what consequences:
+[`docs/decisions/0011-license-polyform-noncommercial.md`](docs/decisions/0011-license-polyform-noncommercial.md).
