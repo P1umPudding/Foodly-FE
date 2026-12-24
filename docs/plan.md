@@ -402,11 +402,11 @@ Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen 
 ## Teilen: Kategorien und Einladungslinks (#866)  (geplant, Stand 2026-12-24, kein Baustart freigegeben)
 
 Kategorien mit Personen und Gruppen teilen, dazu Einladungslinks mit Rolle und öffentliche Links, für Rezepte und
-Kategorien. Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`, dort auch die offenen Fragen P1–P6.
+Kategorien. Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`, dort auch die offenen Fragen P2–P7.
 
 - **Vorher:** #600 → #516.
 - **Teil 1, Rezepte:** Backend #868, #869; Frontend #873 → #874 → #875 und #876.
-- **Teil 2, Kategorien teilen:** Backend #870 → #871; Frontend #877 → #878 → #879 und #880.
+- **Teil 2, Kategorien teilen:** Backend #870 → #871 und #884; Frontend #877 → #878 → #885 → #879, dazu #880.
 - **Teil 3, Links für Kategorien:** Backend #872; Frontend #881 → #882. Merge-Gates in der Spec.
 
 ## Phase 11 — Einkauf  ✅ erledigt

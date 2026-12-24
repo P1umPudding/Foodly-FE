@@ -440,5 +440,5 @@ Angelegt 2026-12-23 (Fork, als FE-Issue mit Label `backend`):
 
 Angelegt 2026-12-24 (Fork, als FE-Issue mit Label `backend`):
 
-- Teilen (#866) → #868 (Einladungslinks für Rezepte), #869 (Kopie aus einem öffentlichen Link), #870 (Rolle über Kategorien in `recipe_access`), #871 (Kategorien teilen und verlassen), #872 (Links für Kategorien). Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`.
+- Teilen (#866) → #868 (Einladungslinks für Rezepte), #869 (Kopie aus einem öffentlichen Link), #870 (Rolle über Kategorien in `recipe_access`), #871 (Kategorien teilen, verlassen, übergeben), #884 (Rezepte einzeln hinzufügen und entfernen, auch als Bearbeiter), #872 (Links für Kategorien). Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`.
 - Dabei gefunden: `filters.categories` in `POST /recipes/search` prüft nicht, wem die Kategorie gehört. Behoben wird das mit #870.
