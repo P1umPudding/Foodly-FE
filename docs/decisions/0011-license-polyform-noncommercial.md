@@ -1,7 +1,7 @@
 # 0011 — Lizenz: PolyForm Noncommercial 1.0.0
 
-Status: vorgeschlagen (#895, Wunsch von Daniel, 2026-12-24). Gilt mit dem Merge, dem Kolja und Daniel beide zustimmen
-müssen, weil beide Code beigetragen haben.
+Status: angenommen von Kolja und Daniel mit dem Merge von PR #902 (#895, Wunsch von Daniel, 2026-12-24). Beide müssen
+zustimmen, weil beide Code beigetragen haben.
 
 ## Kontext
 
