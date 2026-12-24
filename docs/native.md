@@ -405,6 +405,13 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
       zurück: Position bleibt. Im Handy-Browser (Chrome, Safari) genauso, dort ohne Pull-to-Refresh. Bekannt: Ein
       Schwung, der erst nach dem Loslassen den Rand erreicht, federt nicht.
 - [ ] iOS: „Fotos hinzufügen“ im Editor (Bereich „Bilder“) öffnet die Auswahl mit Kamera und Fotomediathek.
+- [ ] Foto zuschneiden (#867), im Editor und bei „Rezept aus Foto“:
+  - Ein Foto hochkant aufnehmen: „Foto zuschneiden“ füllt den Bildschirm, das Foto steht richtig herum und ist ganz zu
+    sehen, die Knöpfe liegen über der Systemleiste.
+  - Ecken, Kanten und den Rahmen ziehen: Nichts scrollt, das Fenster bleibt offen. „Übernehmen“ zeigt genau den
+    Ausschnitt.
+  - Zurück-Taste (Android): wie „Abbrechen“, das Foto wird nicht hinzugefügt, der Editor bleibt offen.
+  - Mehrere Fotos auf einmal: ohne Zuschnitt direkt hochgeladen.
 - [ ] QR-Scan live (#419), Rezept anlegen → „Aus Link importieren“ → „QR-Code scannen“:
   - Beim ersten Scan erscheint die Kamera-Abfrage (iOS: notieren, ob zusätzlich eine WebKit-Abfrage kommt).
   - Erlauben: Die Vorschau läuft, ein QR-Code mit Link wird erkannt und der Import startet.
