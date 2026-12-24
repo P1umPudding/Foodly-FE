@@ -10,6 +10,7 @@ vi.mock('../native/platform', async (actual) => ({
 }))
 vi.mock('../native/openExternal', () => ({ openExternal: m.openExternal }))
 
+import license from '../../LICENSE?raw'
 import { flushLeft, licenses } from '../content/licenses'
 import { Licenses } from './Licenses'
 
@@ -30,9 +31,10 @@ const renderPage = () =>
 const entry = (name: string) => screen.getByRole('region', { name })
 
 describe('Licenses (#775)', () => {
-  it('lists the four sources with licence and project link', () => {
+  it('lists Foodly itself and the four sources with licence and project link', () => {
     renderPage()
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Foodly',
       'Lucide',
       'Tabler Icons',
       'Fluent Emoji',
@@ -64,6 +66,16 @@ describe('Licenses (#775)', () => {
     within(entry('Unicode Emoji / CLDR')).getByText(/COPYRIGHT AND PERMISSION NOTICE/)
     // Fluent's file is indented by four spaces: the page shows it flush left.
     expect(within(entry('Fluent Emoji')).getByText(/MIT License/).textContent).toMatch(/^MIT License\n\nCopyright/)
+  })
+
+  it("shows Foodly's own licence in full (#895)", () => {
+    renderPage()
+    const foodly = entry('Foodly')
+    within(foodly).getByText('Lizenz: PolyForm Noncommercial 1.0.0')
+    fireEvent.click(within(foodly).getByRole('button', { name: /^Lizenztext anzeigen/ }))
+    const text = within(foodly).getByText(/PolyForm Noncommercial License 1\.0\.0/).textContent
+    expect(text).toBe(license.trim())
+    expect(text).toMatch(/^Required Notice: Copyright \(c\) 2026 Foodly \(P1umPudding, Stortox\)\n/)
   })
 
   it('opens the project in the in-app browser in the app', () => {
