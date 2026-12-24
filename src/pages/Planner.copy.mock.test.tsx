@@ -76,6 +76,7 @@ it('names what the group can’t see as skipped', { timeout: 10_000 }, async () 
   const recipe = mockData.recipes.find((r) => r.id === 2)
   if (!recipe) throw new Error('recipe 2 missing in the mock')
   recipe.viewers = [2]
+  recipe.viewerGroups = []
   await renderPlanner('?plan=1')
   await copyWeek()
   await screen.findByText('2 Einträge kopiert, 1 übersprungen (für die Gruppe nicht sichtbar)')
