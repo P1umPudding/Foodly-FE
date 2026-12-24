@@ -28,8 +28,11 @@ import {
   loadOfflineSettings,
   markReachable,
   offlineEnabled,
+  patchCachedRecipe,
+  pinCachedRecipe,
   readCachedRecipe,
   readCatalog,
+  remeasureCachedRecipe,
   removeCachedRecipe,
   saveOfflineSettings,
   serial,
@@ -88,10 +91,9 @@ import {
   subscribeQueue,
   subscribeTicks,
   tempIdFor,
-  type NewOp,
   type UploadDeps,
 } from './offline/queue'
-import { toLocalRecipe } from './offline/localRecipe'
+import { queueRating, queueRecipeWrite } from './offline/localWrites'
 import { errorStatus, isConflictError, isGoneError, isRemovedError, isStaleError } from './offline/conflicts'
 import type {
   AdminGroup,
@@ -121,6 +123,7 @@ import type {
   RecipePreview,
   PublicLink,
   PublicRecipe,
+  RecipeSyncState,
   RecipeMembers,
   GroupSharesInput,
   RecipeSearchQuery,
@@ -275,6 +278,10 @@ const live = {
       : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.get', { id }) : rest.get<Recipe>(`/recipes/${id}`),
+  getSyncState: (): Promise<RecipeSyncState[]> =>
+    USE_MOCKS
+      ? socket.request<RecipeSyncState[]>('recipes.syncState')
+      : rest.get<{ data: RecipeSyncState[] }>('/recipes/sync-state').then((r) => r.data),
   searchRecipes: (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> =>
     USE_MOCKS
       ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
@@ -404,7 +411,7 @@ async function cacheOpenedRecipe(userId: number, recipe: Recipe): Promise<void> 
 
 function storeImagesOf(userId: number, recipe: Recipe): Promise<void> {
   return cacheRecipeImages(recipe)
-    .then(() => cacheRecipe(userId, recipe, { onlyIfCached: true }))
+    .then(() => remeasureCachedRecipe(userId, recipe.id))
     .then(() => enforceOfflineLimits(limitBytes()))
     .catch(ignore)
 }
@@ -492,40 +499,6 @@ async function storeCategoryRecipes(id: UserCategoryId, recipes: RecipeId[]): Pr
   )
 }
 
-async function queueRecipeWrite(
-  userId: number,
-  id: RecipeId,
-  input: CreateRecipe,
-  op: NewOp,
-  signal?: AbortSignal,
-): Promise<Recipe> {
-  const [base, ingredients] = await Promise.all([
-    readCachedRecipe(userId, id),
-    readCatalog<Ingredient[]>(userId, 'ingredients'),
-  ])
-  // The op may land under the real id if the recipe's create finished uploading meanwhile; the copy follows it.
-  const queuedAs = (await enqueue(userId, op, signal)) ?? id
-  const recipe = toLocalRecipe(
-    queuedAs,
-    input,
-    base ?? (await readCachedRecipe(userId, queuedAs)),
-    ingredients ?? [],
-    userId,
-  )
-  await cacheRecipe(userId, recipe)
-  return recipe
-}
-
-async function queueRating(userId: number, id: RecipeId, rating: number | null): Promise<Recipe> {
-  const base = await readCachedRecipe(userId, id)
-  if (!base) throw new Error('Offline nicht verfügbar')
-  const others = base.rating.filter((r) => r.user !== userId)
-  const recipe = { ...base, rating: rating === null ? others : [...others, { user: userId, rating }] }
-  await enqueue(userId, { kind: 'rating', id, rating })
-  await cacheRecipe(userId, recipe)
-  return recipe
-}
-
 // An editor save registered under the temp id must still hold back a read of the real id, and the other way round.
 function pendingSaveForEither(id: RecipeId): Promise<void> | null {
   const other = isTempId(id) ? resolveRecipeId(id) : tempIdFor(id)
@@ -583,7 +556,7 @@ const offline = {
   setPinned: async (recipe: Recipe, pinned: boolean): Promise<void> => {
     const userId = currentUserId()
     if (userId === null) return
-    await cacheRecipe(userId, recipe, { pinned })
+    await pinCachedRecipe(userId, recipe, pinned)
     await enforceOfflineLimits(limitBytes())
     if (pinned) inBackground(storeImagesOf(userId, recipe))
   },
@@ -653,7 +626,10 @@ const offline = {
     const pass = syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
+      getSyncState: live.getSyncState,
       searchRecipes: live.searchRecipes,
+      appVersion: __FOODLY_VERSION__,
+      isCurrent: () => currentUserId() === userId,
       isRemoved: USE_MOCKS ? (e) => isRemovedError(e) || isMockNotFound(e) : isRemovedError,
       catalogs: {
         me: live.me,
@@ -1014,6 +990,8 @@ export const foodly = {
 
   getRecipe: (id: RecipeId, options?: { opened?: boolean }): Promise<Recipe> =>
     afterSave(pendingSaveForEither(id), () => readRecipe(id, options)),
+  // The server's recipe versions for the offline sync (#625).
+  getSyncState: (): Promise<RecipeSyncState[]> => live.getSyncState(),
   // For the export (#646): straight from the server, so a dropped connection fails instead of quietly answering with an
   // old or partial cache. Not a visit either: a long export must not push the opened recipes out of the cache.
   getRecipeForExport: (id: RecipeId): Promise<Recipe> =>
@@ -1505,12 +1483,7 @@ async function shareRecipe(
   requireOnline()
   const members = await (USE_MOCKS ? mock() : put())
   const userId = currentUserId()
-  if (userId !== null && offlineEnabled())
-    inBackground(
-      readCachedRecipe(userId, id)
-        .then((cached) => cached && cacheRecipe(userId, { ...cached, ...members }, { onlyIfCached: true }))
-        .catch(ignore),
-    )
+  if (userId !== null && offlineEnabled()) inBackground(patchCachedRecipe(userId, id, members).catch(ignore))
   return members
 }
 

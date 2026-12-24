@@ -29,6 +29,7 @@ export function toLocalRecipe(
     // Only a stamp the server handed out: it is the base of the next save (#558). Without a copy there is none.
     updatedAt: base ? base.updatedAt : null,
     myAccessSince: base?.myAccessSince ?? now,
+    // No syncVersion: this content is not the server's, so the next sync must load the recipe (#625).
     rating: base?.rating ?? [],
     name: input.name,
     tags: input.tags,
