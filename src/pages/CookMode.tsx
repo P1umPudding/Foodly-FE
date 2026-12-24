@@ -1,6 +1,6 @@
 // Cook mode (/recipes/:id/cook): the recipe step by step, full screen without the shell (#209). The current step lives
 // only in state, so a reload starts at step 1 again; App keys the page on the id.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Button, Progress, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
@@ -14,7 +14,6 @@ import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { TagText } from '../components/TagText'
 import { TriggerButton } from '../components/TriggerButton'
 import { MugIcon } from '../components/WakeLockToggle'
-import { StepText } from '../components/recipe/StepText'
 import {
   CookIngredientsColumn,
   CookIngredientsSheet,
@@ -23,10 +22,16 @@ import {
 } from '../components/cook/CookIngredients'
 import { CookNeed } from '../components/cook/CookNeed'
 import { CookNote } from '../components/cook/CookNote'
+import { CookStepText } from '../components/cook/CookStepText'
+import { InstructionsBar } from '../components/cook/InstructionsBar'
+import { WholeInstructions } from '../components/cook/WholeInstructions'
 import { plainTagText } from '../lib/tagTokens'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
+import { focusQuietly, skipQuietFocus } from '../cook/quietFocus'
 import { parseSize, sizeOnly, withSize } from '../cook/size'
+import { setCookView, useCookView, useTextSize, type CookView } from '../cook/settings'
 import { flattenSteps, nextStep, type CookStep } from '../cook/steps'
+import { useInstructionsPlace } from '../cook/useInstructionsPlace'
 import { useStepSwipe } from '../cook/useStepSwipe'
 import { canEdit } from '../editor/access'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
@@ -61,6 +66,19 @@ export function CookMode() {
   const { checkedIds, toggle } = useCheckedIngredients(recipeId)
   const wide = useIsWideDesktop()
   const sheet = useIngredientSheet(wide)
+  const view = useCookView()
+  const textSize = useTextSize()
+  const switched = useRef(false)
+  const headerRef = useRef<HTMLDivElement>(null)
+  const areaRef = useRef<HTMLDivElement>(null)
+  const withColumn = wide && recipe !== null && hasIngredients(recipe)
+  const place = useInstructionsPlace({
+    active: view === 'all' && recipe !== null,
+    own: withColumn,
+    layout: textSize,
+    headerRef,
+    areaRef,
+  })
   // The size cook mode was opened with, as the raw params: the recipe (and its sizeNumber) may still be loading.
   const [arrivalSize] = useState(() => sizeOnly(searchParams).toString())
 
@@ -85,7 +103,11 @@ export function CookMode() {
   // has the old one, so then it goes forward to the recipe as well.
   const close = () => {
     if (hasAppHistory() && !sizeChanged) void navigate(-1)
-    else void navigate(detailHref, { replace: true })
+    else {
+      // A replace keeps the page's scroll position: the recipe would open as far down as „Ganze Anleitung“ was (#894).
+      if (view === 'all') place.toTop()
+      void navigate(detailHref, { replace: true })
+    }
   }
 
   // Every page turn: buttons, ←/→, swipe and „Danach“ (#780).
@@ -95,11 +117,30 @@ export function CookMode() {
     // Arriving at step 1 disables "Zurück"; the step is mounted anew (its slide), so focus on a time chip or „Danach“
     // goes with it. Focus there would fall to the page, so it moves on to "Weiter".
     const focused = document.activeElement
-    if ((target === 0 && focused === backRef.current) || stepRef.current?.contains(focused)) primaryRef.current?.focus()
+    if ((target === 0 && focused === backRef.current) || stepRef.current?.contains(focused))
+      focusQuietly(primaryRef.current)
     setDirection(delta)
     setIndex(target)
   }
   const goBack = () => page(-1)
+
+  const changeView = (next: CookView) => {
+    if (next === 'all') place.startAt(index)
+    else {
+      setDirection(null)
+      setIndex(place.topStep())
+      place.toTop()
+    }
+    switched.current = true
+    setCookView(next)
+  }
+  // The footer goes with the switch, and the focus on it; the instructions' own area takes it, so the keyboard scrolls
+  // it right away. (A page that scrolls as a whole does so without.)
+  useEffect(() => {
+    if (!switched.current) return
+    switched.current = false
+    if (view === 'all' && document.activeElement === document.body) areaRef.current?.focus({ preventScroll: true })
+  }, [view])
 
   const panelOpen = timerPanel?.open ?? false
   // Owned here, not by the note: while it is open, ←/→ must not page the steps behind it (#453).
@@ -112,8 +153,9 @@ export function CookMode() {
         return
       if (isEditable(e.target)) return
       if (e.key === 'Escape') close()
-      // No steps yet (loading, error): paging now would leave the index outside the list once they arrive.
-      else if (stepCount === 0) return
+      // No steps yet (loading, error): paging now would leave the index outside the list once they arrive. In „Ganze
+      // Anleitung“ (#894) there is nothing to page.
+      else if (stepCount === 0 || view === 'all') return
       else if (e.key === 'ArrowLeft') goBack()
       else if (e.key === 'ArrowRight') page(1)
       else return
@@ -217,13 +259,19 @@ export function CookMode() {
   const next = nextStep(steps, index)
   const last = index === stepCount - 1
   const withIngredients = hasIngredients(recipe)
+  const whole = view === 'all'
+  const timerLabel = (s: CookStep) => `${plainName} · Schritt ${s.number}`
   const ingredientProps = { recipe, factor, onFactorChange: setFactor, checkedIds, onToggle: toggle }
 
   return (
     <CookFrame
-      mainProps={swipe}
+      mainProps={whole ? undefined : swipe}
+      headerRef={headerRef}
+      areaRef={areaRef}
+      areaLabel={whole ? 'Ganze Anleitung' : undefined}
+      bar={<InstructionsBar view={view} onViewChange={changeView} textSize={textSize} />}
       aside={
-        wide && withIngredients ? (
+        withColumn ? (
           <CookIngredientsColumn {...ingredientProps} takeFocus={sheet.handOver} onFocusTaken={sheet.handedOver} />
         ) : undefined
       }
@@ -252,150 +300,206 @@ export function CookMode() {
           >
             {title}
             <p className="truncate text-xs text-muted-foreground tabular-nums">
-              {step.sectionName && (
+              {whole ? (
+                `${stepCount} ${stepCount === 1 ? 'Schritt' : 'Schritte'}`
+              ) : (
                 <>
-                  <TagText value={step.sectionName} /> ·{' '}
+                  {step.sectionName && (
+                    <>
+                      <TagText value={step.sectionName} /> ·{' '}
+                    </>
+                  )}
+                  Schritt {step.number} von {stepCount}
                 </>
               )}
-              Schritt {step.number} von {stepCount}
             </p>
           </CookHeader>
-          <div
-            role="progressbar"
-            aria-label="Fortschritt"
-            aria-valuemin={1}
-            aria-valuemax={stepCount}
-            aria-valuenow={step.number}
-          >
-            {/* The colours reach into postxl's Progress through its data-testids: it takes no bar or track classes. */}
-            <Progress
-              value={step.number / stepCount}
-              className="mt-0 h-[3px] rounded-none [&>[data-testid=progress-bg]]:bg-border [&>[data-testid=progress-filled]]:bg-foreground"
-            />
-          </div>
+          {!whole && (
+            <div
+              role="progressbar"
+              aria-label="Fortschritt"
+              aria-valuemin={1}
+              aria-valuemax={stepCount}
+              aria-valuenow={step.number}
+            >
+              {/* The colours reach into postxl's Progress through its data-testids: it takes no bar or track classes. */}
+              <Progress
+                value={step.number / stepCount}
+                className="mt-0 h-[3px] rounded-none [&>[data-testid=progress-bg]]:bg-border [&>[data-testid=progress-filled]]:bg-foreground"
+              />
+            </div>
+          )}
         </>
       }
       footer={
-        <footer className="sticky bottom-0 z-10 flex items-center justify-between gap-4 border-t bg-background p-4 pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(1rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))]">
-          <TriggerButton
-            ref={backRef}
-            variant="outline"
-            size="lg"
-            className="h-12 phone:w-12 phone:px-0"
-            disabled={index === 0}
-            onClick={goBack}
-          >
-            <ChevronLeft aria-hidden />
-            <span className="phone:sr-only">Zurück</span>
-          </TriggerButton>
-          <StepDots steps={steps} index={index} />
-          {/* One button whose label changes, so keyboard focus stays on it when "Weiter" becomes "Fertig". */}
-          <TriggerButton ref={primaryRef} size="lg" className="h-12" onClick={last ? close : () => page(1)}>
-            {last ? (
-              <>
-                <Check aria-hidden />
-                Fertig
-              </>
-            ) : (
-              <>
-                Weiter
-                <ChevronRight aria-hidden />
-              </>
-            )}
-          </TriggerButton>
-        </footer>
+        whole ? undefined : (
+          <footer className="sticky bottom-0 z-10 flex items-center justify-between gap-4 border-t bg-background p-4 pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(1rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))]">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={backRef}
+                  variant="outline"
+                  size="lg"
+                  aria-label="Zurück"
+                  className="h-12 w-12 px-0"
+                  disabled={index === 0}
+                  onClick={goBack}
+                >
+                  <ChevronLeft aria-hidden />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Zurück</TooltipContent>
+            </Tooltip>
+            <StepDots steps={steps} index={index} />
+            {/* One button whose label changes, so keyboard focus stays on it when "Weiter" becomes "Fertig". */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={primaryRef}
+                  size="lg"
+                  aria-label={last ? undefined : 'Weiter'}
+                  onFocus={skipQuietFocus}
+                  className={cn('h-12', !last && 'w-12 px-0')}
+                  onClick={last ? close : () => page(1)}
+                >
+                  {last ? (
+                    <>
+                      <Check aria-hidden />
+                      Fertig
+                    </>
+                  ) : (
+                    <ChevronRight aria-hidden />
+                  )}
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>{last ? 'Koch-Modus beenden' : 'Weiter'}</TooltipContent>
+            </Tooltip>
+          </footer>
+        )
       }
     >
-      {/* Paging moves no focus, so the new step is announced as one plain string (the visible text would be read in
-          fragments, chip labels included). Outside the keyed step below: a remounted live region is not announced. */}
-      <p aria-live="polite" aria-atomic="true" className="sr-only" data-testid="step-announcement">
-        {`Schritt ${step.number} von ${stepCount}: ${plainTagText(step.text, tags)}`}
-      </p>
-      {/* A new element per step, so it slides in from the side it came from (#780); never with reduced motion. */}
-      <div
-        key={index}
-        ref={stepRef}
-        data-testid="cook-step"
-        className={cn(
-          direction === 1 && 'motion-safe:animate-step-from-right',
-          direction === -1 && 'motion-safe:animate-step-from-left',
-        )}
-      >
-        <h2 className="text-sm font-semibold text-muted-foreground tabular-nums">Schritt {step.number}</h2>
-        {/* The step size has no token in the text scale; the time chips scale with it (variant "cook"). */}
-        <p className="mt-2 mb-5 text-[30px] leading-[1.3] font-semibold tracking-[-0.02em] wrap-anywhere lg:text-[34px] phone:text-[26px]">
-          <StepText value={step.text} timerLabel={`${plainName} · Schritt ${step.number}`} variant="cook" />
-        </p>
-        <CookNeed
-          ingredients={recipe.sections[step.sectionIndex].ingredients}
+      {whole ? (
+        <WholeInstructions
+          recipe={recipe}
+          steps={steps}
+          textSize={textSize}
           factor={factor}
           checkedIds={checkedIds}
+          timerLabel={timerLabel}
+          onDone={close}
         />
-        {next && (
-          // A tap on the preview pages on (#780); the name starts with where it leads, the visible text follows.
-          <TriggerButton
-            ref={afterRef}
-            variant="ghost"
-            onClick={() => page(1)}
-            className="-mx-2 mt-8 block h-auto w-[calc(100%+1rem)] px-2 py-2 text-left text-[15px] font-normal whitespace-normal hover:bg-hover"
+      ) : (
+        <>
+          {/* Paging moves no focus, so the new step is announced as one plain string (the visible text would be read in
+          fragments, chip labels included). Outside the keyed step below: a remounted live region is not announced. */}
+          <p aria-live="polite" aria-atomic="true" className="sr-only" data-testid="step-announcement">
+            {`Schritt ${step.number} von ${stepCount}: ${plainTagText(step.text, tags)}`}
+          </p>
+          {/* A new element per step, so it slides in from the side it came from (#780); never with reduced motion. */}
+          <div
+            key={index}
+            ref={stepRef}
+            data-testid="cook-step"
+            className={cn(
+              direction === 1 && 'motion-safe:animate-step-from-right',
+              direction === -1 && 'motion-safe:animate-step-from-left',
+            )}
           >
-            <span className="sr-only">Weiter zu Schritt {steps[index + 1].number}: </span>
-            <span className="block text-xs font-semibold text-muted-foreground">Danach</span>
-            <span className="text-muted-foreground">
-              {next.prefix && (
-                <>
-                  <TagText value={next.prefix} /> ·{' '}
-                </>
-              )}
-              <TagText value={next.text} />
-            </span>
-          </TriggerButton>
-        )}
-      </div>
+            <h2 className="text-sm font-semibold text-muted-foreground tabular-nums">Schritt {step.number}</h2>
+            <CookStepText view="steps" size={textSize} value={step.text} timerLabel={timerLabel(step)} />
+            <CookNeed
+              ingredients={recipe.sections[step.sectionIndex].ingredients}
+              factor={factor}
+              checkedIds={checkedIds}
+            />
+            {next && (
+              // A tap on the preview pages on (#780); the name starts with where it leads, the visible text follows.
+              <TriggerButton
+                ref={afterRef}
+                variant="ghost"
+                onClick={() => page(1)}
+                className="-mx-2 mt-8 block h-auto w-[calc(100%+1rem)] px-2 py-2 text-left text-[15px] font-normal whitespace-normal hover:bg-hover"
+              >
+                <span className="sr-only">Weiter zu Schritt {steps[index + 1].number}: </span>
+                <span className="block text-xs font-semibold text-muted-foreground">Danach</span>
+                <span className="text-muted-foreground">
+                  {next.prefix && (
+                    <>
+                      <TagText value={next.prefix} /> ·{' '}
+                    </>
+                  )}
+                  <TagText value={next.text} />
+                </span>
+              </TriggerButton>
+            )}
+          </div>
+        </>
+      )}
     </CookFrame>
   )
 }
 
 function CookFrame({
   header,
+  bar,
   footer,
   aside,
   mainProps,
+  headerRef,
+  areaRef,
+  areaLabel,
   children,
 }: {
   header: ReactNode
+  // View switch and text size (#894), above the instructions; stays while they scroll.
+  bar?: ReactNode
   footer?: ReactNode
   aside?: ReactNode
   // The swipe handlers (#780): the whole step area pages, also below a short step.
   mainProps?: ReturnType<typeof useStepSwipe>
+  headerRef?: RefObject<HTMLDivElement>
+  areaRef?: RefObject<HTMLDivElement>
+  // Names the instructions' own scroll area and makes it a tab stop, so the keyboard can scroll it.
+  areaLabel?: string
   children: ReactNode
 }) {
-  const main = (
-    <main
-      {...mainProps}
-      className={cn(
-        'mx-auto w-full max-w-[860px] flex-1 px-10 pt-[8vh] pb-10 lg:px-14 phone:px-5 phone:pt-7',
-        // Vertical scrolling and pinch-zoom stay the browser's; the slide must not widen the scroller.
-        mainProps && 'touch-pan-y touch-pinch-zoom overflow-x-clip',
-      )}
-    >
-      {children}
-    </main>
-  )
   return (
-    // With the ingredient column the frame fills the screen and column and step scroll on their own; the step's
-    // scroller spans the full width, so the wheel works beside the centred 860 px too. Without it the page scrolls.
+    // With the ingredient column the frame fills the screen, column and instructions scroll on their own, and bar and
+    // footer belong to the instructions only (#894). The scroller spans the full width, so the wheel works beside the
+    // centred 860 px too. Without the column the page scrolls between header and footer.
     <div className={cn('flex flex-col bg-background text-foreground', aside ? 'h-dvh' : 'min-h-dvh')}>
-      <div className="sticky top-0 z-10 bg-background">{header}</div>
-      {aside ? (
-        <div className="flex min-h-0 flex-1">
-          {aside}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">{main}</div>
+      <div ref={headerRef} className="sticky top-0 z-10 bg-background">
+        {header}
+        {!aside && bar}
+      </div>
+      <div className={cn('flex flex-1', aside && 'min-h-0')}>
+        {aside}
+        <div className={cn('flex min-w-0 flex-1 flex-col', aside && 'min-h-0')}>
+          {aside && bar}
+          <div
+            ref={areaRef}
+            {...(aside && areaLabel && { role: 'region', 'aria-label': areaLabel, tabIndex: 0 })}
+            className={cn(
+              'flex flex-1 flex-col',
+              aside && 'min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 outline-ring',
+            )}
+          >
+            <main
+              {...mainProps}
+              className={cn(
+                'mx-auto w-full max-w-[860px] flex-1 px-10 pt-[8vh] pb-10 lg:px-14 phone:px-5 phone:pt-7',
+                // Vertical scrolling and pinch-zoom stay the browser's; the slide must not widen the scroller.
+                mainProps && 'touch-pan-y touch-pinch-zoom overflow-x-clip',
+                !footer && 'pb-[calc(2.5rem+env(safe-area-inset-bottom))]',
+                areaLabel && 'pt-6 phone:pt-4',
+              )}
+            >
+              {children}
+            </main>
+          </div>
+          {footer}
         </div>
-      ) : (
-        main
-      )}
-      {footer}
+      </div>
     </div>
   )
 }

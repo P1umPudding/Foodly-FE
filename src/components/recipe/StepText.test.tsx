@@ -123,7 +123,7 @@ describe('StepText', () => {
     const chip = screen.getByRole('button', { name: 'Timer: Etwa 30 Min.' })
     // jsdom has no layout, so the em sizing can only be checked through the classes.
     const classes = [...chip.classList]
-    expect(classes).toEqual(expect.arrayContaining(['h-[1.3em]', 'text-[0.8em]']))
+    expect(classes).toEqual(expect.arrayContaining(['h-[max(1.3em,1.5rem)]', 'text-[max(0.8em,13px)]']))
     expect(classes).not.toContain('h-6')
     expect(classes).not.toContain('text-sm')
   })

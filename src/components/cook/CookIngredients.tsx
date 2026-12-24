@@ -93,7 +93,7 @@ export function CookIngredientsColumn({
     <aside
       ref={ref}
       aria-label="Zutaten"
-      className="w-[280px] shrink-0 overflow-y-auto border-r border-divider px-5 pb-7 text-lg xl:w-[320px] xl:px-6"
+      className="w-[280px] shrink-0 overflow-y-auto border-r border-divider px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] text-lg xl:w-[320px] xl:px-6"
     >
       <CookIngredients {...props} headingLevel={2} stickyClassName="sticky top-0 z-10 bg-background pt-7 pb-1" />
     </aside>

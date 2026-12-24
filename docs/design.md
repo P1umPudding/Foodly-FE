@@ -106,7 +106,7 @@ dem Shell-/Detail-Issue (Override von `--text-base` unter 761 px), weil die heut
 | `text-2xl font-display` | 26 / 650 | Seitentitel (genau einer pro Seite) |
 
 Zahlen, die sich vergleichen lassen (Zeiten, Mengen, Zähler), mit `tabular-nums`. Keine weiteren Größen; Ausnahmen sind
-der Koch-Modus (großer Schritttext, siehe Redesign-README) und die Kacheln (`RecipeTile`): Titel 17 px / 700
+der Koch-Modus (großer Schritttext, siehe Redesign-README, in fünf Stufen je Ansicht, #894: `CookStepText`) und die Kacheln (`RecipeTile`): Titel 17 px / 700
 (Handy `text-lg`), Name der Typo-Kachel 22 px / 750 (Handy 17 px), beide nur dort. Ebenso das „+N“ auf der letzten
 Galerie-Kachel im Rezept-Detail (`RecipeImages`): 20 px / 600, nur dort. Sheet- und Popover-Titel (`PanelHead`,
 Mockup `.sheet-h`): 16 px / 650, nur dort. Die Tab-Leiste (`TabBar`, Mockup `.tabbar a`): Label 11 px / 500, Icon 22 px;
@@ -251,6 +251,9 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Feste Leisten unten (Tab-Leiste, FAB, Sheets) halten `env(safe-area-inset-bottom)` frei; Sheets in
   `dvh`, ihre Aktionen bleiben über der Bildschirmtastatur.
 - Unterseiten mit eigener Abschluss-Aktion (Editor „Fertig“, Koch-Modus) zeigen auf dem Handy keine Tab-Leiste.
+- Koch-Modus (#894): Neben der Zutatenspalte (ab 1024 px) stehen Ansicht/Schriftgröße und Fußleiste nur beim
+  Anleitungsbereich, die Spalte reicht bis unten. Zurück/Weiter sind reine Chevrons mit Label und Tooltip. „Ganze
+  Anleitung“ zeigt alle Schritte ohne Fußleiste, Fortschritt und Blättern.
 - Popover mit Inhalt (Filter, Timer, Formulare) werden auf dem Handy zu Bottom-Sheets mit Griff, Titel linksbündig
   und ✕ rechts in einer Zeile (`PanelHead`; Ghost-Button 30 px, auf Touch 40 px); Popover mit Kopf im Mockup (Timer)
   zeigen denselben Kopf;

@@ -199,7 +199,8 @@ There's no server code and no secrets in the repo.
   `zipFile.ts` reads single ZIP entries from the file, `importRecipes.ts` creates several); mapping to a draft in
   `src/editor/importedFile.ts`; formats in `docs/decisions/0010-recipe-file-format.md`.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
-  (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
+  (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`); cook mode's view and text size per device
+  (`settings.ts`) and the scroll place of „Ganze Anleitung“ (`useInstructionsPlace.ts`), #894.
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
   `useRecipeSearch` (cursor-paginated recipe search, infinite scroll), `usePagedList` (the same
   for any cursor-paged list, e.g. the admin lists),
