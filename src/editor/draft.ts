@@ -209,6 +209,7 @@ export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
   return {
     ...draft,
     name: text(draft.name),
+    source: text(draft.source),
     sizeText: text(draft.sizeText),
     time: draft.time === null ? null : text(draft.time),
     tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
@@ -216,7 +217,12 @@ export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
     sections: draft.sections.map((section) => ({
       ...section,
       name: text(section.name),
-      ingredients: section.ingredients.map((line) => ({ ...line, text: text(line.text) })),
+      ingredients: section.ingredients.map((line) => ({
+        ...line,
+        text: text(line.text),
+        amount: text(line.amount),
+        unit: text(line.unit),
+      })),
       steps: section.steps.map((step) => ({ ...step, text: text(step.text) })),
     })),
   }

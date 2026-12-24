@@ -232,7 +232,7 @@ export function TagPicker({
         {/* Hand-built field look (border, shadow, focus) because the chips sit inside it: the postxl Input only styles
           itself. Clicks on the field's free space focus the input, as in a native field. */}
         <div
-          className="flex min-h-[38px] cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-[5px] shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
+          className="flex min-h-[38px] cursor-text flex-wrap items-center gap-1.5 touch:gap-x-2.5 touch:gap-y-[18px] rounded-md border border-input bg-transparent px-2 py-[5px] shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               e.preventDefault()
@@ -243,7 +243,7 @@ export function TagPicker({
           {value.map((id) => (
             <span
               key={id}
-              className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
+              className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 touch:gap-2.5 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
             >
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
@@ -253,8 +253,9 @@ export function TagPicker({
                       else chipButtons.current.delete(id)
                     }}
                     variant="bare"
-                    // Grows past the chip on touch like the ✕, but not towards it.
-                    className="relative inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm touch:after:absolute touch:after:-inset-y-3 touch:after:right-0 touch:after:-left-2"
+                    // 40 px hit areas on touch (design.md §7) around the 22 px chip: this one and the ✕ meet, and the
+                    // field's gaps keep them off the neighbouring chips, so no tap for the menu removes a tag.
+                    className="relative inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm touch:min-w-8 touch:after:absolute touch:after:-inset-y-[9px] touch:after:right-0 touch:after:-left-2"
                   >
                     <TagIcon tag={tagOf(id)} alt="" size="xs" hashFallback />
                     <span className="truncate">{tagName(tagOf(id))}</span>
@@ -286,8 +287,7 @@ export function TagPicker({
                 variant="ghost"
                 size="icon"
                 aria-label={`${tagName(tagOf(id))} entfernen`}
-                // The hit area grows past the 22 px chip on touch (design.md §7) without growing the chip.
-                className="relative size-4 shrink-0 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-3"
+                className="relative size-4 shrink-0 rounded-sm text-muted-foreground after:absolute after:-inset-1 touch:after:-inset-y-3 touch:after:-right-3.5 touch:after:-left-2.5"
                 onClick={() => {
                   remove(id)
                   // The chip and its ✕ are gone: keep focus in the field.

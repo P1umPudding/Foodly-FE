@@ -76,6 +76,18 @@ describe('TagPicker: „Symbol ändern …“ (#773)', () => {
     await waitFor(() => expect(document.activeElement).toBe(chip()))
   })
 
+  it('a variant already on the recipe: only the old one goes, the focus moves to the one that stays', async () => {
+    await setup({ name: '{Vegan}', tags: ['Vegan', 'Vegan~fluent:1f331'] })
+
+    fireEvent.keyDown(screen.getAllByRole('button', { name: 'Vegan' })[0], { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Symbol ändern …' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Keimling' }))
+
+    expect(draft.tags).toEqual(['Vegan~fluent:1f331'])
+    expect(draft.name).toBe('{Vegan~fluent:1f331}')
+    await waitFor(() => expect(document.activeElement).toBe(chip()))
+  })
+
   it('„Kein Symbol“ goes back to the plain tag, whose chip shows the hash', async () => {
     await setup({ name: '{!Vegan~fluent:1f331}', tags: ['Vegan~fluent:1f331'] })
 

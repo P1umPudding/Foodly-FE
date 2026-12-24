@@ -304,6 +304,7 @@ describe('replaceTag (#773)', () => {
     recipe({
       name: `Pasta {${t}}`,
       tags: ['Scharf', t],
+      source: `Oma {${t}}`,
       time: `{${t}} 20 min`,
       sizeText: `1 {${t}}`,
       notes: [`{!${t}} und {Scharf}`],
@@ -312,7 +313,7 @@ describe('replaceTag (#773)', () => {
           id: 10,
           name: `{${t}}`,
           ingredients: [
-            { id: 100, ingredient: null, text: `Salz {${t}}`, amount: null, amountPrefix: null, unit: null },
+            { id: 100, ingredient: null, text: `Salz {${t}}`, amount: `1 {${t}}`, amountPrefix: null, unit: `{!${t}}` },
           ],
           steps: [`{!${t}} und {${t}} kochen.`],
         },
