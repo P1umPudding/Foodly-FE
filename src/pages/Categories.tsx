@@ -94,19 +94,13 @@ export function Categories() {
   const move = (category: UserCategory, delta: -1 | 1) =>
     commitOrder(moveCategory(orderedIds, category.id, delta), category.id)
   const drag = useGripReorder(orderedIds, commitOrder)
-  const byId = new Map(ordered.map((c) => [c.id, c]))
   const position = new Map(orderedIds.map((id, k) => [id, k]))
-  const shown = drag.order.flatMap((id) => byId.get(id) ?? [])
   const listRef = useRef<HTMLUListElement>(null)
-  useFlip(
-    listRef,
-    shown.map((c) => c.id),
-    drag.draggingId,
-  )
+  useFlip(listRef, orderedIds, drag.dropping)
   // Create, edit, sort and delete need the server (docs/architecture.md §1); assigning recipes still works offline.
   const offline = useOffline()
   const offlineHintId = useId()
-  // A drag already under way keeps its grip (pointer capture); its drop then fails like any move offline.
+  // A drag already under way keeps its grip; its drop then fails like any move offline.
   const canDrag = ordered.length > 1 && (!offline || drag.draggingId !== null)
 
   // Opening another one replaces an open editor and drops its draft.
@@ -247,14 +241,15 @@ export function Categories() {
               aria-label="Meine Kategorien"
               className={cn('relative', drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
             >
-              {shown.map((c) => (
+              {ordered.map((c) => (
                 <li
                   key={c.id}
                   data-flip-key={c.id}
                   className={cn(
                     CATEGORY_ROW,
                     drag.draggingId === null && 'hover:bg-hover',
-                    drag.draggingId === c.id && 'relative z-10 bg-hover shadow-md',
+                    drag.rowClass(c.id),
+                    drag.draggingId === c.id && 'relative z-10 bg-card shadow-lg',
                   )}
                 >
                   {canDrag && (

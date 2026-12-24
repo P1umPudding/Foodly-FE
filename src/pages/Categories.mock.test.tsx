@@ -1,7 +1,7 @@
 // The page inside the real app in mock mode: catalog, actions, shell and sidebar all real.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SUGGESTED_COLORS } from '../lib/categoryColor'
 import { setViewport } from '../test/viewport'
 
@@ -410,6 +410,19 @@ describe('Categories page (mock mode)', () => {
       for (const y of ys) fireEvent.pointerMove(window, { pointerId: 1, clientY: y })
     }
     const release = (y: number) => fireEvent.pointerUp(window, { pointerId: 1, clientY: y })
+    // While dragging, the DOM keeps its order and only the rows' offsets show where they'd land.
+    const offsets = (list: HTMLElement) =>
+      within(list)
+        .getAllByRole('listitem')
+        .map((row) => row.style.getPropertyValue('--drag-y'))
+    const rowOf = (list: HTMLElement, name: string) => within(list).getByRole('link', { name }).closest('li')!
+    const afterGlide = () => act(() => new Promise((r) => setTimeout(r, 200)))
+    const reduceMotion = () => {
+      const real = window.matchMedia
+      vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+        query.includes('reduced-motion') ? ({ ...real(query), matches: true } as MediaQueryList) : real(query),
+      )
+    }
     const DRAGGED = ['Schnelle Küche', 'Backen & Süßes', 'Favoriten', 'Meal Prep']
 
     it(
@@ -418,12 +431,24 @@ describe('Categories page (mock mode)', () => {
         const list = await renderPage()
         stubRowRects()
         const reorder = vi.spyOn(api.foodly, 'reorderCategories')
-        dragFavoritenTo(list, 80, 140)
-        // A live preview, nothing saved yet.
-        expect(rowNames(list)).toEqual(DRAGGED)
-        expect(reorder).not.toHaveBeenCalled()
+        dragFavoritenTo(list, 60)
+        // Its lower edge (85) has passed the middle of the second row, not yet the third's.
+        expect(offsets(list)).toEqual(['35px', '-50px', '0px', '0px'])
+        fireEvent.pointerMove(window, { pointerId: 1, clientY: 140 })
+        expect(offsets(list)).toEqual(['115px', '-50px', '-50px', '0px'])
+        expect(rowNames(list)).toEqual(ORIGINAL)
+        // The dragged row sticks to the pointer, the others glide.
+        expect(rowOf(list, 'Favoriten').className).toContain('translate-y-(--drag-y)')
+        expect(rowOf(list, 'Favoriten').className).not.toContain('duration-150')
+        expect(rowOf(list, 'Meal Prep').className).toContain('duration-150')
         release(140)
-        expect(rowNames(list)).toEqual(DRAGGED)
+        // First it glides into its place, then the new order counts.
+        expect(offsets(list)[0]).toBe('100px')
+        expect(rowOf(list, 'Favoriten').className).toContain('duration-150')
+        expect(rowNames(list)).toEqual(ORIGINAL)
+        expect(reorder).not.toHaveBeenCalled()
+        await waitFor(() => expect(rowNames(list)).toEqual(DRAGGED))
+        expect(offsets(list)).toEqual(['', '', '', ''])
         expect(sidebarNames()).toEqual(DRAGGED)
         expect(within(main()).getByText('Favoriten ist jetzt an Position 3 von 4').closest('[aria-live]')).toBeTruthy()
         await waitFor(() => expect(reorder).toHaveBeenCalledTimes(1))
@@ -433,6 +458,54 @@ describe('Categories page (mock mode)', () => {
         await act(() => reorder.mock.results[0].value as Promise<void>)
         expect(rowNames(list)).toEqual(DRAGGED)
         expect(reorder).toHaveBeenCalledTimes(1)
+      },
+      SLOW,
+    )
+
+    it(
+      'follows the pointer with reduced motion too, but nothing glides',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        reduceMotion()
+        dragFavoritenTo(list, 140)
+        expect(offsets(list)).toEqual(['115px', '-50px', '-50px', '0px'])
+        expect(list.innerHTML).not.toContain('duration-150 ease-out')
+        release(140)
+        expect(rowNames(list)).toEqual(DRAGGED)
+      },
+      SLOW,
+    )
+
+    it(
+      'keeps the row within half its height of the list, or the page would grow with it',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        dragFavoritenTo(list, 5000)
+        expect(offsets(list)).toEqual(['175px', '-50px', '-50px', '-50px'])
+        fireEvent.pointerMove(window, { pointerId: 1, clientY: -5000 })
+        expect(offsets(list)).toEqual(['-25px', '0px', '0px', '0px'])
+        fireEvent.keyDown(window, { key: 'Escape' })
+        // Back by gliding, too.
+        expect(offsets(list)).toEqual(['0px', '0px', '0px', '0px'])
+        expect(rowOf(list, 'Favoriten').className).toContain('duration-150')
+        await waitFor(() => expect(offsets(list)).toEqual(['', '', '', '']))
+      },
+      SLOW,
+    )
+
+    it(
+      'saves the drop when the page is left while the row still glides',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        const reorder = vi.spyOn(api.foodly, 'reorderCategories')
+        dragFavoritenTo(list, 140)
+        release(140)
+        fireEvent.click(within(list).getByRole('link', { name: 'Favoriten' }))
+        await waitFor(() => expect(list.isConnected).toBe(false))
+        await waitFor(() => expect(reorder).toHaveBeenCalledTimes(1))
       },
       SLOW,
     )
@@ -477,16 +550,16 @@ describe('Categories page (mock mode)', () => {
         const cancel = vi.spyOn(window, 'cancelAnimationFrame')
         const runFrame = () => act(() => frame?.(performance.now()))
 
-        fireEvent.pointerDown(grip(list, 'Favoriten'), { pointerId: 1, isPrimary: true, button: 0, clientY: 625 })
-        // 30 px above the tab bar: inside the zone, but still above the second row's midpoint (675).
+        fireEvent.pointerDown(grip(list, 'Favoriten'), { pointerId: 1, isPrimary: true, button: 0, clientY: 648 })
+        // 30 px above the tab bar: inside the zone, but 22 px down, its lower edge is still above the second row's middle.
         fireEvent.pointerMove(window, { pointerId: 1, clientY: 670 })
-        expect(rowNames(list)).toEqual(ORIGINAL)
+        expect(offsets(list)).toEqual(['22px', '0px', '0px', '0px'])
 
         runFrame()
         expect(scrollBy).toHaveBeenLastCalledWith({ top: 3, behavior: 'instant' })
         runFrame()
-        // 6 px scrolled: the pointer is now past the second row's midpoint, though it never moved.
-        expect(rowNames(list)).toEqual(['Schnelle Küche', 'Favoriten', 'Backen & Süßes', 'Meal Prep'])
+        // 6 px scrolled: the row stayed under the pointer and has passed the middle, though the pointer never moved.
+        expect(offsets(list)).toEqual(['28px', '-50px', '0px', '0px'])
 
         release(670)
         expect(cancel).toHaveBeenCalled()
@@ -506,7 +579,7 @@ describe('Categories page (mock mode)', () => {
         vi.spyOn(api.foodly, 'reorderCategories').mockReturnValue(call.promise)
         dragFavoritenTo(list, 140)
         release(140)
-        expect(rowNames(list)).toEqual(DRAGGED)
+        await waitFor(() => expect(rowNames(list)).toEqual(DRAGGED))
 
         expect(screen.getByText('Favoriten ist jetzt an Position 3 von 4')).toBeTruthy()
 
@@ -537,10 +610,11 @@ describe('Categories page (mock mode)', () => {
         stubRowRects()
         const reorder = vi.spyOn(api.foodly, 'reorderCategories')
         dragFavoritenTo(list, 140)
-        expect(rowNames(list)).toEqual(DRAGGED)
+        expect(offsets(list)[1]).toBe('-50px')
         end()
         // A later release must not save either.
         release(140)
+        await waitFor(() => expect(offsets(list)).toEqual(['', '', '', '']))
         expect(rowNames(list)).toEqual(ORIGINAL)
         expect(reorder).not.toHaveBeenCalled()
       },
@@ -561,9 +635,103 @@ describe('Categories page (mock mode)', () => {
 
         await act(async () => call.reject(new Error('boom')))
         await waitFor(() => expect(rowNames(list)).toEqual(ORIGINAL))
+        expect(offsets(list)).toEqual(['', '', '', ''])
         release(190)
+        await afterGlide()
         expect(rowNames(list)).toEqual(ORIGINAL)
         expect(reorder).toHaveBeenCalledTimes(1)
+      },
+      SLOW,
+    )
+
+    it(
+      'gives the drop up when the list changes while the row still glides',
+      async () => {
+        const list = await renderPage()
+        const call = pendingFailure()
+        const reorder = vi.spyOn(api.foodly, 'reorderCategories').mockReturnValueOnce(call.promise)
+        await moveDown('Favoriten')
+        stubRowRects()
+        fireEvent.pointerDown(grip(list, 'Favoriten'), { pointerId: 1, isPrimary: true, button: 0, clientY: 75 })
+        fireEvent.pointerMove(window, { pointerId: 1, clientY: 190 })
+        release(190)
+        await act(async () => call.reject(new Error('boom')))
+        await afterGlide()
+        expect(rowNames(list)).toEqual(ORIGINAL)
+        expect(offsets(list)).toEqual(['', '', '', ''])
+        expect(reorder).toHaveBeenCalledTimes(1)
+      },
+      SLOW,
+    )
+
+    it(
+      'starts the next drag from the new order while the last row still glides',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        const reorder = vi.spyOn(api.foodly, 'reorderCategories')
+        dragFavoritenTo(list, 140)
+        release(140)
+        // Favoriten lands at once; „Schnelle Küche“ is first now and goes to the end.
+        fireEvent.pointerDown(grip(list, 'Schnelle Küche'), { pointerId: 1, isPrimary: true, button: 0, clientY: 25 })
+        expect(rowNames(list)).toEqual(DRAGGED)
+        fireEvent.pointerMove(window, { pointerId: 1, clientY: 190 })
+        release(190)
+        await waitFor(() =>
+          expect(rowNames(list)).toEqual(['Backen & Süßes', 'Favoriten', 'Meal Prep', 'Schnelle Küche']),
+        )
+        await waitFor(() => expect(reorder).toHaveBeenCalledTimes(2))
+      },
+      SLOW,
+    )
+
+    it(
+      'stays under the pointer when something else moves the list',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        let frame: FrameRequestCallback | null = null
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+          frame = cb
+          return 1
+        })
+        dragFavoritenTo(list, 40)
+        expect(offsets(list)[0]).toBe('15px')
+        // The mouse wheel scrolls the page by 30 px.
+        vi.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: -30 } as DOMRect)
+        act(() => frame?.(performance.now()))
+        expect(offsets(list).slice(0, 2)).toEqual(['45px', '-50px'])
+      },
+      SLOW,
+    )
+
+    it(
+      'slides nothing again at the drop, only when a failed save puts the row back',
+      async () => {
+        const list = await renderPage()
+        stubRowRects()
+        vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+          return this.parentElement ? [...this.parentElement.children].indexOf(this) * 50 : 0
+        })
+        const animate = vi.fn()
+        Object.assign(HTMLElement.prototype, { animate })
+        onTestFinished(() => {
+          delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+        })
+        const call = pendingFailure()
+        vi.spyOn(api.foodly, 'reorderCategories').mockReturnValue(call.promise)
+        // Once before, so the list's places are known.
+        dragFavoritenTo(list, 20)
+        release(20)
+        await waitFor(() => expect(offsets(list)[0]).toBe(''))
+        dragFavoritenTo(list, 140)
+        release(140)
+        await waitFor(() => expect(rowNames(list)).toEqual(DRAGGED))
+        expect(offsets(list)).toEqual(['', '', '', ''])
+        expect(animate).not.toHaveBeenCalled()
+        await act(async () => call.reject(new Error('boom')))
+        await waitFor(() => expect(rowNames(list)).toEqual(ORIGINAL))
+        expect(animate).toHaveBeenCalled()
       },
       SLOW,
     )
