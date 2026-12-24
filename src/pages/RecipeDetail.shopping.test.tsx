@@ -69,9 +69,9 @@ const list = (id: number, name: string): ShoppingList => ({
 function ListStub() {
   return <p>Liste {useParams().id}</p>
 }
-async function renderDetail(lists: ShoppingList[], { width = 1280, url = '/recipes/5' } = {}) {
+async function renderDetail(lists: ShoppingList[], { width = 1280, url = '/recipes/5', recipe = suppe } = {}) {
   setViewport(width)
-  vi.spyOn(foodly, 'getRecipe').mockResolvedValue(suppe)
+  vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe)
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   vi.spyOn(foodly.shopping, 'lists').mockResolvedValue(lists.map(toSummary))
   vi.spyOn(foodly.shopping, 'getLive').mockImplementation(async (id) => list(id, 'x'))
@@ -112,6 +112,17 @@ describe('RecipeDetail · Auf Einkaufsliste', () => {
     expect(foodly.shopping.addItems).toHaveBeenCalledWith(8, [{ name: 'Linsen', amount: 500, unit: 'g', recipeId: 5 }])
     fireEvent.click(screen.getByRole('button', { name: 'Ansehen' }))
     await screen.findByText('Liste 8')
+  })
+
+  it('sends a recipe without portions with the multiplier set here (#889)', async () => {
+    await renderDetail([list(7, 'Baumarkt')], { recipe: { ...suppe, sizeNumber: null, sizeText: '1 Topf' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Auf Einkaufsliste' }))
+    const d = await dialog()
+    await waitFor(() => expect(d.getByRole('combobox', { name: 'Liste' }).textContent).toBe('Baumarkt'))
+    fireEvent.click(d.getByRole('button', { name: '1 Artikel hinzufügen' }))
+    await screen.findByText('1 Artikel hinzugefügt')
+    expect(foodly.shopping.addItems).toHaveBeenCalledWith(7, [{ name: 'Linsen', amount: 600, unit: 'g', recipeId: 5 }])
   })
 
   it('creates a list when there is none, and only once', async () => {

@@ -102,7 +102,10 @@ export function PortionScaler({
       onChange={(event) => setDraft({ typed: event.target.value, over: current })}
       onBlur={finishEdit}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') finishEdit()
+        if (event.key !== 'Enter') return
+        // In a form (the shopping list's dialog) Enter confirms the size and doesn't send yet.
+        event.preventDefault()
+        finishEdit()
       }}
       aria-label={portions ? 'Portionen' : 'Mengen-Faktor'}
       // „12,25“ needs more room than whole counts.

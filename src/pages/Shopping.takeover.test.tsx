@@ -49,7 +49,12 @@ const pizza = recipe(3, 'Pizza', [
   line(2, { amount: '2', unit: 'TL', ingredient: { id: 2, name: 'Oregano' } }),
 ])
 const suppe = recipe(5, 'Suppe', [line(1, { amount: '3', text: 'Möhren' })])
-const recipes: Record<number, Recipe> = { 3: pizza, 5: suppe }
+const kuchen: Recipe = {
+  ...recipe(6, 'Kuchen', [line(1, { amount: '200', unit: 'g', ingredient: { id: 1, name: 'Mehl' } })]),
+  sizeNumber: null,
+  sizeText: '1 Blech',
+}
+const recipes: Record<number, Recipe> = { 3: pizza, 5: suppe, 6: kuchen }
 
 const planned = (id: number, over: Partial<MealPlanEntry>): MealPlanEntry => ({
   id,
@@ -107,7 +112,7 @@ beforeEach(() => {
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 5, name: 'WG', owner: 1, members: [2] }])
   vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({
     // As the server lists them: without their ingredients.
-    items: [pizza, suppe].map((r) => ({ ...r, sections: [] })),
+    items: [pizza, suppe, kuchen].map((r) => ({ ...r, sections: [] })),
     cursor: null,
   })
   vi.spyOn(foodly, 'getRecipe').mockImplementation(async (id) => {
@@ -136,8 +141,8 @@ describe('„Aus Rezept“', () => {
 
   it('scales to the servings, leaves the pantry out and sends the recipe', async () => {
     await choosePizza()
-    click('Weniger Portionen')
-    click('Weniger Portionen')
+    click('Weniger')
+    click('Weniger')
     click('Weiter')
     const preview = await screen.findByRole('group', { name: 'Vorschau' })
     expect(document.activeElement).toBe(preview)
@@ -152,6 +157,84 @@ describe('„Aus Rezept“', () => {
     expect(add()).toHaveBeenCalledWith(4, [{ name: 'Mehl', ingredientId: 1, amount: 250, unit: 'g', recipeId: 3 }])
     await screen.findByText('1 Artikel hinzugefügt')
     await waitFor(() => expect(document.activeElement).toBe(button('Hinzufügen')))
+  })
+
+  describe('a recipe without portions (#889)', () => {
+    const chooseKuchen = async () => {
+      await renderPage()
+      await chooseAdd('Aus Rezept')
+      fireEvent.click(await screen.findByRole('button', { name: 'Kuchen' }))
+    }
+    const field = () => screen.getByLabelText<HTMLInputElement>('Mengen-Faktor')
+    const type = (value: string) => {
+      fireEvent.change(field(), { target: { value } })
+      fireEvent.blur(field())
+    }
+
+    it('takes a multiplier into preview and request', async () => {
+      await chooseKuchen()
+      within(screen.getByRole('dialog')).getByText('Menge')
+      screen.getByText('1 Blech')
+      expect(field().value).toBe('1')
+      click('Mehr')
+      expect(field().value).toBe('1,5')
+      click('Weiter')
+      within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('300 g', { selector: '[aria-hidden]' })
+      click('1 Artikel hinzufügen')
+      await waitFor(() => expect(add()).toHaveBeenCalled())
+      expect(add().mock.calls[0][1]).toEqual([{ name: 'Mehl', ingredientId: 1, amount: 300, unit: 'g', recipeId: 6 }])
+    })
+
+    it('leaves the amounts alone at ×1', async () => {
+      await chooseKuchen()
+      click('Weiter')
+      within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('200 g', { selector: '[aria-hidden]' })
+    })
+
+    it('keeps the size when going back, also when the same recipe is chosen again, and drops it for another one', async () => {
+      await chooseKuchen()
+      type('2,25')
+      click('Weiter')
+      within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('450 g', { selector: '[aria-hidden]' })
+      click('Anderes Rezept')
+      expect(field().value).toBe('2,25')
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }))
+      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' }).value).toBe('4')
+      fireEvent.click(await screen.findByRole('button', { name: 'Kuchen' }))
+      expect(field().value).toBe('1')
+    })
+
+    it('Enter in the field confirms the size and stays on the step', async () => {
+      await chooseKuchen()
+      fireEvent.change(field(), { target: { value: '3' } })
+      expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false)
+      expect(field().value).toBe('3')
+    })
+  })
+
+  it('counts a typed size also when „Weiter“ leaves the focus in the field, as on iOS', async () => {
+    await choosePizza()
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' })
+    field.focus()
+    fireEvent.change(field, { target: { value: '2,5' } })
+    click('Weiter')
+    const preview = await screen.findByRole('group', { name: 'Vorschau' })
+    within(preview).getByText('312,5 g', { selector: '[aria-hidden]' })
+    click('Anderes Rezept')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' }).value).toBe('2,5')
+  })
+
+  it('keeps the chosen servings when the recipe has another size by now', async () => {
+    vi.mocked(foodly.getRecipe).mockResolvedValue({ ...pizza, sizeNumber: 2 })
+    await choosePizza()
+    click('Mehr')
+    click('Mehr')
+    click('Weiter')
+    // 6 servings of a recipe that is for 2 now.
+    within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('1.500 g', { selector: '[aria-hidden]' })
+    click('Anderes Rezept')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' }).value).toBe('6')
   })
 
   it('sends a pantry item once it is ticked', async () => {

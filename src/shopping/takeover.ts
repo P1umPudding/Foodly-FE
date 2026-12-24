@@ -22,6 +22,14 @@ export function servingsFactor(servings: number | null, sizeNumber: number | nul
   return servings !== null && hasPortions(sizeNumber) && sizeNumber !== null ? servings / sizeNumber : 1
 }
 
+// The factor was chosen on the size the recipe list showed (`shown`); if someone changed the recipe since, the chosen
+// servings count, not their share of the old size. Without servings on both sides there is nothing to carry over.
+export function chosenFactor(factor: number, shown: number | null, now: number | null): number {
+  if (shown === now) return factor
+  if (hasPortions(shown) !== hasPortions(now)) return 1
+  return hasPortions(shown) && shown !== null ? servingsFactor(factor * shown, now) : factor
+}
+
 // In characters like the backend, so an emoji is never cut in half.
 export const cut = (text: string, max: number) => [...text.trim()].slice(0, max).join('').trim()
 

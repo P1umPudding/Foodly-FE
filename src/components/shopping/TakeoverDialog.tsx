@@ -7,7 +7,6 @@ import { Alert, AlertDescription, Button, toast } from '@postxl/ui-components'
 import { ArrowLeft } from 'lucide-react'
 import { foodly } from '../../api'
 import type { Group, MealPlanRange, Recipe, ShoppingList, ShoppingListId } from '../../api/protocol'
-import { hasPortions } from '../../api/views'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useStillOpen } from '../../hooks/useStillOpen'
@@ -18,7 +17,7 @@ import type { PlanTarget } from '../../planner/urlState'
 import { listFilled } from '../../shopping/createOnce'
 import { loadPlanSources, rangeProblem, type PlanSources } from '../../shopping/planSources'
 import { sendItems } from '../../shopping/sendItems'
-import { servingsFactor, takeoverGroups, type TakeoverRow, type TakeoverSource } from '../../shopping/takeover'
+import { chosenFactor, takeoverGroups, type TakeoverRow, type TakeoverSource } from '../../shopping/takeover'
 import { AdminFormDialog } from '../admin/AdminFormDialog'
 import { PlanSourceFields, RecipeSourceFields } from './TakeoverSourceFields'
 import { TakeoverPreview } from './TakeoverPreview'
@@ -74,7 +73,13 @@ export function TakeoverDialog({
   const stillOpen = useStillOpen(open)
 
   const [recipe, setRecipe] = useState<Recipe | null>(null)
-  const [servings, setServings] = useState<number | null>(null)
+  const [factor, setFactorState] = useState(1)
+  // `load` reads what the size field commits on its way out, before the next render.
+  const chosen = useRef(1)
+  const setFactor = (next: number) => {
+    chosen.current = next
+    setFactorState(next)
+  }
   const [range, setRange] = useState(() => {
     if (presetRange) return presetRange
     const today = new Date()
@@ -131,18 +136,21 @@ export function TakeoverDialog({
   }
   const load = async () => {
     if (loading) return
+    // iOS leaves the focus in a field when a button is tapped; the size counts once the field is left.
+    step.current?.querySelector<HTMLElement>('input:focus')?.blur()
     const mine = ++loads.current
     setLoading(true)
     setNotice(null)
     setError(null)
     try {
       let next: PlanSources
+      let full: Recipe | null = null
       if (kind === 'recipe') {
         if (!recipe) return
         // The picker's recipes come without their ingredients.
-        const full = await foodly.getRecipe(recipe.id, { opened: false })
+        full = await foodly.getRecipe(recipe.id, { opened: false })
         next = {
-          sources: [{ recipe: full, factor: servingsFactor(servings, full.sizeNumber) }],
+          sources: [{ recipe: full, factor: chosenFactor(chosen.current, recipe.sizeNumber, full.sizeNumber) }],
           planned: 1,
           noAccess: 0,
         }
@@ -153,6 +161,11 @@ export function TakeoverDialog({
       else {
         setTicks(new Map())
         setLoaded(next)
+        // Going back shows the recipe as it is now, with the size the preview was made for.
+        if (full) {
+          setRecipe(full)
+          setFactor(next.sources[0].factor)
+        }
       }
     } catch (e) {
       if (mine === loads.current) setError(errorMessage(e, 'Laden fehlgeschlagen'))
@@ -290,10 +303,11 @@ export function TakeoverDialog({
             recipe={recipe}
             onRecipe={changeSource((next: Recipe) => {
               setRecipe(next)
-              setServings(hasPortions(next.sizeNumber) ? next.sizeNumber : null)
+              setFactor(next.id === recipe?.id ? chosenFactor(factor, recipe.sizeNumber, next.sizeNumber) : 1)
             })}
-            servings={servings}
-            onServings={changeSource(setServings)}
+            factor={factor}
+            onFactor={changeSource(setFactor)}
+            loading={loading}
             searchRef={firstField}
           />
         ) : (
