@@ -223,6 +223,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   eine Zeile aus `RecipeThumb` (36 px), Mahlzeit in `text-xs`, Name und Kategoriepunkt; leer ein gestricheltes
   36-px-Quadrat mit Plus und „Abend planen“. Tage gedämpft, heute kräftig mit der Marke „Heute“ (`bg-foreground`,
   `rounded-sm`). Freitext und „Kein Zugriff“ ohne Foto. Fotos laden erst in Bildschirmnähe (`lazy`).
+  Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,
+  das offen bleibt, der Knopf zeigt „WG“ bzw. „2 Gruppen“. Dialoge wählen dagegen genau einen Plan (`PlanFilter`).
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und

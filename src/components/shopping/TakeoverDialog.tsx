@@ -13,7 +13,7 @@ import { useStillOpen } from '../../hooks/useStillOpen'
 import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, weekRange } from '../../planner/dates'
-import type { PlanFilter } from '../../planner/urlState'
+import type { PlanTarget } from '../../planner/urlState'
 import { loadPlanSources, rangeProblem, type PlanSources } from '../../shopping/planSources'
 import { sendItems } from '../../shopping/sendItems'
 import { servingsFactor, takeoverGroups, type TakeoverRow, type TakeoverSource } from '../../shopping/takeover'
@@ -50,7 +50,7 @@ export function TakeoverDialog({
   /** A given source (the open recipe) goes straight to the preview. */
   source: 'recipe' | 'plan' | TakeoverSource
   groups?: Group[]
-  plan?: PlanFilter
+  plan?: PlanTarget
   target: TakeoverTarget
   /** On the list's own page: shows its newest state. Without it the toast leads to the list. */
   onList?: (list: ShoppingList) => void
@@ -69,7 +69,7 @@ export function TakeoverDialog({
     const today = new Date()
     return { from: localISODate(today), to: localISODate(weekRange(today).to) }
   })
-  const [plan, setPlan] = useState<PlanFilter>(presetPlan)
+  const [plan, setPlan] = useState<PlanTarget>(presetPlan)
 
   const [loaded, setLoaded] = useState<PlanSources | null>(() =>
     typeof source === 'string' ? null : { sources: [source], planned: 1, noAccess: 0 },

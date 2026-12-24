@@ -8,7 +8,7 @@ import { foodly } from '../../api'
 import type { Group, MealPlanEntry } from '../../api/protocol'
 import { setViewport } from '../../test/viewport'
 import { ADDED_HINT, CopyWeekDialog, EMPTY_HINT } from './CopyWeekDialog'
-import type { PlanTarget } from './PlanEntryDialog'
+import type { PlanTarget } from '../../planner/urlState'
 
 const network = vi.hoisted(() => ({ offline: false }))
 vi.mock('../../hooks/useOffline', () => ({ useOffline: () => network.offline }))
