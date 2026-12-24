@@ -19,6 +19,7 @@ import type {
   Recipe,
   GroupSharesInput,
   RecipeId,
+  RecipeSyncState,
   RecognizedRecipe,
   Tag,
   TagId,
@@ -146,6 +147,27 @@ function commentsOf(id: RecipeId): RecipeComment[] {
     mockComments.set(id, list)
   }
   return list
+}
+
+// Stands in for the backend's triggers (#624): a recipe whose visible content differs from the last look gets a new
+// `syncVersion`, however it was changed, so no handler (and no test that edits mockData) can forget it. Role and access
+// date are per user and don't count.
+const seenRecipes = new Map<RecipeId, { version: number; content: string }>()
+
+function stampRecipes(): void {
+  for (const recipe of mockData.recipes) {
+    const content = JSON.stringify({ ...recipe, syncVersion: 0, myAccessSince: null })
+    const seen = seenRecipes.get(recipe.id)
+    const version = seen === undefined ? 1 : seen.content === content ? seen.version : seen.version + 1
+    if (version !== seen?.version) seenRecipes.set(recipe.id, { version, content })
+    recipe.syncVersion = version
+  }
+}
+
+// A write's answer carries the version the write gave it.
+function savedToWire(recipe: Recipe): Recipe {
+  stampRecipes()
+  return toWire(recipe)
 }
 
 // The backend's timestamp shape (`+00:00`, not `Z`), because the mock sorts 'accessSince' by comparing strings
@@ -390,6 +412,16 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
   if (type.startsWith('publicLinks.')) return publicLinksMock.handle(type, payload)
   if (type.startsWith('shopping.')) return shoppingMock.handle(type, payload as Record<string, unknown> | undefined)
 
+  // Before, so a read shows changes made since; after, for a write that answers without the recipe.
+  stampRecipes()
+  try {
+    return await handleRequest(type, id, payload)
+  } finally {
+    stampRecipes()
+  }
+}
+
+async function handleRequest(type: string, id: number | undefined, payload: unknown): Promise<unknown> {
   switch (type) {
     case 'auth.register': {
       // Like the backend in REGISTRATION_MODE=invite; every other code is accepted.
@@ -410,6 +442,19 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       return mockData.recipes.filter(isVisible).map(toWire)
     case 'recipes.get':
       return toWire(readableRecipe(id as RecipeId))
+    case 'recipes.syncState':
+      return mockData.recipes
+        .filter(isVisible)
+        .map(toWire)
+        .map(
+          (r): RecipeSyncState => ({
+            id: r.id,
+            syncVersion: r.syncVersion!,
+            myRole: r.myRole!,
+            myAccessSince: r.myAccessSince!,
+          }),
+        )
+        .sort((a, b) => a.id - b.id)
     case 'categories.list':
       // A snapshot, like a REST response: copy/delete change the live arrays in place. Sorted like the backend.
       return structuredClone(mockData.categories).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id)
@@ -587,7 +632,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const { input: raw } = payload as { input: CreateRecipe }
       const copy = expand({ ...raw, tags: storeTags(raw.tags) }, nextId++, CURRENT_USER_ID, freshStamps())
       mockData.recipes.push(copy)
-      return toWire(copy)
+      return savedToWire(copy)
     }
     case 'recipes.delete': {
       const index = mockData.recipes.findIndex((r) => r.id === id)
@@ -617,7 +662,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const input = { ...raw, tags: storeTags(raw.tags) }
       const created = expand(input, nextId++, CURRENT_USER_ID, freshStamps())
       mockData.recipes.push(created)
-      return toWire(created)
+      return savedToWire(created)
     }
     case 'recipes.update': {
       const { input: raw, baseUpdatedAt } = payload as { input: CreateRecipe; baseUpdatedAt?: string }
@@ -644,7 +689,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       // Like the backend: an absent field keeps the value (the editor never sends it, #351), null clears it.
       updated.nutrition = input.nutrition === undefined ? existing.nutrition : input.nutrition
       mockData.recipes[index] = updated
-      return toWire(updated)
+      return savedToWire(updated)
     }
     case 'recipes.share': {
       // Same rules as PUT /recipes/:id/editors|viewers (#479, Backend #599).
@@ -702,7 +747,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       recipe.owner = userId
       // The caller is an editor from now on, with a fresh access date.
       recipe.myAccessSince = new Date().toISOString()
-      return structuredClone(toWire(recipe))
+      return structuredClone(savedToWire(recipe))
     }
     case 'comments.list':
       return [...commentsOf(id as RecipeId)]
@@ -742,12 +787,12 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       assertRating(rating)
       recipe.rating = [...recipe.rating.filter((r) => r.user !== CURRENT_USER_ID), { user: CURRENT_USER_ID, rating }]
       // A fresh object: callers hold the stored one, and React skips identical state.
-      return toWire(recipe)
+      return savedToWire(recipe)
     }
     case 'ratings.clear': {
       const recipe = readableRecipe(id as RecipeId)
       recipe.rating = recipe.rating.filter((r) => r.user !== CURRENT_USER_ID)
-      return toWire(recipe)
+      return savedToWire(recipe)
     }
     case 'images.upload': {
       return imageRef(nextId++)

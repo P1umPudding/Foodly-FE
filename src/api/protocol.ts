@@ -42,6 +42,9 @@ export type Recipe = {
   // When the requesting user got access: the owner's is createdAt, an editor's/viewer's the day they were added
   // (backend #22). Sorting by 'accessSince' orders by it.
   myAccessSince: string | null
+  // Grows with every change visible in the detail, ratings and shares included, unlike `updatedAt` (backend #624). Only
+  // ever compared for equality. Absent on a local copy with changes of its own (offline edit), see `localWrites.ts`.
+  syncVersion?: number
 
   name: string
   tags: TagId[]
@@ -252,6 +255,15 @@ export type GroupSharesInput = { editors: GroupId[]; viewers: GroupId[] }
 // List projection returned by GET /recipes and POST /recipes/search. Carries no
 // sections/notes/images (see previewToRecipe, which fills them empty).
 export type RecipePreview = Omit<Recipe, 'sections' | 'notes' | 'images'>
+
+// GET /recipes/sync-state (backend #624): every recipe the caller can read, by id, not paginated. Role and access date
+// are per user, so they change without a new `syncVersion`.
+export type RecipeSyncState = {
+  id: RecipeId
+  syncVersion: number
+  myRole: RecipeAccessRight
+  myAccessSince: string
+}
 
 // Paginated envelope. `cursor` is the next page number as a string, or null. `total` (all matches across pages) only
 // comes with the recipe search.
