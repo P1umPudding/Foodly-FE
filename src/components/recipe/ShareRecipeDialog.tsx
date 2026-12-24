@@ -146,6 +146,7 @@ export function ShareRecipeDialog({
   const [saved, setSaved] = useState<RecipeMembers>(() => membersOf(recipe))
   const formRef = useRef<HTMLFormElement>(null)
   const [pending, setPending] = useState(false)
+  const [creatingLink, setCreatingLink] = useState(false)
   // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
   const [error, setError] = useState<'failed' | 'gone' | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -158,7 +159,7 @@ export function ShareRecipeDialog({
 
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
-    if (!next && !pending) onClose()
+    if (!next && !pending && !creatingLink) onClose()
   }
 
   // Desktop: straight into the search. Phone: the sheet itself, so the keyboard doesn't jump up.
@@ -194,7 +195,7 @@ export function ShareRecipeDialog({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (inFlight.current || offline || error === 'gone') return
+    if (inFlight.current || creatingLink || offline || error === 'gone') return
     if (!unsaved) {
       onClose()
       return
@@ -253,7 +254,7 @@ export function ShareRecipeDialog({
   )
 
   const publicLinks = !addOnly && error !== 'gone' && (
-    <PublicLinks recipeId={recipe.id} title={plainTagText(recipe.name, tags)} />
+    <PublicLinks recipeId={recipe.id} title={plainTagText(recipe.name, tags)} onPendingChange={setCreatingLink} />
   )
 
   const description = addOnly ? VIEWER_DESCRIPTION : DESCRIPTION

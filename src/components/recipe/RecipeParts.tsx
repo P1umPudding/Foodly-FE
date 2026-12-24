@@ -9,6 +9,9 @@ import { isNative } from '../../native/platform'
 import { Skeleton } from '../Skeleton'
 import { TagText } from '../TagText'
 
+// With a photo: image and infos side by side from 1100 px, stacked below (image max. 640 px wide). grid-cols-1 is
+// minmax(0, 1fr): an implicit `auto` column would grow to the infos' min-content, and the size row's (a long size
+// text that only truncates) is wider than a phone (#719).
 export const HEAD_GRID = 'grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-2 min-[1100px]:gap-8'
 export const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 

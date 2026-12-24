@@ -1,6 +1,6 @@
 // „Öffentlicher Link“ in the share dialog (#516), for owner and editors: create a link anyone can read the recipe with,
 // pass it on, take it back. Saved at once, apart from the dialog's „Speichern“.
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -63,7 +63,16 @@ function expiresAt(expiry: Expiry, day: Date): Date | null {
 
 const isDenied = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404)
 
-export function PublicLinks({ recipeId, title }: { recipeId: RecipeId; title: string }) {
+export function PublicLinks({
+  recipeId,
+  title,
+  onPendingChange,
+}: {
+  recipeId: RecipeId
+  title: string
+  // While a link is being created the dialog has to stay: closed, a failure would go unseen.
+  onPendingChange: (pending: boolean) => void
+}) {
   const isDesktop = useIsDesktop()
   const offline = useOffline()
   const headingId = useId()
@@ -81,6 +90,9 @@ export function PublicLinks({ recipeId, title }: { recipeId: RecipeId; title: st
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<PublicLink | null>(null)
+  useEffect(() => {
+    onPendingChange(pending)
+  }, [pending, onPendingChange])
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
 
@@ -135,7 +147,7 @@ export function PublicLinks({ recipeId, title }: { recipeId: RecipeId; title: st
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={selectId}>Läuft ab nach</Label>
+        <Label htmlFor={selectId}>Ablauf</Label>
         <div className="flex flex-wrap items-center gap-2">
           <Select
             value={expiry}
@@ -211,6 +223,8 @@ export function PublicLinks({ recipeId, title }: { recipeId: RecipeId; title: st
           onCancel={() => setDeleting(null)}
           onDeleted={() => {
             setDeleted((before) => [...before, deleting.id])
+            // „Zu viele Links“ is answered by this.
+            setError(null)
             setDeleting(null)
           }}
           onCloseAutoFocus={focusAfterDelete}

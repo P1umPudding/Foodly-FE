@@ -32,11 +32,12 @@ const NOW = new Date(2026, 11, 24, 15, 30)
 
 function renderLinks(links: PublicLink[] = []) {
   vi.spyOn(foodly, 'listPublicLinks').mockResolvedValue(links)
-  return render(<PublicLinks recipeId={5} title="Suppe" />)
+  return render(<PublicLinks recipeId={5} title="Suppe" onPendingChange={onPendingChange} />)
 }
+const onPendingChange = vi.fn()
 const createButton = () => screen.getByRole('button', { name: 'Link erzeugen' })
 async function choose(name: string) {
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Läuft ab nach' }), { key: 'Enter' })
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Ablauf' }), { key: 'Enter' })
   const option = await screen.findByRole('option', { name })
   fireEvent.keyDown(option, { key: 'Enter' })
 }
@@ -133,5 +134,43 @@ describe('PublicLinks (#516)', () => {
     fireEvent.click(createButton())
     expect(create).not.toHaveBeenCalled()
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('creates one link on a double click, and reports that it is busy meanwhile', async () => {
+    let answer = (_: PublicLink) => {}
+    create.mockImplementationOnce(() => new Promise<PublicLink>((resolve) => (answer = resolve)))
+    renderLinks()
+    fireEvent.click(createButton())
+    fireEvent.click(createButton())
+    expect(create).toHaveBeenCalledOnce()
+    expect(onPendingChange).toHaveBeenLastCalledWith(true)
+    answer(link({ id: 9 }))
+    await screen.findByText('läuft nicht ab')
+    expect(onPendingChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('deletes once on a double click, and Abbrechen returns to the row', async () => {
+    const del = vi.spyOn(foodly, 'deletePublicLink').mockReturnValue(new Promise(() => {}))
+    renderLinks([link()])
+    const row = await screen.findByRole('button', { name: 'Löschen' })
+    fireEvent.click(row)
+    fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(document.activeElement).toBe(row))
+    fireEvent.click(row)
+    const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    expect(del).toHaveBeenCalledOnce()
+  })
+
+  it('drops the limit message once a link is deleted', async () => {
+    create.mockRejectedValueOnce(new ApiError('x', 409))
+    vi.spyOn(foodly, 'deletePublicLink').mockResolvedValue()
+    renderLinks([link()])
+    fireEvent.click(createButton())
+    await screen.findByText(/Mehr als 20 aktive Links/)
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(screen.queryByText(/Mehr als 20 aktive Links/)).toBeNull())
   })
 })

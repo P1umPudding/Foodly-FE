@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { buttonVariants, cn } from '@postxl/ui-components'
 import { Link2Off } from 'lucide-react'
 import { ApiError, foodly } from '../api'
+import { parseTagId } from '../api/tags'
 import type { PublicRecipe as PublicRecipeData, Tag } from '../api/protocol'
 import { StaticCatalogProvider } from '../catalog/CatalogProvider'
 import { parseSize, withSize } from '../cook/size'
@@ -43,7 +44,8 @@ function tagsOf(recipe: PublicRecipeData): Tag[] {
     else if (value !== null && typeof value === 'object') Object.values(value).forEach(collect)
   }
   collect(recipe)
-  return [...ids].map((id) => ({ id, svg: null }))
+  // The operator's own icons (`svg:<hash>`) come from a route that needs a session, so those tags keep their name only.
+  return [...ids].map((id) => ({ id, svg: null, ...(parseTagId(id).icon?.startsWith('svg:') && { icon: null }) }))
 }
 
 function useNoIndex(): void {
