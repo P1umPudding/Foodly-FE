@@ -3,7 +3,7 @@ import { Card, CardContent, Label, NumberInput } from '@postxl/ui-components'
 import { SizeField } from './SizeField'
 import { TagPicker } from './TagPicker'
 import { TagTextField } from './TagTextField'
-import { sizeNumberError } from '../../editor/draft'
+import { replaceTag, sizeNumberError } from '../../editor/draft'
 import type { Draft } from '../../editor/draft'
 
 // Minutes are plain numbers: a recipe's times are whole minutes, no h:m:s entry needed.
@@ -87,7 +87,12 @@ export function BasicsCard({
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="recipe-tags">Tags</Label>
-          <TagPicker inputId="recipe-tags" value={draft.tags} onChange={(tags) => onChange({ tags })} />
+          <TagPicker
+            inputId="recipe-tags"
+            value={draft.tags}
+            onChange={(tags) => onChange({ tags })}
+            onReplace={(from, to) => onChange(replaceTag(draft, from, to))}
+          />
         </div>
 
         {categories}

@@ -26,7 +26,7 @@ describe('TagPicker when the tag catalog failed', () => {
     const onChange = vi.fn()
     render(
       <CatalogProvider>
-        <TagPicker inputId="tags" value={['Vegan']} onChange={onChange} />
+        <TagPicker inputId="tags" value={['Vegan']} onChange={onChange} onReplace={() => {}} />
       </CatalogProvider>,
     )
 

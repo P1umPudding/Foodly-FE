@@ -76,6 +76,7 @@ function Stateful({ initial = [] as TagId[], onChange = vi.fn() }) {
   return (
     <TagPicker
       inputId="tags"
+      onReplace={() => {}}
       value={tags}
       onChange={(next) => {
         onChange(next)

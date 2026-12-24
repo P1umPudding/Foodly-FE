@@ -6,6 +6,7 @@ import {
   emptyDraft,
   move,
   newIngredient,
+  replaceTag,
   sizeNumberError,
   toCreateRecipe,
   toDraft,
@@ -294,5 +295,45 @@ describe('draftLineParts', () => {
 
   it('is empty for a blank row', () => {
     expect(draftLineParts(line({}), byId)).toEqual({ quantity: '', name: '', extra: '' })
+  })
+})
+
+describe('replaceTag (#773)', () => {
+  const NEW = 'Vegan~fluent:1f331'
+  const all = (t: string) =>
+    recipe({
+      name: `Pasta {${t}}`,
+      tags: ['Scharf', t],
+      time: `{${t}} 20 min`,
+      sizeText: `1 {${t}}`,
+      notes: [`{!${t}} und {Scharf}`],
+      sections: [
+        {
+          id: 10,
+          name: `{${t}}`,
+          ingredients: [
+            { id: 100, ingredient: null, text: `Salz {${t}}`, amount: null, amountPrefix: null, unit: null },
+          ],
+          steps: [`{!${t}} und {${t}} kochen.`],
+        },
+      ],
+    })
+
+  it('replaces the tag and its tokens in every text, `!` stays, other tags too', () => {
+    const before = toDraft(all('Vegan'))
+    const after = replaceTag(before, 'Vegan', NEW)
+    expect(toCreateRecipe(after)).toEqual(toCreateRecipe(toDraft(all(NEW))))
+    // Only this draft's copy: the one it came from is untouched.
+    expect(toCreateRecipe(before)).toEqual(toCreateRecipe(toDraft(all('Vegan'))))
+  })
+
+  it('and back to the plain tag', () => {
+    expect(toCreateRecipe(replaceTag(toDraft(all(NEW)), NEW, 'Vegan'))).toEqual(toCreateRecipe(toDraft(all('Vegan'))))
+  })
+
+  it('a variant already on the recipe is not added twice', () => {
+    const draft = replaceTag(toDraft(recipe({ tags: ['Vegan', 'Scharf', NEW], name: '{Vegan}' })), 'Vegan', NEW)
+    expect(draft.tags).toEqual(['Scharf', NEW])
+    expect(draft.name).toBe(`{${NEW}}`)
   })
 })
