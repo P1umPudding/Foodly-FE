@@ -625,11 +625,8 @@
           },
           {
             "id": 602,
-            "ingredient": {
-              "id": 27,
-              "name": "Karotte"
-            },
-            "text": null,
+            "ingredient": null,
+            "text": "Karotte",
             "amount": "2",
             "amountPrefix": null,
             "unit": null
