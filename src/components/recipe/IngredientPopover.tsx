@@ -2,7 +2,7 @@
 // with the unit's long form, conversions of the shown (scaled) amount, the nutrients of that amount (without one per
 // 100 g) and the entry's synonyms. With none of them both stay plain text, and so does the name of free text. A plain
 // postxl Popover on phones too: it is a short read-only note, not a panel with controls (docs/design.md §7).
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
 import { cn, Popover, PopoverContent, PopoverTrigger } from '@postxl/ui-components'
 import { TagText } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
@@ -66,7 +66,9 @@ type Part = 'quantity' | 'name'
 type Shared = Line & {
   details: ReturnType<typeof detailsOf>
   open: Part | null
-  setOpen: (part: Part | null) => void
+  setOpen: (part: Part, open: boolean) => void
+  // Whether the other trigger's popover has taken over, asked after a popover closed.
+  isOtherOpen: (part: Part) => boolean
 }
 const Context = createContext<Shared | null>(null)
 
@@ -79,8 +81,21 @@ function useShared(): Shared {
 // Around both triggers, which sit in two table cells: renders nothing itself. One open state for the two, and the
 // popover hangs at the one that was tapped.
 export function IngredientPopover({ children, ...line }: Line & { children: ReactNode }) {
-  const [open, setOpen] = useState<Part | null>(null)
-  return <Context.Provider value={{ ...line, details: detailsOf(line), open, setOpen }}>{children}</Context.Provider>
+  const [open, setOpenPart] = useState<Part | null>(null)
+  // Radix asks after the close, from a handler of an older render: only a ref knows the current part.
+  const current = useRef<Part | null>(null)
+  const setOpen = (part: Part, next: boolean) => {
+    // A late close of the one popover must not close the other.
+    if (!next && current.current !== part) return
+    current.current = next ? part : null
+    setOpenPart(current.current)
+  }
+  const isOtherOpen = (part: Part) => current.current !== null && current.current !== part
+  return (
+    <Context.Provider value={{ ...line, details: detailsOf(line), open, setOpen, isOtherOpen }}>
+      {children}
+    </Context.Provider>
+  )
 }
 
 export function QuantityTrigger() {
@@ -138,7 +153,7 @@ function DetailsPopover({
 }) {
   const { open, setOpen } = useShared()
   return (
-    <Popover open={open === part} onOpenChange={(next) => setOpen(next ? part : null)}>
+    <Popover open={open === part} onOpenChange={(next) => setOpen(part, next)}>
       <PopoverTrigger asChild>
         <TriggerButton
           variant="bare"
@@ -152,22 +167,28 @@ function DetailsPopover({
           {children}
         </TriggerButton>
       </PopoverTrigger>
-      <Details />
+      <Details part={part} />
     </Popover>
   )
 }
 
-function Details() {
-  const { amountText, unit, name, details } = useShared()
+function Details({ part }: { part: Part }) {
+  const { amountText, unit, name, details, isOtherOpen } = useShared()
   const { byId } = useTags()
   if (!details) return null
   const { long, converted, forAmount, per100, synonyms } = details
   const label = quantityLabel(amountText, unit)
   return (
     <PopoverContent
+      collisionPadding={8}
       align="start"
       aria-label={label || plainTagText(name, byId)}
       className="flex w-auto max-w-72 flex-col gap-2 text-sm"
+      // iOS Safari and screen readers switch by a click alone: the focus going back to the old trigger would count as
+      // a focus outside the new popover and close it at once.
+      onCloseAutoFocus={(event) => {
+        if (isOtherOpen(part)) event.preventDefault()
+      }}
     >
       {long && <p className="font-medium">{long}</p>}
       {converted.length > 0 && (

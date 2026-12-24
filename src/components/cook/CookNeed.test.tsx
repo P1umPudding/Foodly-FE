@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { CookNeed } from './CookNeed'
 import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
@@ -105,7 +105,9 @@ describe('CookNeed — the name opens the popover too (#615)', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Sahne, Details' }).getAttribute('aria-expanded')).toBe('false'),
     )
-    expect((await screen.findByRole('dialog')).textContent).toBe(byName)
+    // The old popover hands its focus back in a timer; the new one has to survive that (#615).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.getByRole('dialog').textContent).toBe(byName)
   })
 
   it('works without an amount', async () => {

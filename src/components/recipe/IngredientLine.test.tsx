@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { IngredientLine } from './IngredientLine'
 import type { RecipeIngredient } from '../../api/protocol'
@@ -313,7 +313,11 @@ describe('IngredientLine — the name opens the popover too (#615)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '200 g (Gramm)' }))
     await waitFor(() => expect(nameButton().getAttribute('aria-expanded')).toBe('false'))
-    expect((await screen.findByRole('dialog')).textContent).toBe(byName)
+    // The old popover hands its focus back in a timer; the new one has to survive that (#615).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    const byQuantity = screen.getByRole('dialog')
+    expect(byQuantity.textContent).toBe(byName)
+    expect(byQuantity.contains(document.activeElement)).toBe(true)
   })
 
   it('without an amount: nutrients per 100 g and synonyms', async () => {
