@@ -1,7 +1,7 @@
 // „Rezept aus Foto“ (#359): choose or take a photo, let the backend read it (a placeholder until Backend #28, see
 // foodly.recognizeRecipe), check the recognised fields next to the photo, then hand them to the editor as an unsaved
 // draft. In REST mode the stub recognises nothing, so the fields are a plain form for typing the recipe in by hand.
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
   Alert,
@@ -21,6 +21,7 @@ import { foodly } from '../api'
 import { useIngredients } from '../catalog/CatalogProvider'
 import { DemoHint } from '../components/DemoHint'
 import { SAFE_BOTTOM } from '../components/editor/layout'
+import { usePhotoCrop } from '../components/photo/usePhotoCrop'
 import { Page } from '../components/shell/Page'
 import { TouchSwitch } from '../components/TouchSwitch'
 import { importedState } from '../editor/imported'
@@ -48,6 +49,19 @@ export function RecipeFromPhoto() {
 
   // Only the latest photo's result counts: a photo shared while another is still being read replaces it (#645).
   const latest = useRef(0)
+  const source = useRef<HTMLDivElement>(null)
+  // The control the photo came from. After „Übernehmen“ the recognition disables it; then its surroundings take the focus.
+  const trigger = useRef<HTMLInputElement | HTMLButtonElement | null>(null)
+  const {
+    crop,
+    cancel: cancelCrop,
+    opening,
+    dialog: cropDialog,
+  } = usePhotoCrop(() => {
+    const from = trigger.current
+    if (from?.isConnected && !from.disabled) from.focus()
+    else source.current?.focus()
+  })
   const recognize = async (image: Blob) => {
     const run = ++latest.current
     setPhoto(image)
@@ -70,6 +84,12 @@ export function RecipeFromPhoto() {
     }
   }
 
+  // Cut first (#867), then recognised; „Foto als Rezeptbild verwenden“ takes the same cut.
+  const cropAndRecognize = async (image: Blob) => {
+    const cut = await crop(image)
+    if (cut) await recognize(cut)
+  }
+
   // A photo shared to Foodly (#645) starts the recognition by itself. Per id, not per mount: a second share while this
   // page is open arrives as new state on the same page. Once per id (StrictMode runs effects twice).
   const sharedId = readSharedPhoto(state)
@@ -80,26 +100,30 @@ export function RecipeFromPhoto() {
     const shared = handedPhoto(sharedId)
     releasePhoto(sharedId)
     if (shared === null) return
+    // It replaces a photo still waiting to be cut.
+    cancelCrop()
     // A new shared photo is a new recipe: the fields of the previous one would otherwise win over its result.
     setFields(EMPTY)
     void recognize(shared)
-  }, [sharedId])
+  }, [sharedId, cancelCrop])
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     // Cleared, so choosing the same file again still fires a change.
     e.target.value = ''
-    if (file) void recognize(file)
+    trigger.current = e.target
+    if (file) void cropAndRecognize(file)
   }
 
-  const onCamera = async () => {
+  const onCamera = async (e: MouseEvent<HTMLButtonElement>) => {
+    trigger.current = e.currentTarget
     try {
       const { takeRecipePhoto } = await import('../native/camera')
       const image = await takeRecipePhoto()
-      if (image) void recognize(image)
-    } catch (e) {
+      if (image) void cropAndRecognize(image)
+    } catch (error) {
       // A camera problem is no recognition error: the page stays as it is, the camera can simply be tried again.
-      toast.error(`Kamera nicht verfügbar: ${errorMessage(e, 'unbekannter Fehler')}`)
+      toast.error(`Kamera nicht verfügbar: ${errorMessage(error, 'unbekannter Fehler')}`)
     }
   }
 
@@ -122,21 +146,23 @@ export function RecipeFromPhoto() {
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-8 phone:flex phone:flex-col phone:items-stretch phone:gap-5">
         {/* postxl's Card is a plain block (no flex): its gap and self-* go on CardContent, as in the editor (#522). */}
         <Card className="py-0">
-          <CardContent className="flex flex-col gap-3 p-4 phone:p-3.5">
-            {preview ? (
-              <img src={preview} alt="Rezeptfoto" className="max-h-[70vh] w-full rounded-md object-contain" />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Fotografiere ein Rezept aus einem Kochbuch oder von einem Zettel. Die erkannten Felder kannst du vor dem
-                Übernehmen prüfen.
-              </p>
-            )}
-            <PhotoSource
-              hasPhoto={photo !== null}
-              disabled={phase === 'recognizing'}
-              onFile={onFile}
-              onCamera={() => void onCamera()}
-            />
+          <CardContent className="p-4 phone:p-3.5">
+            <div ref={source} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+              {preview ? (
+                <img src={preview} alt="Rezeptfoto" className="max-h-[70vh] w-full rounded-md object-contain" />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Fotografiere ein Rezept aus einem Kochbuch oder von einem Zettel. Die erkannten Felder kannst du vor
+                  dem Übernehmen prüfen.
+                </p>
+              )}
+              <PhotoSource
+                hasPhoto={photo !== null}
+                disabled={phase === 'recognizing' || opening}
+                onFile={onFile}
+                onCamera={(e) => void onCamera(e)}
+              />
+            </div>
           </CardContent>
         </Card>
 
@@ -148,10 +174,10 @@ export function RecipeFromPhoto() {
           )}
           {/* Always mounted, so screen readers announce the text when it appears. */}
           <div role="status" className="flex items-center gap-2 text-muted-foreground empty:hidden">
-            {phase === 'recognizing' && (
+            {(opening || phase === 'recognizing') && (
               <>
                 <Spinner className="size-4" />
-                Text wird erkannt …
+                {opening ? 'Foto wird geöffnet …' : 'Text wird erkannt …'}
               </>
             )}
           </div>
@@ -213,6 +239,7 @@ export function RecipeFromPhoto() {
           )}
         </div>
       </div>
+      {cropDialog}
     </Page>
   )
 }
@@ -226,7 +253,7 @@ function PhotoSource({
   hasPhoto: boolean
   disabled: boolean
   onFile: (e: ChangeEvent<HTMLInputElement>) => void
-  onCamera: () => void
+  onCamera: (e: MouseEvent<HTMLButtonElement>) => void
 }) {
   return (
     <div className="flex flex-wrap gap-2">

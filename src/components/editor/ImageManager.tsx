@@ -41,6 +41,7 @@ import { foodly } from '../../api'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
 import { reducedMotion } from '../../lib/reducedMotion'
+import { usePhotoCrop } from '../photo/usePhotoCrop'
 import { RecipeImage } from '../recipe/RecipeImage'
 import { TriggerButton } from '../TriggerButton'
 import type { ImageRef } from '../../api/protocol'
@@ -178,9 +179,25 @@ export function ImageManager({
     else (block.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? block.current)?.focus()
   }
 
+  const uploadingFile = useRef(false)
+  // After „Übernehmen“ the input is disabled by the upload, so the focus waits on the block, right before it.
+  const {
+    crop,
+    opening,
+    dialog: cropDialog,
+  } = usePhotoCrop(() => (uploadingFile.current ? block.current?.focus() : focusAfterRemove()))
+
   // One after another, in the order picked: the first becomes the Titelbild, and a failure keeps the rest.
-  const upload = async (files: File[]) => {
+  const upload = async (picked: File[]) => {
+    // Already now: leaving while the photo opens or is being cut would drop it too.
     setUploading(true)
+    let files: Blob[] = picked
+    // Several at once would be one dialog after another (#867).
+    if (picked.length === 1) {
+      const photo = await crop(picked[0])
+      files = photo ? [photo] : []
+    }
+    uploadingFile.current = files.length > 0
     for (const file of files) {
       try {
         onAdd(await foodly.uploadImage(file))
@@ -188,6 +205,7 @@ export function ImageManager({
         toast.error(`Bild konnte nicht hochgeladen werden: ${errorMessage(e, 'unbekannter Fehler')}`)
       }
     }
+    uploadingFile.current = false
     setUploading(false)
   }
 
@@ -329,10 +347,10 @@ export function ImageManager({
 
       {/* Always mounted, so screen readers announce the upload when it starts. */}
       <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {uploading && (
+        {uploading && !cropDialog && (
           <>
             <Spinner className="mt-1.5 size-3.5" />
-            <span className="mt-1.5">Lädt hoch …</span>
+            <span className="mt-1.5">{opening ? 'Foto wird geöffnet …' : 'Lädt hoch …'}</span>
           </>
         )}
       </span>
@@ -340,6 +358,7 @@ export function ImageManager({
       {order.length > 0 && (
         <p className="mt-1.5 text-xs text-muted-foreground">Ziehen zum Sortieren, antippen für weitere Aktionen.</p>
       )}
+      {cropDialog}
     </div>
   )
 }

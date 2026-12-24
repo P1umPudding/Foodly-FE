@@ -7,6 +7,7 @@ import { foodly } from '../../api'
 import { addImage } from '../../editor/draft'
 import type { ImageRef } from '../../api/protocol'
 import { ref } from '../../test/images'
+import { stubPhotos } from '../../test/photoCrop'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -496,5 +497,92 @@ describe('ImageManager', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
 
     await waitFor(() => expect(document.activeElement).toBe(block))
+  })
+})
+
+describe('ImageManager: cutting a single photo (#867)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function open(onUploadingChange = vi.fn()) {
+    const upload = vi.spyOn(foodly, 'uploadImage').mockResolvedValue(ref(7))
+    const onAdd = vi.fn()
+    render(
+      <TooltipProvider>
+        <ImageManager
+          mainImage={null}
+          images={[]}
+          onChange={vi.fn()}
+          onAdd={onAdd}
+          onUploadingChange={onUploadingChange}
+        />
+      </TooltipProvider>,
+    )
+    return { upload, onAdd, onUploadingChange }
+  }
+  const input = () => screen.getByLabelText('Fotos hinzufügen', { selector: 'input' })
+  const pick = (...files: File[]) => fireEvent.change(input(), { target: { files } })
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('uploads nothing before the choice, then only the cut', async () => {
+    const { cuts } = stubPhotos({ width: 1000, height: 500 })
+    const { upload, onAdd, onUploadingChange } = open()
+    pick(file())
+    expect(screen.getByText('Foto wird geöffnet …')).toBeTruthy()
+    await screen.findByRole('dialog', { name: 'Foto zuschneiden' })
+    expect(upload).not.toHaveBeenCalled()
+    expect(screen.queryByText('Lädt hoch …')).toBeNull()
+    // Leaving now would lose the photo.
+    expect(onUploadingChange).toHaveBeenLastCalledWith(true)
+
+    fireEvent.keyDown(screen.getByRole('group', { name: /^Ecke oben links/ }), { key: 'ArrowRight' })
+    click('Übernehmen')
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(ref(7)))
+    expect(cuts).toHaveLength(1)
+    expect(await upload.mock.calls[0][0].text()).toBe('cut')
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(onUploadingChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('„Original verwenden“ uploads the photo as it is', async () => {
+    stubPhotos({ width: 1000, height: 500 })
+    const { upload } = open()
+    const photo = file()
+    pick(photo)
+    await screen.findByRole('dialog')
+    click('Original verwenden')
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
+    expect(upload.mock.calls[0][0]).toBe(photo)
+  })
+
+  it('„Abbrechen“ adds nothing and leads back to the file input', async () => {
+    stubPhotos({ width: 1000, height: 500 })
+    const { upload, onUploadingChange } = open()
+    pick(file())
+    await screen.findByRole('dialog')
+    click('Abbrechen')
+    await waitFor(() => expect(document.activeElement).toBe(input()))
+    expect(upload).not.toHaveBeenCalled()
+    expect(onUploadingChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('several photos go up without the dialog, in the order picked', async () => {
+    const { decode } = stubPhotos({ width: 1000, height: 500 })
+    const { upload } = open()
+    const photos = [file('a.png'), file('b.png')]
+    pick(...photos)
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2))
+    expect(upload.mock.calls.map(([photo]) => photo)).toEqual(photos)
+    expect(decode).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a photo the browser can’t open goes up as before', async () => {
+    stubPhotos(null)
+    const { upload } = open()
+    const photo = file('a.heic')
+    pick(photo)
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
+    expect(upload.mock.calls[0][0]).toBe(photo)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
