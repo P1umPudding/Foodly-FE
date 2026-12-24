@@ -28,6 +28,10 @@ gilt: nichts Neues im alten Stil bauen.
     Contrast). Linien-Symbole (Lucide, Tabler) haben keine eigene Farbe, sie zeichnen in der Textfarbe
     (`<svg><use href="…"/></svg>` auf ein Symbol im Sprite). Im dunklen Modus nehmen wir in Kauf, dass fast schwarze Emoji (z. B. 🍳, 🎱)
     schwach zu sehen sind; sie bekommen keine Aufhellung und keinen Hintergrund.
+  - **Ausnahme Logo (#839, Daniel):** Die Kochmütze ist hellgrün (`#a6f01e`) auf dunkler Fläche (`#161616`, dunkler Modus
+    `#2a2a2a`), im `BrandMark`, im Favicon, in den App-Icons und im Splash gleich. Die Tokens `--brand-mark` und
+    `--brand-glyph` gelten nur dort: kein Grün für Knöpfe, Links oder andere Elemente. Der Schriftzug „Foodly“ bleibt
+    Textfarbe.
 - **Ohne Bilder vollständig.** Jede Ansicht muss ohne Rezeptfotos fertig aussehen (heute der Normalfall, B1). Fotos
   sind ein Bonus, nie Träger von Struktur.
 - **Handy und Desktop, Hell und Dunkel sind gleichwertig.** Jeder UI-PR wird in allen vier Kombinationen geprüft.

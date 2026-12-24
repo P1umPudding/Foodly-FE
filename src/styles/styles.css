@@ -76,6 +76,8 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-star: var(--star);
+  --color-brand-mark: var(--brand-mark);
+  --color-brand-glyph: var(--brand-glyph);
   --color-skel: var(--skel);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
