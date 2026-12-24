@@ -3,11 +3,11 @@
 Stand 24.12.2026. **Kein Baustart ohne ausdrückliches Go eines Owners.** Daniels Entscheidungen vom 24.12. stehen im
 Epic #866 und gelten. Baut auf dem Teilen-Modell vom 16.12. auf (#598 bis #600, #515, #516).
 
-## Offene Fragen an Daniel
+## Entscheidungen P2–P7 (Daniel, 24.12.2026)
 
-Die Issues sind nach der Empfehlung geschrieben. Betroffene Issues tragen bis zur Antwort `needs-decision`.
+Daniel hat „Alle Empfehlungen“ gewählt. Mit P6 gelten auch die übrigen Annahmen im Epic.
 
-| | Frage | Empfehlung | Betrifft |
+| | Frage | Entscheidung | Betrifft |
 |---|---|---|---|
 | P2 | Wer ein Rezept nur über eine geteilte Kategorie sieht: Darf er es in eine andere geteilte Kategorie weitergeben? | Nein. Weitergeben kann man, was einem gehört oder was direkt oder per Gruppe mit einem geteilt ist | B3, B6, F11 |
 | P3 | Wer einen Einladungslink bekommt, aber kein Konto hat: Reicht der Link zum Registrieren? Heute braucht jeder einen Einladungscode | Nein, der Code bleibt nötig. Die Seite sagt das und führt zu „Konto anlegen“ | F1 |
@@ -16,7 +16,7 @@ Die Issues sind nach der Empfehlung geschrieben. Betroffene Issues tragen bis zu
 | P6 | Gelten die übrigen Annahmen im Epic wie dort beschrieben? | Ja | alle |
 | P7 | Verlässt ein Bearbeiter die Kategorie oder wird er entfernt: Verschwinden die Rezepte, die er hinzugefügt hat? | Ja. Wird er nur Betrachter, bleiben sie | B3, F6, F7 |
 
-P1 (Besitz übergeben) ist erledigt: Seit die Rechte an der Person hängen, die ein Rezept hinzugefügt hat, geht bei einer
+P1 (Besitz übergeben) hat sich vorher erledigt: Seit die Rechte an der Person hängen, die ein Rezept hinzugefügt hat, geht bei einer
 Übergabe nichts verloren. Die Übergabe ist wie im Epic angenommen enthalten (B4, F7).
 
 ## Nachtrag von Daniel (24.12.2026)
