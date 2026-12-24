@@ -72,5 +72,8 @@ nur einmal im Speicher. Es lädt erst mit dem Export-Dialog.
 - Import (#647, `src/import/recipeFile.ts`): ZIP bis 500 MB, `.json`, `.html` und der entpackte JSON-Teil bis 50 MB
   (Daniel, 22.12.). Der Inhalt entscheidet über die Art, nicht die Endung. Ein ZIP wird nicht ganz geladen:
   `src/import/zipFile.ts` liest das Verzeichnis und holt einzelne Einträge aus der Datei. `fflate` dekomprimiert nur, weil seine
-  Leser das ganze ZIP im Speicher oder je Bild einen Durchlauf über die ganze Datei bräuchten. Die eigene Bewertung wird
-  nicht übernommen.
+  Leser das ganze ZIP im Speicher oder je Bild einen Durchlauf über die ganze Datei bräuchten.
+- Bewertung beim Import (#831): Steht im Foodly-Export unter `rating` eine Bewertung mit der ID des angemeldeten Nutzers,
+  wird sie nach dem Anlegen des Rezepts gesetzt (`foodly.rateImported`). Bewertungen anderer Nutzer werden still
+  übergangen. Schlägt nur die Bewertung fehl, gilt das Rezept als importiert und die Meldung am Ende nennt die Zahl der
+  fehlenden Bewertungen. Die Datei nennt ihren Server nicht: Auf einem anderen Server entscheidet dieselbe Nutzer-ID.

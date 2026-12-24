@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../../api'
 import { ApiError } from '../../api/http'
 import type { CreateRecipe, Recipe } from '../../api/protocol'
+import { FOODLY_FORMAT, FOODLY_VERSION } from '../../export/foodlyFormat'
+import { recipe as fixture } from '../../export/testRecipes'
 import { setViewport } from '../../test/viewport'
 import { ImportFileDialog } from './ImportFileDialog'
 
@@ -21,12 +23,20 @@ vi.mock('../../catalog/CatalogProvider', () => ({
     refresh: refreshTags,
   }),
   useTag: () => undefined,
+  useCurrentUserId: () => 1,
   useIngredients: () => ({ byId: {}, status: ingredientsStatus, retry }),
 }))
 
 const handlers = { onClose: vi.fn(), onImported: vi.fn(), onFinished: vi.fn() }
 const recipes = (...names: string[]) =>
   new File([JSON.stringify(names.map((name) => ({ '@type': 'Recipe', name })))], 'rezepte.json')
+
+const recipe = (over: Partial<Recipe>) => fixture({ mainImage: null, images: [], ...over })
+const foodlyFile = (recipes: Recipe[]) =>
+  new File(
+    [JSON.stringify({ format: FOODLY_FORMAT, version: FOODLY_VERSION, exportedAt: '2026-12-24T10:00:00Z', recipes })],
+    'foodly-export.json',
+  )
 
 let create: ReturnType<typeof vi.fn<(input: CreateRecipe) => Promise<Recipe>>>
 const created = () => create.mock.calls.map(([input]) => input.name)
@@ -112,6 +122,37 @@ describe('ImportFileDialog', () => {
     fireEvent.click(button('Erneut versuchen'))
     await waitFor(() => expect(handlers.onFinished).toHaveBeenCalled())
     expect(created()).toEqual(['Brot', 'Suppe', 'Curry', 'Suppe'])
+  })
+
+  it('„Erneut versuchen“ leaves a recipe whose rating failed alone; the end counts the missing ratings (#831)', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => 0)
+    const rate = vi.spyOn(foodly, 'rateImported').mockRejectedValueOnce(new ApiError('kaputt', 500)).mockResolvedValue()
+    create
+      .mockResolvedValueOnce({ id: 11 } as Recipe)
+      .mockRejectedValueOnce(new ApiError('Titel zu lang', 422, 'X', true))
+      .mockResolvedValueOnce({ id: 12 } as Recipe)
+    render(<ImportFileDialog {...handlers} />)
+    choose(
+      foodlyFile([
+        recipe({ name: 'Brot', rating: [{ user: 1, rating: 4 }] }),
+        recipe({ name: 'Suppe', rating: [{ user: 1, rating: 3 }] }),
+      ]),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Alle importieren' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '1 Rezept importiert, 1 fehlgeschlagen. 1 Bewertung konnte nicht übernommen werden.',
+    )
+
+    fireEvent.click(button('Erneut versuchen'))
+    await waitFor(() => expect(handlers.onFinished).toHaveBeenCalled())
+    expect(created()).toEqual(['Brot', 'Suppe', 'Suppe'])
+    expect(rate.mock.calls).toEqual([
+      [11, 4],
+      [12, 3],
+    ])
+    expect(warning).toHaveBeenCalledWith('2 Rezepte importiert', {
+      description: '1 Bewertung konnte nicht übernommen werden.',
+    })
   })
 
   it('shows the progress; „Abbrechen“ keeps what exists and offers the rest', async () => {

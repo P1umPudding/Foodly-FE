@@ -1031,6 +1031,17 @@ export const foodly = {
       return writeRating(id, rating)
     }),
   clearMyRating: (id: RecipeId): Promise<Recipe> => writeRating(id, null),
+  // The own rating a just imported recipe had in its file (#831). Unlike setMyRating it loads no recipe afterwards,
+  // so a failed reload can't read as a failed rating.
+  rateImported: async (id: RecipeId, rating: number): Promise<void> => {
+    assertRating(rating)
+    const resolved = resolveRecipeId(id)
+    await writeOrQueue<unknown>(
+      { recipeIds: [resolved] },
+      () => liveWrite.setRating(resolved, rating),
+      (userId) => queueRating(userId, resolved, rating),
+    )
+  },
 
   // The Android app's release beside the web build (#561): version and APK size from /app/version.json.
   appRelease: (): Promise<AppRelease> => (USE_MOCKS ? socket.request<AppRelease>('app.release') : fetchAppRelease()),

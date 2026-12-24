@@ -27,6 +27,8 @@ export type ImportedDraft = {
   photoId?: string
   // A file's images (#647), uploaded at Anlegen. Like imageUrl only on the direct hand-over from the dialog.
   photos?: ImageReader[]
+  // The user's own rating from a Foodly export (#831), set once the recipe exists. Also only on the direct hand-over.
+  rating?: number
 }
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
@@ -65,7 +67,7 @@ export function readImported(state: unknown): ImportedDraft | null {
   if (draft.notes !== undefined && !Array.isArray(draft.notes)) return null
   if (draft.sections !== undefined && !(Array.isArray(draft.sections) && draft.sections.every(wellFormedSection)))
     return null
-  const { imageUrl: _ignored, photos: _dropped, photoId, ...rest } = imported
+  const { imageUrl: _ignored, photos: _dropped, rating: _unrated, photoId, ...rest } = imported
   return (typeof photoId === 'string' ? { ...rest, photoId } : rest) as unknown as ImportedDraft
 }
 
