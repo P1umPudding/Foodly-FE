@@ -115,7 +115,16 @@ export function FilterButton({
         sheet={{
           title: label,
           description: `Filter ${label} einstellen`,
-          scroll: false,
+          expandable: true,
+          footer: (
+            // „Anzeigen“ closes only: changes apply as they are made.
+            <div className="flex items-center gap-2 border-t px-4 py-3">
+              {panelReset}
+              <Button asChild className="flex-1 phone:h-10 touch:h-10">
+                <SheetClose>Anzeigen</SheetClose>
+              </Button>
+            </div>
+          ),
           className: 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         }}
       >
@@ -126,16 +135,7 @@ export function FilterButton({
               {panelReset && <div className="mt-1.5 flex border-t border-divider pt-1.5">{panelReset}</div>}
             </>
           ) : (
-            <>
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1.5 pb-4">{children}</div>
-              {/* „Anzeigen“ closes only: changes apply as they are made. */}
-              <div className="flex items-center gap-2 border-t px-4 py-3">
-                {panelReset}
-                <Button asChild className="flex-1 phone:h-10 touch:h-10">
-                  <SheetClose>Anzeigen</SheetClose>
-                </Button>
-              </div>
-            </>
+            children
           )
         }
       </ResponsivePanel>

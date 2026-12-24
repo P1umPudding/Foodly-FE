@@ -16,7 +16,6 @@ import {
   DialogTitle,
   Input,
   Label,
-  Sheet,
   SheetClose,
   Spinner,
 } from '@postxl/ui-components'
@@ -38,10 +37,11 @@ import { stepServings } from '../../cook/size'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { Segment } from '../list/Segment'
 import { DayField } from './DayField'
@@ -223,9 +223,10 @@ export function PlanEntryDialog({
   const title = target.entry ? EDIT_TITLE : TITLE
   const description = target.entry ? EDIT_DESCRIPTION : DESCRIPTION
 
+  const { leaving, leave } = useSlideOut()
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
-    if (!next && !draft.pending) onClose()
+    if (!next && !draft.pending) leave(onClose)
   }
 
   const onOpenAutoFocus = useFocusOnOpen(firstFieldRef)
@@ -290,7 +291,7 @@ export function PlanEntryDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open && !leaving} onOpenChange={onOpenChange}>
       <BottomSheet
         title={title}
         description={description}
@@ -306,7 +307,7 @@ export function PlanEntryDialog({
           </div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

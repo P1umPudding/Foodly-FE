@@ -22,9 +22,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
 } from '@postxl/ui-components'
-import { BottomSheet } from '../components/BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../components/BottomSheet'
 import { Lightbox } from '../components/recipe/Lightbox'
 import { ref } from '../test/images'
 import { AndroidBackButton } from './AndroidBackButton'
@@ -137,11 +136,11 @@ describe('Android back button with an open overlay', () => {
   it('closes a bottom sheet', async () => {
     await renderAt(
       ['/recipes', '/recipes/1'],
-      <Sheet defaultOpen>
+      <BottomSheetRoot defaultOpen>
         <BottomSheet title="Zutaten" description="Liste">
           Inhalt
         </BottomSheet>
-      </Sheet>,
+      </BottomSheetRoot>,
     )
     expect(screen.getByRole('dialog')).toBeTruthy()
     await pressBack()
@@ -232,7 +231,7 @@ describe('Android back button with an open overlay', () => {
         if ((e.target as Element | null)?.matches('[role=combobox][aria-expanded=true]')) e.preventDefault()
       }
       return (
-        <Sheet defaultOpen>
+        <BottomSheetRoot defaultOpen>
           <BottomSheet title="Zutat bearbeiten" description="Zeile" onEscapeKeyDown={keepOpen}>
             <Input
               role="combobox"
@@ -241,7 +240,7 @@ describe('Android back button with an open overlay', () => {
               onKeyDown={(e) => e.key === 'Escape' && setExpanded(false)}
             />
           </BottomSheet>
-        </Sheet>
+        </BottomSheetRoot>
       )
     }
     await renderAt(['/recipes', '/recipes/1'], <Suggest />)

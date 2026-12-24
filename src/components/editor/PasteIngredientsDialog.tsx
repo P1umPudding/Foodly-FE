@@ -10,11 +10,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Sheet,
   SheetClose,
   Textarea,
 } from '@postxl/ui-components'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -55,7 +54,8 @@ export function PasteIngredientsDialog({
 
   const onOpenAutoFocus = useFocusOnOpen('textarea')
 
-  // A stray click next to the dialog shouldn't throw away a pasted list; Abbrechen and Escape still do.
+  // A stray click next to the dialog or a swipe over the text shouldn't throw away a pasted list; Abbrechen, Escape and
+  // the sheet's grip still do.
   const onInteractOutside = (e: Event) => {
     if (!empty) e.preventDefault()
   }
@@ -109,7 +109,7 @@ export function PasteIngredientsDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange} handleOnly={!empty}>
       <BottomSheet
         title={TITLE}
         description={HINT}
@@ -129,6 +129,6 @@ export function PasteIngredientsDialog({
           </div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

@@ -1,5 +1,5 @@
 // The head of every bottom sheet and of popovers with a head (the mockup's `.sheet-h`): title left,
-// ✕ right, one row. BottomSheet uses it for every phone sheet; a popover opts in by rendering it.
+// ✕ right, one row. BottomSheet uses it for every phone sheet, there mostly with the ✕ for screen readers only; a popover opts in by rendering it.
 import type { ReactNode } from 'react'
 import { Button, cn, type ButtonProps } from '@postxl/ui-components'
 

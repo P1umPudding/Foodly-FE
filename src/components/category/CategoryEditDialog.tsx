@@ -10,10 +10,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Sheet,
   SheetClose,
 } from '@postxl/ui-components'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { CategoryFormFields, CategorySaveButton, useCategoryDraft } from './CategoryForm'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -78,7 +77,7 @@ export function CategoryEditDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         title={title}
         description={DESCRIPTION}
@@ -93,6 +92,6 @@ export function CategoryEditDialog({
           </div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

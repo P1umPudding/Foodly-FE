@@ -14,7 +14,6 @@ import {
   DialogTitle,
   Input,
   Label,
-  Sheet,
   SheetClose,
   Spinner,
   toast,
@@ -29,7 +28,7 @@ import { useStillOpen } from '../../hooks/useStillOpen'
 import type { RequestState } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { nameProblem, type NameProblem } from '../../shopping/lists'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { Field } from '../planner/PlanEntryDialog'
 import { PlanFilter } from '../planner/PlanFilter'
 
@@ -218,7 +217,7 @@ export function ShoppingListDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         title={title}
         description={description}
@@ -230,6 +229,6 @@ export function ShoppingListDialog({
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

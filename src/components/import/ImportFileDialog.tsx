@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
   Progress,
-  Sheet,
   Spinner,
   toast,
 } from '@postxl/ui-components'
@@ -24,11 +23,12 @@ import type { ImportedDraft } from '../../editor/imported'
 import { useDisconnected } from '../../hooks/useOffline'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useRequest } from '../../hooks/useRequest'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { importRecipes, OFFLINE_TEXT, type ImportOutcome } from '../../import/importRecipes'
 import { readRecipeFile, type FileRecipe } from '../../import/recipeFile'
 import { plainTagText } from '../../lib/tagTokens'
 import { isNative } from '../../native/platform'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { FilterCheckRow } from '../list/filters/FilterCheckRow'
 import { ErrorState } from '../StateCard'
 import { TagText } from '../TagText'
@@ -201,11 +201,17 @@ export function ImportFileDialog({
     setRun((r) => r && { ...r, stopping: true })
   }
   const close = () => (created > 0 ? onFinished() : onClose())
+  const { leaving, leave } = useSlideOut()
+  const dismiss = () => {
+    // A file still being read must not reach the editor while the sheet slides out.
+    alive.current = false
+    leave(close)
+  }
   // Escape or a tap outside during the import stops it but keeps the dialog: it says what was created.
   const onOpenChange = (next: boolean) => {
     if (next) return
     if (busy) stop()
-    else close()
+    else dismiss()
   }
   const onInteractOutside = (e: Event) => {
     if (reviewing) e.preventDefault()
@@ -303,7 +309,7 @@ export function ImportFileDialog({
         data-cancel
         className="touch:h-10"
         aria-disabled={run?.stopping || undefined}
-        onClick={busy ? stop : close}
+        onClick={busy ? stop : dismiss}
       >
         {created > 0 && !busy ? 'Fertig' : 'Abbrechen'}
       </Button>
@@ -339,7 +345,8 @@ export function ImportFileDialog({
     )
   }
   return (
-    <Sheet open onOpenChange={onOpenChange}>
+    // While choosing what to import only the grip drags it, as a tap beside it is ignored then, too.
+    <BottomSheetRoot open={!leaving} onOpenChange={onOpenChange} handleOnly={reviewing}>
       <BottomSheet title={TITLE} description={DESCRIPTION} onInteractOutside={onInteractOutside}>
         <form ref={form} onSubmit={(e) => void start(e)} className="flex min-w-0 flex-col gap-4">
           {/* Visible copy of the sheet's sr-only description, hidden from screen readers so it isn't read twice. */}
@@ -352,7 +359,7 @@ export function ImportFileDialog({
           <div className="flex justify-end gap-2">{buttons}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

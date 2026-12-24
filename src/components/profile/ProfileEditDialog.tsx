@@ -29,7 +29,6 @@ import {
   DialogTitle,
   Input,
   Label,
-  Sheet,
   SheetClose,
 } from '@postxl/ui-components'
 import { ApiError, foodly } from '../../api'
@@ -41,7 +40,7 @@ import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { isNative } from '../../native/platform'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { profileName } from '../shell/profileName'
 import { AvatarCropper } from './AvatarCropper'
 import type { Size } from './crop'
@@ -400,7 +399,8 @@ export function ProfileEditDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    // While cropping, the picture and the zoom take the gestures.
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange} handleOnly={newPhoto !== null}>
       <BottomSheet
         scroll
         title={TITLE}
@@ -413,6 +413,6 @@ export function ProfileEditDialog({
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

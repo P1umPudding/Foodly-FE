@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
-import { Popover, PopoverContent, PopoverTrigger, Sheet, SheetTrigger } from '@postxl/ui-components'
-import { BottomSheet, type BottomSheetProps } from './BottomSheet'
+import { Popover, PopoverContent, PopoverTrigger, SheetTrigger } from '@postxl/ui-components'
+import { BottomSheet, BottomSheetRoot, type BottomSheetProps } from './BottomSheet'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 
 export type PanelVariant = 'popover' | 'sheet'
@@ -19,7 +19,10 @@ type ResponsivePanelProps = {
   onOpenAutoFocus?: (e: Event) => void
   onEscapeKeyDown?: (e: KeyboardEvent) => void
   popover: Pick<ComponentProps<typeof PopoverContent>, 'align' | 'className' | 'aria-label'>
-  sheet: Pick<BottomSheetProps, 'title' | 'description' | 'scroll' | 'className' | '__e2e_test_id__'>
+  sheet: Pick<
+    BottomSheetProps,
+    'title' | 'description' | 'scroll' | 'footer' | 'expandable' | 'showClose' | 'className' | '__e2e_test_id__'
+  > & { handleOnly?: boolean }
 }
 
 // The one desktop-popover / phone-sheet switch (docs/design.md §7), at the shell breakpoint (761 px).
@@ -43,6 +46,8 @@ export function ResponsivePanel({
   const content = typeof children === 'function' ? children(variant) : children
   const handlers = { onInteractOutside, onCloseAutoFocus, onOpenAutoFocus, onEscapeKeyDown }
 
+  const { handleOnly, ...sheetProps } = sheet
+
   if (isDesktop) {
     return (
       <Popover open={open} onOpenChange={onOpenChange} modal={modal}>
@@ -55,11 +60,11 @@ export function ResponsivePanel({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} modal={modal}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange} modal={modal} handleOnly={handleOnly}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <BottomSheet {...sheet} {...handlers}>
+      <BottomSheet {...sheetProps} {...handlers}>
         {content}
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

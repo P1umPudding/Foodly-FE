@@ -398,7 +398,7 @@ function GroupChips({
     <>
       <h3 className={SECTION_HEAD}>Gruppe hinzufügen</h3>
       {/* A chip row: wraps on the desktop, scrolls sideways on the phone (design.md §7). */}
-      <div className="flex flex-wrap gap-2 px-1 phone:flex-nowrap phone:overflow-x-auto">
+      <div data-vaul-no-drag className="flex flex-wrap gap-2 px-1 phone:flex-nowrap phone:overflow-x-auto">
         {groups.map((g) => (
           <Button
             type="button"

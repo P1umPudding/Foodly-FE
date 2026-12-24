@@ -14,18 +14,18 @@ import {
   DialogHeader,
   DialogTitle,
   Label,
-  Sheet,
   cn,
 } from '@postxl/ui-components'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage, userErrorText } from '../../lib/errorMessage'
 import { isFacetActive, isFilterActive } from '../../list/state'
 import { useListResults } from '../../list/useListResults'
 import { useLocalListState } from '../../list/useLocalListState'
 import type { Recipe, RecipeId, UserCategory } from '../../api/protocol'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { NewRecipeMenu } from '../NewRecipeMenu'
 import { ROW_DIVIDER } from '../rowDivider'
 import { Skeleton } from '../Skeleton'
@@ -90,9 +90,10 @@ export function AddRecipesDialog({
     onClose()
   }
 
+  const { leaving, leave } = useSlideOut()
   // Closing mid-request would leave the save running behind a closed dialog.
   const onOpenChange = (next: boolean) => {
-    if (!next && !saving) onClose()
+    if (!next && !saving) leave(onClose)
   }
 
   const onOpenAutoFocus = (e: Event) => {
@@ -122,7 +123,13 @@ export function AddRecipesDialog({
           </Alert>
         )}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" disabled={saving} onClick={onClose} className="touch:h-10">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={() => leave(onClose)}
+            className="touch:h-10"
+          >
             Abbrechen
           </Button>
           {/* aria-disabled while saving, not disabled: the button keeps the focus for a retry. */}
@@ -160,7 +167,8 @@ export function AddRecipesDialog({
     )
   }
   return (
-    <Sheet open onOpenChange={onOpenChange}>
+    // With recipes ticked only the grip drags it: a flick back to the top of the list must not lose them.
+    <BottomSheetRoot open={!leaving} onOpenChange={onOpenChange} handleOnly={ids.length > 0}>
       <BottomSheet
         title={title}
         description={DESCRIPTION}
@@ -172,7 +180,7 @@ export function AddRecipesDialog({
       >
         {body}
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

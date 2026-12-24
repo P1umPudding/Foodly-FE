@@ -135,6 +135,8 @@ describe('ResponsivePanel on a phone', () => {
     const outside = screen.getByRole('button', { name: 'Außerhalb' })
     fireEvent.pointerDown(outside)
     expect(onInteractOutside).toHaveBeenCalled()
+    // Non-modal, a press beside it doesn't close it (#655).
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Schließen' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalled())
   })

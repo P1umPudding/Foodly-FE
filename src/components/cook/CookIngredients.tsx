@@ -2,8 +2,8 @@
 // sits in the column from 1024 px and in the sheet below.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ListChecks } from 'lucide-react'
-import { Sheet, SheetTrigger } from '@postxl/ui-components'
-import { BottomSheet } from '../BottomSheet'
+import { SheetTrigger } from '@postxl/ui-components'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
 import { IngredientTable } from '../recipe/IngredientTable'
@@ -108,7 +108,7 @@ export function CookIngredientsSheet({
   ...props
 }: CookIngredientsProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>
         <TriggerButton variant="outline" size="sm" className="gap-1.5 touch:h-10">
           <ListChecks className="size-4" aria-hidden />
@@ -118,7 +118,7 @@ export function CookIngredientsSheet({
       <BottomSheet title="Zutaten" description="Größe und Zutaten des Rezepts, zum Abhaken" className="text-lg">
         <CookIngredients {...props} headingLevel={3} />
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

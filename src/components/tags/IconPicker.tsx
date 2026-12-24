@@ -248,7 +248,7 @@ export function IconPicker({
         className: 'h-[70dvh]',
       }}
     >
-      {(variant) => open && <IconPickerBody variant={variant} current={current} onPick={pick} />}
+      {(variant) => <IconPickerBody variant={variant} current={current} onPick={pick} />}
     </ResponsivePanel>
   )
 }
@@ -646,6 +646,7 @@ function IconGrid({
         <div
           role="group"
           aria-label="Kategorien"
+          data-vaul-no-drag
           className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5"
         >
           {categories

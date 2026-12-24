@@ -15,12 +15,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Sheet,
   SheetTrigger,
   Switch,
   cn,
 } from '@postxl/ui-components'
-import { BottomSheet } from './BottomSheet'
+import { BottomSheet, BottomSheetRoot } from './BottomSheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from './Tooltip'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 
@@ -161,9 +160,9 @@ export function ResponsiveMenu({
   }
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <BottomSheetRoot open={open} onOpenChange={setOpen}>
       {triggerNode}
-      <BottomSheet title={title} description="Eintrag auswählen" onCloseAutoFocus={onCloseAutoFocus}>
+      <BottomSheet expandable title={title} description="Eintrag auswählen" onCloseAutoFocus={onCloseAutoFocus}>
         <div role="menu" aria-label={title} className="flex flex-col">
           {items.map((item) => (
             <Fragment key={keyOf(item)}>
@@ -205,7 +204,7 @@ export function ResponsiveMenu({
         </div>
         {note}
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 
