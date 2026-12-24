@@ -5,6 +5,8 @@ Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/depl
 ## 0.11.0 — 24.12.2026
 
 **Neu**
+- Rezepte mit Gruppen teilen, als Betrachter oder Bearbeiter. Wer eine Gruppe verlässt, verliert den Zugriff auf
+  Rezepte, die nur über sie geteilt waren (#600).
 - Tags mit eigenem Symbol, letzter Teil (Epic #695): im Editor einen neuen Tag mit Symbol anlegen (#772) und am
   Rezept-Tag „Symbol ändern …“ (#773).
 - Editor: Freitext-Zutaten sind markiert („Nicht im Katalog – zählt nicht für Nährwerte“), der Marker öffnet die
@@ -13,6 +15,8 @@ Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/depl
 
 **Verbessert**
 - Unbekannte Tags im Text erscheinen als Name ohne Klammern (#610).
+- „Link teilen“ steht für alle im Teilen-Dialog, der eigene Knopf entfällt (#600).
+- Im Gruppenplan stehen nur noch Rezepte zur Auswahl, die mit der Gruppe geteilt sind (#600).
 
 **Technik**
 - Lizenz: PolyForm Noncommercial 1.0.0 statt AGPL-3.0 (#895).
