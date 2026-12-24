@@ -7,7 +7,7 @@ export const FOODLY_VERSION = 1
 export const FOODLY_FILE = 'foodly-export.json'
 
 // The wire recipe without whose it is and who has access.
-export type ExportedRecipe = Omit<Recipe, 'owner' | 'editors' | 'viewers' | 'myAccessSince'>
+export type ExportedRecipe = Omit<Recipe, 'owner' | 'editors' | 'viewers' | 'myAccessSince' | 'myRole' | 'syncVersion'>
 export type FoodlyExport = {
   format: typeof FOODLY_FORMAT
   version: typeof FOODLY_VERSION

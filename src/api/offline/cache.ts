@@ -148,7 +148,8 @@ async function measure(recipe: Recipe): Promise<number> {
 // `opened` marks a real visit (LRU order); a sync or a write only refreshes the copy. `onlyIfCached` updates an
 // existing entry without adding one (writes to recipes that were never opened offline-on). `filled`: added by the
 // sync to fill free places (#556); a new entry gets lastOpened 0, so it goes before every opened one. Resolves to the
-// entry's bytes (0 when nothing was written).
+// entry's bytes (0 when nothing was written). `unless`: asked in the same step about the copy to be replaced, so a
+// change made while the answer was on its way isn't overwritten (#625).
 export function cacheRecipe(
   userId: number,
   recipe: Recipe,
@@ -157,12 +158,20 @@ export function cacheRecipe(
     pinned,
     onlyIfCached = false,
     filled = false,
-  }: { opened?: boolean; pinned?: boolean; onlyIfCached?: boolean; filled?: boolean } = {},
+    unless,
+  }: {
+    opened?: boolean
+    pinned?: boolean
+    onlyIfCached?: boolean
+    filled?: boolean
+    unless?: (current: Recipe) => boolean
+  } = {},
 ): Promise<number> {
   return serial(async () => {
     const key = recipeKey(userId, recipe.id)
     const existing = await offlineGet<CachedRecipe>('recipes', key)
     if (!existing && onlyIfCached) return 0
+    if (existing && unless?.(existing.recipe)) return 0
     const entry: CachedRecipe = {
       userId,
       recipe,
@@ -172,6 +181,48 @@ export function cacheRecipe(
     }
     await offlinePut('recipes', key, entry)
     return entry.bytes
+  })
+}
+
+// Changes part of a copy, in one step so nothing written meanwhile is lost. What comes out is not the server's content
+// as a whole any more, so the version goes and the next sync loads the recipe (#625).
+export function patchCachedRecipe(
+  userId: number,
+  id: RecipeId,
+  change: Partial<Recipe>,
+  unless?: (current: Recipe) => boolean,
+): Promise<void> {
+  return serial(async () => {
+    const key = recipeKey(userId, id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (!existing || unless?.(existing.recipe)) return
+    const { syncVersion: _, ...content } = existing.recipe
+    const recipe: Recipe = { ...content, ...change }
+    // `bytes` stays: the reload that follows measures again.
+    await offlinePut('recipes', key, { ...existing, recipe })
+  })
+}
+
+// An existing copy keeps its content: the page that pins may show an older state (an offline rating, a sync since).
+export async function pinCachedRecipe(userId: number, recipe: Recipe, pinned: boolean): Promise<void> {
+  const kept = await serial(async () => {
+    const key = recipeKey(userId, recipe.id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (existing) await offlinePut('recipes', key, { ...existing, pinned })
+    return existing !== undefined
+  })
+  if (!kept) await cacheRecipe(userId, recipe, { pinned })
+}
+
+// The recipe is unchanged but its images may have arrived or gone: only `bytes` follows, never the content, which may
+// have changed since the caller read it.
+export function remeasureCachedRecipe(userId: number, id: RecipeId): Promise<void> {
+  return serial(async () => {
+    const key = recipeKey(userId, id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (!existing) return
+    const bytes = await measure(existing.recipe)
+    if (bytes !== existing.bytes) await offlinePut('recipes', key, { ...existing, bytes })
   })
 }
 
@@ -198,8 +249,14 @@ export async function offlineRecipeStats(
   }
 }
 
-export function removeCachedRecipe(userId: number, id: RecipeId): Promise<void> {
-  return serial(() => removeCachedRecipeInStep(userId, id))
+export function removeCachedRecipe(userId: number, id: RecipeId, unless?: (current: Recipe) => boolean): Promise<void> {
+  return serial(async () => {
+    if (unless) {
+      const existing = await offlineGet<CachedRecipe>('recipes', recipeKey(userId, id))
+      if (!existing || unless(existing.recipe)) return
+    }
+    await removeCachedRecipeInStep(userId, id)
+  })
 }
 
 // For a caller already inside a serial step (queue.ts), so the check and the removal can't be split by another write.

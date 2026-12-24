@@ -17,7 +17,9 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   Recipe,
+  RecipeAccessRight,
   RecipeId,
+  RecipeSyncState,
   RecognizedRecipe,
   Tag,
   TagId,
@@ -114,6 +116,28 @@ function commentsOf(id: RecipeId): RecipeComment[] {
     mockComments.set(id, list)
   }
   return list
+}
+
+// Stands in for the backend's triggers (#624): a recipe whose visible content differs from the last look gets a new
+// `syncVersion`, however it was changed, so no handler (and no test that edits mockData) can forget it. Role and access
+// date are per user and don't count.
+const seenRecipes = new Map<RecipeId, { version: number; content: string }>()
+
+function stampRecipes(): void {
+  for (const recipe of mockData.recipes) {
+    const content = JSON.stringify({ ...recipe, syncVersion: 0, myRole: null, myAccessSince: null })
+    const seen = seenRecipes.get(recipe.id)
+    const version = seen === undefined ? 1 : seen.content === content ? seen.version : seen.version + 1
+    if (version !== seen?.version) seenRecipes.set(recipe.id, { version, content })
+    recipe.syncVersion = version
+    recipe.myRole = visibleRole(recipe)
+  }
+}
+
+// The store is the user's view, so a recipe without a direct share is one they'd see through a group.
+function visibleRole(recipe: Recipe): RecipeAccessRight {
+  const role = roleOf(recipe, CURRENT_USER_ID)
+  return role === 'other' ? 'viewer' : role
 }
 
 // The backend's timestamp shape (`+00:00`, not `Z`), because the mock sorts 'accessSince' by comparing strings
@@ -355,6 +379,16 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
   if (type.startsWith('admin.')) return adminMock.handle(type, payload as Record<string, unknown> | undefined)
   if (type.startsWith('shopping.')) return shoppingMock.handle(type, payload as Record<string, unknown> | undefined)
 
+  // Before, so a read shows changes made since; after, so a write's answer carries its own version.
+  stampRecipes()
+  try {
+    return await handleRequest(type, id, payload)
+  } finally {
+    stampRecipes()
+  }
+}
+
+async function handleRequest(type: string, id: number | undefined, payload: unknown): Promise<unknown> {
   switch (type) {
     case 'auth.register': {
       // Like the backend in REGISTRATION_MODE=invite; every other code is accepted.
@@ -378,6 +412,17 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       if (!recipe) throw new Error(`recipe ${id} not found`)
       return recipe
     }
+    case 'recipes.syncState':
+      return mockData.recipes
+        .map(
+          (r): RecipeSyncState => ({
+            id: r.id,
+            syncVersion: r.syncVersion!,
+            myRole: r.myRole!,
+            myAccessSince: r.myAccessSince!,
+          }),
+        )
+        .sort((a, b) => a.id - b.id)
     case 'categories.list':
       // A snapshot, like a REST response: copy/delete change the live arrays in place. Sorted like the backend.
       return structuredClone(mockData.categories).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id)
@@ -642,6 +687,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       recipe.owner = userId
       // The caller is an editor from now on, with a fresh access date.
       recipe.myAccessSince = new Date().toISOString()
+      stampRecipes()
       return structuredClone(recipe)
     }
     case 'comments.list':
@@ -682,6 +728,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       if (!recipe) throw new Error(`recipe ${id} not found`)
       assertRating(rating)
       recipe.rating = [...recipe.rating.filter((r) => r.user !== CURRENT_USER_ID), { user: CURRENT_USER_ID, rating }]
+      stampRecipes()
       // A fresh object: callers hold the stored one, and React skips identical state.
       return { ...recipe }
     }
@@ -689,6 +736,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
       const recipe = mockData.recipes.find((r) => r.id === id)
       if (!recipe) throw new Error(`recipe ${id} not found`)
       recipe.rating = recipe.rating.filter((r) => r.user !== CURRENT_USER_ID)
+      stampRecipes()
       return { ...recipe }
     }
     case 'images.upload': {

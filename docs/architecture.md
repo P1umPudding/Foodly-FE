@@ -62,6 +62,12 @@ werden hier nicht wiederholt.
   (Warteschlange und `latestBase`). Fotos, Kopieren und Kategorien
   anlegen/ändern/sortieren/löschen sind offline gesperrt; die Bedienelemente sind
   dann deaktiviert mit Hinweis (`useOffline`).
+  Der Sync (#625, `offline/sync.ts`) lädt nur Geändertes: Er fragt einmal `GET /recipes/sync-state` und holt die
+  gecachten Rezepte, deren `syncVersion`, `myRole` oder `myAccessSince` abweicht (nur Gleichheit, nie Zeit oder
+  Reihenfolge); fehlt ein Rezept dort, wird es entfernt. Einmal am Tag und nach einem App-Update lädt er alle.
+  Invariante: Eine Kopie trägt `syncVersion` nur, wenn ihr Inhalt genau so vom Server kam. Lokale Änderungen
+  (`offline/localWrites.ts`) und Teiländerungen (`patchCachedRecipe`) lassen sie weg.
+  Neue Felder im Rezept-Detail müssen im Backend die Version erhöhen.
   Einkaufslisten (#827, `offline/shoppingLists.ts`, Store `shopping`): jede Antwort zu einer geöffneten Liste wird
   gespeichert, sofern „Einkaufslisten speichern“ (Aus · Nur WLAN · Immer) es erlaubt; ohne Netz kommen Übersicht und
   Liste von dort. Offline geht nur das Abhaken. Bei gespeicherten Listen läuft **jeder** Haken durch die Warteschlange,
