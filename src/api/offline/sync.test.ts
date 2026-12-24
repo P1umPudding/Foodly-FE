@@ -50,7 +50,9 @@ describe('syncOffline', () => {
       return recipe(id, 'neu')
     })
 
-    expect(await syncOffline(ME, { getRecipe, catalogs: { tags: async () => ['t'] } })).toBe('done')
+    expect(await syncOffline(ME, { getRecipe, catalogs: { tags: async () => ({ value: ['t'], etag: null }) } })).toBe(
+      'done',
+    )
     expect((await readCachedRecipe(ME, 1))?.name).toBe('neu')
     expect((await readCachedRecipe(ME, 2))?.name).toBe('bleibt')
     expect(await readCatalog(ME, 'tags')).toEqual(['t'])

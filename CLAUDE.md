@@ -125,7 +125,7 @@ There's no server code and no secrets in the repo.
     offline mode on, `getRecipe`, `searchRecipes` and the catalog reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
     from `rest.ts`, never on HTTP errors); `cache.ts` keeps the `maxRecipes` (setting, default 50, or all) most recently opened recipes plus pins within
     the limit, `sync.ts` refreshes those whose `syncVersion`, `myRole` or `myAccessSince` differs from `GET /recipes/sync-state` (delta sync, #625;
-    all of them once a day and after an app update) and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
+    all of them once a day and after an app update), the catalogs by ETag (`If-None-Match`, #626) and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
     order before every download; `localWrites.ts` writes the local copy, without `syncVersion`, so the next sync loads it; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
     on). `shoppingLists.ts` keeps opened shopping lists; ticks (`shoppingCheck`) go through the
     queue in an upload run of their own, on any connection (`uploadTicks`, #827). Components use `foodly.offline.*` (`docs/architecture.md` §1).

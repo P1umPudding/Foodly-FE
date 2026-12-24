@@ -92,6 +92,19 @@ export function offlineUpdate<T>(
   })
 }
 
+/** Several entries of one store in a single transaction, all or none; `undefined` deletes. */
+export function offlinePutAll(store: OfflineStoreName, entries: Record<string, unknown>): Promise<void> {
+  return withDb((db) => {
+    const tx = db.transaction(store, 'readwrite')
+    const os = tx.objectStore(store)
+    for (const [key, value] of Object.entries(entries)) {
+      if (value === undefined) os.delete(key)
+      else os.put(value, key)
+    }
+    return done(tx)
+  })
+}
+
 export function offlineDelete(store: OfflineStoreName, key: string): Promise<void> {
   return withDb((db) => {
     const tx = db.transaction(store, 'readwrite')
