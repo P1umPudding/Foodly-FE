@@ -18,6 +18,7 @@ import {
   cn,
 } from '@postxl/ui-components'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { errorMessage, userErrorText } from '../../lib/errorMessage'
 import { isFacetActive, isFilterActive } from '../../list/state'
@@ -53,6 +54,8 @@ export function AddRecipesDialog({
   onCloseAutoFocus: (e: Event) => void
 }) {
   const isDesktop = useIsDesktop()
+  // Not the search on phones and tablets: the keyboard would cover the list (#639).
+  const focusSearch = !useCoarsePointer() && isDesktop
   const { addRecipes } = useCategoryActions()
   // Up here, so it survives the switch between Dialog and sheet (a turned phone).
   const list = useLocalListState()
@@ -92,10 +95,9 @@ export function AddRecipesDialog({
     if (!next && !saving) onClose()
   }
 
-  // Not the search on phones: the keyboard would cover the list.
   const onOpenAutoFocus = (e: Event) => {
     e.preventDefault()
-    if (isDesktop) searchRef.current?.focus()
+    if (focusSearch) searchRef.current?.focus()
     else if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus()
   }
 
@@ -111,6 +113,7 @@ export function AddRecipesDialog({
         disabled={saving}
         searchRef={searchRef}
         isDesktop={isDesktop}
+        focusSearch={focusSearch}
       />
       <div className="flex shrink-0 flex-col gap-3 border-t border-divider pt-3 phone:px-4 phone:pb-3">
         {error && (
@@ -182,6 +185,7 @@ function RecipeChoice({
   disabled,
   searchRef,
   isDesktop,
+  focusSearch,
 }: {
   contained: ReadonlySet<RecipeId>
   picked: ReadonlySet<RecipeId>
@@ -191,6 +195,7 @@ function RecipeChoice({
   disabled: boolean
   searchRef: RefObject<HTMLInputElement>
   isDesktop: boolean
+  focusSearch: boolean
 }) {
   const { state, set, clear } = list
   const { search, visible, awaitingCategories, categoryState, filterBar } = useListResults(state)
@@ -218,7 +223,7 @@ function RecipeChoice({
   const reset = () => {
     clear()
     // The button goes with the filters; the focus must not fall out of the dialog.
-    if (isDesktop) searchRef.current?.focus()
+    if (focusSearch) searchRef.current?.focus()
     else listRef.current?.focus()
   }
 

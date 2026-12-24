@@ -20,6 +20,7 @@ import {
 } from '@postxl/ui-components'
 import { foodly } from '../../api'
 import type { Group, UserId } from '../../api/protocol'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { BottomSheet } from '../BottomSheet'
@@ -73,11 +74,7 @@ export function GroupEditDialog({
     if (!next && !pending) onClose()
   }
 
-  // The sheet's first focusable is its ✕, so focus the name explicitly in both variants (as CategoryEditDialog).
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    nameRef.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(nameRef)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCoarsePointer } from '../test/viewport'
 import { RecipeList } from './RecipeList'
 import { foodly } from '../api'
 
@@ -98,6 +99,15 @@ describe('RecipeList controls on desktop', () => {
     const divider = within(searchRow()).getByTestId('sort-view-divider')
     expect(divider.previousElementSibling).toBe(screen.getByRole('button', { name: /^Sortieren:/ }))
     expect(divider.nextElementSibling?.contains(screen.getByRole('group', { name: 'Ansicht' }))).toBe(true)
+  })
+})
+
+describe('RecipeList controls on a tablet', () => {
+  it('does not focus the search: the keyboard would cover the list (#639)', () => {
+    setCoarsePointer(true)
+    renderList()
+    expect(document.activeElement).not.toBe(searchField())
+    setCoarsePointer(false)
   })
 })
 

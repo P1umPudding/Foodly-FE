@@ -16,6 +16,7 @@ import {
 } from '@postxl/ui-components'
 import { BottomSheet } from '../BottomSheet'
 import { useIngredients } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { parseIngredientList, type ParsedIngredient } from '../../editor/ingredientLine'
 
@@ -52,12 +53,7 @@ export function PasteIngredientsDialog({
     onClose()
   }
 
-  // The postxl Textarea doesn't forward its ref, and the sheet's first focusable is its ✕: find the field instead.
-  // Radix fires this event on the content element itself, hence currentTarget.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    ;(e.currentTarget as HTMLElement).querySelector('textarea')?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen('textarea')
 
   // A stray click next to the dialog shouldn't throw away a pasted list; Abbrechen and Escape still do.
   const onInteractOutside = (e: Event) => {

@@ -19,6 +19,7 @@ import { ListSkeleton, LoadMoreSkeleton } from '../components/list/ListSkeleton'
 import { ResultCount } from '../components/list/ResultCount'
 import { SearchInput } from '../components/list/SearchInput'
 import { ResetLinkButton } from '../components/list/ResetLinkButton'
+import { useCoarsePointer } from '../hooks/useCoarsePointer'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { fromSearchParams, toSearchParams } from '../list/url'
 import { isShellNavState } from '../components/shell/nav'
@@ -55,6 +56,7 @@ export function RecipeList() {
   const { search, accessibleRecipes, visible, categoriesCatalog, categoriesFailed, awaitingCategories, ...results } =
     useListResults(state)
   const { categoryState, filterBar } = results
+  const touch = useCoarsePointer()
   const categories = categoriesCatalog.list
   const grouped = state.grouped && !categoriesFailed
 
@@ -148,14 +150,14 @@ export function RecipeList() {
     window.scrollTo({ top: y, left: 0, behavior: 'instant' })
   }, [listReady, hasMore, loadingMore, loadMoreError, loadMore])
 
-  // Desktop: the search is ready to type into when the page opens. Not on phones, where focusing would pop the
-  // keyboard over the list. Only the first render's viewport counts, so resizing never steals focus.
+  // Desktop: the search is ready to type into when the page opens. Not on phones and tablets, where focusing would
+  // pop the keyboard over the list (#639). Only the first render's viewport counts, so resizing never steals focus.
   // preventScroll: the scroll restore above owns the position on this mount. A restore skips the focus: the search
   // scrolls away with the list, and keys typed into a field out of view would silently refilter it. Decided at mount
   // from the saved position alone: a restore that ends up clamped near the top (the list got shorter) leaves the
   // search unfocused, which is harmless.
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const focusSearchOnMount = useRef(isDesktop)
+  const focusSearchOnMount = useRef(isDesktop && !touch)
   useEffect(() => {
     if (!focusSearchOnMount.current) return
     if (!openedFromShellNav.current && savedScrollY(listRef.current) > 0) return
@@ -218,8 +220,8 @@ export function RecipeList() {
               onClick={() => {
                 clear()
                 // The link unmounts with the filters; keep focus on the page rather than lose it to <body>.
-                // Not on phones, where focusing the search would pop the keyboard over the list.
-                if (isDesktop) searchInputRef.current?.focus({ preventScroll: true })
+                // Not on phones and tablets, where focusing the search would pop the keyboard over the list.
+                if (isDesktop && !touch) searchInputRef.current?.focus({ preventScroll: true })
               }}
               className="relative phone:after:absolute phone:after:-inset-y-[7px] phone:after:inset-x-0 touch:after:absolute touch:after:-inset-y-[7px] touch:after:inset-x-0"
             >

@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { ShareRecipeDialog } from './ShareRecipeDialog'
 import { foodly, ApiError } from '../../api'
 import { membersOf } from '../../api/views'
-import { setViewport } from '../../test/viewport'
+import { setCoarsePointer, setViewport } from '../../test/viewport'
 import type { Group, Recipe, RecipeMembers, User } from '../../api/protocol'
 
 const USERS: User[] = [
@@ -412,8 +412,10 @@ describe('ShareRecipeDialog', () => {
   })
 
   // AC 6 (phone)
-  it('opens as a bottom sheet on the phone without focusing the search', async () => {
+  it('opens as a bottom sheet on the phone, on touch without focusing the search', async () => {
     setViewport(390)
+    setCoarsePointer(true)
+    onTestFinished(() => setCoarsePointer(false))
     renderDialog()
     const sheet = await screen.findByRole('dialog', { name: 'Rezept teilen' })
     expect(sheet.querySelector('[aria-hidden].rounded-sm')).toBeTruthy() // the grip

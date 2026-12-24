@@ -37,6 +37,7 @@ import { userImageSrc } from '../../api/assets'
 import { decodeImage, renderProfilePicture, type SquareCrop } from '../../api/profilePicture'
 import type { User } from '../../api/protocol'
 import { useSetMe } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { isNative } from '../../native/platform'
@@ -123,11 +124,7 @@ export function ProfileEditDialog({
     if (!next && !pending) onClose()
   }
 
-  // The sheet's first focusable is its ✕, so focus the name explicitly in both variants (as GroupEditDialog).
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    nameRef.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(nameRef)
 
   const choose = async (file: Blob) => {
     setPhotoError(false)

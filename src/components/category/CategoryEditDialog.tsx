@@ -15,6 +15,7 @@ import {
 } from '@postxl/ui-components'
 import { BottomSheet } from '../BottomSheet'
 import { CategoryFormFields, CategorySaveButton, useCategoryDraft } from './CategoryForm'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import type { UserCategory } from '../../api/protocol'
 const DESCRIPTION = 'Name und Farbe der Kategorie'
@@ -42,11 +43,7 @@ export function CategoryEditDialog({
     if (!next && !pending) onClose()
   }
 
-  // The sheet's first focusable is its ✕, so focus the name explicitly in both variants.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    inputRef.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(inputRef)
 
   const fields = <CategoryFormFields draft={draft} inputRef={inputRef} />
 

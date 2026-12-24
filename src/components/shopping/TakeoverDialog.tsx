@@ -8,7 +8,7 @@ import { foodly } from '../../api'
 import type { Group, Recipe, ShoppingList, ShoppingListId } from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
-import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useStillOpen } from '../../hooks/useStillOpen'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, weekRange } from '../../planner/dates'
@@ -58,7 +58,6 @@ export function TakeoverDialog({
 }) {
   const kind = typeof source === 'string' ? source : 'fixed'
   const navigate = useNavigate()
-  const coarse = useCoarsePointer()
   const { byId: catalog, status: catalogStatus } = useIngredients()
   const { byId: tags } = useTags()
   const stillOpen = useStillOpen(open)
@@ -98,6 +97,7 @@ export function TakeoverDialog({
   // The step replaces the focused button; the keyboard goes on in the new one.
   const step = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
+  const onOpenAutoFocus = useFocusOnOpen(firstField)
   const onPreview = loaded !== null
   const shownStep = useRef(onPreview)
   useEffect(() => {
@@ -224,12 +224,7 @@ export function TakeoverDialog({
       pending={sending}
       error={ask ? null : error}
       onSubmit={() => void (onPreview ? send() : load())}
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-        // Touch focuses the container, so the keyboard stays shut (#639).
-        if (!coarse && firstField.current) firstField.current.focus()
-        else (e.target as HTMLElement | null)?.focus()
-      }}
+      onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <div
