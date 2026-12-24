@@ -261,10 +261,12 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Popover mit Inhalt (Filter, Timer, Formulare) werden auf dem Handy zu Bottom-Sheets mit Griff, Titel linksbündig
   und ✕ rechts in einer Zeile (`PanelHead`; Ghost-Button 30 px, auf Touch 40 px); Popover mit Kopf im Mockup (Timer)
   zeigen denselben Kopf;
-  Filter-Sheets haben unten „Zurücksetzen“ und „Anzeigen“ wie im Mockup (Daniel, 2026-11-13). Menüs werden auf dem Handy ein Bottom-Sheet, am Desktop
-  bleiben sie ein Dropdown (`ResponsiveMenu`, Daniel, 16.12.2026, #597). Zuerst umgestellt: „Neues Rezept“ (#644);
-  bis #597 alle übrigen Menüs nachzieht, bleiben kurze Aktionsmenüs (z. B. das ⋯-Menü einer Kategorie) noch ein
-  `DropdownMenu`.
+  Filter-Sheets haben unten „Zurücksetzen“ und „Anzeigen“ wie im Mockup (Daniel, 2026-11-13).
+- Menüs: Desktop Dropdown, Handy Bottom-Sheet (`ResponsiveMenu`, Daniel, 16.12.2026, #597). Sheet-Zeilen über die volle
+  Breite, mindestens 48 px hoch, Icon links, Löschen in der Fehlerfarbe, die getroffene Wahl mit ✓ rechts; Umschalter
+  behalten den Schalter aus §3, der auch „aus“ zeigt. Eine Auswahl schließt das Sheet und läuft erst danach. Umschalter
+  und Mehrfachauswahl lassen es offen. Einzige Ausnahme ist das Sortiermenü der Liste: Es gibt es nur am Desktop, am
+  Handy steht dafür „Sortieren & Ansicht“.
 - Horizontal scrollen nur für die Filterleiste und Chip-Reihen, nie für Inhalt.
 - Kein Hover-only: alles, was ein Tooltip erklärt, braucht ein Label oder ist selbsterklärend.
 - Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (Kolja, 2026-12-15, #519). Tooltips laufen über

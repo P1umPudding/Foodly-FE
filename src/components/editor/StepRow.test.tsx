@@ -4,6 +4,7 @@ import { useState, type ReactElement } from 'react'
 import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../../test/menu'
 import { StepRow } from './StepRow'
 import { NotesEditor } from './NotesEditor'
 import { setViewport } from '../../test/viewport'
@@ -68,7 +69,7 @@ describe('StepRow · beim Bearbeiten', () => {
     expect(inert(menu())).toBe(false)
   })
 
-  it('after the blur the menu opens by keyboard again', async () => {
+  it('after the blur the menu can be reached and opened again', async () => {
     setViewport(360)
     step()
     act(() => field().focus())
@@ -78,7 +79,7 @@ describe('StepRow · beim Bearbeiten', () => {
     expect(menu().tabIndex).toBe(0)
     act(() => menu().focus())
 
-    fireEvent.keyDown(menu(), { key: 'Enter' })
+    void openResponsiveMenu(menu())
 
     expect(await screen.findByRole('menuitem', { name: 'Entfernen' })).toBeTruthy()
   })

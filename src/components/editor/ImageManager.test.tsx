@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider, toast } from '@postxl/ui-components'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImageManager } from './ImageManager'
 import { foodly } from '../../api'
 import { addImage } from '../../editor/draft'
 import type { ImageRef } from '../../api/protocol'
 import { ref } from '../../test/images'
 import { stubPhotos } from '../../test/photoCrop'
+import { setViewport } from '../../test/viewport'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -497,6 +498,24 @@ describe('ImageManager', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
 
     await waitFor(() => expect(document.activeElement).toBe(block))
+  })
+
+  describe('on the phone', () => {
+    beforeEach(() => setViewport(390))
+    afterEach(() => setViewport(1024))
+
+    it('removing an image while the upload is disabled moves the focus to the remaining one', async () => {
+      render(
+        <TooltipProvider>
+          <Draft initial={{ mainImage: ref(1), images: [ref(2)] }} disabled />
+        </TooltipProvider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Bild 2' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Entfernen' }))
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Bild 2' })).toBeNull())
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Titelbild' })))
+    })
   })
 })
 

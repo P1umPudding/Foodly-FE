@@ -1,10 +1,11 @@
 // The planner's head (spec Phase 10, designer 16.12.): „Heute“, ‹ ›, the period's title, and the Woche/Monat segment on
 // the right; on the phone the segment spans the full width below the row. The week has „⋯“ with „Woche kopieren …“
 // (#670).
-import { useId, useRef, type ReactNode, type RefObject } from 'react'
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@postxl/ui-components'
+import { useId, type ReactNode, type RefObject } from 'react'
+import { Button } from '@postxl/ui-components'
 import { ChevronLeft, ChevronRight, Copy, MoreHorizontal } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
+import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
 import { Segment } from '../list/Segment'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -95,57 +96,42 @@ function WeekMenu({
   menuRef: RefObject<HTMLButtonElement>
 }) {
   const offlineHintId = useId()
-  const openingDialog = useRef(false)
   return (
-    <DropdownMenu modal={false}>
-      <Tooltip>
-        {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs (see RecipeDetail). */}
-        <DropdownMenuTrigger asChild>
-          <TooltipTrigger asChild>
-            <TriggerButton
-              ref={menuRef}
-              variant="ghost"
-              size="iconSm"
-              className="touch:size-10"
-              aria-label="Weitere Aktionen"
-              // Stays in place while a week loads, so stepping through weeks doesn't make it come and go.
-              disabled={!ready}
-            >
-              <MoreHorizontal aria-hidden className="size-4" />
-            </TriggerButton>
-          </TooltipTrigger>
-        </DropdownMenuTrigger>
-        <TooltipContent>Weitere Aktionen</TooltipContent>
-      </Tooltip>
-      {/* The dialog takes focus itself (and gives it back to ⋯); only a plain close (Escape) returns it here. */}
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(e) => {
-          if (openingDialog.current) e.preventDefault()
-          openingDialog.current = false
-        }}
-      >
-        {/* aria-disabled, not disabled: a disabled entry is skipped by the keyboard, so its hint would never be read. */}
-        <DropdownMenuItem
-          className="gap-2 aria-disabled:opacity-50 touch:min-h-10"
-          aria-disabled={offline || undefined}
-          aria-describedby={offline ? offlineHintId : undefined}
-          onSelect={() => {
-            if (offline) return
-            openingDialog.current = true
-            onCopyWeek()
-          }}
+    <ResponsiveMenu
+      title="Weitere Aktionen"
+      tooltip="Weitere Aktionen"
+      trigger={
+        <TriggerButton
+          ref={menuRef}
+          variant="ghost"
+          size="iconSm"
+          className="touch:size-10"
+          aria-label="Weitere Aktionen"
+          // Stays in place while a week loads, so stepping through weeks doesn't make it come and go.
+          disabled={!ready}
         >
-          <Copy aria-hidden className="size-4" />
-          Woche kopieren …
-        </DropdownMenuItem>
-        {offline && (
+          <MoreHorizontal aria-hidden className="size-4" />
+        </TriggerButton>
+      }
+      items={[
+        {
+          label: 'Woche kopieren …',
+          icon: Copy,
+          blocked: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: onCopyWeek,
+          // The dialog takes the focus itself and gives it back to ⋯.
+          focus: 'self',
+        },
+      ]}
+      note={
+        offline && (
           <p id={offlineHintId} className="px-2 py-1.5 text-xs text-muted-foreground">
             Kopieren ist offline nicht möglich.
           </p>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        )
+      }
+    />
   )
 }
 

@@ -238,6 +238,10 @@ unkontrollierter Tooltip nie, #519), Tailwind first, keine Inline-Styles, Theme-
 Light/Dark-Werte. Wiederverwendetes Styling = React-Komponente. Komponenten nach
 Feature in `src/components/<feature>/`.
 
+**Panels und Menüs** (#597): `ResponsivePanel` ist am Desktop ein Popover, `ResponsiveMenu` ein Dropdown; am Handy sind beide
+ein Bottom-Sheet. Jedes Aktions- und Optionsmenü läuft über `ResponsiveMenu` (Einträge als `MenuItem[]`), nicht direkt über
+`DropdownMenu`. Ausnahme: `SortMenu`, das es nur am Desktop gibt (am Handy sortiert `MobileListOptions`).
+
 **Fokus beim Öffnen** (#639): Beim Öffnen auf Touch (`pointer: coarse`) bekommt kein Eingabefeld den Fokus, sonst springt
 die Tastatur auf; der Dialog bzw. das Sheet selbst bekommt ihn. Mit Maus geht er ins Feld. Dafür `useFocusOnOpen`
 (`onOpenAutoFocus`) und `useFocusOnMount` aus `src/hooks/useFocusOnOpen.ts` nutzen. Ausgenommen sind Felder, die man

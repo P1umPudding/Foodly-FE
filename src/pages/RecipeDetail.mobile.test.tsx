@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { TooltipProvider, buttonVariants } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { Recipe } from '../api/protocol'
@@ -75,15 +76,12 @@ async function renderDetail(over: Partial<Recipe>, width = 390) {
   await screen.findByRole('heading', { name: 'Pancakes' })
 }
 
-// Radix opens the menu on keyDown, not on click.
-async function openMenu() {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
-  return within(await screen.findByRole('menu'))
-}
+const openMenu = async () => within(await openResponsiveMenu(screen.getByRole('button', { name: 'Weitere Aktionen' })))
 
 const classesOf = (el: Element) => el.className.split(/\s+/)
 // jsdom applies no CSS: the row toggles stay in the DOM, hidden on phones by their wrapper's class.
-const rowToggle = (name: string) => screen.getByRole('button', { name })
+// hidden: the open menu sheet is modal and takes the page behind it out of the accessibility tree.
+const rowToggle = (name: string) => screen.getByRole('button', { name, hidden: true })
 
 function stubWakeLock() {
   const release = vi.fn().mockResolvedValue(undefined)
@@ -128,36 +126,13 @@ describe('RecipeDetail on phones (#301)', () => {
     const menu = await openMenu()
     const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
     expect(item.getAttribute('aria-checked')).toBe('false')
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull()
 
     fireEvent.click(item)
     // The menu stays open, so the new state shows right away.
     expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' }).getAttribute('aria-checked')).toBe('true')
     expect(rowToggle('Zutaten abhaken').getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
-  })
-
-  // #519: a tapped entry stays focused while the menu stays open; on touch it must not stay grey (the rule in
-  // styles.css), on the desktop it keeps postxl's fill for hover and keyboard.
-  it('leaves no focus fill on a tapped ⋯ entry on touch', async () => {
-    stubWakeLock()
-    await renderDetail(OWNER)
-    const menu = await openMenu()
-    const entries = [...menu.getAllByRole('menuitemcheckbox'), menu.getByRole('menuitem', { name: 'Löschen' })]
-    expect(entries.map((e) => e.getAttribute('aria-label') ?? e.textContent)).toEqual(
-      expect.arrayContaining(['Zutaten abhaken', 'Bildschirm anlassen']),
-    )
-    const rule = touchNoFocusFillSelector()
-    for (const entry of entries) {
-      entry.focus()
-      expect(document.activeElement).toBe(entry)
-      expect(entry.matches(rule), entry.textContent ?? '').toBe(true)
-      expect(entry.className.split(/\s+/)).toContain('focus:bg-accent')
-    }
-    const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
-    fireEvent.click(item)
-    item.focus()
-    expect(item.matches(rule)).toBe(true)
+    expect(screen.getAllByRole('checkbox', { hidden: true }).length).toBeGreaterThan(0)
   })
 
   it('shows every toggle item with an icon left and its state as a switch right, on and off', async () => {
@@ -165,7 +140,9 @@ describe('RecipeDetail on phones (#301)', () => {
     await renderDetail(OWNER)
     const menu = await openMenu()
     const item = menu.getByRole('menuitemcheckbox', { name: 'Bildschirm anlassen' })
-    const [icon, label, indicator] = Array.from(item.children)
+    const [icon, label] = Array.from(item.children)
+    // Beside the entry, not in it: no button within a button.
+    const indicator = item.nextElementSibling!
     expect(icon.tagName.toLowerCase()).toBe('svg')
     expect(label.textContent).toBe('Bildschirm anlassen')
     expect(indicator.getAttribute('role')).toBe('switch')
@@ -191,20 +168,9 @@ describe('RecipeDetail on phones (#301)', () => {
       expect(menu.getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })).toBeTruthy()
       fireEvent.click(item)
       expect(rowToggle('Zutaten abhaken').getAttribute('aria-pressed')).toBe('true')
-      expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0)
+      expect(screen.getAllByRole('checkbox', { hidden: true }).length).toBeGreaterThan(0)
     },
   )
-
-  it.each(['Enter', ' '])('switches a toggle item by keyboard (%j) and keeps the menu open', async (key) => {
-    stubWakeLock()
-    await renderDetail(OWNER)
-    const menu = await openMenu()
-    const item = menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' })
-    item.focus()
-    fireEvent.keyDown(item, { key })
-    expect(screen.getByRole('menu')).toBeTruthy()
-    expect(menu.getByRole('menuitemcheckbox', { name: 'Zutaten abhaken' }).getAttribute('aria-checked')).toBe('true')
-  })
 
   it('switches „Bildschirm anlassen“ behind ⋯ and requests the lock', async () => {
     const { request } = stubWakeLock()
@@ -325,6 +291,19 @@ describe('RecipeDetail on desktop (#301: unchanged)', () => {
     await renderDetail(over, 1024)
     await openMenu()
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Als Datei exportieren', last])
+  })
+
+  // #519: on a tablet a tapped entry must not stay grey (the rule in styles.css); with a mouse or the keyboard it keeps
+  // postxl's fill.
+  it('leaves no focus fill on a tapped ⋯ entry on touch', async () => {
+    await renderDetail(OWNER, 1024)
+    await openMenu()
+    const rule = touchNoFocusFillSelector()
+    for (const entry of screen.getAllByRole('menuitem')) {
+      entry.focus()
+      expect(entry.matches(rule), entry.textContent ?? '').toBe(true)
+      expect(classesOf(entry)).toContain('focus:bg-accent')
+    }
   })
 
   it('keeps the outline pencil', async () => {

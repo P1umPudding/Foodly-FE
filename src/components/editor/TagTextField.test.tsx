@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TagTextField, hashTrigger } from './TagTextField'
 import { TagFieldContext } from '../../editor/tagField'
 import { resetTagIconCache } from '../../api/assets'
@@ -11,7 +11,7 @@ import type { IngredientId } from '../../api/protocol'
 import type { Tag } from '../../api/protocol'
 import { getOffsets, setOffsets } from './tagFieldDom'
 import { fieldText, typeText } from '../../test/tagField'
-import { setCoarsePointer } from '../../test/viewport'
+import { setCoarsePointer, setViewport } from '../../test/viewport'
 import { foodly } from '../../api'
 
 // Mock mode: the icon src is known at once, without a fetch.
@@ -534,6 +534,26 @@ describe('TagTextField · Chips (#570)', () => {
     rerender(<TagTextField aria-label="Schritt" value="a {Vegan}" onValueChange={onValueChange} />)
     expect(chipNames()).toEqual(['Tag Vegan, als Symbol'])
     expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('on the phone the chip opens a sheet, also by key; the focus stays in the field (#597)', async () => {
+    setViewport(390)
+    onTestFinished(() => setViewport(1024))
+    const { field } = setup('Mit {Vegan} drin')
+    const choose = async (name: string, role: string, entry: string) => {
+      fireEvent.keyDown(chip(name), { key: 'Enter' })
+      const sheet = await screen.findByRole('dialog', { name: 'Tag „Vegan“' })
+      fireEvent.click(within(sheet).getByRole(role, { name: entry }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+
+    await choose('Tag Vegan, als Symbol', 'menuitemradio', 'als Wort')
+    expect(fieldText(field)).toBe('Mit {!Vegan} drin')
+    await waitFor(() => expect(field.contains(document.activeElement)).toBe(true))
+
+    await choose('Tag Vegan, als Wort', 'menuitem', 'Entfernen')
+    expect(fieldText(field)).not.toContain('Vegan')
+    await waitFor(() => expect(field.contains(document.activeElement)).toBe(true))
   })
 
   it('„als Wort“, „als Symbol“ and „Entfernen“ change exactly the one token', async () => {

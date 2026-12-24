@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { foodly } from '../api'
 import { ApiError } from '../api/http'
 import type { AdminGroup, AdminInvite, AdminUser } from '../api/protocol'
@@ -94,7 +95,7 @@ function renderAt(path = '/admin') {
 
 const rows = async (name: string) => within(await screen.findByRole('list', { name })).getAllByRole('listitem')
 const openMenu = (name: string) =>
-  fireEvent.pointerDown(screen.getByRole('button', { name: `Aktionen für „${name}“` }), { button: 0, ctrlKey: false })
+  void openResponsiveMenu(screen.getByRole('button', { name: `Aktionen für „${name}“` }))
 const menuItems = () => screen.getAllByRole('menuitem').map((i) => i.textContent)
 const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }))
 
@@ -307,9 +308,10 @@ describe('Admin people', () => {
     renderAt()
     await rows('Personen')
     openMenu('Mara')
+    // The menu is a sheet itself; the dialog follows once that has closed (#597).
     choose('Bearbeiten')
     const sheet = await screen.findByRole('dialog', { name: 'Person bearbeiten' })
-    // The sheet's own ✕ „Schließen“ (the desktop dialog has none) and the name focused, not the ✕.
+    // The sheet's own „Schließen“ (the desktop dialog has none) and the name focused, not the ✕.
     expect(within(sheet).getByRole('button', { name: 'Schließen' })).toBeTruthy()
     expect(document.activeElement).toBe(within(sheet).getByLabelText('Name'))
   })

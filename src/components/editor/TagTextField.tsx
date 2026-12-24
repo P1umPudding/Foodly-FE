@@ -13,18 +13,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Input,
-  cn,
-  inputVariants,
-} from '@postxl/ui-components'
+import { Input, cn, inputVariants } from '@postxl/ui-components'
 import { Tag as TagIconGlyph, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { findTag, hasTagSymbol, tagIdFor } from '../../api/tags'
@@ -38,6 +27,7 @@ import { reducedMotion } from '../../lib/reducedMotion'
 import { TAG_TOKEN, tagTokenRanges, tokenTag } from '../../lib/tagTokens'
 import { FOCUS_RING } from '../focusRing'
 import { Segment } from '../list/Segment'
+import { ResponsiveMenu } from '../ResponsiveMenu'
 import { ResponsivePanel } from '../ResponsivePanel'
 import { TagIcon } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
@@ -738,6 +728,7 @@ type ChipActions = {
 // desktop, in a tooltip; while the icon loads or when it is broken, the name. `{!X}` and tags without an icon show the
 // name („als Wort“); a tag the catalog doesn't know is outlined dashed.
 function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: ChipActions; disabled: boolean }) {
+  const isDesktop = useIsDesktop()
   const { byId } = useTags()
   const token = chip.getAttribute(CHIP) ?? ''
   const [, bang, id] = /^\{(!?)([^{}]+)\}$/.exec(token) ?? ['', '', token]
@@ -757,56 +748,68 @@ function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: Ch
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
       actions.leave(chip, e.key === 'ArrowLeft' ? 'before' : 'after')
+    } else if (!isDesktop && (e.key === 'Enter' || e.key === ' ')) {
+      // The sheet's trigger listens for clicks, which a span doesn't make of a key.
+      e.preventDefault()
+      e.currentTarget.click()
     }
   }
 
   return (
-    <DropdownMenu modal={false}>
-      {/* Kept closed for other chips (their name is visible) rather than left out, so the trigger keeps its place in
-          the tree. */}
-      <Tooltip open={asSymbol ? undefined : false}>
-        {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs (see RecipeDetail). */}
-        <DropdownMenuTrigger asChild disabled={disabled}>
-          <TooltipTrigger asChild>
-            <span
-              role="button"
-              tabIndex={disabled ? -1 : 0}
-              aria-label={label}
-              onKeyDown={onKeyDown}
-              className={cn(
-                'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
-                FOCUS_RING,
-                tag ? 'bg-muted' : 'border border-dashed border-border-strong',
-              )}
-            >
-              {asSymbol ? <TagIcon tag={tag} alt="" size="sm" fallback={name} /> : name}
-            </span>
-          </TooltipTrigger>
-        </DropdownMenuTrigger>
-        {asSymbol && <TooltipContent>{name}</TooltipContent>}
-      </Tooltip>
-      <DropdownMenuContent align="start">
-        {tag && (
-          <>
-            <DropdownMenuRadioGroup
-              value={asSymbol ? 'symbol' : 'word'}
-              onValueChange={(v) => {
-                // Radix reports the active item too; „als Wort“ of a tag without an icon must not become `{!X}`.
-                if ((v === 'symbol') !== asSymbol) actions.setToken(chip, v === 'word' ? `{!${id}}` : `{${id}}`)
-              }}
-            >
-              <DropdownMenuRadioItem value="word">als Wort</DropdownMenuRadioItem>
-              {hasIcon && <DropdownMenuRadioItem value="symbol">als Symbol</DropdownMenuRadioItem>}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem className="gap-2" onSelect={() => actions.remove(chip)}>
-          <Trash2 className="size-4" />
-          Entfernen
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ResponsiveMenu
+      align="start"
+      title={`Tag „${name}“`}
+      disabled={disabled}
+      // Kept closed for other chips (their name is visible) rather than left out, so the trigger keeps its place in the
+      // tree.
+      tooltip={name}
+      tooltipOpen={asSymbol ? undefined : false}
+      trigger={
+        <span
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          className={cn(
+            'cursor-pointer rounded-sm px-1 py-px whitespace-nowrap select-none focus-visible:ring-ring/50',
+            FOCUS_RING,
+            tag ? 'bg-muted' : 'border border-dashed border-border-strong',
+          )}
+        >
+          {asSymbol ? <TagIcon tag={tag} alt="" size="sm" fallback={name} /> : name}
+        </span>
+      }
+      items={[
+        ...(tag
+          ? [
+              {
+                label: 'als Wort',
+                state: 'radio' as const,
+                checked: !asSymbol,
+                // Choosing what it is already changes nothing: „als Wort“ of a tag without an icon must not become `{!X}`.
+                onSelect: () => asSymbol && actions.setToken(chip, `{!${id}}`),
+              },
+            ]
+          : []),
+        ...(hasIcon
+          ? [
+              {
+                label: 'als Symbol',
+                state: 'radio' as const,
+                checked: asSymbol,
+                onSelect: () => !asSymbol && actions.setToken(chip, `{${id}}`),
+              },
+            ]
+          : []),
+        {
+          label: 'Entfernen',
+          icon: Trash2,
+          separated: tag !== undefined,
+          onSelect: () => actions.remove(chip),
+          focus: 'self',
+        },
+      ]}
+    />
   )
 }
 

@@ -1,18 +1,12 @@
 // „Alle / Ich / <Gruppe>“ under the planner's head. With more than one group the groups move into a menu,
 // „Alle / Ich / Gruppe ▾“, which shows the chosen group's name. The filter works in the FE (urlState.filterEntries).
 // Without „Alle“ (`withAll={false}`) it picks the plan of a new entry („Einplanen“, #667).
-import {
-  cn,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@postxl/ui-components'
+import { cn } from '@postxl/ui-components'
 import { ChevronDown } from 'lucide-react'
 import type { Group } from '../../api/protocol'
 import type { PlanFilter as PlanFilterValue } from '../../planner/urlState'
 import { SEG_ITEM, SEG_ITEM_ON, SEG_TRACK, Segment } from '../list/Segment'
+import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
 
 type SegmentValue = 'all' | 'me' | `group-${number}`
@@ -55,8 +49,10 @@ export function PlanFilter({
       />
       {inMenu && (
         <div className={SEG_TRACK}>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
+          <ResponsiveMenu
+            align="start"
+            title="Gruppe wählen"
+            trigger={
               <TriggerButton
                 variant="bare"
                 className={cn(
@@ -69,20 +65,15 @@ export function PlanFilter({
                 {chosenGroup?.name ?? 'Gruppe'}
                 <ChevronDown aria-hidden className="size-4" />
               </TriggerButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuRadioGroup
-                value={chosenGroup ? String(chosenGroup.id) : ''}
-                onValueChange={(id) => onChange(Number(id))}
-              >
-                {groups.map((g) => (
-                  <DropdownMenuRadioItem key={g.id} value={String(g.id)} className="touch:min-h-10">
-                    {g.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            }
+            items={groups.map((g) => ({
+              key: String(g.id),
+              label: g.name,
+              state: 'radio' as const,
+              checked: g.id === chosenGroup?.id,
+              onSelect: () => onChange(g.id),
+            }))}
+          />
         </div>
       )}
     </div>
