@@ -7,6 +7,10 @@ import { PortionScaler } from './PortionScaler'
 // Tag rendering depends on the tag catalog; render the label verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
 
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useTags: () => ({ byId: { Portionen: { id: 'Portionen', svg: 'p.svg' }, Portion: { id: 'Portion', svg: null } } }),
+}))
+
 function renderScaler(props: Partial<Parameters<typeof PortionScaler>[0]> = {}) {
   const onChange = vi.fn()
   render(
@@ -312,5 +316,57 @@ describe('PortionScaler — portion count 0 or negative', () => {
     expect(onChange).toHaveBeenLastCalledWith(1.5)
     fireEvent.click(screen.getByLabelText('Weniger'))
     expect(onChange).toHaveBeenLastCalledWith(0.75)
+  })
+})
+
+describe('PortionScaler — unit and note (#635)', () => {
+  const text = () => document.body.textContent
+  const NOTE = '1 Auflaufform (30×20 cm)'
+
+  it('shows the note behind the unit, not scaled', () => {
+    renderScaler({ sizeNumber: 4, sizeText: 'Portionen', sizeNote: NOTE, factor: 2 })
+    expect(box().value).toBe('8')
+    expect(text()).toBe(`Portionen· ${NOTE}`)
+  })
+
+  it.each([null, ''])('has no separator without a note (%j)', (sizeNote) => {
+    renderScaler({ sizeNumber: 4, sizeText: 'Portionen', sizeNote })
+    expect(text()).toBe('Portionen')
+  })
+
+  it('names the unit when only the note is given', () => {
+    renderScaler({ sizeNumber: 4, sizeNote: NOTE })
+    expect(text()).toBe(`Portionen· ${NOTE}`)
+  })
+
+  it('has no note for a size in words', () => {
+    renderScaler({ sizeText: '26 cm Springform', sizeNote: NOTE })
+    expect(text()).toBe('×26 cm Springform')
+  })
+
+  it.each([
+    [1, 'Portionen', 'Portion'],
+    [1, '{!Portionen}', 'Portion'],
+    [1, 'vegane Portionen', 'vegane Portion'],
+    [2, 'Portion', 'Portionen'],
+    [2.5, '{Portion}', 'Portionen'],
+    [0.5, 'Portionen', 'Portionen'],
+    [1, 'Portionen à 200 g', 'Portion à 200 g'],
+    [1, '{Vegan} {!Portionen}', '{Vegan} Portion'],
+    [1, 'Kinderportionen', 'Kinderportionen'],
+    [1, 'Blech für 4 Portionen', 'Blech für 4 Portionen'],
+    [12, 'Kekse (3 pro Portion)', 'Kekse (3 pro Portion)'],
+    [12, 'Kekse, drei pro Portion', 'Kekse, drei pro Portion'],
+    // A tag with a symbol shows as that.
+    [1, '{Portionen}', '{Portionen}'],
+  ])('%s %s reads „%s“', (sizeNumber, sizeText, shown) => {
+    renderScaler({ sizeNumber, sizeText })
+    expect(text()).toBe(shown)
+  })
+
+  it('follows the chosen count', () => {
+    renderStateful({ sizeNumber: 2, sizeText: 'Portionen' })
+    fireEvent.click(screen.getByLabelText('Weniger'))
+    expect(text()).toBe('Portion')
   })
 })

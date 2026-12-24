@@ -304,6 +304,15 @@ describe('RecipeDetail size in the URL', () => {
     expect(screen.getByText(quantityCell('250 g'))).toBeTruthy()
   })
 
+  it('shows the note behind the unit and leaves it as it is when scaling (#635)', async () => {
+    renderDetail('/recipes/5?servings=2.5', { 5: recipe({ sizeNote: '1 Auflaufform (30×20 cm)' }) })
+    await heading()
+    expect((screen.getByLabelText('Portionen') as HTMLInputElement).value).toBe('2,5')
+    const note = screen.getByText('1 Auflaufform (30×20 cm)')
+    expect(note.textContent).toBe('· 1 Auflaufform (30×20 cm)')
+    expect(note.className.split(' ')).toEqual(expect.arrayContaining(['truncate', 'text-muted-foreground']))
+  })
+
   it('a typed decimal lands in the URL and in the cook-mode link', async () => {
     renderDetail('/recipes/5', { 5: recipe() })
     await heading()

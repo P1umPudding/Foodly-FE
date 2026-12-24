@@ -117,6 +117,13 @@ describe('public recipe view (#516)', () => {
     expect(within(row).getByText('6')).toBeTruthy()
   })
 
+  it('shows the form of the size, not scaled', async () => {
+    vi.spyOn(foodly, 'publicRecipe').mockResolvedValue({ ...RECIPE, sizeNote: '1 Blech' })
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Mehr' }))
+    expect(screen.getByText('1 Blech')).toBeTruthy()
+  })
+
   it.each([
     [404, 'Diesen Link gibt es nicht.'],
     [410, 'Dieser Link ist abgelaufen oder wurde zurückgezogen.'],

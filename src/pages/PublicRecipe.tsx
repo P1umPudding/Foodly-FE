@@ -159,12 +159,13 @@ function Content({
               </div>
             )}
             <RecipeNotes notes={recipe.notes} />
-            <div className="mt-5 flex">
+            <div className="mt-5 flex flex-wrap items-center gap-3">
               <PortionScaler
                 factor={factor}
                 onChange={setFactor}
                 sizeNumber={recipe.sizeNumber}
                 sizeText={recipe.sizeText}
+                sizeNote={recipe.sizeNote}
               />
             </div>
             <div className="mt-5">

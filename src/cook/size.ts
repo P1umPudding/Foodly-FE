@@ -9,7 +9,7 @@ import { hasPortions } from '../api/views'
 export const FACTOR_SERIES = [0.25, 0.5, 0.75, 1, 1.5, 2] as const
 
 const FACTOR_LIMITS = { min: 0.1, max: 20 }
-const SERVINGS_LIMITS = { min: 0.25, max: 999 }
+export const SERVINGS_LIMITS = { min: 0.25, max: 999 }
 
 const SERVINGS = 'servings'
 const FACTOR = 'factor'

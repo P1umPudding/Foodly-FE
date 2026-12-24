@@ -3,6 +3,7 @@ import { Input, Label, ToggleGroup, cn } from '@postxl/ui-components'
 import { FocusToggleGroupItem } from '../list/FocusToggleGroupItem'
 import { SEG_ITEM, SEG_ITEM_ON, SEG_ITEM_STATE, SEG_TRACK } from '../list/Segment'
 import { TagTextField } from './TagTextField'
+import { formatSize, parseSizeInput, round2 } from '../../cook/size'
 import type { Draft, SizeMode } from '../../editor/draft'
 
 // sizeNumber and sizeText are mutually exclusive in the model (PortionScaler
@@ -13,21 +14,36 @@ const SIZE_MODES: [SizeMode, string][] = [
   ['text', 'Freitext'],
 ]
 
+// Empty is no count; anything that is none is NaN, which sizeNumberError reports.
+function readCount(text: string): number | null {
+  if (text.trim() === '') return null
+  const count = parseSizeInput(text)
+  return count === null ? NaN : round2(count)
+}
+
+const shownCount = (count: number) => (Number.isFinite(count) ? formatSize(count) : '')
+
 export function SizeField({
   mode,
   sizeNumber,
   sizeText,
+  sizeNote,
   error,
   onChange,
 }: {
   mode: SizeMode
   sizeNumber: number | null
   sizeText: string
+  sizeNote: string
   error: string | null
   onChange: (patch: Partial<Draft>) => void
 }) {
   const errorId = useId()
   const labelId = useId()
+  const noteId = useId()
+  // The text as typed, shown as long as it still says the draft's number („2,“ on the way to „2,5“).
+  const [typed, setTyped] = useState('')
+  const count = Object.is(readCount(typed), sizeNumber) ? typed : sizeNumber === null ? '' : shownCount(sizeNumber)
   // The error shows once the field is left (docs/design.md §6), except for a value
   // that was already invalid when the editor opened (old data): that one shows at
   // once, until it is fixed. Read on mount, which works because the editor only
@@ -47,6 +63,8 @@ export function SizeField({
         value={mode}
         aria-labelledby={labelId}
         onValueChange={(next) => {
+          // Coming back from „Freitext“ the number is gone; with a note that is an error to see at once.
+          setTouched(true)
           if (next === 'portions') onChange({ sizeMode: 'portions' })
           else if (next === 'text') onChange({ sizeMode: 'text', sizeNumber: null })
         }}
@@ -71,13 +89,20 @@ export function SizeField({
       <div className="mt-1 flex gap-2">
         {mode === 'portions' && (
           <Input
-            type="number"
-            min={1}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             aria-label="Anzahl"
-            className="w-[72px]"
-            value={sizeNumber ?? ''}
-            onChange={(e) => onChange({ sizeNumber: e.target.value === '' ? null : Number(e.target.value) })}
-            onBlur={() => setTouched(true)}
+            className="w-20"
+            value={count}
+            onChange={(e) => {
+              setTyped(e.target.value)
+              onChange({ sizeNumber: readCount(e.target.value) })
+            }}
+            onBlur={() => {
+              setTouched(true)
+              if (!Number.isNaN(sizeNumber)) setTyped('')
+            }}
             aria-invalid={shownError !== null || undefined}
             aria-describedby={shownError !== null ? errorId : undefined}
           />
@@ -94,6 +119,18 @@ export function SizeField({
         <p id={errorId} className="text-sm text-destructive">
           {shownError}
         </p>
+      )}
+      {mode === 'portions' && (
+        <div className="mt-1 flex flex-col gap-1.5">
+          <Label id={noteId}>Form / Bezugsgröße</Label>
+          <TagTextField
+            aria-labelledby={noteId}
+            placeholder="z. B. 1 Auflaufform (30×20 cm)"
+            value={sizeNote}
+            onValueChange={(text) => onChange({ sizeNote: text })}
+            onBlur={() => setTouched(true)}
+          />
+        </div>
       )}
       <p className="text-xs text-muted-foreground">
         Portionen: Beim Kochen wählt man die Anzahl, Mengen rechnen sich um. Freitext (z. B. „26 cm {'{Springform}'}“):

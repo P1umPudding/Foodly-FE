@@ -65,6 +65,7 @@ it('deletes nothing while a change waits in the queue: it may name the image', a
     overallMinutes: null,
     sizeNumber: null,
     sizeText: null,
+    sizeNote: null,
     notes: [],
     mainImage: 7,
     images: [],

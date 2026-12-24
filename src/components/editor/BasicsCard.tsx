@@ -81,6 +81,7 @@ export function BasicsCard({
           mode={draft.sizeMode}
           sizeNumber={draft.sizeNumber}
           sizeText={draft.sizeText}
+          sizeNote={draft.sizeNote}
           error={sizeNumberError(draft)}
           onChange={onChange}
         />

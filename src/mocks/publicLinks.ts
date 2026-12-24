@@ -54,7 +54,7 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
       overallMinutes: recipe.overallMinutes,
       sizeNumber: recipe.sizeNumber,
       sizeText: recipe.sizeText,
-      sizeNote: null,
+      sizeNote: recipe.sizeNote ?? null,
       notes: recipe.notes,
       mainImage: recipe.mainImage,
       images: recipe.images,

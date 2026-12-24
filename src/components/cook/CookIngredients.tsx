@@ -41,6 +41,8 @@ function CookIngredients({
           onChange={onFactorChange}
           sizeNumber={recipe.sizeNumber}
           sizeText={recipe.sizeText}
+          sizeNote={recipe.sizeNote}
+          noteBelow
         />
       </div>
       {recipe.sections.map(

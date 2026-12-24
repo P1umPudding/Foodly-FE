@@ -1,5 +1,6 @@
 // Offline changes the server rejected during the upload (O4): kept as entries the user can copy and dismiss, never
 // merged. Each entry is a self-contained snapshot, so it still reads right after the recipe or category is gone.
+import { formatSize } from '../../cook/size'
 import { ApiError } from '../http'
 import type { CreateRecipe, IngredientId, RecipeId } from '../protocol'
 import type { QueuedOp } from './queue'
@@ -90,7 +91,11 @@ const join = (...parts: (string | null | undefined)[]) =>
 // Plain text to paste back into the editor by hand; images can't travel through the clipboard.
 export function recipeText(input: CreateRecipe, ctx: Pick<DescribeContext, 'ingredientName'>): string {
   const lines = [input.name]
-  const size = join(input.sizeNumber?.toString(), input.sizeText)
+  const size = join(
+    input.sizeNumber === null ? null : formatSize(input.sizeNumber),
+    input.sizeText,
+    input.sizeNote && `· ${input.sizeNote}`,
+  )
   if (size) lines.push(`Portionen: ${size}`)
   const times = [
     input.workMinutes != null ? `Arbeitszeit ${input.workMinutes} min` : null,

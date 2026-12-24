@@ -24,6 +24,7 @@ export function recipe(over: Partial<Recipe> = {}): Recipe {
     overallMinutes: 90,
     sizeNumber: 4,
     sizeText: '{Vegan} Teller',
+    sizeNote: '1 Topf {Vegan}',
     notes: ['Schmeckt aufgewärmt.', 'Mit Brot.'],
     mainImage: image(1),
     images: [image(2)],

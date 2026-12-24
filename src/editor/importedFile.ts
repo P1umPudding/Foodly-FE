@@ -17,7 +17,8 @@ import type { ExportedRecipe } from '../export/foodlyFormat'
 import type { ImportedRecipe } from '../import/jsonLd'
 import { isAlias } from '../glossary/plural'
 import { TAG_TOKEN } from '../lib/tagTokens'
-import { newNote, sizeNumberError, toDraft } from './draft'
+import { SERVINGS_LIMITS } from '../cook/size'
+import { newNote, toDraft } from './draft'
 import { importedFromRecipe, type ImportedDraft } from './imported'
 import { matchCatalog } from './ingredientLine'
 
@@ -34,15 +35,18 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
       const { name, icon } = parseTagId(here ?? portable(id))
       return here !== undefined || icon !== null ? `{${bang}${tagIdFor(name, icon)}}` : name
     })
-  // Recipes from before the check may have less than one portion, which the server no longer takes.
-  const sizeError = sizeNumberError({ sizeMode: 'portions', sizeNumber: recipe.sizeNumber }) !== null
+  // Old recipes may have less than the editor takes (0.25 portions); more than its 999 stays, as in a saved recipe.
+  const sizeError = recipe.sizeNumber !== null && recipe.sizeNumber < SERVINGS_LIMITS.min
   const here = {
     ...recipe,
     name: retag(recipe.name),
     sizeNumber: sizeError ? null : recipe.sizeNumber,
     sizeText: sizeError
-      ? `${recipe.sizeNumber} ${retag(recipe.sizeText ?? 'Portionen')}`
+      ? [`${recipe.sizeNumber} ${retag(recipe.sizeText ?? 'Portionen')}`, recipe.sizeNote && retag(recipe.sizeNote)]
+          .filter(Boolean)
+          .join(' · ')
       : recipe.sizeText && retag(recipe.sizeText),
+    sizeNote: recipe.sizeNote && retag(recipe.sizeNote),
     notes: recipe.notes.map(retag),
     mainImage: null,
     images: [],
