@@ -27,7 +27,8 @@ export function WholeInstructions({
   onDone: () => void
 }) {
   return (
-    <>
+    // The scroll margin keeps a button reached with Shift+Tab clear of the sticky header and bar.
+    <div className="[&_button]:scroll-mt-16">
       {recipe.sections.map((section, sectionIndex) => {
         const own = steps.filter((s) => s.sectionIndex === sectionIndex)
         if (own.length === 0) return null
@@ -56,6 +57,6 @@ export function WholeInstructions({
         <Check aria-hidden />
         Fertig
       </TriggerButton>
-    </>
+    </div>
   )
 }

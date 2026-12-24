@@ -4,6 +4,7 @@ import { AArrowDown, AArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { Segment } from '../list/Segment'
+import { focusQuietly, skipQuietFocus } from '../../cook/quietFocus'
 import { TEXT_SIZES, setTextSize, type CookView, type TextSize } from '../../cook/settings'
 
 const VIEWS: { value: CookView; label: string }[] = [
@@ -54,6 +55,7 @@ export function InstructionsBar({
               size="icon"
               aria-label="Schrift verkleinern"
               disabled={smaller === undefined}
+              onFocus={skipQuietFocus}
               onClick={() => resize(smaller)}
               className="touch:size-10"
             >
@@ -70,6 +72,7 @@ export function InstructionsBar({
               size="icon"
               aria-label="Schrift vergrößern"
               disabled={larger === undefined}
+              onFocus={skipQuietFocus}
               onClick={() => resize(larger)}
               className="touch:size-10"
             >
@@ -84,5 +87,5 @@ export function InstructionsBar({
 }
 
 function moveFocus(from: HTMLElement | null, to: HTMLElement | null) {
-  if (document.activeElement === from) to?.focus()
+  if (document.activeElement === from) focusQuietly(to)
 }

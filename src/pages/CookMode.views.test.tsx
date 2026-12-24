@@ -113,6 +113,72 @@ describe('CookMode footer (#894)', () => {
   })
 })
 
+describe('CookMode focus moved on (#894)', () => {
+  it('opens no tooltip, so the first Esc leaves', async () => {
+    await openCook()
+    fireEvent.click(screen.getByRole('button', { name: /^Weiter zu Schritt 2/ }))
+    screen.getByRole('button', { name: /^Weiter zu Schritt 3/ }).focus()
+    fireEvent.click(screen.getByRole('button', { name: /^Weiter zu Schritt 3/ }))
+    expect(document.activeElement).toBe(button('Fertig'))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.getByText('Rezeptseite')).toBeTruthy()
+  })
+
+  it('names the chevrons in a tooltip on keyboard focus', async () => {
+    await openCook()
+    act(() => button('Weiter').focus())
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Weiter')
+  })
+
+  it('goes from the footer to the instructions when that goes away', async () => {
+    await openCook()
+    button('Weiter').focus()
+    show('Ganze Anleitung')
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Ganze Anleitung' }))
+  })
+})
+
+describe('CookMode without the column (#894)', () => {
+  it.each([
+    ['below 1024 px', 800, RECIPE.sections],
+    ['without ingredients', 1280, RECIPE.sections.map((s) => ({ ...s, ingredients: [] }))],
+  ])('%s the footer spans the frame and the page scrolls to the step', async (_name, width, sections) => {
+    setViewport(width)
+    await openCook({ sections })
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(footer()?.parentElement?.previousElementSibling).toBeNull()
+
+    // Header and bar end at 120 px, every step is 300 px high, larger text makes it 400.
+    let scrollY = 0
+    let height = 300
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
+    vi.spyOn(window, 'scrollBy').mockImplementation(((o: ScrollToOptions) => {
+      scrollY += o.top!
+    }) as typeof window.scrollBy)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('.sticky')) return new DOMRect(0, 0, 800, 120)
+      const index = [...document.querySelectorAll('[data-step]')].indexOf(
+        this.matches('[data-section]') ? this.querySelector('[data-step]')! : this,
+      )
+      return new DOMRect(0, 120 + Math.max(index, 0) * height - scrollY, 800, height)
+    })
+    fireEvent.click(button('Weiter'))
+    show('Ganze Anleitung')
+    expect(scrollY).toBe(300 - 16)
+
+    height = 400
+    fireEvent.click(button('Schrift vergrößern'))
+    expect(scrollY).toBe(400 - 16)
+
+    scrollY = 810
+    fireEvent.scroll(window)
+    show('Schrittweise')
+    expect(scrollY).toBe(0)
+    expect(screen.getByText(/Schritt 3 von 3$/)).toBeTruthy()
+  })
+})
+
 describe('CookMode „Ganze Anleitung“ (#894)', () => {
   it('lists every step by section, each section with its ingredients once, without paging', async () => {
     await openCook()
@@ -124,10 +190,9 @@ describe('CookMode „Ganze Anleitung“ (#894)', () => {
     expect(screen.queryByRole('progressbar')).toBeNull()
     expect(screen.queryByText('Danach')).toBeNull()
 
-    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
-    const at = (clientX: number) => ({ pointerId: 1, pointerType: 'touch', isPrimary: true, clientX, clientY: 0 })
-    fireEvent.pointerDown(screen.getByRole('main'), at(200))
-    fireEvent.pointerUp(screen.getByRole('main'), at(50))
+    // Not prevented: the key stays the browser's. And without the swipe the browser gets all touch gestures.
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+    expect(screen.getByRole('main').className).not.toContain('touch-pan-y')
     show('Schrittweise')
     expect(screen.getByText(/Schritt 1 von 3$/)).toBeTruthy()
   })

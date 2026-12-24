@@ -27,6 +27,7 @@ import { InstructionsBar } from '../components/cook/InstructionsBar'
 import { WholeInstructions } from '../components/cook/WholeInstructions'
 import { plainTagText } from '../lib/tagTokens'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
+import { focusQuietly, skipQuietFocus } from '../cook/quietFocus'
 import { parseSize, sizeOnly, withSize } from '../cook/size'
 import { setCookView, useCookView, useTextSize, type CookView } from '../cook/settings'
 import { flattenSteps, nextStep, type CookStep } from '../cook/steps'
@@ -67,6 +68,7 @@ export function CookMode() {
   const sheet = useIngredientSheet(wide)
   const view = useCookView()
   const textSize = useTextSize()
+  const switched = useRef(false)
   const headerRef = useRef<HTMLDivElement>(null)
   const areaRef = useRef<HTMLDivElement>(null)
   const withColumn = wide && recipe !== null && hasIngredients(recipe)
@@ -101,7 +103,11 @@ export function CookMode() {
   // has the old one, so then it goes forward to the recipe as well.
   const close = () => {
     if (hasAppHistory() && !sizeChanged) void navigate(-1)
-    else void navigate(detailHref, { replace: true })
+    else {
+      // A replace keeps the page's scroll position: the recipe would open as far down as „Ganze Anleitung“ was (#894).
+      if (view === 'all') place.toTop()
+      void navigate(detailHref, { replace: true })
+    }
   }
 
   // Every page turn: buttons, ←/→, swipe and „Danach“ (#780).
@@ -111,7 +117,8 @@ export function CookMode() {
     // Arriving at step 1 disables "Zurück"; the step is mounted anew (its slide), so focus on a time chip or „Danach“
     // goes with it. Focus there would fall to the page, so it moves on to "Weiter".
     const focused = document.activeElement
-    if ((target === 0 && focused === backRef.current) || stepRef.current?.contains(focused)) primaryRef.current?.focus()
+    if ((target === 0 && focused === backRef.current) || stepRef.current?.contains(focused))
+      focusQuietly(primaryRef.current)
     setDirection(delta)
     setIndex(target)
   }
@@ -124,8 +131,16 @@ export function CookMode() {
       setIndex(place.topStep())
       place.toTop()
     }
+    switched.current = true
     setCookView(next)
   }
+  // The footer goes with the switch, and the focus on it; the instructions' own area takes it, so the keyboard scrolls
+  // it right away. (A page that scrolls as a whole does so without.)
+  useEffect(() => {
+    if (!switched.current) return
+    switched.current = false
+    if (view === 'all' && document.activeElement === document.body) areaRef.current?.focus({ preventScroll: true })
+  }, [view])
 
   const panelOpen = timerPanel?.open ?? false
   // Owned here, not by the note: while it is open, ←/→ must not page the steps behind it (#453).
@@ -343,6 +358,7 @@ export function CookMode() {
                   ref={primaryRef}
                   size="lg"
                   aria-label={last ? undefined : 'Weiter'}
+                  onFocus={skipQuietFocus}
                   className={cn('h-12', !last && 'w-12 px-0')}
                   onClick={last ? close : () => page(1)}
                 >
@@ -356,7 +372,7 @@ export function CookMode() {
                   )}
                 </TriggerButton>
               </TooltipTrigger>
-              {!last && <TooltipContent>Weiter</TooltipContent>}
+              <TooltipContent>{last ? 'Koch-Modus beenden' : 'Weiter'}</TooltipContent>
             </Tooltip>
           </footer>
         )
