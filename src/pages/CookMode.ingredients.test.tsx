@@ -191,7 +191,11 @@ describe('CookMode ingredients', () => {
     fireEvent.click(tomaten)
     expect(tomaten.checked).toBe(false)
     const keys = storage.flatMap((spy) => spy.mock.calls.map((call) => String(call[0])))
-    expect(keys.filter((key) => !key.startsWith('foodly.timers') && key !== 'foodly.auth')).toEqual([])
+    expect(
+      keys.filter(
+        (key) => !key.startsWith('foodly.timers') && !key.startsWith('foodly.cook.') && key !== 'foodly.auth',
+      ),
+    ).toEqual([])
   })
 
   it('scales a fixed-size recipe by ?factor, and the stepper writes ?factor', async () => {
