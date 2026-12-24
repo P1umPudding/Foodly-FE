@@ -23,11 +23,17 @@ export const LIST_FULL = `Die Liste ist voll, höchstens ${SHOPPING_LIST_ITEMS_M
 const CHANGED = 'Die Verbindung brach ab, und die Liste hat sich seitdem geändert. Vielleicht ist ein Teil schon da.'
 const UNSURE = 'Vielleicht ist ein Teil schon auf der Liste. Beim nächsten Versuch prüft Foodly das zuerst.'
 const FAILED = 'Hinzufügen fehlgeschlagen'
+const BUSY = 'Auf diese Liste wird gerade schon etwas übernommen. Versuch es gleich noch einmal.'
 
 // The list's version before a request whose outcome is unknown. Outside the dialog: closing it (or browser Back) must
 // not forget the doubt.
 const doubts = new Map<ShoppingListId, number>()
-export const forgetDoubts = () => doubts.clear()
+// Lists a send is running for: closing the dialog doesn't stop it, and one from a reopened dialog would add it all twice.
+const running = new Set<ShoppingListId>()
+export const forgetDoubts = () => {
+  doubts.clear()
+  running.clear()
+}
 
 const isStatus = (e: unknown, status: number) => e instanceof ApiError && e.status === status
 // An answer below 500 means nothing was stored. A gateway's 5xx can hide a request that got through.
@@ -61,6 +67,20 @@ export async function sendItems(
   listId: ShoppingListId,
   items: ShoppingItemInput[],
   { confirmed = false }: { confirmed?: boolean } = {},
+): Promise<SendResult> {
+  if (running.has(listId)) return { status: 'failed', reason: 'refused', message: BUSY, added: 0, list: null }
+  running.add(listId)
+  try {
+    return await sendBatches(listId, items, confirmed)
+  } finally {
+    running.delete(listId)
+  }
+}
+
+async function sendBatches(
+  listId: ShoppingListId,
+  items: ShoppingItemInput[],
+  confirmed: boolean,
 ): Promise<SendResult> {
   let added = 0
   let list: ShoppingList | null = null
