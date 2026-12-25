@@ -95,7 +95,7 @@ describe('PlanEntryDialog', () => {
     expect(screen.getByText('4')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
     fireEvent.click(submit())
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved, mealSlots[1]))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved, 'Mittag'))
     expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 3, servings: 5 })
   })
 
@@ -199,6 +199,32 @@ describe('PlanEntryDialog', () => {
     await chooseSlot('Abend')
     fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
     expect(slotField().textContent).toBe('Abend')
+  })
+
+  it('plans without a slot, offered last, and keeps that for another plan (#847)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue({ ...saved, slotId: null })
+    renderDialog({ ...wednesdayLunch, recipe: pancakes })
+    fireEvent.keyDown(slotField(), { key: 'Enter' })
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'Frühstück',
+      'Mittag',
+      'Abend',
+      'Ohne Slot',
+    ])
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Ohne Slot' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
+    expect(slotField().textContent).toBe('Ohne Slot')
+    fireEvent.click(submit())
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ slotId: null, groupId: 4 })))
+  })
+
+  it('shows the group it plans for even when the groups are missing (#847)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    renderDialog({ ...wednesdayLunch, plan: 4 }, [])
+    expect(screen.getByRole('radio', { name: 'Gruppe' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Ich' }))
+    expect(screen.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('loads the slots again and asks for another one when the chosen slot was deleted meanwhile', async () => {
@@ -363,6 +389,49 @@ describe('PlanEntryDialog editing an entry', () => {
     await chooseSlot('Mittag')
     fireEvent.click(save())
     await waitFor(() => expect(update).toHaveBeenCalledWith(8, { slotId: 2 }))
+  })
+
+  it('takes an entry out of its slot (#847)', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(textEntry)
+    const { onSaved } = renderEdit(textEntry)
+    await chooseSlot('Ohne Slot')
+    fireEvent.click(save())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(textEntry, 'Überlegung'))
+    expect(update).toHaveBeenCalledWith(8, { slotId: null })
+  })
+
+  it('asks for a slot when the entry’s own is unknown, and leaves it otherwise', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(textEntry)
+    renderEdit({ ...textEntry, slotId: 99 })
+    expect(slotField().textContent).toBe('Mahlzeit wählen')
+    expect(save().disabled).toBe(true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Pizza' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledWith(8, { text: 'Pizza' }))
+  })
+
+  it('doesn’t save the rest of an edit while the chosen slot is gone', async () => {
+    const update = vi
+      .spyOn(foodly.mealPlan, 'update')
+      .mockRejectedValue(new ApiError('slotId: not a slot of this plan', 422, 'SLOT_NOT_IN_PLAN', true))
+    function Host() {
+      const [data, setData] = useState(mealSlots)
+      const slots = { ...slotsRequest, data, reload: () => setData(mealSlots.filter((s) => s.id !== 3)) }
+      return (
+        <MemoryRouter useTransitions={false}>
+          <TooltipProvider>
+            <PlanEntryDialog open entry={textEntry} groups={[wg]} slots={slots} onSaved={vi.fn()} onClose={vi.fn()} />
+          </TooltipProvider>
+        </MemoryRouter>
+      )
+    }
+    render(<Host />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Pizza' } })
+    await chooseSlot('Abend')
+    fireEvent.click(save())
+    await screen.findByText(SLOT_GONE)
+    expect(save().disabled).toBe(true)
+    expect(update).toHaveBeenCalledTimes(1)
   })
 
   it('changes a free text, never to an empty one', async () => {

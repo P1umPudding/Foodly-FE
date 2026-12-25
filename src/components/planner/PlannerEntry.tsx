@@ -10,7 +10,7 @@ import type { MealPlanEntry } from '../../api/protocol'
 import { useCategories, useTags } from '../../catalog/CatalogProvider'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
-import type { SlotRow } from '../../planner/slots'
+import { LOOSE_ROW, type SlotRow } from '../../planner/slots'
 import { RecipeImage } from '../recipe/RecipeImage'
 import { RecipeThumb } from '../recipe/RecipeThumb'
 import { TagText } from '../TagText'
@@ -122,7 +122,8 @@ export function PlannerEntry({
     <>
       {readable && <RecipeThumb image={recipe.mainImage} size="sm" lazy />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <SlotLabel name={row.name} look={row.look} className="text-xs text-muted-foreground" />
+        {/* „Überlegungen“ stand below their own heading. */}
+        {row !== LOOSE_ROW && <SlotLabel name={row.name} look={row.look} className="text-xs text-muted-foreground" />}
         {linked('block truncate text-base font-medium')}
         {entry.groupId !== null && <GroupMark name={groupName} asText />}
       </span>

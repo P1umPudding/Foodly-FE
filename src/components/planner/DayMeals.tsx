@@ -48,6 +48,9 @@ export function DayMeals({
         return (
           <div key={row.key} role="group" aria-label={cell} className="flex items-start gap-1">
             <div className="flex min-w-0 flex-1 flex-col">
+              {row === LOOSE_ROW && (
+                <h4 className="px-1 pt-3 text-xs font-semibold text-muted-foreground">{row.name}</h4>
+              )}
               {entries.map((e) => (
                 <PlannerEntry
                   key={e.id}

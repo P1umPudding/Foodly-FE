@@ -26,8 +26,9 @@ export function slotRows(slots: MealSlot[], plans: PlanSelection, groupIds: Grou
   return [...rows.values()]
 }
 
-// Entries without a slot, or with one that isn't known (yet): the last row, only where there are any.
-export const LOOSE_ROW: SlotRow = { key: '', name: 'Ohne Slot', look: null, slots: [] }
+// „Überlegungen“ (#847): entries without a slot, and until the slots are loaded again also those of an unknown one. The
+// last row, only where there are any.
+export const LOOSE_ROW: SlotRow = { key: '', name: 'Überlegungen', look: null, slots: [] }
 
 export const isInRow = (row: SlotRow, entry: MealPlanEntry) => row.slots.some((s) => s.id === entry.slotId)
 

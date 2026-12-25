@@ -1,5 +1,5 @@
 // „Woche kopieren …“ (#670) inside the real app in mock mode. Today is a fixed Tuesday, 15.12.2026: the user's own plan
-// has 6 entries in the week 14.–20.12.; next week already holds one, on Mo 21.12., Abend.
+// has 7 entries in the week 14.–20.12., one of them an „Überlegung“; next week already holds one, on Mo 21.12., Abend.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -57,7 +57,7 @@ it(
     await within(await cell('Mi 16.12., Mittag')).findByText('Reste')
     await copyWeek()
 
-    await screen.findByText('6 Einträge kopiert')
+    await screen.findByText('7 Einträge kopiert')
     expect(screen.queryByRole('dialog')).toBeNull()
     // The source week is unchanged.
     expect(within(await cell('Mi 16.12., Mittag')).getAllByText('Reste')).toHaveLength(1)
@@ -68,6 +68,7 @@ it(
     // Mo 21.12., Abend keeps its entry; the copy of Mo 14.12.'s dinner (both recipes) joins it.
     expect(within(monday).getAllByRole('link')).toHaveLength(2)
     within(await cell('Do 24.12., Abend')).getByText('Essen gehen')
+    within(await cell('Do 24.12., Überlegungen')).getByRole('link')
   },
 )
 

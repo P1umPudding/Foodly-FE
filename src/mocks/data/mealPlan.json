@@ -166,5 +166,17 @@
     "recipeId": 14,
     "text": null,
     "createdBy": 3
+  },
+  {
+    "id": 15,
+    "groupId": null,
+    "dayOffset": 2,
+    "slotId": null,
+    "meal": "dinner",
+    "position": 0,
+    "servings": 4,
+    "recipeId": 14,
+    "text": null,
+    "createdBy": 1
   }
 ]

@@ -71,6 +71,8 @@ export function WeekGrid({
             const expanded = open.has(key)
             const shown = expanded ? entries : entries.slice(0, VISIBLE)
             const hidden = entries.length - shown.length
+            // Nothing to plan or read there, so nothing to announce either.
+            const blank = row === LOOSE_ROW && entries.length === 0
             return (
               <div
                 key={key}
@@ -78,9 +80,9 @@ export function WeekGrid({
                   if (el) cells.current.set(key, el)
                   else cells.current.delete(key)
                 }}
-                role="group"
+                role={blank ? undefined : 'group'}
                 tabIndex={expanded ? -1 : undefined}
-                aria-label={`${formatDayLabel(day.date)}, ${row.name}`}
+                aria-label={blank ? undefined : `${formatDayLabel(day.date)}, ${row.name}`}
                 className={`group/cell relative flex min-h-30 min-w-0 flex-col gap-1 rounded-lg focus-visible:ring-ring/50 ${FOCUS_RING}`}
               >
                 {shown.map((e, n) => (

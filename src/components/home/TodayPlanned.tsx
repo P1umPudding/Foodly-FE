@@ -26,6 +26,7 @@ const CARD_GRID = 'grid grid-cols-2 gap-5 phone:gap-x-3 phone:gap-y-5'
 
 // Entries without a slot come last, each labelled for itself (#846).
 const CONSIDERED: SlotRow = { ...LOOSE_ROW, name: 'Überlegung' }
+const UNKNOWN: SlotRow = { ...LOOSE_ROW, name: 'Ohne Slot' }
 
 export function TodayPlanned() {
   const userId = useCurrentUserId()
@@ -62,7 +63,7 @@ export function TodayPlanned() {
     (groups.data ?? []).map((g) => g.id),
   )
   const items = groupByDayAndSlot(entries, rows, day, day)[0].rows.flatMap(({ row, entries: inRow }) =>
-    inRow.map((entry) => ({ row: entry.slotId === null ? CONSIDERED : row, entry })),
+    inRow.map((entry) => ({ row: entry.slotId === null ? CONSIDERED : row === LOOSE_ROW ? UNKNOWN : row, entry })),
   )
   const groupName = (id: number) => groups.data?.find((g) => g.id === id)?.name
 
