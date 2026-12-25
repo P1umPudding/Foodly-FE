@@ -107,6 +107,9 @@ werden hier nicht wiederholt.
   Aufruf (`addToCategory`, `removeFromCategory`, #885), nie die ganze Liste, damit niemand fremde Änderungen
   überschreibt. Offline wartet sie einzeln in der Warteschlange, `listCategories` legt Wartendes über die Antwort des
   Servers; wartende Listen aus der Zeit davor lädt die Warteschlange noch hoch.
+  Teilen (`ShareCategoryDialog`, #879) liest beim Speichern erst den Stand und sendet nur die Unterschiede
+  (`categoryShares.ts`), Entfernen zuerst; danach lädt der Katalog neu. Rahmen, Besitzübergabe und Listenabgleich teilt
+  der Dialog mit dem des Rezepts (`src/components/share/`).
 - **Öffentliche Links** (#516, Backend #515): Besitzer und Bearbeiter verwalten sie im Teilen-Dialog
   (`share/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),

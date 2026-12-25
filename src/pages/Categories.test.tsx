@@ -155,15 +155,15 @@ describe('Categories page states', () => {
     it('leaves out „Nach oben“ on the first row and „Nach unten“ on the last', async () => {
       catalog.categories.list = [category(1, 'Erste', 0), category(2, 'Mitte', 1), category(3, 'Letzte', 2)]
       renderPage()
-      expect(await itemsFor('Erste')).toEqual(['Bearbeiten', 'Nach unten', 'Löschen'])
-      expect(await itemsFor('Mitte')).toEqual(['Bearbeiten', 'Nach oben', 'Nach unten', 'Löschen'])
-      expect(await itemsFor('Letzte')).toEqual(['Bearbeiten', 'Nach oben', 'Löschen'])
+      expect(await itemsFor('Erste')).toEqual(['Bearbeiten', 'Teilen', 'Nach unten', 'Löschen'])
+      expect(await itemsFor('Mitte')).toEqual(['Bearbeiten', 'Teilen', 'Nach oben', 'Nach unten', 'Löschen'])
+      expect(await itemsFor('Letzte')).toEqual(['Bearbeiten', 'Teilen', 'Nach oben', 'Löschen'])
     })
 
     it('offers no move with a single category', async () => {
       catalog.categories.list = [category(1, 'Einzige', 0)]
       renderPage()
-      expect(await itemsFor('Einzige')).toEqual(['Bearbeiten', 'Löschen'])
+      expect(await itemsFor('Einzige')).toEqual(['Bearbeiten', 'Teilen', 'Löschen'])
     })
   })
 
@@ -186,7 +186,7 @@ describe('Categories page states', () => {
       const create = screen.getByRole('button', { name: 'Neue Kategorie' })
       expect(create.getAttribute('aria-disabled')).toBe('true')
       expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe(
-        'Kategorien anlegen, bearbeiten, sortieren und löschen ist offline nicht möglich.',
+        'Kategorien anlegen, bearbeiten, teilen, sortieren und löschen ist offline nicht möglich.',
       )
       fireEvent.click(create)
       expect(screen.queryByLabelText('Name')).toBeNull()
@@ -196,6 +196,7 @@ describe('Categories page states', () => {
       const items = await screen.findAllByRole('menuitem')
       expect(items.map((item) => [item.textContent, item.getAttribute('aria-disabled')])).toEqual([
         ['Bearbeiten', 'true'],
+        ['Teilen', 'true'],
         ['Nach unten', 'true'],
         ['Löschen', 'true'],
       ])

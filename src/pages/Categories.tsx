@@ -4,13 +4,26 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Alert, AlertTitle, Card, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { ArrowDown, ArrowUp, Folder, GripVertical, LogOut, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Folder,
+  GripVertical,
+  LogOut,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useCategories } from '../catalog/CatalogProvider'
 import { useCategoryActions } from '../catalog/useCategoryActions'
 import { CategoryEditorCard } from '../components/category/CategoryEditorCard'
 import { CategoryMark } from '../components/category/CategoryMark'
 import { DeleteCategoryDialog } from '../components/category/DeleteCategoryDialog'
 import { LeaveCategoryDialog } from '../components/category/LeaveCategoryDialog'
+import { ShareCategoryDialog } from '../components/category/ShareCategoryDialog'
 import { ForeignStanding } from '../components/category/CategoryStanding'
 import { isOwnCategory } from '../api/views'
 import { EmptyState, ErrorState } from '../components/StateCard'
@@ -29,7 +42,7 @@ import { userErrorText } from '../lib/errorMessage'
 
 // `target` outlives `open`, so a closing dialog keeps its title and name during the exit animation. `key` is new per
 // opening: the dialog (and the inline editor) starts from scratch every time, even when reopened mid-animation.
-type DialogState = { kind: 'delete' | 'leave'; target: UserCategory; open: boolean; key: number }
+type DialogState = { kind: 'delete' | 'leave' | 'share'; target: UserCategory; open: boolean; key: number }
 // The mockup edits inline: one card under the list, null target = a new category.
 type EditorState = { target: UserCategory | null; key: number }
 
@@ -182,8 +195,8 @@ export function Categories() {
         {offline && (
           <p id={offlineHintId} className="text-sm text-muted-foreground">
             {ordered.every(isOwnCategory)
-              ? 'Kategorien anlegen, bearbeiten, sortieren und löschen ist offline nicht möglich.'
-              : 'Kategorien anlegen, bearbeiten, sortieren, löschen und verlassen ist offline nicht möglich.'}
+              ? 'Kategorien anlegen, bearbeiten, teilen, sortieren und löschen ist offline nicht möglich.'
+              : 'Kategorien anlegen, bearbeiten, teilen, sortieren, löschen und verlassen ist offline nicht möglich.'}
           </p>
         )}
 
@@ -308,6 +321,13 @@ export function Categories() {
                               onSelect: () => openEditor(c),
                               focus: 'self' as const,
                             },
+                            {
+                              label: 'Teilen',
+                              icon: Share2,
+                              disabled: editorSaving || offline,
+                              onSelect: () => openDialog('share', c),
+                              focus: 'self' as const,
+                            },
                           ]
                         : []),
                       ...(position.get(c.id)! > 0
@@ -353,6 +373,15 @@ export function Categories() {
           onClose={closeDialog}
           category={dialog.target}
           onLeft={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'share' && (
+        <ShareCategoryDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          category={dialog.target}
           onCloseAutoFocus={restoreFocus}
         />
       )}

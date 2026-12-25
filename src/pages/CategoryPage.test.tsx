@@ -77,7 +77,7 @@ describe('CategoryPage', () => {
     const edit = screen.getByRole('button', { name: 'Bearbeiten' })
     expect(edit.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(edit.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Bearbeiten ist offline nicht möglich.',
+      'Bearbeiten und Teilen ist offline nicht möglich.',
     )
     fireEvent.click(edit)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -92,7 +92,7 @@ describe('CategoryPage', () => {
     const pencil = screen.getByRole('button', { name: 'Kategorie bearbeiten' })
     expect(pencil.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(pencil.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Bearbeiten ist offline nicht möglich.',
+      'Bearbeiten und Teilen ist offline nicht möglich.',
     )
     fireEvent.click(pencil)
     expect(screen.queryByRole('dialog')).toBeNull()

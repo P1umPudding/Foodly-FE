@@ -3,12 +3,13 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router'
 import { Button, buttonVariants, cn, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { EyeOff, FolderOpen, LogOut, Pencil, Plus, Search, Settings } from 'lucide-react'
+import { EyeOff, FolderOpen, LogOut, Pencil, Plus, Search, Settings, Share2 } from 'lucide-react'
 import { useCategories, useCurrentUserId } from '../catalog/CatalogProvider'
 import { AddRecipesDialog } from '../components/category/AddRecipesDialog'
 import { CategoryEditDialog } from '../components/category/CategoryEditDialog'
 import { CategoryMark } from '../components/category/CategoryMark'
 import { LeaveCategoryDialog } from '../components/category/LeaveCategoryDialog'
+import { ShareCategoryDialog } from '../components/category/ShareCategoryDialog'
 import { CategoryStanding } from '../components/category/CategoryStanding'
 import { CategoryPageSkeleton } from '../components/category/CategoryPageSkeleton'
 import { ListSkeleton, LoadMoreSkeleton } from '../components/list/ListSkeleton'
@@ -91,7 +92,7 @@ export function CategoryPage() {
 // Holds the dialog that adds recipes (#899): the head and the empty state both open it.
 function CategoryContent({ category, allCategories }: { category: UserCategory; allCategories: UserCategory[] }) {
   const [adding, setAdding] = useState(false)
-  // The search below doesn't follow the category: after adding it starts over.
+  // The search below doesn't follow the category: after adding, or after someone and their recipes left, it starts over.
   const [additions, setAdditions] = useState(0)
   const opener = useRef<HTMLButtonElement | null>(null)
   const headButton = useRef<HTMLButtonElement>(null)
@@ -101,7 +102,12 @@ function CategoryContent({ category, allCategories }: { category: UserCategory; 
   }
   return (
     <>
-      <CategoryHead category={category} onAdd={openAdd} addRef={headButton} />
+      <CategoryHead
+        category={category}
+        onAdd={openAdd}
+        addRef={headButton}
+        onShared={() => setAdditions((n) => n + 1)}
+      />
       <CategoryRecipes key={additions} category={category} allCategories={allCategories} onAdd={openAdd} />
       {adding && (
         <AddRecipesDialog
@@ -124,10 +130,12 @@ function CategoryHead({
   category,
   onAdd,
   addRef,
+  onShared,
 }: {
   category: UserCategory
   onAdd: (opener: HTMLButtonElement) => void
   addRef: RefObject<HTMLButtonElement>
+  onShared: () => void
 }) {
   const isDesktop = useIsDesktop()
   const navigate = useNavigate()
@@ -140,6 +148,14 @@ function CategoryHead({
   // `key` is new per opening: the dialog starts from scratch every time, even when reopened mid-animation.
   const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
   const openings = useRef(0)
+  const [sharing, setSharing] = useState<{ open: boolean; key: number } | null>(null)
+  const shareRef = useRef<HTMLButtonElement>(null)
+  const leaveRef = useRef<HTMLButtonElement>(null)
+  // The head's „geteilt mit …“ asks anew after a change here.
+  const [shares, setShares] = useState(0)
+  const openShare = () => {
+    if (!offline) setSharing({ open: true, key: ++openings.current })
+  }
   // Where focus goes once the dialog closes: the button or the header pencil that opened it.
   const returnFocus = useRef<HTMLButtonElement | null>(null)
   const openDialog = (opener: HTMLButtonElement | null) => {
@@ -160,11 +176,11 @@ function CategoryHead({
         <PageTitle className="text-cat-ink">{category.name}</PageTitle>
         {/* Faded only in dark mode: in light, opacity .75 drops this small text below AA (design.md). */}
         <p className="text-sm text-cat-ink tabular-nums dark:opacity-75">
-          {recipeCount(category.recipes.length)} · <CategoryStanding category={category} />
+          {recipeCount(category.recipes.length)} · <CategoryStanding key={shares} category={category} />
         </p>
         {offline && (
           <p id={offlineHintId} className="text-sm text-cat-ink dark:opacity-75">
-            {own ? 'Bearbeiten' : 'Verlassen'} ist offline nicht möglich.
+            {own ? 'Bearbeiten und Teilen' : 'Verlassen'} ist offline nicht möglich.
           </p>
         )}
       </div>
@@ -179,6 +195,20 @@ function CategoryHead({
         >
           <Plus aria-hidden className="size-4" />
           Rezepte hinzufügen
+        </TriggerButton>
+      )}
+      {own && isDesktop && (
+        <TriggerButton
+          ref={shareRef}
+          variant="outline"
+          size="sm"
+          aria-disabled={offline || undefined}
+          aria-describedby={offline ? offlineHintId : undefined}
+          onClick={openShare}
+          className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
+          <Share2 aria-hidden className="size-4" />
+          Teilen
         </TriggerButton>
       )}
       {own && isDesktop && (
@@ -214,6 +244,28 @@ function CategoryHead({
                 </TriggerButton>
               </TooltipTrigger>
               <TooltipContent>Rezepte hinzufügen</TooltipContent>
+            </Tooltip>
+          )}
+          {own && !isDesktop && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={shareRef}
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Kategorie teilen"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? offlineHintId : undefined}
+                  onClick={openShare}
+                  className={cn(
+                    HEADER_HIT,
+                    'phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+                  )}
+                >
+                  <Share2 aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Kategorie teilen</TooltipContent>
             </Tooltip>
           )}
           {/* No sidebar here, so this is the way to the category management (#654). A Link styled via
@@ -264,6 +316,7 @@ function CategoryHead({
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton
+                  ref={leaveRef}
                   variant="ghost"
                   size="icon"
                   aria-label="Kategorie verlassen"
@@ -284,6 +337,23 @@ function CategoryHead({
             </Tooltip>
           )}
         </HeaderActions>
+      )}
+      {sharing && (
+        <ShareCategoryDialog
+          key={sharing.key}
+          open={sharing.open}
+          onClose={() => setSharing((d) => (d ? { ...d, open: false } : d))}
+          category={category}
+          onSaved={() => {
+            setShares((n) => n + 1)
+            onShared()
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            // After a handover „Teilen“ is gone, „verlassen“ stands in its place.
+            ;(shareRef.current ?? leaveRef.current)?.focus()
+          }}
+        />
       )}
       {dialog && !own && (
         <LeaveCategoryDialog
