@@ -27,6 +27,36 @@ export const TagOptionList = forwardRef<
   }
 >(function TagOptionList({ id, label, options, activeIndex, optionId, onPick, onHover, className }, ref) {
   const { byId, list } = useTags()
+  const row = (option: TagOption, i: number) => (
+    <div
+      key={tagOptionKey(option)}
+      id={optionId(i)}
+      role="option"
+      aria-selected={i === activeIndex}
+      onClick={() => onPick(option)}
+      onMouseMove={() => onHover(i)}
+      className={cn(
+        'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 touch:min-h-10',
+        i === activeIndex && 'bg-accent text-accent-foreground',
+      )}
+    >
+      {option.kind === 'tag' ? (
+        <TagRow tag={option.tag ?? byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
+      ) : option.kind === 'create' ? (
+        <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
+      ) : (
+        <>
+          <SmilePlus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">„{option.name}“ mit Symbol …</span>
+        </>
+      )}
+    </div>
+  )
+  // „mit Symbol …“ is always the last option (`tagOptions`). It stands below the scrolling ones, so it is in sight
+  // however many there are and never covers the active one (#964).
+  const last = options.length - 1
+  const pinned = options[last]?.kind === 'symbol'
+  const scrolling = pinned ? options.slice(0, last) : options
   return (
     <div
       ref={ref}
@@ -35,33 +65,18 @@ export const TagOptionList = forwardRef<
       aria-label={label}
       // mousedown would blur the input (and close the list) before a click on an option or the scrollbar lands.
       onMouseDown={(e) => e.preventDefault()}
-      className={cn('overflow-y-auto p-1', className)}
+      className={cn('flex flex-col p-1', className)}
     >
-      {options.map((option, i) => (
-        <div
-          key={tagOptionKey(option)}
-          id={optionId(i)}
-          role="option"
-          aria-selected={i === activeIndex}
-          onClick={() => onPick(option)}
-          onMouseMove={() => onHover(i)}
-          className={cn(
-            'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 touch:min-h-10',
-            i === activeIndex && 'bg-accent text-accent-foreground',
-          )}
-        >
-          {option.kind === 'tag' ? (
-            <TagRow tag={option.tag ?? byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
-          ) : option.kind === 'create' ? (
-            <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
-          ) : (
-            <>
-              <SmilePlus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate">„{option.name}“ mit Symbol …</span>
-            </>
-          )}
+      {scrolling.length > 0 && (
+        <div role="none" className="min-h-0 overflow-y-auto">
+          {scrolling.map(row)}
         </div>
-      ))}
+      )}
+      {pinned && (
+        <div role="none" className={cn('shrink-0', scrolling.length > 0 && 'mt-1 border-t pt-1')}>
+          {row(options[last], last)}
+        </div>
+      )}
     </div>
   )
 })

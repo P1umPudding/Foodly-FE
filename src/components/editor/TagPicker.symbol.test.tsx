@@ -137,3 +137,36 @@ describe('TagPicker: „Symbol ändern …“ (#773)', () => {
     expect(draft).toMatchObject(before)
   })
 })
+
+describe('TagPicker: „Symbol wählen“ after a new tag (#964)', () => {
+  const create = (name: string) => {
+    const field = screen.getByRole('combobox', { name: 'Tags' })
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: name } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    return screen.getByRole('button', { name: 'Symbol wählen' })
+  }
+
+  it.each([1024, 390])('leaves only the tag with the symbol, the focus on its chip (%i px)', async (width) => {
+    setViewport(width)
+    await setup({ tags: ['Vegan'] })
+    const link = create('Grillen')
+    expect(draft.tags).toEqual(['Vegan', 'Grillen'])
+    fireEvent.click(link)
+    const picker = await screen.findByRole('dialog', { name: 'Symbol wählen' })
+    fireEvent.click(await within(picker).findByRole('button', { name: 'Keimling' }))
+
+    expect(draft.tags).toEqual(['Vegan', 'Grillen~fluent:1f331'])
+    await waitFor(() => expect(document.activeElement).toBe(chip('Grillen')))
+    expect(screen.queryByText('Neuer Tag „Grillen“.')).toBeNull()
+  })
+
+  it('closed without a pick, tag and hint stay', async () => {
+    await setup({})
+    fireEvent.click(create('Grillen'))
+    fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Symbol wählen' }), { key: 'Escape' })
+    await waitFor(() => expect(document.activeElement).toBe(chip('Grillen')))
+    expect(draft.tags).toEqual(['Grillen'])
+    expect(screen.getByRole('button', { name: 'Symbol wählen' })).toBeTruthy()
+  })
+})
