@@ -34,7 +34,11 @@ import { effectiveRole } from './access'
 // The recipe's name is looked up on every read, so a renamed or no longer visible recipe shows that.
 type MockSource = Omit<ShoppingItemSource, 'recipeName'>
 type MockItem = Omit<ShoppingItem, 'sources'> & { sources: MockSource[] }
-export type MockShoppingList = Omit<ShoppingList, 'items'> & { items: MockItem[] }
+// `chosen`: the categories the list remembers, by `choiceKey` (#858).
+export type MockShoppingList = Omit<ShoppingList, 'items'> & {
+  items: MockItem[]
+  chosen?: Record<string, IngredientCategory>
+}
 
 type Data = {
   groups: Group[]
@@ -49,6 +53,10 @@ const now = () => new Date().toISOString().replace(/Z$/, '+00:00')
 const sameSource = (a: MockSource, b: MockSource) =>
   a.recipeId === b.recipeId && a.mealPlanEntryId === b.mealPlanEntryId
 
+// What a category is remembered for: the catalog entry, or free text by its name.
+const choiceKey = ({ ingredientId, name }: Pick<ShoppingItem, 'ingredientId' | 'name'>) =>
+  ingredientId === null ? `name:${name.toLowerCase()}` : `id:${ingredientId}`
+
 export function createShoppingMock(data: Data, me: UserId) {
   let nextId = 10_000
   // The recipe names the lists last showed; a rename moves the version of every list naming the recipe.
@@ -56,6 +64,8 @@ export function createShoppingMock(data: Data, me: UserId) {
 
   const inMyGroups = (groupId: number) =>
     data.groups.some((g) => g.id === groupId && (g.owner === me || g.members.includes(me)))
+  const defaultCategory = (ingredientId: number | null) =>
+    data.ingredients.find((i) => i.id === ingredientId)?.category ?? 'sonstiges'
   const recipeOf = (id: RecipeId) => data.recipes.find((r) => r.id === id)
 
   function touch(list: MockShoppingList) {
@@ -111,13 +121,14 @@ export function createShoppingMock(data: Data, me: UserId) {
     return item
   }
 
-  function toWire(list: MockShoppingList): ShoppingList {
+  function toWire({ chosen: _, ...list }: MockShoppingList): ShoppingList {
     const items = structuredClone(list.items).sort((a, b) => a.position - b.position || a.id - b.id)
     return {
       ...list,
       categoryOrder: list.categoryOrder ?? checkedCategoryOrder(null),
       items: items.map((item) => ({
         ...item,
+        defaultCategory: defaultCategory(item.ingredientId),
         sources: item.sources
           .map((source) => {
             const recipe = recipeOf(source.recipeId)
@@ -152,7 +163,7 @@ export function createShoppingMock(data: Data, me: UserId) {
       throw shoppingUnprocessable('items.mealPlanEntryId: not an entry of your plans for this recipe')
   }
 
-  function addItem(items: MockItem[], input: ShoppingItemInput) {
+  function addItem(items: MockItem[], input: ShoppingItemInput, chosen: MockShoppingList['chosen'] = {}) {
     const checked = checkedItemInput(input)
     checkSource(input)
     const ingredient =
@@ -176,7 +187,7 @@ export function createShoppingMock(data: Data, me: UserId) {
         amount: checked.amount === null ? null : roundAmount(checked.amount),
         id: nextId++,
         position: items.reduce((max, i) => Math.max(max, i.position + 1), 0),
-        category: ingredient?.category ?? 'sonstiges',
+        category: chosen[choiceKey(checked)] ?? defaultCategory(checked.ingredientId),
         checked: false,
         checkedBy: null,
         checkedAt: null,
@@ -196,7 +207,7 @@ export function createShoppingMock(data: Data, me: UserId) {
       throw shoppingUnprocessable(`items must have 1 to ${SHOPPING_BATCH_MAX} entries`)
     // On a copy: one invalid item and nothing of the batch is kept.
     const items = structuredClone(list.items)
-    for (const input of inputs) addItem(items, input)
+    for (const input of inputs) addItem(items, input, list.chosen)
     if (items.length > SHOPPING_LIST_ITEMS_MAX)
       throw shoppingUnprocessable(`a list holds at most ${SHOPPING_LIST_ITEMS_MAX} items`)
     list.items = items
@@ -219,6 +230,14 @@ export function createShoppingMock(data: Data, me: UserId) {
       const others = list.items.filter((i) => i !== item).sort((a, b) => a.position - b.position || a.id - b.id)
       others.splice(patch.position, 0, item)
       others.forEach((i, index) => (i.position = index))
+    }
+    if (patch.category !== undefined) {
+      const key = choiceKey(item)
+      const standard = defaultCategory(item.ingredientId)
+      const category = patch.category ?? standard
+      const { [key]: _, ...others } = list.chosen ?? {}
+      list.chosen = category === standard ? others : { ...others, [key]: category }
+      for (const other of list.items) if (choiceKey(other) === key) other.category = category
     }
     // Repeating a request changes nothing, not even the version.
     if (JSON.stringify(list.items) !== before) touch(list)

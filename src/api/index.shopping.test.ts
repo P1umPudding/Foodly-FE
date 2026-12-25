@@ -50,6 +50,7 @@ describe('REST calls (Backend #659)', () => {
     await expect(foodly.shopping.get(3)).resolves.toEqual(list)
     await expect(foodly.shopping.addItems(3, items)).resolves.toEqual(list)
     await expect(foodly.shopping.updateItem(3, 41, { checked: true, note: null })).resolves.toEqual(list)
+    await expect(foodly.shopping.updateItem(3, 41, { category: null })).resolves.toEqual(list)
     await expect(foodly.shopping.removeItem(3, 41)).resolves.toBeUndefined()
     await expect(foodly.shopping.clearChecked(3)).resolves.toEqual(list)
 
@@ -68,6 +69,7 @@ describe('REST calls (Backend #659)', () => {
       ['GET', '/api/v1/shopping-lists/3', null],
       ['POST', '/api/v1/shopping-lists/3/items', { items }],
       ['PATCH', '/api/v1/shopping-lists/3/items/41', { checked: true, note: null }],
+      ['PATCH', '/api/v1/shopping-lists/3/items/41', { category: null }],
       ['DELETE', '/api/v1/shopping-lists/3/items/41', null],
       ['POST', '/api/v1/shopping-lists/3/clear-checked', null],
     ])

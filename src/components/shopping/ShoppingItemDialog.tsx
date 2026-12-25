@@ -1,8 +1,18 @@
-// „Artikel hinzufügen“ and „Artikel bearbeiten“ (#824): name, amount, unit and note. Adding suggests catalog entries
+// „Artikel hinzufügen“ and „Artikel bearbeiten“ (#824): name, amount, unit and note, editing also the category (#858).
+// Adding suggests catalog entries
 // and stays open for the next item; editing can't change the catalog link, so its name is plain text. The caller keys
 // it per opening.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Input, toast } from '@postxl/ui-components'
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  toast,
+} from '@postxl/ui-components'
 import { Trash2 } from 'lucide-react'
 import { ApiError, foodly } from '../../api'
 import {
@@ -11,15 +21,23 @@ import {
   SHOPPING_NOTE_MAX,
   SHOPPING_UNIT_MAX,
 } from '../../api/shopping'
-import type { IngredientId, ShoppingItem, ShoppingItemId, ShoppingItemPatch, ShoppingList } from '../../api/protocol'
+import type {
+  IngredientCategory,
+  IngredientId,
+  ShoppingItem,
+  ShoppingItemId,
+  ShoppingItemPatch,
+  ShoppingList,
+} from '../../api/protocol'
 import { useIngredients } from '../../catalog/CatalogProvider'
+import { INGREDIENT_CATEGORY_LABELS } from '../../catalog/ingredientCategories'
 import { catalogMatches } from '../../editor/catalogMatches'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { useStillOpen } from '../../hooks/useStillOpen'
 import { errorMessage } from '../../lib/errorMessage'
-import { amountInput, parseAmountInput } from '../../shopping/items'
+import { amountInput, areaOf, categoryOrder, parseAmountInput } from '../../shopping/items'
 import { AdminField } from '../admin/AdminField'
 import { AdminFormDialog } from '../admin/AdminFormDialog'
 import { UnitInput } from '../editor/IngredientRow'
@@ -63,6 +81,8 @@ export function ShoppingItemDialog({
   const [amount, setAmount] = useState(amountInput(item?.amount ?? null))
   const [unit, setUnit] = useState(item?.unit ?? '')
   const [note, setNote] = useState(item?.note ?? '')
+  const [category, setCategory] = useState<IngredientCategory>(item ? areaOf(item) : 'sonstiges')
+  const standard = item?.defaultCategory && areaOf({ category: item.defaultCategory })
   // Problems show once saving was tried; from then on they follow the typing.
   const [tried, setTried] = useState(false)
   const [pending, setPending] = useState(false)
@@ -159,6 +179,7 @@ export function ShoppingItemDialog({
       ...(parsedAmount !== 'invalid' && amount !== amountInput(target.amount) && { amount: parsedAmount }),
       ...(unit.trim() !== (target.unit ?? '') && { unit: unit.trim() || null }),
       ...(note.trim() !== (target.note ?? '') && { note: note.trim() || null }),
+      ...(category !== areaOf(target) && { category: category === standard ? null : category }),
     }
     if (Object.keys(patch).length > 0) onSaved(await foodly.shopping.updateItem(list.id, target.id, patch))
     onClose()
@@ -192,7 +213,9 @@ export function ShoppingItemDialog({
       open={open}
       onClose={onClose}
       title={item ? 'Artikel bearbeiten' : 'Artikel hinzufügen'}
-      description={item ? 'Name, Menge, Einheit und Notiz ändern' : 'Name, Menge, Einheit und Notiz eingeben'}
+      description={
+        item ? 'Name, Menge, Einheit, Notiz und Kategorie ändern' : 'Name, Menge, Einheit und Notiz eingeben'
+      }
       submitLabel={item ? 'Speichern' : 'Hinzufügen'}
       cancelLabel={item ? 'Abbrechen' : 'Fertig'}
       pending={pending}
@@ -265,6 +288,9 @@ export function ShoppingItemDialog({
       <AdminField label="Notiz" {...field('note')}>
         <Input {...inputProps('note')} value={note} onChange={(e) => setNote(e.target.value)} />
       </AdminField>
+      {item && (
+        <CategoryField id={`${id}-category`} list={list} value={category} standard={standard} onChange={setCategory} />
+      )}
       {!item && (
         <p role="status" className="min-h-5 text-sm text-muted-foreground">
           {added && `„${added}“ hinzugefügt`}
@@ -283,5 +309,65 @@ export function ShoppingItemDialog({
         </Button>
       )}
     </AdminFormDialog>
+  )
+}
+
+// `standard`: what „Zurücksetzen“ leads to.
+function CategoryField({
+  id,
+  list,
+  value,
+  standard,
+  onChange,
+}: {
+  id: string
+  list: ShoppingList
+  value: IngredientCategory
+  standard: IngredientCategory | undefined
+  onChange: (category: IngredientCategory) => void
+}) {
+  const differs = standard !== undefined && value !== standard
+  return (
+    <AdminField id={id} label="Kategorie" error={null} errorId={`${id}-error`}>
+      <Select value={value} onValueChange={(v) => onChange(v as IngredientCategory)}>
+        <SelectTrigger
+          id={id}
+          className="w-full text-left touch:h-10"
+          aria-describedby={differs ? `${id}-standard ${id}-hint` : `${id}-hint`}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {categoryOrder(list).map((c) => (
+            <SelectItem key={c} value={c} className="touch:min-h-10">
+              {INGREDIENT_CATEGORY_LABELS[c]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {differs && (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span id={`${id}-standard`}>Standard: {INGREDIENT_CATEGORY_LABELS[standard]}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="touch:h-10"
+            aria-label="Kategorie zurücksetzen"
+            onClick={() => {
+              onChange(standard)
+              // The button goes with the difference.
+              document.getElementById(id)?.focus()
+            }}
+          >
+            Zurücksetzen
+          </Button>
+        </div>
+      )}
+      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+        Gilt in dieser Liste auch, wenn du die Zutat wieder hinzufügst.
+        {list.groupId !== null && ' Gilt für alle Mitglieder der Gruppe.'}
+      </p>
+    </AdminField>
   )
 }

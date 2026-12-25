@@ -417,7 +417,9 @@ export type ShoppingItem = {
   position: number
   name: string
   ingredientId: IngredientId | null
-  category: IngredientCategory // the catalog entry's, `sonstiges` without one
+  category: IngredientCategory // the list's choice for the ingredient, else the default (#858)
+  // The catalog entry's, `sonstiges` without one. Missing only in copies kept on the device before #858.
+  defaultCategory?: IngredientCategory
   amount: number | null // up to three decimals
   unit: string | null
   note: string | null
@@ -448,13 +450,15 @@ export type ShoppingItemInput = {
   mealPlanEntryId?: MealPlanEntryId
 }
 // PATCH /shopping-lists/:id/items/:itemId: absent fields stay, null clears amount, unit and note. `checked` sets the
-// value, it never toggles. `position` is the item's new index in the list.
+// value, it never toggles. `position` is the item's new index in the list. `category` applies to the ingredient (free
+// text: the name) in this list: to all its items, and to those added later; null goes back to the default.
 export type ShoppingItemPatch = {
   checked?: boolean
   name?: string
   amount?: number | null
   unit?: string | null
   note?: string | null
+  category?: IngredientCategory | null
   position?: number
 }
 

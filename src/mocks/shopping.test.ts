@@ -62,6 +62,63 @@ describe('mock data', () => {
   })
 })
 
+describe('categories per list (#858)', () => {
+  const categories = (list: ShoppingList) => list.items.map((i) => [i.name, i.category, i.defaultCategory])
+
+  it('moves every item of the ingredient and remembers the choice in this list only', async () => {
+    const { id } = await create()
+    const added = await add(id, butter, { ...butter, unit: 'Stück', amount: 1 }, { name: 'Seife' })
+    const standard = added.items[0].category
+    await patch(id, added.items[1].id, { checked: true })
+    const changed = await patch(id, added.items[0].id, { category: 'fisch' })
+    expect(changed.version).toBe(added.version + 2)
+    expect(changed).not.toHaveProperty('chosen')
+    expect(categories(changed)).toEqual([
+      ['Butter', 'fisch', standard],
+      ['Butter', 'fisch', standard],
+      ['Seife', 'sonstiges', 'sonstiges'],
+    ])
+    for (const { id: itemId } of changed.items) await mockRequest('shopping.removeItem', { id, itemId })
+    expect(categories(await add(id, butter))).toEqual([['Butter', 'fisch', standard]])
+    const other = await create()
+    expect(categories(await add(other.id, butter))).toEqual([['Butter', standard, standard]])
+  })
+
+  it('remembers free text by its name, whatever the case, and forgets it on null or the default', async () => {
+    const { id } = await create()
+    const { items } = await add(id, { name: 'Seife' })
+    await patch(id, items[0].id, { category: 'obst' })
+    expect(categories(await add(id, { name: 'SEIFE' }))[1]).toEqual(['SEIFE', 'obst', 'sonstiges'])
+    for (const back of [null, 'sonstiges'] as const) {
+      await patch(id, items[0].id, { category: 'obst' })
+      const reset = await patch(id, items[0].id, { category: back })
+      expect(reset.items.every((i) => i.category === 'sonstiges')).toBe(true)
+      expect(categories(await add(id, { name: 'Seife' })).pop()?.[1]).toBe('sonstiges')
+    }
+  })
+
+  it('keeps the category when only the name changes, and remembers a choice for the new name', async () => {
+    const { id } = await create()
+    const { items } = await add(id, { name: 'Seife' })
+    await patch(id, items[0].id, { category: 'obst' })
+    expect(categories(await patch(id, items[0].id, { name: 'Shampoo' }))[0][1]).toBe('obst')
+    await patch(id, items[0].id, { name: 'Duschgel', category: 'fisch' })
+    expect(categories(await add(id, { name: 'Duschgel' }, { name: 'Shampoo' })).map((c) => c[1])).toEqual([
+      'fisch',
+      'fisch',
+      'sonstiges',
+    ])
+  })
+
+  it('refuses an unknown category and keeps the item', async () => {
+    const { id } = await create()
+    const { items } = await add(id, { name: 'Seife' })
+    const unknown = { name: 'X', category: 'tiefkuehl' as IngredientCategory }
+    await expect(patch(id, items[0].id, unknown)).rejects.toMatchObject({ status: 422 })
+    expect((await get(id)).items[0]).toMatchObject({ name: 'Seife', category: 'sonstiges' })
+  })
+})
+
 describe('merging', () => {
   it('sums 200 g and 0,3 kg of one ingredient into 500 g with both sources', async () => {
     const { id } = await create()
