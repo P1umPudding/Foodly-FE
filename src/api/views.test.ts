@@ -174,6 +174,11 @@ describe('scaleAmount', () => {
     expect(scaleAmount('2.5', 2)).toBe('5')
     expect(scaleAmount('0,5', 2)).toBe('1')
   })
+  it('scales by a typed factor like ×1,25', () => {
+    expect(scaleAmount('½', 1.25)).toBe('0,63')
+    expect(scaleAmount('2–3', 1.25)).toBe('2,5–3,75')
+    expect(scaleAmount('200', 1.25)).toBe('250')
+  })
   it('rounds to at most two decimals', () => {
     expect(scaleAmount('1', 1 / 3)).toBe('0,33')
   })
