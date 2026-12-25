@@ -20,8 +20,9 @@ export function CategoryFilter({
   const onToggle = (id: number) => set({ categories: toggle(selected, id) })
   return (
     <div className="flex flex-col">
-      {/* Capped so a long category list scrolls within its own section; the hint stays below it. */}
-      <div className="flex max-h-72 flex-col overflow-y-auto phone:max-h-[50vh]">
+      {/* Desktop: capped, so a long category list scrolls within its own section and the hint stays below it. On the
+          phone the sheet scrolls. */}
+      <div className="flex max-h-72 flex-col overflow-y-auto phone:max-h-none phone:overflow-y-visible">
         {/* No count: uncategorised recipes could only be counted over the loaded pages (B16). No data-cat; the
             hollow dot marks "no category" (mockup cat-dot none). */}
         <FilterCheckRow

@@ -23,7 +23,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Sheet,
   SheetClose,
   toast,
 } from '@postxl/ui-components'
@@ -37,7 +36,7 @@ import { useOffline } from '../../hooks/useOffline'
 import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
 import { useCurrentUserId, useTags, useUserLookup } from '../../catalog/CatalogProvider'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { PublicLinks } from './PublicLinks'
 import { PeoplePicker, type PickedGroup, type PickedPerson } from '../people/PeoplePicker'
 
@@ -147,6 +146,7 @@ export function ShareRecipeDialog({
   const [saved, setSaved] = useState<RecipeMembers>(() => membersOf(recipe))
   const formRef = useRef<HTMLFormElement>(null)
   const linkHintId = useId()
+  const formId = useId()
   const [pending, setPending] = useState(false)
   const [creatingLink, setCreatingLink] = useState(false)
   // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
@@ -215,7 +215,7 @@ export function ShareRecipeDialog({
   // „Speichern“ is gone with the 403/404 footer; „Schließen“ takes the focus over.
   useEffect(() => {
     // Looked up, not a ref: postxl's Close wrappers don't forward refs.
-    if (error === 'gone') formRef.current?.querySelector<HTMLElement>('[data-gone-close]')?.focus()
+    if (error === 'gone') document.querySelector<HTMLElement>('[data-gone-close]')?.focus()
   }, [error])
 
   const content = (
@@ -303,6 +303,8 @@ export function ShareRecipeDialog({
         {/* aria-disabled instead of disabled keeps the focus on the button while saving or offline. */}
         <Button
           type="submit"
+          // On the phone the footer stands outside the form.
+          form={formId}
           aria-disabled={pending || offline || undefined}
           className="gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
@@ -344,7 +346,7 @@ export function ShareRecipeDialog({
           onCloseAutoFocus={onCloseAutoFocus}
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
         >
-          <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
+          <form id={formId} ref={formRef} onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{TITLE}</DialogTitle>
               <DialogDescription className="sr-only">{description}</DialogDescription>
@@ -363,25 +365,30 @@ export function ShareRecipeDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         scroll
         title={TITLE}
         description={description}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
+        // With the notices: at the end of the scroll region a failed save could go unseen.
+        footer={
+          <div className="flex flex-col gap-3 border-t px-4 py-3">
+            {notices}
+            <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
+          </div>
+        }
       >
-        <form ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+        <form id={formId} ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
           {hint}
           {content}
           {publicLinks}
           {recipeLinkRow}
-          {notices}
-          <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
         {makeOwnerDialog}
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

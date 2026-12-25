@@ -3,10 +3,10 @@
 // then view and layout as segments with text. Choices apply as they are made, so the sheet has no "Anzeigen" button.
 import { useId, type ReactNode } from 'react'
 import { Check, SlidersHorizontal } from 'lucide-react'
-import { cn, Sheet, SheetTrigger, ToggleGroup } from '@postxl/ui-components'
+import { cn, SheetTrigger, ToggleGroup } from '@postxl/ui-components'
 import { sortPatchForKey } from '../../list/sort'
 import type { ListState, SortKey } from '../../list/state'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TriggerButton } from '../TriggerButton'
 import { FocusToggleGroupItem } from './FocusToggleGroupItem'
 import { DETAIL_OPTIONS, LAYOUT_OPTIONS, SORT_CRITERIA, SORT_DIRS, dirLabel } from './listOptions'
@@ -88,7 +88,7 @@ export function MobileListOptions({
   const dirOptions = SORT_DIRS.map((dir) => ({ value: dir, label: dirLabel(state.sortKey, dir) }))
 
   return (
-    <Sheet>
+    <BottomSheetRoot>
       <SheetTrigger asChild>
         <TriggerButton
           variant="outline"
@@ -100,6 +100,7 @@ export function MobileListOptions({
         </TriggerButton>
       </SheetTrigger>
       <BottomSheet
+        expandable
         title={showView ? 'Sortieren & Ansicht' : 'Sortieren'}
         description={showView ? 'Sortierung und Ansicht einstellen' : 'Sortierung einstellen'}
       >
@@ -149,6 +150,6 @@ export function MobileListOptions({
           )}
         </div>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

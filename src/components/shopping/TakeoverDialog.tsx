@@ -10,6 +10,7 @@ import { hasPortions } from '../../api/views'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useStillOpen } from '../../hooks/useStillOpen'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, weekRange } from '../../planner/dates'
 import type { PlanFilter } from '../../planner/urlState'
@@ -204,10 +205,12 @@ export function TakeoverDialog({
   const locked = sending || sent.size > 0 || unsure
   const sourceReady = kind === 'recipe' ? recipe !== null : rangeProblem(range) === null
 
+  const { leaving, leave } = useSlideOut()
+
   return (
     <AdminFormDialog
-      open={open}
-      onClose={onClose}
+      open={open && !leaving}
+      onClose={() => leave(onClose)}
       title={TITLES[kind]}
       description="Zutaten auswählen und auf die Einkaufsliste setzen"
       submitLabel={

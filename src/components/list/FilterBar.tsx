@@ -61,6 +61,8 @@ export function FilterBar({
     <div
       role="group"
       aria-label="Filter"
+      // In a sheet („Rezepte hinzufügen“) the row scrolls sideways instead of dragging the sheet.
+      data-vaul-no-drag
       className="flex flex-wrap gap-1.5 phone:-mx-4 phone:-my-1 phone:flex-nowrap phone:overflow-x-auto phone:px-4 phone:py-1 phone:*:shrink-0 phone:[scrollbar-width:none] phone:[&::-webkit-scrollbar]:hidden"
     >
       <FilterButton

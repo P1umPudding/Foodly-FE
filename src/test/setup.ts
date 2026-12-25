@@ -36,6 +36,25 @@ if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
 
+// jsdom also lacks pointer capture: vaul (BottomSheet) takes it on every press in a sheet, Radix' Slider asks for it.
+if (!Element.prototype.setPointerCapture) {
+  const captured = new WeakMap<Element, number>()
+  Element.prototype.setPointerCapture = function (id) {
+    captured.set(this, id)
+  }
+  Element.prototype.releasePointerCapture = function () {
+    captured.delete(this)
+  }
+  Element.prototype.hasPointerCapture = function (id) {
+    return captured.has(this) && captured.get(this) === id
+  }
+}
+
+// vaul brings its own style sheet, but jsdom plays no animations: Radix would wait forever for a closing sheet's to end.
+const noSheetAnimation = document.createElement('style')
+noSheetAnimation.textContent = '[data-vaul-drawer], [data-vaul-overlay] { animation-name: none !important; }'
+document.head.append(noSheetAnimation)
+
 // jsdom defines scrollBy but only reports "Not implemented"; the category drag scrolls per frame near the edges
 // (#380). Replaced unconditionally, since a guard like the one above would keep jsdom's version.
 window.scrollBy = () => {}

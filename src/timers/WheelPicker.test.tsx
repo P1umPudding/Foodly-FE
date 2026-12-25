@@ -31,6 +31,11 @@ describe('WheelPicker', () => {
     expect(wheel().textContent).toContain('05')
   })
 
+  it('does not drag a bottom sheet around it (#655)', () => {
+    render(<Harness />)
+    expect(wheel().closest('[data-vaul-no-drag]')).toBeTruthy()
+  })
+
   it('steps by 1 and 10 with the keys and wraps around 59/00', () => {
     render(<Harness initial={58} />)
     fireEvent.keyDown(wheel(), { key: 'ArrowUp' })

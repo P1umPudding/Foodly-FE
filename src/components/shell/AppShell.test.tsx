@@ -780,18 +780,18 @@ describe('Timer button in the header', () => {
     expect(document.body.style.pointerEvents).not.toBe('none')
   })
 
-  it('keeps the phone sheet open for a press on a toast, but not elsewhere', async () => {
-    await openSheet()
+  it('keeps the phone sheet open for a press on a toast and beside it, with a visible ✕ to close it (#655)', async () => {
+    const panel = await openSheet()
     const toaster = document.createElement('div')
     toaster.setAttribute('data-sonner-toaster', '')
     toaster.innerHTML = '<button type="button">Stopp</button>'
     document.body.append(toaster)
     try {
       fireEvent.pointerDown(within(toaster).getByRole('button', { name: 'Stopp' }))
-      expect(screen.getByRole('dialog', { name: 'Timer' })).toBeTruthy()
-
       fireEvent.pointerDown(document.body)
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Timer' })).toBeNull())
+      await act(() => new Promise((r) => setTimeout(r, 0)))
+      expect(screen.getByRole('dialog', { name: 'Timer' })).toBeTruthy()
+      expect(within(panel).getByRole('button', { name: 'Schließen' }).className).not.toContain('sr-only')
     } finally {
       toaster.remove()
     }

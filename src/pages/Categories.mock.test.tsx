@@ -114,7 +114,7 @@ describe('Categories page (mock mode)', () => {
       expect(update.mock.calls[0][1]).toMatchObject({ name: 'Lieblinge', color: SUGGESTED_COLORS[2] })
       // The editor hands focus back to the row's ⋮ and leaves the page clickable.
       expect(document.activeElement).toBe(within(main()).getByRole('button', { name: 'Aktionen für „Lieblinge“' }))
-      expect(document.body.style.pointerEvents).toBe('')
+      expect(document.body.style.pointerEvents).not.toBe('none')
     },
     SLOW,
   )
@@ -232,7 +232,7 @@ describe('Categories page (mock mode)', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
       expect(rowNames(list)).toContain('Meal Prep')
-      expect(document.body.style.pointerEvents).toBe('')
+      expect(document.body.style.pointerEvents).not.toBe('none')
 
       openMenu('Meal Prep')
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Löschen' }))

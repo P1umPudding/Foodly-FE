@@ -117,6 +117,7 @@ export function DurationFilter({ value, set }: { value: number | null; set: (pat
             Blur and pointer-up sit here because the thumb's own props aren't reachable through postxl. */}
         <div
           ref={sliderBoxRef}
+          data-vaul-no-drag
           className="min-w-0 flex-1 px-4"
           onBlur={flush}
           onPointerUp={onSliderPointerUp}

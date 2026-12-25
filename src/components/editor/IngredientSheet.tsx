@@ -1,9 +1,9 @@
 // Editing one ingredient on the phone (#217, mockup sheet „Zutat bearbeiten“, audit editor F3–F9). Every change goes
 // straight into the draft, as in the desktop row; „Fertig“ only closes. Removing a row left blank is the caller's job.
 import { useId, useRef } from 'react'
-import { Button, Input, Label, Sheet, SheetClose } from '@postxl/ui-components'
+import { Button, Input, Label, SheetClose } from '@postxl/ui-components'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { IngredientPicker } from './IngredientPicker'
 import { FREE_TEXT_HINT, isFreeText } from './FreeTextMarker'
 import { TagTextField } from './TagTextField'
@@ -65,7 +65,7 @@ export function IngredientSheet({
   const focusOnOpen = useFocusOnOpen(amount)
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         title="Zutat bearbeiten"
         description="Menge, Einheit, Zutat und Zusatz dieser Zeile"
@@ -184,6 +184,6 @@ export function IngredientSheet({
           </Button>
         </div>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

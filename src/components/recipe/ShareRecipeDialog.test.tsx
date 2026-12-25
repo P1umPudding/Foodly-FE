@@ -418,9 +418,20 @@ describe('ShareRecipeDialog', () => {
     onTestFinished(() => setCoarsePointer(false))
     renderDialog()
     const sheet = await screen.findByRole('dialog', { name: 'Rezept teilen' })
-    expect(sheet.querySelector('[aria-hidden].rounded-sm')).toBeTruthy() // the grip
+    expect(sheet.querySelector('[data-vaul-handle]')).toBeTruthy()
     expect(document.activeElement).not.toBe(searchField())
     screen.getByRole('button', { name: 'Abbrechen' })
+  })
+
+  it('on the phone a failed save shows beside the buttons, outside the scroll region (#655)', async () => {
+    setViewport(390)
+    setViewers.mockRejectedValueOnce(new Error('boom'))
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert.closest('form')).toBeNull()
+    expect(alert.parentElement?.contains(saveButton())).toBe(true)
   })
 })
 

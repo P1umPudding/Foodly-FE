@@ -13,14 +13,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Sheet,
   SheetClose,
 } from '@postxl/ui-components'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { focusContainer } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 
 export function AdminFormDialog({
   open,
@@ -144,7 +143,7 @@ export function AdminFormDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         scroll
         title={title}
@@ -158,6 +157,6 @@ export function AdminFormDialog({
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

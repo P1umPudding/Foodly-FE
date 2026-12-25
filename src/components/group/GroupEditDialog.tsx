@@ -15,7 +15,6 @@ import {
   DialogTitle,
   Input,
   Label,
-  Sheet,
   SheetClose,
 } from '@postxl/ui-components'
 import { foodly } from '../../api'
@@ -23,7 +22,7 @@ import type { Group, UserId } from '../../api/protocol'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { PeoplePicker, type PickedPerson } from '../people/PeoplePicker'
 
 export const GROUP_NAME_MAX = 60
@@ -197,7 +196,7 @@ export function GroupEditDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         scroll
         title={title}
@@ -210,6 +209,6 @@ export function GroupEditDialog({
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

@@ -101,7 +101,14 @@ export function TimerPanel() {
         align: 'end',
         className: 'flex max-h-[min(36rem,80vh)] w-90 flex-col p-0',
       }}
-      sheet={{ title: 'Timer', description: 'Küchen-Timer verwalten', __e2e_test_id__: 'timer-sheet' }}
+      sheet={{
+        title: 'Timer',
+        description: 'Küchen-Timer verwalten',
+        // A tap beside it doesn't close it, and the duration wheels are dragged themselves.
+        showClose: true,
+        handleOnly: true,
+        __e2e_test_id__: 'timer-sheet',
+      }}
     >
       {(variant) =>
         variant === 'popover' ? (

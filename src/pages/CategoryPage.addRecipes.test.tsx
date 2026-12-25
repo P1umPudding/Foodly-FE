@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_STATE } from '../list/state'
 import { loadPersisted, savePersisted } from '../list/persistence'
 import { setCoarsePointer, setViewport } from '../test/viewport'
+import { stubSwiping, swipe } from '../test/swipe'
 import { lazyPageLoaded } from '../test/lazyRoutes'
 
 // Fresh mock data for every test, as in CategoryPage.mock.test.
@@ -22,6 +23,7 @@ beforeEach(async () => {
   localStorage.clear()
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -218,6 +220,43 @@ describe('Category page: add recipes', () => {
       fireEvent.click(await within(dialog()).findByRole('button', { name: /zurücksetzen/i }, WAIT))
       expect(dialog().contains(document.activeElement)).toBe(true)
       expect(document.activeElement === field).toBe(!touch)
+    },
+    SLOW,
+  )
+
+  it(
+    'on the phone a swipe closes it, but not over ticked recipes nor while saving (#655)',
+    async () => {
+      setViewport(390)
+      await renderAt('/categories/2')
+      await openDialog(
+        within(document.querySelector<HTMLElement>('.site-header')!).getByRole('button', {
+          name: 'Rezepte hinzufügen',
+        }),
+      )
+      stubSwiping()
+      const grip = () => dialog().querySelector('[data-vaul-handle]')!
+      const list = () => within(dialog()).getByRole('group', { name: 'Rezepte' })
+      const settle = () => act(() => new Promise((done) => setTimeout(done, 700)))
+
+      fireEvent.click(row('Ofengemüse'))
+      swipe(list(), 300)
+      await settle()
+      expect(row('Ofengemüse').checked).toBe(true)
+
+      let fail = () => {}
+      vi.spyOn(api.foodly, 'setCategoryRecipes').mockReturnValue(
+        new Promise((_, reject) => (fail = () => reject(new Error('Server weg')))),
+      )
+      fireEvent.click(add())
+      swipe(grip(), 300)
+      await settle()
+      expect(dialog()).toBeTruthy()
+
+      await act(async () => fail())
+      fireEvent.click(row('Ofengemüse'))
+      swipe(list(), 300)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
     },
     SLOW,
   )

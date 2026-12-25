@@ -258,9 +258,15 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Koch-Modus (#894): Neben der Zutatenspalte (ab 1024 px) stehen Ansicht/Schriftgröße und Fußleiste nur beim
   Anleitungsbereich, die Spalte reicht bis unten. Zurück/Weiter sind reine Chevrons mit Label und Tooltip. „Ganze
   Anleitung“ zeigt alle Schritte ohne Fußleiste, Fortschritt und Blättern.
-- Popover mit Inhalt (Filter, Timer, Formulare) werden auf dem Handy zu Bottom-Sheets mit Griff, Titel linksbündig
-  und ✕ rechts in einer Zeile (`PanelHead`; Ghost-Button 30 px, auf Touch 40 px); Popover mit Kopf im Mockup (Timer)
-  zeigen denselben Kopf;
+- Popover mit Inhalt (Filter, Timer, Formulare) werden auf dem Handy zu Bottom-Sheets mit Griff und Titel linksbündig
+  (`BottomSheet` auf `vaul`, `PanelHead`). Geschlossen wird durch Wischen nach unten (am Griff oder am Inhalt, wenn der
+  ganz oben steht) oder einen Tipp daneben; ein ✕ ist nicht zu sehen, „Schließen“ gibt es nur für Screenreader und
+  Tastatur (Kolja, 16.12.2026, #655). Ausnahme Timer: Die Seite daneben bleibt bedienbar, ein Tipp dort schließt nicht,
+  deshalb behält er das ✕ rechts (Ghost-Button 30 px, auf Touch 40 px), wie das Timer-Popover am Desktop.
+  Listen- und Menü-Sheets (`expandable`) öffnen höchstens halb hoch und lassen sich auf 80 % ziehen; Formulare sind so
+  hoch wie ihr Inhalt. Was im Sheet selbst gezogen wird (Regler, Räder, Bildausschnitt, Reihen zum seitlichen Scrollen),
+  bekommt `data-vaul-no-drag`; wo der Inhalt fast nur daraus besteht oder eine Eingabe verloren ginge (eingefügter
+  Text, angehakte Rezepte), zieht nur der Griff (`handleOnly`).
   Filter-Sheets haben unten „Zurücksetzen“ und „Anzeigen“ wie im Mockup (Daniel, 2026-11-13).
 - Menüs: Desktop Dropdown, Handy Bottom-Sheet (`ResponsiveMenu`, Daniel, 16.12.2026, #597). Sheet-Zeilen über die volle
   Breite, mindestens 48 px hoch, Icon links, Löschen in der Fehlerfarbe, die getroffene Wahl mit ✓ rechts; Umschalter

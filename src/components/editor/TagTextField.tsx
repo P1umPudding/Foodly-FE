@@ -18,6 +18,7 @@ import { Tag as TagIconGlyph, Trash2 } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
 import { findTag, hasTagSymbol, tagIdFor } from '../../api/tags'
 import { useAddRecipeTag } from '../../editor/tagField'
+import { focusContainer } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { registerTagInsertTarget, type TagInsertTarget } from '../../editor/tagInsertTarget'
@@ -844,7 +845,7 @@ function TagInsertButton({
       sheet={TAG_INSERT_SHEET}
       // Desktop: straight into the search. Phone: the most used tags stay visible until the search is tapped.
       onOpenAutoFocus={(e) => {
-        if (!isDesktop) return
+        if (!isDesktop) return focusContainer(e)
         e.preventDefault()
         searchRef.current?.focus()
       }}
