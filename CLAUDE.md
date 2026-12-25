@@ -190,7 +190,8 @@ There's no server code and no secrets in the repo.
   `urlState.ts` (`?view&date&plan`, the plan filter in the FE, several plans at once, #900), `grouping.ts` (days → rows),
   `slots.ts` (the rows of the chosen plans; slots of the same name share one, #845), `usePlanEntries.ts` (entries, slots,
   an unknown slot loads both again; `useOnReturn`: resume, visible tab, `online`), `useKeptRequest.ts` (a refresh keeps
-  what is shown).
+  what is shown; `change` shows an edit before the reload). „Slots verwalten“ is `components/planner/SlotsDialog` with
+  `SlotForm` (#848).
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
   localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
   `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area or by recipe, #887, sources, typed

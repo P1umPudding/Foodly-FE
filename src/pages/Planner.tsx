@@ -14,6 +14,7 @@ import { DayMeals } from '../components/planner/DayMeals'
 import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanSelect } from '../components/planner/PlanSelect'
 import { PlannerHeader } from '../components/planner/PlannerHeader'
+import { SlotsDialog } from '../components/planner/SlotsDialog'
 import { Page } from '../components/shell/Page'
 import { TodayBadge } from '../components/planner/TodayBadge'
 import { PlannerSkeleton } from '../components/planner/PlannerSkeleton'
@@ -146,10 +147,13 @@ export function Planner() {
     const { from, to } = toISORange(range)
     setShopping({ range: { from: from <= today && today <= to ? today : from, to }, plan: presetPlan(plans) })
   }
+  // „Slots verwalten …“ (#848), from the same ⋯.
+  const [managing, setManaging] = useState(false)
   const shownPeriod = `${view}/${localISODate(range.from)}`
   useEffect(() => {
     setCopying(null)
     setShopping(null)
+    setManaging(false)
   }, [shownPeriod])
   const openCopy = () => {
     if (entries.data && slots.data) {
@@ -210,6 +214,7 @@ export function Planner() {
             onNext={() => step(1)}
             // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
             weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
+            onManageSlots={() => setManaging(true)}
             shopping={view === 'week' ? { onOpen: openShopping, ready, buttonRef: shoppingRef } : undefined}
             offline={offline}
             menuRef={weekMenuRef}
@@ -330,6 +335,16 @@ export function Planner() {
               }}
             />
           </Suspense>
+        )}
+        {managing && (
+          <SlotsDialog
+            open
+            slots={slots}
+            groups={groups.data ?? []}
+            plan={presetPlan(plans)}
+            returnFocusTo={weekMenuRef}
+            onClose={() => setManaging(false)}
+          />
         )}
         {copying && (
           <CopyWeekDialog

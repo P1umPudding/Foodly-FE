@@ -201,6 +201,8 @@ const entryName = (entry: IconEntry) => entry.labelDe ?? entry.label
 export function IconPicker({
   trigger,
   current = null,
+  required = false,
+  modal,
   onPick,
   open: controlled,
   onOpenChange,
@@ -211,6 +213,10 @@ export function IconPicker({
   // option instead (#772): an empty anchor, and the caller holds `open` and steers the focus on close.
   trigger: ReactElement
   current?: string | null
+  // Without „Kein Symbol“ (a slot always has one, #848).
+  required?: boolean
+  // Inside a dialog: a popover beside it scrolls only when it is modal itself.
+  modal?: boolean
   onPick: (ref: string | null) => void
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -233,6 +239,7 @@ export function IconPicker({
       trigger={trigger}
       open={open}
       onOpenChange={setOpen}
+      modal={modal}
       onCloseAutoFocus={onCloseAutoFocus}
       onInteractOutside={onInteractOutside}
       onOpenAutoFocus={touch ? focusContainer : undefined}
@@ -248,7 +255,7 @@ export function IconPicker({
         className: 'h-[70dvh]',
       }}
     >
-      {(variant) => <IconPickerBody variant={variant} current={current} onPick={pick} />}
+      {(variant) => <IconPickerBody variant={variant} current={current} required={required} onPick={pick} />}
     </ResponsivePanel>
   )
 }
@@ -256,10 +263,12 @@ export function IconPicker({
 function IconPickerBody({
   variant,
   current,
+  required,
   onPick,
 }: {
   variant: PanelVariant
   current: string | null
+  required: boolean
   onPick: (ref: string | null) => void
 }) {
   const touch = useCoarsePointer()
@@ -335,7 +344,7 @@ function IconPickerBody({
               </Button>
             ))}
           </div>
-          {current && (
+          {current && !required && (
             <Button
               type="button"
               variant="ghost"

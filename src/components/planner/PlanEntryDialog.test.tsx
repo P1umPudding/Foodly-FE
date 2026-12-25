@@ -265,6 +265,7 @@ describe('PlanEntryDialog', () => {
     vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
     const reload = vi.fn()
     renderDialog({ ...wednesdayLunch, recipe: pancakes }, [wg], {
+      ...slotsRequest,
       key: '1',
       status: 'error',
       data: null,

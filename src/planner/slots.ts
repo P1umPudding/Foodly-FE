@@ -12,6 +12,13 @@ const planOf = (slot: MealSlot): PlanTarget => slot.groupId ?? 'me'
 // `slots` as the server sends them: plan by plan, each in its order.
 export const slotsOfPlan = (slots: MealSlot[], plan: PlanTarget) => slots.filter((s) => planOf(s) === plan)
 
+// One plan's slots in the order of `ids`; everything else keeps its place.
+export function withSlotsInOrder(slots: MealSlot[], ids: MealSlotId[]): MealSlot[] {
+  const queue = ids.flatMap((id) => slots.filter((s) => s.id === id))
+  const moved = new Set(queue)
+  return slots.map((s) => (moved.has(s) ? (queue.shift() as MealSlot) : s))
+}
+
 export const slotNamed = (slots: MealSlot[], name: string) => slots.find((s) => nameKey(s.name) === nameKey(name))
 
 // Where a copy into `plan` puts `entry` by itself, like the backend: the slot of the same name, else none (#852).

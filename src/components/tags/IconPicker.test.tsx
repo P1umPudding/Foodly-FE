@@ -361,6 +361,15 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
     expect(screen.queryByRole('button', { name: 'Kein Symbol' })).toBeNull()
   })
 
+  it('never offers „Kein Symbol“ when a symbol is required (#848)', async () => {
+    render(
+      <IconPicker required trigger={<TriggerButton>Symbol</TriggerButton>} current="fluent:1f955" onPick={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Symbol' }))
+    await cell('Roter Apfel')
+    expect(screen.queryByRole('button', { name: 'Kein Symbol' })).toBeNull()
+  })
+
   it('„Kein Symbol“ calls onPick(null) and closes (AC 3)', async () => {
     const { onPick } = open({ current: 'fluent:1f955' })
     fireEvent.click(await screen.findByRole('button', { name: 'Kein Symbol' }))
