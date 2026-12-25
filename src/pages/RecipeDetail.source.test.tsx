@@ -22,6 +22,7 @@ vi.mock('../native/timerNotifications', () => ({
 }))
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready' }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),

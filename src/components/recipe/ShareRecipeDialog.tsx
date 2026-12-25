@@ -22,6 +22,7 @@ import { InviteLinks, isOpenInvite } from '../share/InviteLinks'
 import { PublicLinks } from '../share/PublicLinks'
 import { useLinks } from '../share/useLinks'
 import { MakeOwnerDialog } from '../share/MakeOwnerDialog'
+import { ViaCategories } from '../share/ViaCategories'
 import { ShareShell, type ShareClose } from '../share/ShareShell'
 import { isDenied, SHARE_OFFLINE_HINT } from '../share/shareErrors'
 import {
@@ -201,7 +202,7 @@ export function ShareRecipeDialog({
         loading: groups.status === 'loading',
       }}
       disabled={pending || error === 'gone'}
-      emptyText="Noch mit niemandem geteilt."
+      emptyText={recipe.categoryShare ? 'Noch mit niemandem direkt geteilt.' : 'Noch mit niemandem geteilt.'}
       searchRef={searchRef}
       listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
       // Only the owner, and only to someone who is a direct editor on the server and still one here: anyone else, the
@@ -277,6 +278,7 @@ export function ShareRecipeDialog({
       <div hidden={shown !== 'people'} className="flex flex-col gap-4">
         {hint}
         {content}
+        {linksToo && <ViaCategories recipeId={recipe.id} owner={recipe.owner} me={me} />}
         {recipeLinkRow}
       </div>
       {linksToo && (

@@ -13,6 +13,7 @@ import { setViewport } from '../test/viewport'
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready' }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),

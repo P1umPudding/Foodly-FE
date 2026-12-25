@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import { setViewport } from '../test/viewport'
-import type { Recipe } from '../api/protocol'
+import type { Recipe, UserCategory } from '../api/protocol'
 import { membersOf } from '../api/views'
 
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
@@ -16,14 +16,16 @@ vi.mock('react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }))
 
+const catalog = vi.hoisted(() => ({ categories: [] as UserCategory[], refresh: vi.fn() }))
 const me = vi.hoisted(() => ({ id: 1 }))
 const USERS = [
   { id: 1, name: 'Kolja', profilePicture: null },
   { id: 2, name: 'Mara', profilePicture: null },
 ]
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: catalog.categories, status: 'ready' }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
-  useRefreshCategories: () => vi.fn(),
+  useRefreshCategories: () => catalog.refresh,
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
   useCurrentUserId: () => me.id,
   useUsers: () => [],
@@ -79,6 +81,8 @@ beforeEach(() => {
     editorGroups: [],
     viewerGroups: [],
   })
+  catalog.categories = []
+  catalog.refresh.mockClear()
   me.id = 1
   offline.value = false
 })
@@ -124,6 +128,43 @@ describe('RecipeDetail Teilen (#480)', () => {
     await waitFor(() => expect(getRecipe).toHaveBeenCalledTimes(2))
     await screen.findByRole('heading', { level: 1, name: 'Suppe' })
     expect(screen.queryByText('Bearbeiten')).toBeNull()
+  })
+
+  it('reads the recipe again when an editor through a category took out who put it there (#880)', async () => {
+    catalog.categories = [
+      {
+        id: 7,
+        user: 3,
+        name: 'Familie',
+        recipes: [5],
+        order: 0,
+        color: '#16a34a',
+        colorLight: null,
+        colorDark: null,
+        myRole: 'editor',
+        shared: true,
+        myRecipes: [],
+      },
+    ]
+    const mine = recipe({ owner: 3, editors: [2], myRole: 'editor' })
+    const getRecipe = vi.spyOn(foodly, 'getRecipe').mockResolvedValue(mine)
+    const nobody = { editors: [], viewers: [], editorGroups: [], viewerGroups: [] }
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+    vi.spyOn(foodly, 'recipeAccess').mockResolvedValue([{ ownerId: 3, addedBy: 2, role: 'editor', personCount: 3 }])
+    vi.mocked(foodly.getRecipeShares).mockResolvedValue({ ...nobody, editors: [2] })
+    vi.spyOn(foodly, 'setEditors').mockResolvedValue(nobody)
+    // The dialog is still up for the second request.
+    vi.spyOn(foodly, 'setViewers').mockImplementation(() => {
+      expect(getRecipe).toHaveBeenCalledTimes(1)
+      return Promise.resolve(nobody)
+    })
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Teilen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(getRecipe).toHaveBeenCalledTimes(2))
+    expect(foodly.setViewers).toHaveBeenCalled()
+    expect(catalog.refresh).toHaveBeenCalled()
   })
 
   it.each([
