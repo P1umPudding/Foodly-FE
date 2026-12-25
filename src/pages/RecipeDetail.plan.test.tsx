@@ -8,7 +8,7 @@ import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { MealPlanEntry, Recipe } from '../api/protocol'
-import { mealSlots, slotField } from '../test/mealSlots'
+import { chooseSlot, mealSlots, slotField } from '../test/mealSlots'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
@@ -132,6 +132,22 @@ afterEach(() => {
 })
 
 describe('RecipeDetail · Einplanen', () => {
+  it('takes the slot’s standard servings, and keeps a count of one’s own', async () => {
+    vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(
+      mealSlots.map((s) => ({ ...s, defaultServings: s.id === 3 ? 2 : null })),
+    )
+    const create = await renderDetail(VIEWER)
+    fireEvent.click(screen.getByRole('button', { name: 'Einplanen' }))
+    const servings = within(await screen.findByRole('group', { name: 'Portionen' }))
+    // Once the slots are there.
+    await servings.findByText('2')
+    fireEvent.click(servings.getByRole('button', { name: 'Mehr Portionen' }))
+    await chooseSlot('Mittag')
+    servings.getByText('3')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Einplanen' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ slotId: 2, servings: 3 })))
+  })
+
   it('plans the recipe from the desktop header for today’s dinner and leads to that week', async () => {
     const create = await renderDetail(VIEWER)
     const button = screen.getByRole('button', { name: 'Einplanen' })

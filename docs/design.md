@@ -249,6 +249,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Speichern der Liste; eine nicht gespeicherte Reihenfolge springt zurück und sagt es. Löschen (#849) fragt an derselben
   Stelle nach; bei Einträgen mit Wahl „In anderen Slot verschieben“ (vorausgewählt) oder „Einträge aus dem Plan
   entfernen“ (`destructive`). Der letzte Slot bleibt, das Menü sagt warum.
+  Ein Slot kann eine ungefähre Uhrzeit haben (#850): „~16 Uhr“ in normaler Stärke hinter dem Namen, überall wo er mit Icon steht.
+  Hat er Standard-Portionen, füllt „Einplanen“ damit vor, bis die Zahl von Hand geändert ist.
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und

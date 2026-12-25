@@ -91,9 +91,8 @@ function usePlanEntryDraft(
     : target.preset
   const [kind, setKind] = useState<Kind>(entry && entry.recipe === null ? 'text' : 'recipe')
   const [recipe, setRecipeState] = useState<Recipe | null>(target.preset?.recipe ?? null)
-  const [servings, setServings] = useState<number | null>(
-    entry ? entry.servings : portionsOf(target.preset.recipe ?? null),
-  )
+  // Set by hand; undefined: not touched for this recipe, so the slot's standard counts, else the recipe's size (#850).
+  const [ownServings, setServings] = useState<number | null>()
   const [text, setText] = useState(entry?.text ?? '')
   const [date, setDate] = useState(start.date)
   // A preset and another plan's slot count by name, whenever the slots arrive; a chosen one by id, so it survives a new
@@ -113,6 +112,9 @@ function usePlanEntryDraft(
       : 'id' in choice
         ? byId(choice.id)
         : (slotNamed(planSlots, choice.name) ?? planSlots[0])
+  const recipeServings = portionsOf(recipe)
+  const presetServings = entry ? entry.servings : recipeServings && (slot?.defaultServings ?? recipeServings)
+  const servings = ownServings === undefined ? presetServings : ownServings
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -130,7 +132,7 @@ function usePlanEntryDraft(
     }
   const setRecipe = (next: Recipe | null) => {
     setRecipeState(next)
-    setServings(portionsOf(next))
+    setServings(undefined)
     setError(null)
   }
   // A group's list only holds the recipes shared with it (filters.group), so a recipe chosen for oneself may not be
@@ -208,7 +210,8 @@ function usePlanEntryDraft(
     recipe,
     setRecipe,
     servings,
-    setServings: changed(setServings),
+    presetServings,
+    setServings: changed<number>(setServings),
     text,
     setText: changed(setText),
     date,
@@ -417,7 +420,6 @@ function PlanEntryFields({
     </div>
   )
   // Edit: an entry's recipe stays (spec: Rezept tauschen is a non-goal), its servings may change.
-  const servingsBase = entry ? entry.servings : (draft.recipe?.sizeNumber ?? null)
   const showServings = entry ? entry.recipe !== null : draft.recipe !== null
 
   return (
@@ -507,7 +509,11 @@ function PlanEntryFields({
 
       {draft.kind === 'recipe' && showServings && draft.servings !== null && (
         <Field label="Portionen">
-          <ServingsStepper value={draft.servings} base={servingsBase ?? 1} onChange={(n) => draft.setServings(n)} />
+          <ServingsStepper
+            value={draft.servings}
+            base={draft.presetServings ?? 1}
+            onChange={(n) => draft.setServings(n)}
+          />
         </Field>
       )}
 

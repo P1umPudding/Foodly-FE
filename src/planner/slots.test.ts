@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MealPlanEntry, MealSlot } from '../api/protocol'
 import { allRows, mealSlots, myRows } from '../test/mealSlots'
 import { groupByDayAndSlot } from './grouping'
-import { defaultPlaces, LOOSE_ROW, planForRow, sameSlotNames, slotRows } from './slots'
+import { defaultPlaces, LOOSE_ROW, planForRow, sameSlotNames, slotRows, slotTimeText } from './slots'
 
 const slot = (id: number, groupId: number | null, name: string, color = '#111111'): MealSlot => ({
   ...mealSlots[0],
@@ -91,3 +91,10 @@ describe('copying into another plan', () => {
     ])
   })
 })
+
+it.each([
+  ['16:00', '~16 Uhr'],
+  ['16:30', '~16:30 Uhr'],
+  ['08:05', '~8:05 Uhr'],
+  ['00:00', '~0 Uhr'],
+])('shows the time %s as „%s“ (#850)', (time, text) => expect(slotTimeText(time)).toBe(text))

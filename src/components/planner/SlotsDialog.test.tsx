@@ -406,3 +406,60 @@ describe('Löschen (#849)', () => {
     expect(document.activeElement).toBe(addButton())
   })
 })
+
+describe('Uhrzeit und Standard-Portionen (#850)', () => {
+  const time = () => screen.getByLabelText<HTMLInputElement>('Ungefähre Uhrzeit')
+  const servings = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Standard-Portionen' })
+  const set = (field: HTMLInputElement, value: string) => fireEvent.change(field, { target: { value } })
+  const update = () =>
+    vi.spyOn(api, 'update').mockImplementation((id, patch) => {
+      server = server.map((s) => (s.id === id ? { ...s, ...patch } : s))
+      return Promise.resolve(server.find((s) => s.id === id)!)
+    })
+
+  it('sets both, and emptying them sends null', async () => {
+    const spy = update()
+    await open()
+    await choose('Mittag', 'Bearbeiten')
+    await nameField()
+    set(time(), '12:30')
+    set(servings(), '2,5')
+    save()
+    await waitFor(() => expect(names()).toEqual(['Frühstück', 'Mittag ~12:30 Uhr', 'Abend']))
+    expect(spy).toHaveBeenLastCalledWith(2, { time: '12:30', defaultServings: 2.5 })
+
+    await choose('Mittag', 'Bearbeiten')
+    await nameField()
+    expect([time().value, servings().value]).toEqual(['12:30', '2,5'])
+    set(time(), '')
+    set(servings(), '')
+    save()
+    await waitFor(() => expect(names()).toEqual(['Frühstück', 'Mittag', 'Abend']))
+    expect(spy).toHaveBeenLastCalledWith(2, { time: null, defaultServings: null })
+  })
+
+  it('a new slot gets them, too', async () => {
+    const create = vi.spyOn(api, 'create').mockResolvedValue({ ...mealSlots[0], id: 99, name: 'Kaffee' })
+    await open()
+    fireEvent.click(addButton())
+    set(await nameField(), 'Kaffee')
+    set(time(), '16:00')
+    set(servings(), '2')
+    save()
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Kaffee', time: '16:00', defaultServings: 2 }))
+  })
+
+  it.each(['zwei', '0', '10000'])('takes no „%s“ as servings', async (typed) => {
+    const spy = update()
+    await open()
+    await choose('Mittag', 'Bearbeiten')
+    await nameField()
+    set(servings(), typed)
+    expect(screen.queryByRole('alert')).toBeNull()
+    save()
+    expect(document.activeElement).toBe(servings())
+    expect(screen.getByRole('alert').textContent).toMatch(/eine Zahl/)
+    expect(spy).not.toHaveBeenCalled()
+  })
+})
