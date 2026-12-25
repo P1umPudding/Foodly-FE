@@ -63,7 +63,7 @@ import { createInvitesMock } from './invites'
 import { createPublicLinksMock } from './publicLinks'
 import { createShoppingMock, type MockShoppingList } from './shopping'
 import { unitsOf } from '../glossary/units'
-import type { PaginatedRecipes, RecipeSearchQuery } from '../api/protocol'
+import type { PaginatedRecipes, PublicRecipeSource, RecipeSearchQuery } from '../api/protocol'
 import {
   compareSlots,
   copiedItems,
@@ -652,8 +652,8 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       return savedToWire(copy)
     }
     case 'recipes.copyFromPublicLink': {
-      const { recipeToken } = payload as { recipeToken: string }
-      const { author: _author, sizeNote: _sizeNote, ...content } = publicLinksMock.read(recipeToken)
+      const source = payload as PublicRecipeSource
+      const { author: _author, sizeNote: _sizeNote, ...content } = publicLinksMock.readSource(source)
       const copy: Recipe = {
         ...content,
         sections: content.sections.map((section) => ({

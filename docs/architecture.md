@@ -115,8 +115,12 @@ werden hier nicht wiederholt.
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),
   `foodly.publicRecipe` geht ohne Bearer, Refresh und Offline-Cache; statt der Kataloge steht ein
   `StaticCatalogProvider` bereit, der nur die im Rezept genannten Tags kennt. `noindex` kommt als Meta-Tag und als
-  Header für `/r/*` (`src/securityHeaders.ts`). „In mein Foodly übernehmen“ (#876, `foodly.copyFromPublicLink`) legt
+  Header für `/r/*` und `/c/*` (`src/securityHeaders.ts`). „In mein Foodly übernehmen“ (#876, `foodly.copyFromPublicLink`) legt
   Angemeldeten eine eigene Kopie an; abgemeldet führt der Knopf über `/login?next=…` zurück, kopiert wird erst dort.
+  `/c/:token` (#881, Backend #872, `pages/PublicCategory`) zeigt genauso eine Kategorie mit Suche nach Namen,
+  `/c/:token/recipes/:id` eines ihrer Rezepte. Beide Routen teilen sich die Seite, damit Liste, Suche und Scrollposition
+  auf dem Rückweg erhalten bleiben (über die Anmeldung hinweg aus `sessionStorage`). Ein 404 beim Rezept heißt „Link unbekannt“ oder „nicht mehr in der Kategorie“; erst
+  `foodly.publicCategory` unterscheidet das. Rahmen und Rezeptansicht liegen in `src/components/public/`.
 - **Einladungslinks** (#873, Backend #868): `/invite/:token` (`pages/Invite`) zeigt ohne Anmeldung, wer wozu einlädt
   (`foodly.invites.preview`, ohne Bearer). Erst „Annehmen“ gibt die Rolle (`foodly.invites.accept`), auch nach dem
   Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der
@@ -240,7 +244,7 @@ werden hier nicht wiederholt.
   Schritt steht nicht in der URL; ✕/„Fertig“/Esc gehen mit Verlauf zurück, sonst zu `/recipes/:id` mit
   dem Größen-Parameter.
 - Anmeldung (#142): `/login` und `/register` liegen **außerhalb** von `AppShell` und
-  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` (öffentlicher Link, #516) und `/invite/:token` (Einladung, #873) stehen außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
+  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` und `/c/:token` (öffentliche Links, #516, #881) und `/invite/:token` (Einladung, #873) stehen außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
   `RequireAuth` (`src/components/shell/RequireAuth.tsx`), der ohne Sitzung synchron mit
   `replace` auf `/login?next=<pfad+query+hash>` umleitet und `TimerProvider` und `CatalogProvider` mit
   `key={userId}` rendert (die Shell kommt erst darunter, siehe Koch-Modus). `next` nur app-intern (`src/lib/safeNext.ts`). Nach dem

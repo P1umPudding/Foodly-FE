@@ -89,6 +89,16 @@ it('publicRecipe sends no bearer and never refreshes, whatever the answer (#516)
   expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/recipes/a%2Fb', {})
 })
 
+it('the public category and its recipes go without a bearer, too (#881)', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, {})))
+  await foodly.publicCategory('a/b')
+  await foodly.publicCategoryRecipe('a/b', 7)
+  expect(fetchSpy.mock.calls).toEqual([
+    ['/api/v1/public/categories/a%2Fb', {}],
+    ['/api/v1/public/categories/a%2Fb/recipes/7', {}],
+  ])
+})
+
 it('invites: the preview goes without a bearer, accepting with one (#873)', async () => {
   const accepted = { kind: 'recipe', id: 5, role: 'viewer', changed: true }
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, accepted)))
@@ -128,4 +138,7 @@ it('copyFromPublicLink posts the token (#876)', async () => {
   expect(callsOf(fetchSpy)).toEqual([
     { url: '/api/v1/recipes/from-public-link', method: 'POST', body: { recipeToken: 't' } },
   ])
+  fetchSpy.mockResolvedValue(jsonResponse(200, { id: 43 }))
+  await foodly.copyFromPublicLink({ categoryToken: 'c', recipeId: 7 })
+  expect(callsOf(fetchSpy)[1].body).toEqual({ categoryToken: 'c', recipeId: 7 })
 })

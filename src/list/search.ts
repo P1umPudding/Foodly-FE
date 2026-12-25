@@ -10,6 +10,11 @@ export function normalizeText(s: string): string {
 // Tokens in a name as their tag's name, so a variant's symbol ref is never searched (#766). Needs no catalog.
 const tokenNames = (s: string) => s.replace(TAG_TOKEN, (_full, _bang: string, id: string) => parseTagId(id).name)
 
+// Only the name. Blank query matches all.
+export function matchesName(name: string, query: string): boolean {
+  return normalizeText(tokenNames(name)).includes(normalizeText(query.trim()))
+}
+
 // OR over: recipe name, each section name, each tag's name (not its symbol ref, #766). Deliberately NOT ingredient
 // names (structured filter) or step text. Blank query matches all.
 export function matchesSearch(recipe: Recipe, query: string): boolean {

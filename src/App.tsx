@@ -18,6 +18,7 @@ import { ShoppingSkeleton } from './components/shopping/ShoppingSkeleton'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
 import { RecipeSkeleton } from './components/recipe/RecipeParts'
+import { PublicCategorySkeleton } from './components/public/PublicCategorySkeleton'
 import { NotFound } from './pages/NotFound'
 import { Share } from './pages/Share'
 import { RootRoute } from './pages/RootRoute'
@@ -45,6 +46,7 @@ const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
 
 const PublicRecipe = lazy(() => import('./pages/PublicRecipe').then((m) => ({ default: m.PublicRecipe })))
+const PublicCategory = lazy(() => import('./pages/PublicCategory').then((m) => ({ default: m.PublicCategory })))
 const Invite = lazy(() => import('./pages/Invite').then((m) => ({ default: m.Invite })))
 
 const HOME = { to: '/', label: 'Zur Startseite' }
@@ -153,6 +155,20 @@ function PublicRecipeRoute() {
   )
 }
 
+// Both paths share the page, so the way back from a recipe finds the list, the search and the scroll position as left.
+function PublicCategoryRoute() {
+  const { token, id } = useParams()
+  return (
+    <LazyRoute
+      title={id ? 'Rezept' : 'Kategorie'}
+      bare
+      fallback={<Page className="pb-10">{id ? <RecipeSkeleton /> : <PublicCategorySkeleton />}</Page>}
+    >
+      <PublicCategory key={token} />
+    </LazyRoute>
+  )
+}
+
 // Another invite, or another person signed in (also from another tab), starts without the last one's answer.
 function InviteRoute() {
   const { token } = useParams()
@@ -175,8 +191,10 @@ export default function App() {
         {/* Signed in and out alike, outside both guards; not lazy, so they read offline (#623, #775). */}
         <Route path="/datenschutz" element={<Privacy />} />
         <Route path="/lizenzen" element={<Licenses />} />
-        {/* Public links (#516): for anyone, so no session, no catalogs and no shell. */}
+        {/* Public links (#516, #881): for anyone, so no session, no catalogs and no shell. */}
         <Route path="/r/:token" element={<PublicRecipeRoute />} />
+        <Route path="/c/:token" element={<PublicCategoryRoute />} />
+        <Route path="/c/:token/recipes/:id" element={<PublicCategoryRoute />} />
         {/* Invites (#873): signed in or out, so outside both guards. */}
         <Route path="/invite/:token" element={<InviteRoute />} />
         <Route element={<RedirectIfSignedIn />}>
