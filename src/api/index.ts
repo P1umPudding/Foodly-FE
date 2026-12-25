@@ -916,11 +916,12 @@ async function uploadTicks(): Promise<boolean> {
   return queuedTicks().size === 0
 }
 
-const invitesPath = ({ id }: ShareTarget) => `/recipes/${id}/invites`
+const invitesPath = ({ kind, id }: ShareTarget) => `/${kind === 'recipe' ? 'recipes' : 'categories'}/${id}/invites`
 
 // Invite links (#873, #874). Not the registration codes, which are admin.invites.
 const invites = {
-  // Owner and editors manage them (403 otherwise), at most 20 active ones per recipe (409), like the public links.
+  // Owner and editors of a recipe manage them, of a category only its owner (403 otherwise); at most 20 active ones each
+  // (409), like the public links.
   list: async (target: ShareTarget): Promise<ShareInvite[]> => {
     requireOnline()
     return USE_MOCKS
@@ -1507,6 +1508,25 @@ export const foodly = {
       ? socket.request<PublicRecipe>('publicLinks.read', { token })
       : rest.getPublic<PublicRecipe>(`/public/recipes/${encodeURIComponent(token)}`),
 
+  // The same for a category (#882), for its owner only.
+  listCategoryPublicLinks: async (id: UserCategoryId): Promise<PublicLink[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink[]>('publicLinks.list', { kind: 'category', id })
+      : rest.get<{ data: PublicLink[] }>(`/categories/${id}/public-links`).then((r) => r.data)
+  },
+  createCategoryPublicLink: async (id: UserCategoryId, expiresAt: string | null): Promise<PublicLink> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink>('publicLinks.create', { kind: 'category', id, expiresAt })
+      : rest.post<PublicLink>(`/categories/${id}/public-links`, { expiresAt })
+  },
+  deleteCategoryPublicLink: async (id: UserCategoryId, linkId: number): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('publicLinks.delete', { kind: 'category', id, linkId })
+      : rest.del(`/categories/${id}/public-links/${linkId}`)
+  },
   // A public category link (#881). Of a recipe a 404 has two reasons: no such link, or the link no longer shows it.
   publicCategory: (token: string): Promise<PublicCategory> =>
     USE_MOCKS

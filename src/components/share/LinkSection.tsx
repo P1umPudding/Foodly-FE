@@ -56,6 +56,7 @@ export function LinkSection<L extends AnyLink>({
   remove,
   urlOf,
   detailsOf,
+  notice,
   form,
   onPendingChange,
   locked,
@@ -71,6 +72,8 @@ export function LinkSection<L extends AnyLink>({
   urlOf: (link: L) => string | null
   // Shown before the expiry and before the creator.
   detailsOf?: (link: L) => { lead: string; sub: string }
+  // Below the intro.
+  notice?: ReactNode
   // The choices for a new link. A changed one calls `clearError`; `createLink` is for Enter in a text field.
   form: (parts: { button: ReactNode; pending: boolean; clearError: () => void; createLink: () => void }) => ReactNode
   // While a link is being created the dialog has to stay: closed, a failure would go unseen.
@@ -147,6 +150,7 @@ export function LinkSection<L extends AnyLink>({
         {texts.heading}
       </h3>
       <p className="text-sm text-muted-foreground">{texts.intro}</p>
+      {notice}
 
       {form({ button, pending, clearError: () => setError(null), createLink: () => void createLink() })}
 

@@ -118,10 +118,10 @@ export const mockData = {
 
 export const CURRENT_USER_ID = 1
 let nextId = 10_000
-const categoriesMock = createCategoriesMock(mockData, CURRENT_USER_ID, () => nextId++)
+const publicLinksMock = createPublicLinksMock(mockData, CURRENT_USER_ID)
+const categoriesMock = createCategoriesMock(mockData, CURRENT_USER_ID, () => nextId++, publicLinksMock.hasCategoryLink)
 const adminMock = createAdminMock(mockData, CURRENT_USER_ID)
 const shoppingMock = createShoppingMock(mockData, CURRENT_USER_ID)
-const publicLinksMock = createPublicLinksMock(mockData, CURRENT_USER_ID)
 const invitesMock = createInvitesMock(mockData, CURRENT_USER_ID)
 // The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
 // never shows it there; it serves tests of the mock contract.

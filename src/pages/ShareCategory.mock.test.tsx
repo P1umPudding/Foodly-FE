@@ -2,7 +2,7 @@
 // with Mara (2, viewer) and Jonas (3, editor), and „Favoriten“ (1), shared with nobody. Groups: „WG Küche“ (1) is Kolja's,
 // with Mara and Jonas in it; he is also in Mara's „Familie“ (2).
 import 'fake-indexeddb/auto'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setViewport } from '../test/viewport'
@@ -356,5 +356,118 @@ describe('around it', () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
     }
+  })
+})
+
+describe('links to a category (#882)', () => {
+  const tab = (dialog: Awaited<ReturnType<typeof openShare>>, name: string) =>
+    fireEvent.click(dialog.getByRole('radio', { name }))
+  const inSevenDays = (iso: string | null) => Math.abs(Date.parse(iso!) - Date.now() - 7 * 86_400_000) < 60_000
+  const confirm = async (title: string, button: string) => {
+    const ask = within(await screen.findByRole('alertdialog', { name: title }))
+    fireEvent.click(ask.getByRole('button', { name: button }))
+  }
+  const clipboard = () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText } }))
+    return writeText
+  }
+  afterEach(() => vi.unstubAllGlobals())
+  const EDITORS_TOO = 'Auch Rezepte, die Bearbeiter hinzufügen, sind darüber sichtbar.'
+  const ONE_HIDDEN = '1 Rezept ist nicht dabei, weil es nicht öffentlich geteilt werden darf.'
+
+  it('makes an invite link for 7 days, shares it and takes it back', SLOW, async () => {
+    const writeText = clipboard()
+    const dialog = await openShare(GUESTS)
+    tab(dialog, 'Einladungslink')
+    fireEvent.click(await dialog.findByRole('button', { name: 'Link erstellen' }))
+    expect(await dialog.findByText(/^Betrachter · läuft ab am/, {}, WAIT)).toBeTruthy()
+    const target = { kind: 'category' as const, id: GUESTS }
+    const [link] = await api.foodly.invites.list(target)
+    expect(inSevenDays(link.expiresAt)).toBe(true)
+    fireEvent.click(dialog.getByRole('button', { name: 'Link teilen' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/invite/${link.token}`))
+    expect(dialog.getByRole('button', { name: 'QR-Code' })).toBeTruthy()
+    // Links are saved already.
+    expect(dialog.getByRole('button', { name: 'Schließen' })).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Zurückziehen' }))
+    await confirm('Link zurückziehen?', 'Zurückziehen')
+    await waitFor(() => expect(dialog.queryByText(/läuft ab am/)).toBeNull(), WAIT)
+    expect(await api.foodly.invites.list(target)).toEqual([])
+  })
+
+  it('makes a public link for 7 days, shares it, says what it shows and what not, and deletes it', SLOW, async () => {
+    const writeText = clipboard()
+    const dialog = await openShare(GUESTS)
+    tab(dialog, 'Öffentlicher Link')
+    expect(await dialog.findByText(EDITORS_TOO, {}, WAIT)).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Link erzeugen' }))
+    expect(await dialog.findByText(/^läuft ab am/, {}, WAIT)).toBeTruthy()
+    // Recipe 15 is Mara's; Kolja may only look at it.
+    expect(await dialog.findByText(ONE_HIDDEN, {}, WAIT)).toBeTruthy()
+    expect(dialog.queryByText(EDITORS_TOO)).toBeNull()
+    const [link] = await api.foodly.listCategoryPublicLinks(GUESTS)
+    expect(inSevenDays(link.expiresAt)).toBe(true)
+    fireEvent.click(dialog.getByRole('button', { name: 'Link teilen' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/${link.token}`))
+    const lists = vi.spyOn(api.foodly, 'listCategories')
+    fireEvent.click(dialog.getByRole('button', { name: 'Löschen' }))
+    await confirm('Link löschen?', 'Löschen')
+    expect(await dialog.findByText(EDITORS_TOO, {}, WAIT)).toBeTruthy()
+    // `hasPublicLink` follows without a reload.
+    await waitFor(() => expect(lists).toHaveBeenCalled(), WAIT)
+    expect(await api.foodly.listCategoryPublicLinks(GUESTS)).toEqual([])
+  })
+
+  it('counts what is hidden now, not what the page loaded', SLOW, async () => {
+    await api.foodly.createCategoryPublicLink(GUESTS, null)
+    const dialog = await openShare(GUESTS)
+    // Meanwhile: 3 and 7 are Mara's, too, and Kolja only views them.
+    stored(GUESTS).recipes = [10, 3, 7]
+    tab(dialog, 'Öffentlicher Link')
+    const plural = '2 Rezepte sind nicht dabei, weil sie nicht öffentlich geteilt werden dürfen.'
+    expect(await dialog.findByText(plural, {}, WAIT)).toBeTruthy()
+  })
+
+  it('says nothing when no recipe is hidden', SLOW, async () => {
+    await api.foodly.createCategoryPublicLink(FAVOURITES, null)
+    const read = vi.spyOn(api.foodly, 'publicCategory')
+    const dialog = await openShare(FAVOURITES)
+    tab(dialog, 'Öffentlicher Link')
+    await waitFor(() => expect(read).toHaveBeenCalled(), WAIT)
+    await act(async () => void (await read.mock.results[0].value))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)))
+    expect(dialog.queryByText(/nicht dabei|Bearbeiter hinzufügen/)).toBeNull()
+  })
+
+  it('says nothing about hidden recipes when it cannot tell', SLOW, async () => {
+    await api.foodly.createCategoryPublicLink(GUESTS, null)
+    const read = vi.spyOn(api.foodly, 'publicCategory').mockRejectedValue(new Error('x'))
+    const dialog = await openShare(GUESTS)
+    tab(dialog, 'Öffentlicher Link')
+    expect(await dialog.findByText('läuft nicht ab', {}, WAIT)).toBeTruthy()
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    expect(dialog.queryByText(/nicht dabei|Bearbeiter hinzufügen/)).toBeNull()
+    expect(dialog.queryByRole('alert')).toBeNull()
+    expect(dialog.getByRole('button', { name: 'Link erzeugen' }).getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('warns about open invites when someone is taken out', SLOW, async () => {
+    const input = { role: 'viewer' as const, expiresAt: null, maxUses: null }
+    await api.foodly.invites.create({ kind: 'category', id: GUESTS }, input)
+    const dialog = await openShare(GUESTS)
+    expect(dialog.queryByText('Es gibt noch aktive Einladungslinks.')).toBeNull()
+    fireEvent.click(await dialog.findByRole('button', { name: /Mara.*entfernen/ }))
+    expect(await dialog.findByText('Es gibt noch aktive Einladungslinks.', {}, WAIT)).toBeTruthy()
+  })
+
+  it('after accepting an invite the category opens and stands in the sidebar and on the start page', SLOW, async () => {
+    await renderAt('/invite/mock-einladung-kategorie')
+    fireEvent.click(await screen.findByRole('button', { name: 'Annehmen' }, WAIT))
+    const nav = within(await screen.findByRole('complementary', {}, WAIT))
+    expect(await main().findByRole('heading', { level: 1, name: 'Sonntagsküche' }, WAIT)).toBeTruthy()
+    expect(await nav.findByRole('link', { name: /Sonntagsküche/ }, WAIT)).toBeTruthy()
+    fireEvent.click(nav.getByRole('link', { name: 'Start' }))
+    expect(await main().findByRole('link', { name: /Sonntagsküche/ }, WAIT)).toBeTruthy()
   })
 })
