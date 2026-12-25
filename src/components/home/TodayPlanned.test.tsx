@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../../api'
 import type { MealPlanEntry } from '../../api/protocol'
 import { localISODate } from '../../planner/dates'
+import { slotIdOf } from '../../test/mealSlots'
 import { HomeSectionsProvider, NothingToShow } from './HomeSections'
 import { TodayPlanned } from './TodayPlanned'
 
@@ -31,6 +32,7 @@ function entry(meal: MealPlanEntry['meal'], part: Partial<MealPlanEntry>): MealP
     id: nextId++,
     groupId: null,
     date: today,
+    slotId: slotIdOf(meal),
     meal,
     position: 0,
     servings: null,

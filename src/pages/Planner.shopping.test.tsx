@@ -43,6 +43,7 @@ const planned = (id: number, groupId: number | null): MealPlanEntry => ({
   id,
   groupId,
   date: '2026-12-17',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,

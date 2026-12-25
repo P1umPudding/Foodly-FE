@@ -24,6 +24,7 @@ const category = (id: number, recipes: number[], color: string): UserCategory =>
 const entry = (over: Partial<MealPlanEntry> & Pick<MealPlanEntry, 'id'>): MealPlanEntry => ({
   groupId: null,
   date: '2026-12-16',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,

@@ -414,13 +414,43 @@ export type RecognizedRecipe = { name: string; ingredients: string[]; steps: str
 
 export type Meal = 'breakfast' | 'lunch' | 'dinner'
 export type MealPlanEntryId = number
+export type MealSlotId = number
+// A row of the day in one plan (#841). Every plan has 1 to 12 of its own, `groupId` null = the personal plan. `name` is
+// unique in the plan whatever the case, `icon` a reference like `lucide:coffee`, `color` `#rrggbb`, `time` a local
+// `HH:MM`. `entryCount` counts all its entries, past ones too.
+export type MealSlot = {
+  id: MealSlotId
+  groupId: GroupId | null
+  name: string
+  icon: string
+  color: string
+  position: number
+  time: string | null
+  defaultServings: number | null
+  entryCount: number
+}
+// POST /meal-plan/slots. With a `time` the slot goes before the first one with a later time, else to the end.
+export type MealSlotInput = {
+  groupId?: GroupId
+  name: string
+  icon: string
+  color: string
+  time?: string | null
+  defaultServings?: number | null
+}
+// PATCH /meal-plan/slots/:id: absent fields stay, null clears. Only a new `time` moves the slot, once.
+export type MealSlotPatch = Partial<Omit<MealSlotInput, 'groupId'>>
+// DELETE /meal-plan/slots/:id: what happens to its entries. Without it a slot with entries answers 409 SLOT_NOT_EMPTY.
+export type MealSlotRemoval = { moveTo: MealSlotId } | { entries: 'delete' }
 // `date` is the user's local calendar day, `YYYY-MM-DD`. `groupId` null = the personal plan. Exactly one of `recipe`
 // and `text` is set. `recipe.name` null: the caller can no longer see the recipe („Kein Zugriff“). `servings` only on
-// recipe entries, 0.01–9999.99 with two decimals. `createdBy` null: that user was deleted.
+// recipe entries, 0.01–9999.99 with two decimals. `createdBy` null: that user was deleted. `slotId` null: planned for
+// the day without a slot („Überlegung“, #778). `meal` is always set, for apps from before the slots.
 export type MealPlanEntry = {
   id: MealPlanEntryId
   groupId: GroupId | null
   date: string
+  slotId: MealSlotId | null
   meal: Meal
   position: number
   servings: number | null
@@ -431,17 +461,32 @@ export type MealPlanEntry = {
 // Both days inclusive, at most 62 days (422 beyond).
 export type MealPlanRange = { from: string; to: string }
 // POST /meal-plan/entries: a recipe or a free text (1–120 characters). Without `groupId` the entry is personal. A recipe
-// the plan may not hold answers 422 RECIPE_NOT_VISIBLE (personal) or RECIPE_NOT_VISIBLE_TO_GROUP.
+// the plan may not hold answers 422 RECIPE_NOT_VISIBLE (personal) or RECIPE_NOT_VISIBLE_TO_GROUP, another plan's slot
+// 422 SLOT_NOT_IN_PLAN.
 export type MealPlanEntryInput = {
   groupId?: GroupId
   date: string
-  meal: Meal
+  slotId: MealSlotId | null
   servings?: number | null
 } & ({ recipeId: RecipeId; text?: never } | { text: string; recipeId?: never })
-// PATCH /meal-plan/entries/:id. A new date or meal moves the entry to the end of that meal; `text` only for free text.
-export type MealPlanEntryPatch = { date?: string; meal?: Meal; servings?: number | null; text?: string }
+// PATCH /meal-plan/entries/:id. A new date or slot moves the entry to the end of that slot; `text` only for free text.
+export type MealPlanEntryPatch = {
+  date?: string
+  slotId?: MealSlotId | null
+  servings?: number | null
+  text?: string
+}
 // POST /meal-plan/copy: `from`..`to` (inclusive, at most 31 days) of one plan, appended from `targetFrom` on.
-export type MealPlanCopyInput = { groupId?: GroupId; from: string; to: string; targetFrom: string }
+// Into another plan (`target`, `groupId` null = the personal one) each entry goes to the slot of the same name, else to
+// none. `assignments` place single entries instead, on a day of the target range.
+export type MealPlanCopyInput = {
+  groupId?: GroupId
+  from: string
+  to: string
+  targetFrom: string
+  target?: { groupId: GroupId | null }
+  assignments?: { entryId: MealPlanEntryId; date: string; slotId: MealSlotId | null }[]
+}
 // `skipped`: entries whose recipe the group may no longer see (rule 4).
 export type MealPlanCopyResult = { data: MealPlanEntry[]; skipped: number }
 

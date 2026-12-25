@@ -143,6 +143,11 @@ import type {
   MealPlanEntryInput,
   MealPlanEntryPatch,
   MealPlanRange,
+  MealSlot,
+  MealSlotId,
+  MealSlotInput,
+  MealSlotPatch,
+  MealSlotRemoval,
   RecognizedRecipe,
   ShareInvite,
   ShareInviteInput,
@@ -749,6 +754,34 @@ const mealPlan = {
   copy: async (input: MealPlanCopyInput): Promise<MealPlanCopyResult> => {
     requireOnline()
     return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRest.copy(input)
+  },
+  // The rows of a day, own ones per plan (#841): all plans' at once, by plan and position.
+  slots: {
+    list: (): Promise<MealSlot[]> =>
+      USE_MOCKS ? socket.request<MealSlot[]>('mealPlan.slots.list') : mealPlanRest.slots.list(),
+    create: async (input: MealSlotInput): Promise<MealSlot> => {
+      requireOnline()
+      return USE_MOCKS ? socket.request<MealSlot>('mealPlan.slots.create', { input }) : mealPlanRest.slots.create(input)
+    },
+    update: async (id: MealSlotId, patch: MealSlotPatch): Promise<MealSlot> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<MealSlot>('mealPlan.slots.update', { id, patch })
+        : mealPlanRest.slots.update(id, patch)
+    },
+    /** `ids`: all slots of the plan in their new order, else 409 SLOTS_CHANGED. */
+    reorder: async (groupId: GroupId | null, ids: MealSlotId[]): Promise<MealSlot[]> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<MealSlot[]>('mealPlan.slots.reorder', { groupId, ids })
+        : mealPlanRest.slots.reorder(groupId, ids)
+    },
+    remove: async (id: MealSlotId, removal?: MealSlotRemoval): Promise<void> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<void>('mealPlan.slots.remove', { id, removal })
+        : mealPlanRest.slots.remove(id, removal)
+    },
   },
 }
 

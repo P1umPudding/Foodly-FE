@@ -9,10 +9,12 @@ const list = (from: number, to: number) =>
 const MEAL_ORDER = ['breakfast', 'lunch', 'dinner']
 
 const plan = structuredClone(mockData.mealPlan)
+const slots = structuredClone(mockData.mealSlots)
 const recipes = structuredClone(mockData.recipes)
 const groups = structuredClone(mockData.groups)
 afterEach(() => {
   mockData.mealPlan = structuredClone(plan)
+  mockData.mealSlots = structuredClone(slots)
   mockData.recipes.splice(0, mockData.recipes.length, ...structuredClone(recipes))
   mockData.groups.splice(0, mockData.groups.length, ...structuredClone(groups))
 })
@@ -48,7 +50,7 @@ describe('mock meal plan writes', () => {
   it('appends a new entry at the end of its meal', async () => {
     const before = (await list(0, 0)).filter((e) => e.meal === 'dinner' && e.groupId === null)
     const created = (await mockRequest('mealPlan.create', {
-      input: { date: day(0), meal: 'dinner', text: 'Nachtisch', servings: null },
+      input: { date: day(0), slotId: 3, text: 'Nachtisch', servings: null },
     })) as MealPlanEntry
     expect(created).toMatchObject({ groupId: null, position: before.length, createdBy: 1, recipe: null })
     const dinner = (await list(0, 0)).filter((e) => e.meal === 'dinner' && e.groupId === null)
@@ -58,44 +60,44 @@ describe('mock meal plan writes', () => {
   it('plans a recipe the whole group sees, and refuses one it doesn’t (rule 4)', async () => {
     // Group 1 (WG Küche: 1, 2, 3) sees recipe 2; recipe 4 is only user 1's.
     const ok = (await mockRequest('mealPlan.create', {
-      input: { groupId: 1, date: day(2), meal: 'lunch', recipeId: 2, servings: 4 },
+      input: { groupId: 1, date: day(2), slotId: 5, recipeId: 2, servings: 4 },
     })) as MealPlanEntry
     expect(ok.recipe).toMatchObject({ id: 2, name: 'Saftiger Schokokuchen' })
     await expect(
-      mockRequest('mealPlan.create', { input: { groupId: 1, date: day(2), meal: 'lunch', recipeId: 4 } }),
+      mockRequest('mealPlan.create', { input: { groupId: 1, date: day(2), slotId: 5, recipeId: 4 } }),
     ).rejects.toMatchObject({ name: 'ApiError', status: 422, code: 'RECIPE_NOT_VISIBLE_TO_GROUP' })
     // The personal plan only needs the caller to see it.
     await expect(
-      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', recipeId: 4 } }),
+      mockRequest('mealPlan.create', { input: { date: day(2), slotId: 2, recipeId: 4 } }),
     ).resolves.toMatchObject({ recipe: { id: 4 } })
     await expect(
-      mockRequest('mealPlan.create', { input: { groupId: 3, date: day(2), meal: 'lunch', text: 'x' } }),
+      mockRequest('mealPlan.create', { input: { groupId: 3, date: day(2), slotId: 12, text: 'x' } }),
     ).rejects.toMatchObject({ status: 404 })
   })
 
   it('answers like the backend for a recipe the caller can’t see and for servings', async () => {
     await expect(
-      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', recipeId: 999 } }),
+      mockRequest('mealPlan.create', { input: { date: day(2), slotId: 2, recipeId: 999 } }),
     ).rejects.toMatchObject({ status: 422, code: 'RECIPE_NOT_VISIBLE' })
     await expect(
-      mockRequest('mealPlan.create', { input: { groupId: 1, date: day(2), meal: 'lunch', recipeId: 999 } }),
+      mockRequest('mealPlan.create', { input: { groupId: 1, date: day(2), slotId: 5, recipeId: 999 } }),
     ).rejects.toMatchObject({ status: 422, code: 'RECIPE_NOT_VISIBLE_TO_GROUP' })
     await expect(
-      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', text: 'Reste', servings: 2 } }),
+      mockRequest('mealPlan.create', { input: { date: day(2), slotId: 2, text: 'Reste', servings: 2 } }),
     ).rejects.toMatchObject({ status: 422 })
     await expect(
-      mockRequest('mealPlan.create', { input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 10000 } }),
+      mockRequest('mealPlan.create', { input: { date: day(2), slotId: 2, recipeId: 4, servings: 10000 } }),
     ).rejects.toMatchObject({ status: 422 })
     const rounded = (await mockRequest('mealPlan.create', {
-      input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 2.345 },
+      input: { date: day(2), slotId: 2, recipeId: 4, servings: 2.345 },
     })) as MealPlanEntry
     expect(rounded.servings).toBe(2.35)
     const half = (await mockRequest('mealPlan.create', {
-      input: { date: day(2), meal: 'lunch', recipeId: 4, servings: 1.005 },
+      input: { date: day(2), slotId: 2, recipeId: 4, servings: 1.005 },
     })) as MealPlanEntry
     expect(half.servings).toBe(1.01)
     const text = (await mockRequest('mealPlan.create', {
-      input: { date: day(2), meal: 'lunch', text: 'Reste' },
+      input: { date: day(2), slotId: 2, text: 'Reste' },
     })) as MealPlanEntry
     await expect(mockRequest('mealPlan.update', { id: text.id, patch: { servings: 2 } })).rejects.toMatchObject({
       status: 422,
@@ -110,7 +112,7 @@ describe('mock meal plan writes', () => {
     const source = (await list(2, 2)).find((e) => e.text === 'Essen gehen') as MealPlanEntry
     const moved = (await mockRequest('mealPlan.update', {
       id: source.id,
-      patch: { date: day(1), meal: 'lunch', text: 'Pizza' },
+      patch: { date: day(1), slotId: 2, text: 'Pizza' },
     })) as MealPlanEntry
     expect(moved).toMatchObject({ date: day(1), meal: 'lunch', position: target.position + 1, text: 'Pizza' })
     await expect(mockRequest('mealPlan.update', { id: 2, patch: { text: 'kein Freitext' } })).rejects.toMatchObject({

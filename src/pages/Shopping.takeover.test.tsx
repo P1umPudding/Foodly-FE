@@ -60,6 +60,7 @@ const planned = (id: number, over: Partial<MealPlanEntry>): MealPlanEntry => ({
   id,
   groupId: 5,
   date: '2026-12-17',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,

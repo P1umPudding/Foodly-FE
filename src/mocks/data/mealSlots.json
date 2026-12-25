@@ -1,0 +1,145 @@
+[
+  {
+    "id": 1,
+    "groupId": null,
+    "name": "Frühstück",
+    "icon": "lucide:coffee",
+    "color": "#f59e0b",
+    "position": 0,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "breakfast"
+  },
+  {
+    "id": 2,
+    "groupId": null,
+    "name": "Mittag",
+    "icon": "lucide:sun",
+    "color": "#10b981",
+    "position": 1,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "lunch"
+  },
+  {
+    "id": 3,
+    "groupId": null,
+    "name": "Abend",
+    "icon": "lucide:moon",
+    "color": "#7c3aed",
+    "position": 2,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "dinner"
+  },
+  {
+    "id": 4,
+    "groupId": 1,
+    "name": "Frühstück",
+    "icon": "lucide:coffee",
+    "color": "#f59e0b",
+    "position": 0,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "breakfast"
+  },
+  {
+    "id": 5,
+    "groupId": 1,
+    "name": "Mittag",
+    "icon": "lucide:sun",
+    "color": "#10b981",
+    "position": 1,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "lunch"
+  },
+  {
+    "id": 6,
+    "groupId": 1,
+    "name": "Abend",
+    "icon": "lucide:moon",
+    "color": "#7c3aed",
+    "position": 2,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "dinner"
+  },
+  {
+    "id": 7,
+    "groupId": 1,
+    "name": "Snack",
+    "icon": "lucide:cookie",
+    "color": "#ec4899",
+    "position": 3,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": null
+  },
+  {
+    "id": 8,
+    "groupId": 2,
+    "name": "Frühstück",
+    "icon": "lucide:coffee",
+    "color": "#f59e0b",
+    "position": 0,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "breakfast"
+  },
+  {
+    "id": 9,
+    "groupId": 2,
+    "name": "Mittag",
+    "icon": "lucide:sun",
+    "color": "#10b981",
+    "position": 1,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "lunch"
+  },
+  {
+    "id": 10,
+    "groupId": 2,
+    "name": "Abend",
+    "icon": "lucide:moon",
+    "color": "#7c3aed",
+    "position": 2,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "dinner"
+  },
+  {
+    "id": 11,
+    "groupId": 3,
+    "name": "Frühstück",
+    "icon": "lucide:coffee",
+    "color": "#f59e0b",
+    "position": 0,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "breakfast"
+  },
+  {
+    "id": 12,
+    "groupId": 3,
+    "name": "Mittag",
+    "icon": "lucide:sun",
+    "color": "#10b981",
+    "position": 1,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "lunch"
+  },
+  {
+    "id": 13,
+    "groupId": 3,
+    "name": "Abend",
+    "icon": "lucide:moon",
+    "color": "#7c3aed",
+    "position": 2,
+    "time": null,
+    "defaultServings": null,
+    "standardMeal": "dinner"
+  }
+]

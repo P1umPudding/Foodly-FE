@@ -6,6 +6,7 @@ const entry = (name: string): MealPlanEntry => ({
   id: 1,
   groupId: null,
   date: '2026-12-19',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,

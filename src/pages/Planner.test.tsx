@@ -5,6 +5,7 @@ import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import type { Group, MealPlanEntry } from '../api/protocol'
+import { mealSlots, slotIdOf } from '../test/mealSlots'
 import { setViewport } from '../test/viewport'
 import { Planner } from './Planner'
 
@@ -26,6 +27,7 @@ const family: Group = { id: 5, name: 'Familie', owner: 2, members: [1] }
 
 const entry = (over: Partial<MealPlanEntry> & Pick<MealPlanEntry, 'id' | 'date' | 'meal'>): MealPlanEntry => ({
   groupId: null,
+  slotId: slotIdOf(over.meal, over.groupId),
   position: 0,
   servings: null,
   text: null,
@@ -78,6 +80,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 16, 9, 30))
   setViewport(1200)
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(mealSlots)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -381,7 +384,7 @@ describe('Planner', () => {
     fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'dinner', groupId: 4, text: 'Essen gehen' })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 43, groupId: 4, text: 'Essen gehen' })
     expect(list).toHaveBeenCalledTimes(2)
     within(await screen.findByRole('group', { name: 'Mi 16.12., Abend' })).getByText('Essen gehen')
   })
