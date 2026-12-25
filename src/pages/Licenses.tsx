@@ -1,4 +1,5 @@
-// „Über / Lizenzen“ (#775): Foodly's own licence (#895) and those of the tag icons and emoji data. Like „Datenschutz“
+// „Über / Lizenzen“ (#775): Foodly's own licence (#895) and those of the tag icons, the emoji data and the
+// QR code library. Like „Datenschutz“
 // readable signed in and out, outside the shell and not lazy, so it reads offline; the texts are in the bundle
 // (src/content/licenses.ts).
 import { useState } from 'react'
@@ -6,7 +7,7 @@ import { Button, Collapse, CollapseContent, CollapseTrigger } from '@postxl/ui-c
 import { ChevronDown } from 'lucide-react'
 import { PageTitle } from '../components/PageTitle'
 import { BackLink } from '../components/shell/BackLink'
-import { foodlyLicense, licenses, type License } from '../content/licenses'
+import { foodlyLicense, licenses, qrCodeLicense, type License } from '../content/licenses'
 import { useAuthSession } from '../hooks/useAuthSession'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { isNative } from '../native/platform'
@@ -92,6 +93,10 @@ export function Licenses() {
         {licenses.map((entry) => (
           <LicenseEntry key={entry.id} entry={entry} />
         ))}
+        <p className="mt-10 text-base leading-relaxed">
+          Die QR-Codes zu geteilten Links erzeugt diese freie Bibliothek.
+        </p>
+        <LicenseEntry entry={qrCodeLicense} />
       </div>
     </main>
   )

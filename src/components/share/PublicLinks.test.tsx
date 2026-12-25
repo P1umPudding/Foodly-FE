@@ -175,4 +175,15 @@ describe('PublicLinks (#516)', () => {
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
     await waitFor(() => expect(screen.queryByText(/Mehr als 20 aktive Links/)).toBeNull())
   })
+
+  it('shows the QR code of a link and gives the focus back (#875)', async () => {
+    renderLinks([link()])
+    const button = await screen.findByRole('button', { name: 'QR-Code' })
+    fireEvent.click(button)
+    const dialog = await screen.findByRole('dialog', { name: 'QR-Code' })
+    expect(within(dialog).getByText('Öffentlicher Link, läuft nicht ab')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })
