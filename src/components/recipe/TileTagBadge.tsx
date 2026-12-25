@@ -38,8 +38,7 @@ export function TileTagBadge({ tags }: { tags: TagId[] }) {
   )
 }
 
-// Line symbols draw white on the dark ground, the operator's SVGs (dark line art) are turned white by brightness-0
-// invert; Fluent emoji keep their colours (docs/design.md). Loading keeps its slot,
+// Line symbols draw white on the dark ground, Fluent emoji keep their colours (docs/design.md). Loading keeps its slot,
 // a failed icon reads as its name.
 function BadgeSymbol({ tag }: { tag: Tag }) {
   const src = useTagIconState(tag)
@@ -47,15 +46,7 @@ function BadgeSymbol({ tag }: { tag: Tag }) {
   if (src === null) return <BadgeText name={name} />
   return (
     <span role="img" aria-label={name} data-testid="tile-tag-symbol" className="inline-flex size-[13px] shrink-0">
-      {src && (
-        <TagSymbol
-          tag={tag}
-          src={src}
-          alt=""
-          className="size-[13px]"
-          kindClassName={{ line: 'text-white', image: 'brightness-0 invert' }}
-        />
-      )}
+      {src && <TagSymbol tag={tag} src={src} alt="" className="size-[13px]" kindClassName={{ line: 'text-white' }} />}
     </span>
   )
 }

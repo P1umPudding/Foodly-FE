@@ -37,11 +37,8 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => () => {},
   useTags: () => ({
-    byId: { Hauptgericht: { id: 'Hauptgericht', svg: null }, Suppe: { id: 'Suppe', svg: null } },
-    list: [
-      { id: 'Hauptgericht', svg: null },
-      { id: 'Suppe', svg: null },
-    ],
+    byId: { Hauptgericht: { id: 'Hauptgericht' }, Suppe: { id: 'Suppe' } },
+    list: [{ id: 'Hauptgericht' }, { id: 'Suppe' }],
     status: 'ready',
     hasLocal: () => false,
     refresh: () => {},

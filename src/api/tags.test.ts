@@ -5,9 +5,9 @@ import {
   canonicalTagName,
   findTag,
   hasTagSymbol,
-  isTagIconRef,
   normalizeTagName,
   parseTagId,
+  sameTag,
   tagIconRef,
   tagIdFor,
   tagLength,
@@ -85,7 +85,7 @@ describe('tag ids with a symbol (#765)', () => {
     ['Vegan~lucide:leaf', { name: 'Vegan', icon: 'lucide:leaf' }],
     ['Salat~tabler:salad', { name: 'Salat', icon: 'tabler:salad' }],
     ['Familie~fluent:1f468-200d-1f469', { name: 'Familie', icon: 'fluent:1f468-200d-1f469' }],
-    [`Portionen~svg:${HEX}`, { name: 'Portionen', icon: `svg:${HEX}` }],
+    [`Portionen~svg:${HEX}`, { name: 'Portionen', icon: null }],
     // No valid ref: the whole id is the name.
     ['A~b', { name: 'A~b', icon: null }],
     ['x~lucide:', { name: 'x~lucide:', icon: null }],
@@ -107,9 +107,8 @@ describe('tag ids with a symbol (#765)', () => {
   it('builds an id from name and symbol', () => {
     expect(tagIdFor('Vegan', null)).toBe('Vegan')
     expect(tagIdFor('Vegan', 'fluent:1f331')).toBe('Vegan~fluent:1f331')
-    expect(isTagIconRef('lucide:leaf')).toBe(true)
-    expect(isTagIconRef(`svg:${HEX}`)).toBe(true)
-    expect(isTagIconRef('leaf')).toBe(false)
+    expect(TAG_ICON_REF.test('lucide:leaf')).toBe(true)
+    expect(TAG_ICON_REF.test('leaf')).toBe(false)
     expect(TAG_ICON_REF.test(`svg:${HEX}`)).toBe(false)
   })
 
@@ -118,9 +117,22 @@ describe('tag ids with a symbol (#765)', () => {
     expect(tagName({ id: 'Vegan~lucide:leaf', name: 'Vegan ' })).toBe('Vegan ')
     expect(tagIconRef({ id: 'Vegan~lucide:leaf' })).toBe('lucide:leaf')
     expect(tagIconRef({ id: 'Vegan', icon: null })).toBeNull()
-    expect(hasTagSymbol({ id: 'Vegan~lucide:leaf', svg: null })).toBe(true)
-    expect(hasTagSymbol({ id: 'Vegan', svg: 'vegan' })).toBe(true)
-    expect(hasTagSymbol({ id: 'A~b', svg: null })).toBe(false)
+    expect(hasTagSymbol({ id: 'Vegan~lucide:leaf' })).toBe(true)
+    expect(hasTagSymbol({ id: 'Vegan', icon: 'fluent:1f331' })).toBe(true)
+    expect(hasTagSymbol({ id: 'A~b' })).toBe(false)
+  })
+
+  // The backend before #969 sends the hash in `svg` (and the ref in `icon`), the one after it a fixed null, a later one
+  // no field at all (#974).
+  it.each([{ svg: HEX }, { svg: null }, {}])('reads a tag the same whatever the backend sends as svg: %j', (svg) => {
+    const curated = { id: 'Vegan', name: 'Vegan', icon: null, ...svg }
+    expect(hasTagSymbol(curated)).toBe(false)
+    const variant = { id: 'Vegan~lucide:leaf', name: 'Vegan', icon: 'lucide:leaf', ...svg }
+    expect(tagIconRef(variant)).toBe('lucide:leaf')
+    const old = { id: `Portionen~svg:${HEX}`, name: 'Portionen', icon: `svg:${HEX}`, ...svg }
+    expect(tagIconRef(old)).toBeNull()
+    expect(tagName(old)).toBe('Portionen')
+    expect(sameTag(old.id, 'portionen')).toBe(true)
   })
 
   it('normalises and spells only the name, the ref stays; a `~` in a name goes', () => {

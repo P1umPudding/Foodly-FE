@@ -13,7 +13,7 @@ vi.mock('@postxl/ui-components', async (importOriginal) => ({
   toast,
 }))
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: { Ofen: { id: 'Ofen', svg: null } }, status: 'ready' }),
+  useTags: () => ({ byId: { Ofen: { id: 'Ofen' } }, status: 'ready' }),
 }))
 
 const STEP = 'Etwa 30 Minuten köcheln, dann im {Ofen} bei 180 °C 1½ Stunden backen'

@@ -36,7 +36,6 @@ describe('mock free tags (#567)', () => {
       id: 'Meal prep',
       name: 'Meal prep',
       icon: null,
-      svg: null,
       recipeCount: 1,
       ownCount: 1,
     })
@@ -114,10 +113,10 @@ describe('mock tag search and global counts (#694, #714)', () => {
         .map((t) => t.id)
         .slice(0, 3)
         .sort(),
-    ).toEqual(['Vegan', 'Vegan~fluent:1f331', 'Vegetarisch'])
+    ).toEqual(['Vegan', 'Vegan~fluent:1f331', 'Vegetarisch~lucide:carrot'])
     // Schnell starts with „sch“, Italienisch only contains it.
     const sch = (await searchTags('sch')).map((t) => t.id)
-    expect(sch.indexOf('Schnell')).toBeLessThan(sch.indexOf('Italienisch'))
+    expect(sch.indexOf('Schnell~lucide:zap')).toBeLessThan(sch.indexOf('Italienisch'))
   })
 
   it('finds no unused tag without an icon, and rejects a limit over 50', async () => {
@@ -152,7 +151,13 @@ describe('mock tag variants (#765)', () => {
     expect(created.tags).toEqual(['Vegan~fluent:1f331', 'Salat~lucide:salad'])
   })
 
-  it.each([`Neu~svg:${'ab'.repeat(32)}`, 'Neu~FLUENT:1f331', 'Neu~b'])('creates no variant %s (422)', async (id) => {
+  it('takes an old operator symbol as the name alone, like the backend since #969', async () => {
+    const hash = 'ab'.repeat(32)
+    const created = (await mockRequest('recipes.create', { input: input([`Neu~svg:${hash}`]) })) as Recipe
+    expect(created.tags).toEqual(['Neu'])
+  })
+
+  it.each(['Neu~svg:abc', 'Neu~FLUENT:1f331', 'Neu~b'])('creates no variant %s (422)', async (id) => {
     const error = await mockRequest('recipes.create', { input: input([id]) }).catch((e: unknown) => e)
     expect((error as ApiError).status).toBe(422)
   })

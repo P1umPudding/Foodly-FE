@@ -21,8 +21,8 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
   useRefreshCategories: () => () => {},
   useTags: () => ({
-    byId: { Vegan: { id: 'Vegan', svg: null } },
-    list: [{ id: 'Vegan', svg: null }],
+    byId: { Vegan: { id: 'Vegan' } },
+    list: [{ id: 'Vegan' }],
     status: 'ready',
     hasLocal: () => false,
     refresh: () => {},

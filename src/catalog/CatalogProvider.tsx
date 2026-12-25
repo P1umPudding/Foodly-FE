@@ -1,6 +1,5 @@
 // Loads the app-wide lookup catalogs (tags, current user, ingredients, categories) at
-// startup; users are fetched on demand (useUser). Tag *images* are never bulk-loaded —
-// Tag.svg is only a hash; the image would be fetched lazily per tag when actually rendered.
+// startup; users are fetched on demand (useUser).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Loader } from '@postxl/ui-components'
 import { foodly } from '../api'
@@ -331,7 +330,7 @@ function useTagCatalog() {
   const add = useCallback((added: TagId | Tag): Tag => {
     const existing = findTag(listRef.current, typeof added === 'string' ? added : added.id)
     if (existing) return existing
-    const tag: Tag = typeof added === 'string' ? { id: added, svg: null } : added
+    const tag: Tag = typeof added === 'string' ? { id: added } : added
     listRef.current = [...listRef.current, tag]
     setLocal((tags) => [...tags, tag])
     return tag
@@ -465,7 +464,7 @@ export function StaticCatalogProvider({ tags, children }: { tags: Tag[]; childre
         list: tags,
         status: 'ready',
         retry: noop,
-        add: (tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag),
+        add: (tag) => (typeof tag === 'string' ? { id: tag } : tag),
         forget: noop,
         refresh: noop,
         hasLocal: () => false,

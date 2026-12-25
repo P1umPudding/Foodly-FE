@@ -1,44 +1,26 @@
 import { StrictMode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TagIcon, TagText } from './TagText'
 import { iconUrl, resetTagIconCache } from '../api/assets'
 
-// The mode is read when the modules load, so pin REST before the imports run
-// (vi.hoisted), whatever the shell env or .env.local sets.
-vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 vi.mock('../catalog/CatalogProvider', () => ({
   useTags: () => ({
-    byId: { vegan: { id: 'vegan', svg: 'abc' }, Ofen: { id: 'Ofen', svg: null } },
+    byId: { vegan: { id: 'vegan', icon: 'lucide:leaf' }, Ofen: { id: 'Ofen' } },
     status: 'ready',
   }),
 }))
 
-function iconResponse(): Response {
-  return { ok: true, status: 200, blob: async () => new Blob(['<svg/>'], { type: 'image/svg+xml' }) } as Response
-}
+const iconResponse = () => new Response('<svg><symbol id="i-leaf"></symbol></svg>')
 
-const notFound = {
-  ok: false,
-  status: 404,
-  json: async () => ({ error: { message: 'Tag has no icon' } }),
-} as unknown as Response
-
-const originalCreateObjectURL = URL.createObjectURL
-
-beforeEach(() => {
-  URL.createObjectURL = vi.fn(() => 'blob:vegan')
-})
+const notFound = new Response('', { status: 404 })
 
 afterEach(() => {
-  URL.createObjectURL = originalCreateObjectURL
   vi.restoreAllMocks()
   resetTagIconCache()
 })
 
-afterAll(() => vi.unstubAllEnvs())
-
-describe('TagText tag icons in REST mode', () => {
+describe('TagText tag icons', () => {
   it('shows the name while the icon loads, then the icon', async () => {
     let resolve!: (r: Response) => void
     vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise((r) => (resolve = r)))
@@ -48,7 +30,7 @@ describe('TagText tag icons in REST mode', () => {
 
     resolve(iconResponse())
     const img = await screen.findByRole('img', { name: 'vegan' })
-    expect(img.getAttribute('src')).toBe('blob:vegan')
+    expect(img.querySelector('use')!.getAttribute('href')).toBe('/tag-icons/lucide/l.svg#i-leaf')
     expect(container.textContent).toBe('Ganz ')
   })
 
@@ -63,7 +45,7 @@ describe('TagText tag icons in REST mode', () => {
   it('falls back to the name when the image itself errors', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
     const { container } = render(<TagText value="{vegan}" />)
-    fireEvent.error(await screen.findByRole('img', { name: 'vegan' }))
+    fireEvent.error((await screen.findByRole('img', { name: 'vegan' })).querySelector('use')!)
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.textContent).toBe('vegan')
   })
@@ -91,7 +73,9 @@ describe('TagText tag icons in REST mode', () => {
     const { rerender } = render(<TagText value="{vegan}" />)
     await screen.findByRole('img', { name: 'vegan' })
     rerender(<TagText value="{Ofen} {vegan}" />)
-    expect(screen.getByRole('img', { name: 'vegan' }).getAttribute('src')).toBe('blob:vegan')
+    expect(screen.getByRole('img', { name: 'vegan' }).querySelector('use')!.getAttribute('href')).toBe(
+      '/tag-icons/lucide/l.svg#i-leaf',
+    )
   })
 
   it('drops the icon when the text no longer names the tag', async () => {
@@ -106,7 +90,7 @@ describe('TagText tag icons in REST mode', () => {
   it('remembers a broken image for every other use of the tag', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
     const { container, rerender } = render(<TagText value="{vegan}" />)
-    fireEvent.error(await screen.findByRole('img', { name: 'vegan' }))
+    fireEvent.error((await screen.findByRole('img', { name: 'vegan' })).querySelector('use')!)
     rerender(<TagText value="{vegan} {vegan}" />)
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.textContent).toBe('vegan vegan')
@@ -115,7 +99,7 @@ describe('TagText tag icons in REST mode', () => {
 })
 
 describe('TagIcon', () => {
-  const classes = (el: Element) => el.className.split(/\s+/).filter(Boolean)
+  const classes = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
 
   it('keeps the icon size and alignment per size', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
@@ -130,11 +114,11 @@ describe('TagIcon', () => {
     await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(4))
     const [sm, xs, md, lg] = screen.getAllByRole('img')
     expect(classes(sm)).toEqual(
-      expect.arrayContaining(['inline-block', 'w-auto', 'shrink-0', 'h-[1.15em]', 'align-[-0.22em]']),
+      expect.arrayContaining(['inline-block', 'shrink-0', 'size-[1.15em]', 'align-[-0.22em]']),
     )
-    expect(classes(xs)).toEqual(expect.arrayContaining(['h-3.5'])) // chips: 14 px (#768)
-    expect(classes(md)).toEqual(expect.arrayContaining(['h-[1.2em]', 'align-[-0.25em]']))
-    expect(classes(lg)).toEqual(expect.arrayContaining(['h-[1.2em]', 'align-[-0.23em]']))
+    expect(classes(xs)).toEqual(expect.arrayContaining(['size-3.5'])) // chips: 14 px (#768)
+    expect(classes(md)).toEqual(expect.arrayContaining(['size-[1.2em]', 'align-[-0.25em]']))
+    expect(classes(lg)).toEqual(expect.arrayContaining(['size-[1.2em]', 'align-[-0.23em]']))
   })
 })
 
@@ -158,12 +142,12 @@ describe('TagText with tag variants (#765)', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('loads an `svg:` variant over the icon route, named by its name', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(iconResponse())
-    const { container } = render(<TagText value={`{Portionen~svg:${HEX}}`} />)
-    expect(container.textContent).toBe('Portionen')
-    expect(await screen.findByRole('img', { name: 'Portionen' })).toBeTruthy()
-    expect(String(spy.mock.calls[0][0])).toContain(`/tags/${encodeURIComponent(`Portionen~svg:${HEX}`)}/icon`)
+  it('shows an old operator symbol as the name alone and requests nothing (#973)', () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    const { container } = render(<TagText value={`4 {Portionen~svg:${HEX}}, {!Portionen~svg:${HEX}}`} />)
+    expect(container.textContent).toBe('4 Portionen, Portionen')
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(spy).not.toHaveBeenCalled()
   })
 })
 
@@ -214,7 +198,7 @@ describe('TagIcon with symbol files (#768, sprites #793)', () => {
 
   it('hides a decorative line symbol from screen readers', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(sprite('i-chef-hat'))
-    const { container } = render(<TagIcon tag={{ id: 'Kochen~tabler:chef-hat', svg: null }} alt="" size="xs" />)
+    const { container } = render(<TagIcon tag={{ id: 'Kochen~tabler:chef-hat' }} alt="" size="xs" />)
     await waitFor(() => expect(container.querySelector('svg')).not.toBeNull())
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('aria-hidden')).toBe('true')
@@ -238,14 +222,14 @@ describe('TagIcon with symbol files (#768, sprites #793)', () => {
     expect(iconUrl('lucide:leaf')).toBe('/tag-icons/lucide/l.svg#i-leaf') // the symbol in the sprite (#793)
     expect(iconUrl('tabler:24-hours')).toBe('/tag-icons/tabler/2.svg#i-24-hours')
     // The backend's `icon` counts, not only the id.
-    render(<TagIcon tag={{ id: 'Vegan~x', svg: null, icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
+    render(<TagIcon tag={{ id: 'Vegan~x', icon: 'emoji:1f331' }} alt="Vegan" fallback="Vegan" />)
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('Vegan')).toBeTruthy()
     expect(spy).not.toHaveBeenCalled()
   })
 
   it("takes the symbol from the backend's `icon` field", () => {
-    render(<TagIcon tag={{ id: 'Vegan', svg: null, icon: 'fluent:1f331' }} alt="Vegan" />)
+    render(<TagIcon tag={{ id: 'Vegan', icon: 'fluent:1f331' }} alt="Vegan" />)
     expect(screen.getByRole('img', { name: 'Vegan' }).getAttribute('src')).toBe('/tag-icons/fluent/1f331.svg')
   })
 

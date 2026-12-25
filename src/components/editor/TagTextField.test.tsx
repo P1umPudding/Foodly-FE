@@ -19,9 +19,9 @@ vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 // The catalog in usage order; `add` appends like the real one.
 const catalog = vi.hoisted(() => {
   const seed = (): Tag[] => [
-    { id: 'Vegan', svg: 'vegan' },
-    { id: 'Vegetarisch', svg: 'vegetarisch' },
-    { id: 'Scharf', svg: null },
+    { id: 'Vegan', icon: 'fluent:1f331' },
+    { id: 'Vegetarisch', icon: 'fluent:1f331' },
+    { id: 'Scharf' },
   ]
   return { list: seed(), seed }
 })
@@ -62,7 +62,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
     list: catalog.list,
     status: 'ready',
     add: (added: string | Tag) => {
-      const tag = typeof added === 'string' ? { id: added, svg: null } : added
+      const tag = typeof added === 'string' ? { id: added } : added
       catalog.list = [...catalog.list, tag]
       return tag
     },
@@ -127,8 +127,8 @@ describe('hashTrigger', () => {
 describe('TagTextField · Tag einfügen', () => {
   it('the panel shows how many recipes use each tag, none without uses (#641)', async () => {
     catalog.list = [
-      { id: 'Vegan', svg: 'vegan', recipeCount: 12 },
-      { id: 'Vegetarisch', svg: 'vegetarisch' },
+      { id: 'Vegan', icon: 'fluent:1f331', recipeCount: 12 },
+      { id: 'Vegetarisch', icon: 'fluent:1f331' },
     ]
     setup('')
     fireEvent.click(screen.getByRole('button', { name: 'Tag einfügen' }))
@@ -470,6 +470,15 @@ describe('TagTextField · Chips (#570)', () => {
     expect(fieldText(field)).toBe('Mit {Vegan}, {!Vegetarisch}, {Scharf} und {foo}')
     expect(field.textContent).not.toContain('{')
     expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('an old tag id (#973) is a word chip by its name and stays in the text', () => {
+    const text = `4 {Eigen~svg:${'a'.repeat(64)}}`
+    const { field } = setup(text)
+    expect(field.textContent).toContain('Eigen')
+    expect(field.textContent).not.toContain('svg:')
+    expect(field.querySelector('img')).toBeNull()
+    expect(fieldText(field)).toBe(text)
   })
 
   it('a symbol chip shows only the icon, the name in its label and a desktop tooltip (#758)', async () => {
@@ -832,7 +841,7 @@ describe('a space behind a chip (#687)', () => {
 })
 
 describe('TagTextField · server search (#700)', () => {
-  const pasta: Tag = { id: 'Pastagericht', svg: null, recipeCount: 3 }
+  const pasta: Tag = { id: 'Pastagericht', recipeCount: 3 }
 
   it('# suggests a tag only the server knows and takes it in its spelling, onto the recipe', async () => {
     const search = vi.spyOn(foodly, 'searchTags').mockResolvedValue([pasta])

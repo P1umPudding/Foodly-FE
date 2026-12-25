@@ -1,4 +1,3 @@
-import { parseTagId } from '../../api/tags'
 import type { PublicCategoryRecipe, PublicRecipe, Tag } from '../../api/protocol'
 import { TAG_TOKEN } from '../../lib/tagTokens'
 
@@ -11,6 +10,5 @@ export function tagsOf(recipes: (PublicRecipe | PublicCategoryRecipe)[]): Tag[] 
     else if (value !== null && typeof value === 'object') Object.values(value).forEach(collect)
   }
   collect(recipes)
-  // The operator's own icons (`svg:<hash>`) come from a route that needs a session, so those tags keep their name only.
-  return [...ids].map((id) => ({ id, svg: null, ...(parseTagId(id).icon?.startsWith('svg:') && { icon: null }) }))
+  return [...ids].map((id) => ({ id }))
 }

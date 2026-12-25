@@ -12,7 +12,7 @@ import { fieldText, typeText } from '../../test/tagField'
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, list: [{ id: 'Vegan', svg: null }], add: (id: string) => ({ id, svg: null }) }),
+  useTags: () => ({ byId: {}, list: [{ id: 'Vegan' }], add: (id: string) => ({ id }) }),
 }))
 
 afterEach(() => vi.unstubAllGlobals())

@@ -32,7 +32,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
     list: [],
     status: 'ready',
     hasLocal: (ids: string[]) => ids.includes('Neu'),
-    add: (id: string) => ({ id, svg: null }),
+    add: (id: string) => ({ id }),
     forget: () => {},
     refresh: refreshTags,
   }),

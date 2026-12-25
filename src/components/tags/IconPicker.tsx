@@ -795,7 +795,7 @@ function GridRow({
               className={cn('size-10 shrink-0 rounded-md p-0', entry.ref === current && 'bg-sidebar-accent')}
             >
               <TagSymbol
-                tag={{ id: entry.ref, svg: null, icon: entry.ref }}
+                tag={{ id: entry.ref, icon: entry.ref }}
                 src={iconUrl(entry.ref) ?? ''}
                 alt=""
                 className="size-6"
