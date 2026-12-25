@@ -60,7 +60,7 @@ beforeEach(async () => {
       return jsonResponse(200, data.me)
     }
     const name = (path === '/users/me' ? 'me' : path.slice(1)) as Name
-    if (init?.method === 'PUT') return jsonResponse(200, {})
+    if (init?.method === 'PUT' || init?.method === 'DELETE') return jsonResponse(200, {})
     if (!(name in data)) throw new Error(`unexpected fetch ${path}`)
     if (failing === name) return jsonResponse(500, { error: { message: 'kaputt' } })
     const page = url.searchParams.get('page')
@@ -227,7 +227,7 @@ it('waiting category changes keep the local lists and skip the request; afterwar
   Object.defineProperty(navigator, 'connection', { get: () => ({ type: connection }), configurable: true })
   const [category] = categoryData
   online = false
-  await foodly.setCategoryRecipes(category.id, [])
+  for (const id of category.recipes) await foodly.removeFromCategory(category.id, id)
   online = true
   await foodly.offline.sync()
   expect(requests.map((r) => r.name)).toEqual(['me', 'tags', 'ingredients'])

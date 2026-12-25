@@ -9,10 +9,11 @@ import { deriveGroups } from '../../list/grouping'
 import { recipeCategories } from '../../list/rowData'
 import { categoryPageHref } from '../shell/nav'
 import type { ReactNode } from 'react'
-import type { Recipe, UserCategory, UserCategoryId } from '../../api/protocol'
+import type { Recipe, RecipeId, UserCategory, UserCategoryId } from '../../api/protocol'
 import type { DetailView } from '../../list/state'
 
 const NONE_COLLAPSED: ReadonlySet<string> = new Set()
+const NONE_PRIVATE: ReadonlySet<RecipeId> = new Set()
 
 type RowOptions = { detail: DetailView; allCategories: UserCategory[]; showImages: boolean; denseTiles: boolean }
 
@@ -66,12 +67,22 @@ function Rows({
   showImages,
   denseTiles,
   exceptCategoryId = null,
-}: RowOptions & { recipes: Recipe[]; exceptCategoryId?: UserCategoryId | null }) {
+  privateIds = NONE_PRIVATE,
+}: RowOptions & {
+  recipes: Recipe[]
+  exceptCategoryId?: UserCategoryId | null
+  privateIds?: ReadonlySet<RecipeId>
+}) {
   if (detail === 'tiles') {
     return (
       <TileGrid dense={denseTiles}>
         {recipes.map((r) => (
-          <RecipeTile key={r.id} recipe={r} categories={recipeCategories(r, allCategories, exceptCategoryId)} />
+          <RecipeTile
+            key={r.id}
+            recipe={r}
+            onlyMe={privateIds.has(r.id)}
+            categories={recipeCategories(r, allCategories, exceptCategoryId)}
+          />
         ))}
       </TileGrid>
     )
@@ -88,6 +99,7 @@ function Rows({
           compact={compact}
           categories={recipeCategories(r, allCategories, exceptCategoryId)}
           showImages={showImages}
+          onlyMe={privateIds.has(r.id)}
         />
       ))}
     </div>
@@ -187,6 +199,7 @@ export function RecipeListView({
   collapsed = NONE_COLLAPSED,
   onCollapsedChange,
   exceptCategoryId = null,
+  privateIds,
 }: {
   recipes: Recipe[]
   categories: UserCategory[]
@@ -198,11 +211,14 @@ export function RecipeListView({
   collapsed?: ReadonlySet<string>
   onCollapsedChange?: (next: Set<string>) => void
   exceptCategoryId?: UserCategoryId | null
+  // Flat list only: those to mark „Nur für dich sichtbar“ (#885).
+  privateIds?: ReadonlySet<RecipeId>
 }) {
   const rowOptions: RowOptions = { detail, allCategories, showImages, denseTiles }
 
   // Flat list: one sorted sequence (or one grid), no category headers or collapse.
-  if (!grouped) return <Rows recipes={recipes} exceptCategoryId={exceptCategoryId} {...rowOptions} />
+  if (!grouped)
+    return <Rows recipes={recipes} exceptCategoryId={exceptCategoryId} privateIds={privateIds} {...rowOptions} />
 
   const groups = deriveGroups(recipes, categories)
 

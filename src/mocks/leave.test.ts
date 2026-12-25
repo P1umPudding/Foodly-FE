@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { mockData, mockRequest } from './index'
 import type { ApiError } from '../api/http'
-import type { Group, PaginatedRecipes } from '../api/protocol'
+import type { Group, PaginatedRecipes, UserCategory } from '../api/protocol'
 
 const groups = structuredClone(mockData.groups)
 const recipes = structuredClone(mockData.recipes)
@@ -46,11 +46,15 @@ describe('mock recipes.leave', () => {
   it.each([
     ['viewer', 3],
     ['editor', 11],
-  ])('lets a %s leave: the recipe is gone from the search', async (_role, id) => {
+  ])('lets a %s leave: the recipe is gone from the search, not from the own categories', async (_role, id) => {
     expect(await searchIds()).toContain(id)
     expect(await status(mockRequest('recipes.leave', { id }))).toBe(204)
     expect(await searchIds()).not.toContain(id)
-    expect(mockData.categories.some((c) => c.recipes.includes(id))).toBe(false)
+    // Like the backend, the own categories keep it (#885).
+    const categories = (await mockRequest('categories.list')) as UserCategory[]
+    const holding = categories.filter((c) => c.recipes.includes(id))
+    expect(holding.length).toBeGreaterThan(0)
+    expect(holding.every((c) => c.privateRecipes?.includes(id))).toBe(true)
   })
 
   it('answers 409 to the owner and 404 to unknown recipes and a second leave', async () => {

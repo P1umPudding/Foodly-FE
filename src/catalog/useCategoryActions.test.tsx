@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/http'
 import { CatalogProvider, useCategories, useRefreshCategories } from './CatalogProvider'
 import { useCategoryActions } from './useCategoryActions'
 import type { UserCategory } from '../api/protocol'
@@ -10,7 +11,8 @@ const api = vi.hoisted(() => ({
   createCategory: vi.fn(),
   updateCategory: vi.fn(),
   deleteCategory: vi.fn(),
-  setCategoryRecipes: vi.fn(),
+  addToCategory: vi.fn(),
+  removeFromCategory: vi.fn(),
   reorderCategories: vi.fn(),
 }))
 vi.mock('../api', () => ({
@@ -70,21 +72,34 @@ async function renderActions() {
 const ids = (list: UserCategory[]) => list.map((c) => c.id)
 const orders = (list: UserCategory[]) => Object.fromEntries(list.map((c) => [c.id, c.order]))
 
-it('puts the answer of update and setRecipes into the list', async () => {
+it('puts the answer of update and addRecipe into the list', async () => {
   const result = await renderActions()
   api.updateCategory.mockResolvedValue({ ...server[1], name: 'Umbenannt' })
-  api.setCategoryRecipes.mockResolvedValue({ ...server[2], recipes: [7] })
+  api.addToCategory.mockResolvedValue({ ...server[2], recipes: [7] })
 
   await act(() => result.current.actions.update(2, { ...input, name: 'Umbenannt' }))
-  await act(() => result.current.actions.setRecipes(3, [7]))
+  await act(() => result.current.actions.addRecipe(3, 7))
 
   expect(api.updateCategory).toHaveBeenCalledWith(2, { ...input, name: 'Umbenannt' })
-  expect(api.setCategoryRecipes).toHaveBeenCalledWith(3, [7])
+  expect(api.addToCategory).toHaveBeenCalledWith(3, 7)
   expect(result.current.categories.list.map((c) => [c.name, c.recipes])).toEqual([
     ['K1', []],
     ['Umbenannt', []],
     ['K3', [7]],
   ])
+
+  api.removeFromCategory.mockResolvedValue(undefined)
+  await act(() => result.current.actions.removeRecipe(3, 7))
+  expect(result.current.categories.list[2].recipes).toEqual([])
+  expect(api.listCategories).toHaveBeenCalledTimes(1)
+})
+
+it('loads the list when a recipe was refused because the role or the category is gone (#885)', async () => {
+  const result = await renderActions()
+  api.addToCategory.mockRejectedValue(new ApiError('Access denied', 403))
+  api.listCategories.mockResolvedValue(server.slice(1))
+  await act(() => expect(result.current.actions.addRecipe(1, 7)).rejects.toThrow('Access denied'))
+  await waitFor(() => expect(ids(result.current.categories.list)).toEqual([2, 3]))
 })
 
 it('rethrows a failed write and leaves the list alone', async () => {
@@ -258,9 +273,9 @@ it('loads the list when an update answers for a category it does not know', asyn
   expect(ids(result.current.categories.list)).toEqual([1, 2, 3, 9])
   expect(api.listCategories).toHaveBeenCalledTimes(2)
 
-  api.setCategoryRecipes.mockResolvedValue(cat(8, 6))
+  api.addToCategory.mockResolvedValue(cat(8, 6))
   api.listCategories.mockResolvedValue([...server, cat(9, 5), cat(8, 6)])
-  await act(() => result.current.actions.setRecipes(8, []))
+  await act(() => result.current.actions.addRecipe(8, 7))
   expect(ids(result.current.categories.list)).toEqual([1, 2, 3, 9, 8])
 })
 

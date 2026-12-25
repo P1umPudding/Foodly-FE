@@ -383,7 +383,7 @@ async function keysWithPendingOps(): Promise<Set<string>> {
   const keys = new Set<string>()
   for (const { key, value } of queues)
     for (const op of value)
-      if (op.kind !== 'categoryRecipes' && op.kind !== 'shoppingCheck')
+      if (op.kind !== 'categoryRecipe' && op.kind !== 'categoryRecipes' && op.kind !== 'shoppingCheck')
         keys.add(recipeKey(Number(key), op.kind === 'create' ? op.tempId : op.id))
   return keys
 }

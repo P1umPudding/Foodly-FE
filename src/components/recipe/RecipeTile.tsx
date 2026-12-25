@@ -4,6 +4,7 @@ import { TagText } from '../TagText'
 import { RatingMeta } from './Stars'
 import { RoleCollabIndicator } from './RoleCollabIndicator'
 import { CategoryLine } from './CategoryDots'
+import { PrivateMark } from './PrivateMark'
 import { TileTagBadge } from './TileTagBadge'
 import { formatMinutes, visibleRating } from '../../api/views'
 import { useRecipeImageSrc } from './useRecipeImageSrc'
@@ -18,7 +19,15 @@ export const TILE_META_TEXT = 'text-sm phone:text-xs'
 // One recipe in the "Kacheln" view. Without a displayable photo the tile is a quiet
 // typographic one (the name in the media slot, no second title) — never a fake image,
 // and no category tint. `categories` are the ones to name (minus the surrounding group).
-export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; categories?: UserCategory[] }) {
+export function RecipeTile({
+  recipe,
+  categories = [],
+  onlyMe = false,
+}: {
+  recipe: Recipe
+  categories?: UserCategory[]
+  onlyMe?: boolean
+}) {
   const me = useCurrentUserId()
   const owner = useUser(recipe.owner)
   const rating = visibleRating(recipe, me)
@@ -74,6 +83,7 @@ export function RecipeTile({ recipe, categories = [] }: { recipe: Recipe; catego
           {rating !== null && <RatingMeta value={rating} />}
           {ownerName && <span>von {ownerName}</span>}
           <RoleCollabIndicator recipe={recipe} />
+          {onlyMe && <PrivateMark />}
         </div>
         {categories.length > 0 && (
           <div className="order-first min-w-0">

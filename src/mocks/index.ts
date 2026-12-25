@@ -558,14 +558,12 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       if (!group) throw new ApiError('Group not found', 404, 'NOT_FOUND', true)
       if (group.owner === CURRENT_USER_ID) throw new ApiError('Owner cannot leave', 409, 'CONFLICT', true)
       group.members = group.members.filter((m) => m !== CURRENT_USER_ID)
-      mockData.recipes.forEach(categoriesMock.dropIfHidden)
       return undefined
     }
     case 'groups.delete': {
       mockData.groups.splice(mockData.groups.indexOf(ownGroup(id)), 1)
       mockData.mealPlan = mockData.mealPlan.filter((e) => e.groupId !== id)
       dropGroupShares(mockData, id as GroupId)
-      mockData.recipes.forEach(categoriesMock.dropIfHidden)
       return undefined
     }
     case 'recipes.search': {
@@ -664,7 +662,6 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
           : new ApiError('Access only through a group', 409, 'CONFLICT', true)
       recipe.editors = recipe.editors.filter((u) => u !== CURRENT_USER_ID)
       recipe.viewers = recipe.viewers.filter((u) => u !== CURRENT_USER_ID)
-      categoriesMock.dropIfHidden(recipe)
       return undefined
     }
     case 'recipes.create': {

@@ -59,10 +59,14 @@ describe('category writes over REST', () => {
     expect(sent(fetchSpy)).toEqual({ url: '/api/v1/categories/3', method: 'DELETE', body: undefined })
   })
 
-  it('setCategoryRecipes puts the recipe ids', async () => {
-    const fetchSpy = respond(200, { ...category, recipes: [7, 5] })
-    await expect(foodly.setCategoryRecipes(3, [7, 5])).resolves.toEqual({ ...category, recipes: [7, 5] })
-    expect(sent(fetchSpy)).toEqual({ url: '/api/v1/categories/3/recipes', method: 'PUT', body: { recipeIds: [7, 5] } })
+  it('addToCategory and removeFromCategory send one recipe each, without a body', async () => {
+    const put = respond(200, { ...category, recipes: [7, 5] })
+    await expect(foodly.addToCategory(3, 5)).resolves.toEqual({ ...category, recipes: [7, 5] })
+    expect(sent(put)).toEqual({ url: '/api/v1/categories/3/recipes/5', method: 'PUT', body: undefined })
+    put.mockRestore()
+    const del = respond(204)
+    await expect(foodly.removeFromCategory(3, 5)).resolves.toBeUndefined()
+    expect(sent(del)).toEqual({ url: '/api/v1/categories/3/recipes/5', method: 'DELETE', body: undefined })
   })
 
   it('reorderCategories puts the category ids and ignores the answer', async () => {

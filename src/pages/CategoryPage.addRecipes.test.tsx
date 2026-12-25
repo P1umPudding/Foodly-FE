@@ -82,7 +82,7 @@ describe('Category page: add recipes', () => {
   it(
     'adds several recipes in one step to the end, keeps the selection over searches and returns the focus',
     async () => {
-      const set = vi.spyOn(api.foodly, 'setCategoryRecipes')
+      const set = vi.spyOn(api.foodly, 'addToCategory')
       await renderAt('/categories/2')
       const opener = await openDialog()
       expect(document.activeElement).toBe(within(dialog()).getByRole('textbox', { name: 'Rezepte suchen' }))
@@ -108,7 +108,10 @@ describe('Category page: add recipes', () => {
 
       fireEvent.click(add())
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
-      expect(set).toHaveBeenCalledTimes(1)
+      expect(set.mock.calls).toEqual([
+        [2, 4],
+        [2, 10],
+      ])
       expect(await recipesOf(2)).toEqual([3, 5, 8, 12, 14, 4, 10])
       expect(within(main()).getByText('7 Rezepte · nur für dich sichtbar')).toBeTruthy()
       expect(await within(main()).findByRole('link', { name: /Ofengemüse/ }, WAIT)).toBeTruthy()
@@ -163,7 +166,7 @@ describe('Category page: add recipes', () => {
       await renderAt('/categories/2')
       await openDialog()
       fireEvent.click(row('Ofengemüse'))
-      vi.spyOn(api.foodly, 'setCategoryRecipes').mockRejectedValueOnce(new Error('Server weg'))
+      vi.spyOn(api.foodly, 'addToCategory').mockRejectedValueOnce(new Error('Server weg'))
       fireEvent.click(add())
       // Locked while saving: neither a second click nor Escape gets through.
       expect(add().getAttribute('aria-disabled')).toBe('true')
@@ -173,11 +176,12 @@ describe('Category page: add recipes', () => {
 
       // Another tab moved the category on.
       await act(async () => {
-        await api.foodly.setCategoryRecipes(2, [14, 3, 1])
+        await api.foodly.removeFromCategory(2, 5)
+        await api.foodly.addToCategory(2, 1)
       })
       fireEvent.click(add())
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
-      expect(await recipesOf(2)).toEqual([14, 3, 1, 4])
+      expect(await recipesOf(2)).toEqual([3, 8, 12, 14, 1, 4])
     },
     SLOW,
   )
@@ -245,7 +249,7 @@ describe('Category page: add recipes', () => {
       expect(row('Ofengemüse').checked).toBe(true)
 
       let fail = () => {}
-      vi.spyOn(api.foodly, 'setCategoryRecipes').mockReturnValue(
+      vi.spyOn(api.foodly, 'addToCategory').mockReturnValue(
         new Promise((_, reject) => (fail = () => reject(new Error('Server weg')))),
       )
       fireEvent.click(add())

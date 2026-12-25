@@ -2,6 +2,7 @@
 // network land here and take effect locally at once; the upload replays them in order. PUT is a full replace, so
 // consecutive edits of one recipe collapse into one op. A recipe created offline gets a negative temp id until the
 // server assigns the real one, which an alias map then resolves everywhere.
+import { categoryRecipeErrorText } from '../categoryErrors'
 import { isBareHttpStatus, NetworkError, userErrorText } from '../http'
 import type {
   CreateRecipe,
@@ -34,6 +35,16 @@ export type QueuedOp =
   | { seq: number; kind: 'update'; id: RecipeId; input: CreateRecipe; base?: string }
   // The name is kept for a conflict entry: the cached copy is gone by the time the delete is rejected.
   | { seq: number; kind: 'delete'; id: RecipeId; name?: string }
+  // One recipe into a category or out of it (#885). The name is for a conflict entry: a category no longer shared is gone.
+  | {
+      seq: number
+      kind: 'categoryRecipe'
+      categoryId: UserCategoryId
+      recipeId: RecipeId
+      add: boolean
+      categoryName: string
+    }
+  // A category's whole list. Not written any more, but a queue from before #885 can still hold one.
   | { seq: number; kind: 'categoryRecipes'; categoryId: UserCategoryId; recipeIds: RecipeId[] }
   | { seq: number; kind: 'rating'; id: RecipeId; rating: number | null }
   // A tick on a shopping list (#827). The name is for a conflict entry, `uid` tells it from another tab's (`store`).
@@ -50,11 +61,15 @@ export type QueuedOp =
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 export type NewOp = DistributiveOmit<QueuedOp, 'seq'>
 
+type CategoryOp = Extract<QueuedOp, { kind: 'categoryRecipe' | 'categoryRecipes' }>
+const isCategoryOp = <T extends NewOp>(op: T): op is Extract<T, { kind: CategoryOp['kind'] }> =>
+  op.kind === 'categoryRecipe' || op.kind === 'categoryRecipes'
+
 export const isTempId = (id: RecipeId) => id < 0
 
 function recipeOf(op: NewOp): RecipeId | null {
   if (op.kind === 'create') return op.tempId
-  if (op.kind === 'categoryRecipes' || op.kind === 'shoppingCheck') return null
+  if (isCategoryOp(op) || op.kind === 'shoppingCheck') return null
   return op.id
 }
 
@@ -83,12 +98,18 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
     // All idle ones: after a failed upload the one that was in flight and the one that followed it both wait.
     return append(ops.filter((o) => !(o.kind === 'shoppingCheck' && o.itemId === op.itemId && idle(o))))
   }
+  if (op.kind === 'categoryRecipe') {
+    // The last word counts: adding what is in and removing what isn't change nothing on the server.
+    const sameRecipe = (o: QueuedOp) =>
+      o.kind === 'categoryRecipe' && o.categoryId === op.categoryId && o.recipeId === op.recipeId
+    return append(ops.filter((o) => !(sameRecipe(o) && idle(o))))
+  }
   if (op.kind === 'categoryRecipes') {
     // Appended, never replaced in place: an earlier position could put it ahead of a create it references.
     return append(ops.filter((o) => !(o.kind === 'categoryRecipes' && o.categoryId === op.categoryId && idle(o))))
   }
   if (op.kind === 'delete') {
-    const ofRecipe = (o: QueuedOp) => o.kind !== 'categoryRecipes' && recipeOf(o) === op.id && idle(o)
+    const ofRecipe = (o: QueuedOp) => (o.kind === 'categoryRecipe' ? o.recipeId : recipeOf(o)) === op.id && idle(o)
     const create = ops.find((o) => o.kind === 'create' && o.tempId === op.id && idle(o))
     if (create) {
       // Never reached the server: drop every trace, no request at all.
@@ -113,6 +134,7 @@ function rewriteTempId(ops: QueuedOp[], tempId: RecipeId, realId: RecipeId): Que
   const swap = (id: RecipeId) => (id === tempId ? realId : id)
   return ops.map((o) => {
     if (o.kind === 'categoryRecipes') return { ...o, recipeIds: o.recipeIds.map(swap) }
+    if (o.kind === 'categoryRecipe') return { ...o, recipeId: swap(o.recipeId) }
     if (o.kind === 'create' || o.kind === 'shoppingCheck') return o
     return { ...o, id: swap(o.id) }
   })
@@ -279,16 +301,45 @@ export function tempIdFor(realId: RecipeId): RecipeId | null {
 }
 
 export function hasPendingOps(recipeIds: RecipeId[], categoryId?: UserCategoryId): boolean {
-  return ops.some((o) =>
-    o.kind === 'categoryRecipes' ? o.categoryId === categoryId : recipeIds.includes(recipeOf(o) as RecipeId),
-  )
+  return ops.some((o) => {
+    if (o.kind === 'categoryRecipes') return o.categoryId === categoryId
+    if (o.kind === 'categoryRecipe') return o.categoryId === categoryId && recipeIds.includes(o.recipeId)
+    return recipeIds.includes(recipeOf(o) as RecipeId)
+  })
 }
 
-// The category's recipes as the waiting changes leave them; undefined with none waiting.
-export const queuedCategoryRecipes = (id: UserCategoryId): RecipeId[] | undefined =>
-  ops.flatMap((o) => (o.kind === 'categoryRecipes' && o.categoryId === id ? [o.recipeIds] : [])).pop()
+// The categories as the waiting changes leave them; the server's answer doesn't know them yet.
+export function withQueuedCategoryOps(list: UserCategory[]): UserCategory[] {
+  return ops.filter(isCategoryOp).reduce((l, op) => applyCategoryOp(l, op), list)
+}
 
-export const hasPendingCategoryOps = () => ops.some((o) => o.kind === 'categoryRecipes')
+export function applyCategoryOp(list: UserCategory[], op: DistributiveOmit<CategoryOp, 'seq'>): UserCategory[] {
+  return list.map((c) => {
+    if (c.id !== op.categoryId) return c
+    if (op.kind === 'categoryRecipes') {
+      // The server keeps what others added.
+      const others = c.recipes.filter((id) => c.myRecipes && !c.myRecipes.includes(id) && !op.recipeIds.includes(id))
+      return { ...c, recipes: [...op.recipeIds, ...others] }
+    }
+    const { recipeId } = op
+    if (op.add)
+      return c.recipes.includes(recipeId)
+        ? c
+        : { ...c, recipes: [...c.recipes, recipeId], myRecipes: c.myRecipes && [...c.myRecipes, recipeId] }
+    const without = (ids: RecipeId[]) => ids.filter((id) => id !== recipeId)
+    return {
+      ...c,
+      recipes: without(c.recipes),
+      myRecipes: c.myRecipes && without(c.myRecipes),
+      privateRecipes: c.privateRecipes && without(c.privateRecipes),
+    }
+  })
+}
+
+export const isWaitingForCategory = (recipe: RecipeId): boolean =>
+  ops.some((o) => o.kind === 'categoryRecipe' && o.recipeId === recipe)
+
+export const hasPendingCategoryOps = () => ops.some(isCategoryOp)
 
 export function queuedTagNames(): Set<TagId> {
   return new Set(ops.flatMap((o) => (o.kind === 'create' || o.kind === 'update' ? o.input.tags : [])))
@@ -319,6 +370,7 @@ async function store(userId: number, next: QueuedOp[], ticked?: ShoppingItemId) 
 function withAliases(op: NewOp): NewOp {
   if (op.kind === 'create' || op.kind === 'shoppingCheck') return op
   if (op.kind === 'categoryRecipes') return { ...op, recipeIds: op.recipeIds.map(resolveRecipeId) }
+  if (op.kind === 'categoryRecipe') return { ...op, recipeId: resolveRecipeId(op.recipeId) }
   const id = resolveRecipeId(op.id)
   if (op.kind !== 'update') return { ...op, id }
   const base = latestBase(id, op.base)
@@ -336,7 +388,8 @@ export async function enqueue(userId: number, op: NewOp, signal?: AbortSignal): 
     // A temp id without its create: the server rejected the create, so every further write would be rejected too
     // (the editor and the category lists may still hold the temp id).
     const orphan = (id: RecipeId) => isTempId(id) && !ops.some((o) => o.kind === 'create' && o.tempId === id)
-    if (recipeId !== null && op.kind !== 'create' && orphan(recipeId)) throw new Error('Rezept wurde nicht übernommen')
+    const target = resolved.kind === 'categoryRecipe' ? resolved.recipeId : recipeId
+    if (target !== null && op.kind !== 'create' && orphan(target)) throw new Error('Rezept wurde nicht übernommen')
     if (resolved.kind === 'categoryRecipes')
       resolved = { ...resolved, recipeIds: resolved.recipeIds.filter((id) => !orphan(id)) }
     if (resolved.kind === 'shoppingCheck') resolved = { ...resolved, uid: `${Date.now()}-${Math.random()}` }
@@ -361,11 +414,14 @@ export type UploadDeps = {
   updateRecipe: (id: RecipeId, input: CreateRecipe, baseUpdatedAt?: string) => Promise<Recipe>
   deleteRecipe: (id: RecipeId) => Promise<void>
   setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]) => Promise<unknown>
+  addToCategory: (id: UserCategoryId, recipeId: RecipeId) => Promise<unknown>
+  removeFromCategory: (id: UserCategoryId, recipeId: RecipeId) => Promise<unknown>
   checkItem?: (listId: ShoppingListId, itemId: ShoppingItemId, checked: boolean) => Promise<unknown>
   setRating?: (id: RecipeId, rating: number | null) => Promise<unknown>
   // Rejected for good, so the op becomes a conflict entry and the upload moves on. Default: an ApiError 4xx.
   isConflict?: (e: unknown) => boolean
-  // A delete whose recipe is already gone did what it should; a tick on a deleted item or list has nothing left to do.
+  // A delete whose recipe is already gone did what it should; a tick on a deleted item or list has nothing left to do,
+  // nor has a removal from a category that is gone.
   isGone?: (e: unknown) => boolean
   // The HTTP status kept with a conflict entry. Default: an ApiError's status.
   statusOf?: (e: unknown) => number | undefined
@@ -381,12 +437,19 @@ function send(op: QueuedOp, deps: UploadDeps): Promise<unknown> {
       return deps.deleteRecipe(op.id)
     case 'categoryRecipes':
       return deps.setCategoryRecipes(op.categoryId, op.recipeIds)
+    case 'categoryRecipe':
+      return op.add
+        ? deps.addToCategory(op.categoryId, op.recipeId)
+        : deps.removeFromCategory(op.categoryId, op.recipeId)
     case 'shoppingCheck':
       return deps.checkItem ? deps.checkItem(op.listId, op.itemId, op.checked) : Promise.resolve()
     case 'rating':
       return deps.setRating ? deps.setRating(op.id, op.rating) : Promise.resolve()
   }
 }
+
+const isDoneWhenGone = (op: QueuedOp) =>
+  op.kind === 'delete' || op.kind === 'shoppingCheck' || (op.kind === 'categoryRecipe' && !op.add)
 
 // Ticks upload on any connection, the rest only where „Hochladen“ allows it (#827).
 export type UploadScope = 'all' | 'ticks'
@@ -418,7 +481,7 @@ function uploadRunner(lane: Lane): (userId: number, deps: UploadDeps) => Promise
           result = await send(head, deps)
         } catch (e) {
           if (!(e instanceof NetworkError)) {
-            if ((head.kind === 'delete' || head.kind === 'shoppingCheck') && (deps.isGone ?? isGoneError)(e)) {
+            if (isDoneWhenGone(head) && (deps.isGone ?? isGoneError)(e)) {
               markReachable(true)
               sent.push(head.kind)
               await uploaded(userId, head, undefined, startedIn)
@@ -517,7 +580,9 @@ async function uploaded(userId: number, op: QueuedOp, result: unknown, startedIn
 }
 
 // A rejection is final, so the server text's "try again later" would mislead.
-function conflictMessage(error: unknown): string {
+function conflictMessage(op: QueuedOp, error: unknown): string {
+  const categoryText = op.kind === 'categoryRecipe' ? categoryRecipeErrorText(error, op.add) : undefined
+  if (categoryText) return categoryText
   if (isStaleError(error)) return STALE_RECIPE_TEXT
   return isBareHttpStatus(error) ? 'Vom Server abgelehnt.' : (userErrorText(error) ?? String(error))
 }
@@ -531,8 +596,9 @@ async function conflictEntry(
 ): Promise<Conflict> {
   const tempId = op.kind === 'create' ? op.tempId : null
   const recipeId = recipeOf(op)
+  const named = op.kind === 'categoryRecipe' ? op.recipeId : recipeId
   const [recipe, categories, ingredients] = await Promise.all([
-    recipeId !== null ? readCachedRecipe(userId, recipeId) : undefined,
+    named !== null ? readCachedRecipe(userId, named) : undefined,
     op.kind === 'categoryRecipes' ? readCatalog<UserCategory[]>(userId, 'categories') : undefined,
     op.kind === 'create' || op.kind === 'update' ? readCatalog<Ingredient[]>(userId, 'ingredients') : undefined,
   ])
@@ -546,7 +612,7 @@ async function conflictEntry(
     }),
     id: `${now}-${key}`,
     recipeId: tempId !== null ? null : recipeId,
-    message: conflictMessage(error),
+    message: conflictMessage(op, error),
     at: now,
     ...(tempId !== null && { tempId }),
     ...(status !== undefined && { status }),
@@ -570,7 +636,7 @@ async function rejected(userId: number, op: QueuedOp, error: unknown, startedIn:
     if (tempId !== null) {
       // The recipe never came to exist: nothing queued for it can succeed.
       next = next
-        .filter((o) => o.kind === 'categoryRecipes' || recipeOf(o) !== tempId)
+        .filter((o) => (o.kind === 'categoryRecipe' ? o.recipeId : recipeOf(o)) !== tempId)
         .map((o) => (o.kind === 'categoryRecipes' ? { ...o, recipeIds: o.recipeIds.filter((id) => id !== tempId) } : o))
     }
     const nextConflicts = [...conflicts, entry]
@@ -620,7 +686,7 @@ export async function recordConflict(userId: number, op: NewOp, error: unknown, 
       ...describeOp(queued, { ingredientName: () => undefined }),
       id: `${now}-live`,
       recipeId,
-      message: conflictMessage(error),
+      message: conflictMessage(queued, error),
       at: now,
       ...(status !== undefined && { status }),
     }

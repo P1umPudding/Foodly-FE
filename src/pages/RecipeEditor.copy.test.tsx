@@ -143,7 +143,7 @@ describe('RecipeEditor · Kopie erstellen', () => {
 
   it('creates the copy at Anlegen with the source images, nutrition and categories, then opens it', async () => {
     vi.spyOn(foodly, 'listCategories').mockResolvedValue([category(7, [3, 5]), category(8, [3])])
-    const setRecipes = vi.spyOn(foodly, 'setCategoryRecipes').mockResolvedValue(category(7, [3, 5, 99]))
+    const addTo = vi.spyOn(foodly, 'addToCategory').mockResolvedValue(category(7, [3, 5, 99]))
     view()
     await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
 
@@ -167,8 +167,8 @@ describe('RecipeEditor · Kopie erstellen', () => {
       }),
     )
     expect(writes.create).not.toHaveBeenCalled()
-    expect(setRecipes).toHaveBeenCalledTimes(1)
-    expect(setRecipes).toHaveBeenCalledWith(7, [3, 5, 99])
+    expect(addTo).toHaveBeenCalledTimes(1)
+    expect(addTo).toHaveBeenCalledWith(7, 99)
   })
 
   it('drops the nutrition when the size turns into free text, since it would change meaning', async () => {

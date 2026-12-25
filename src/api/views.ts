@@ -8,6 +8,7 @@ import type {
   GroupId,
   IngredientRef,
   Recipe,
+  RecipeId,
   RecipeIngredient,
   RecipeMembers,
   UserCategory,
@@ -41,10 +42,19 @@ export function canViewRecipe(recipe: Recipe, currentUserId: UserId | null): boo
   return myRole(recipe, currentUserId) !== 'other'
 }
 
-// Everything a category's owner may do that nobody else in it can: change, delete and fill it. A copy kept on the device
+// Everything a category's owner may do that nobody else in it can: change and delete it. A copy kept on the device
 // from before shared categories says no role and holds only own ones.
 export function isOwnCategory(category: UserCategory): boolean {
   return (category.myRole ?? 'owner') === 'owner'
+}
+
+export function canAddTo(category: UserCategory): boolean {
+  return category.myRole !== 'viewer'
+}
+
+// Editors take out only what they put in (#885).
+export function canRemoveFrom(category: UserCategory, recipe: RecipeId): boolean {
+  return isOwnCategory(category) || (canAddTo(category) && Boolean(category.myRecipes?.includes(recipe)))
 }
 
 export function membersOf(recipe: Recipe): RecipeMembers {

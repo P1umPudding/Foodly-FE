@@ -26,6 +26,7 @@ import {
   type UploadDeps,
 } from './queue'
 
+import { NOT_SHAREABLE_TEXT } from '../categoryErrors'
 const ME = 3
 const body = (name: string) =>
   ({ name, sections: [], images: [], mainImage: null, notes: [] }) as unknown as CreateRecipe
@@ -87,6 +88,29 @@ describe('enqueueOp', () => {
   })
 })
 
+const put = (recipeId: number, add = true, categoryId = 5) =>
+  ({ kind: 'categoryRecipe', categoryId, recipeId, add, categoryName: 'Suppen' }) as const
+
+describe('one recipe into a category or out of it (#885)', () => {
+  const kept = (ops: QueuedOp[]) => ops.map((o) => o.kind === 'categoryRecipe' && [o.categoryId, o.recipeId, o.add])
+
+  it('the last word per recipe and category counts, unless the first is being sent', () => {
+    const ops = [put(1), put(2), put(1, true, 6)].reduce<QueuedOp[]>((list, op) => enqueueOp(list, op), [])
+    expect(kept(enqueueOp(ops, put(1, false)))).toEqual([
+      [5, 2, true],
+      [6, 1, true],
+      [5, 1, false],
+    ])
+    expect(enqueueOp(ops, put(1, false), ops[0].seq)).toHaveLength(4)
+  })
+
+  it('goes with its recipe', () => {
+    const ops = enqueueOp(enqueueOp([], { kind: 'create', tempId: -1, input: body('neu') }), put(-1))
+    expect(enqueueOp(ops, { kind: 'delete', id: -1 })).toEqual([])
+    expect(enqueueOp(enqueueOp([], put(3)), { kind: 'delete', id: 3 }).map((o) => o.kind)).toEqual(['delete'])
+  })
+})
+
 const tick = (itemId: number, checked: boolean) =>
   ({ kind: 'shoppingCheck', listId: 4, itemId, checked, name: `Artikel ${itemId}` }) as const
 
@@ -123,6 +147,12 @@ describe('flushQueue', () => {
       }),
       setCategoryRecipes: vi.fn(async (id: number, ids: number[]) => {
         calls.push(`PUT cat ${id} ${ids.join(',')}`)
+      }),
+      addToCategory: vi.fn(async (id: number, recipeId: number) => {
+        calls.push(`ADD ${recipeId} to ${id}`)
+      }),
+      removeFromCategory: vi.fn(async (id: number, recipeId: number) => {
+        calls.push(`REMOVE ${recipeId} from ${id}`)
       }),
       setRating: vi.fn(async () => {}),
       checkItem: vi.fn(async (_list: number, id: number, checked: boolean) => {
@@ -273,6 +303,17 @@ describe('flushQueue', () => {
     expect(await nextTempId(ME)).toBe(-2)
     // An op queued through the old id lands on the real recipe.
     expect(await enqueue(ME, { kind: 'update', id: tempId, input: body('später') })).toBe(42)
+  })
+
+  it('a new recipe goes into the category under its real id (#885)', async () => {
+    await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
+    await enqueue(ME, put(-1))
+    await flushQueue(ME, deps)
+    expect(calls).toEqual(['POST neu', 'ADD 42 to 5'])
+    // Through the old id, too.
+    await enqueue(ME, put(-1, false))
+    await flushQueue(ME, deps)
+    expect(calls[2]).toBe('REMOVE 42 from 5')
   })
 
   it('reports the real id of an offline-created recipe as soon as the alias exists (#452)', async () => {
@@ -427,11 +468,30 @@ describe('flushQueue', () => {
       expect(queueConflicts()).toEqual([])
     })
 
+    it('a removal from a category that is gone counts as uploaded, an addition does not (#885)', async () => {
+      await enqueue(ME, put(1, false))
+      await enqueue(ME, put(2))
+      deps.removeFromCategory.mockRejectedValueOnce(new ApiError('not found', 404))
+      deps.addToCategory.mockRejectedValueOnce(new ApiError('not found', 404))
+      await flushQueue(ME, deps)
+      expect(queueConflicts()).toMatchObject([
+        { name: 'Rezept #2', action: 'Zu „Suppen“ hinzufügen', message: expect.stringContaining('gibt es nicht mehr') },
+      ])
+    })
+
+    it('a recipe the user can’t pass on says why (#885)', async () => {
+      await enqueue(ME, put(2))
+      deps.addToCategory.mockRejectedValueOnce(new ApiError('no', 422, 'RECIPE_NOT_SHAREABLE', true))
+      await flushQueue(ME, deps)
+      expect(queueConflicts()[0].message).toBe(NOT_SHAREABLE_TEXT)
+    })
+
     it('a rejected create takes everything queued for its recipe with it', async () => {
       await writeCatalog(ME, 'categories', [{ id: 5, name: 'Suppen' }])
       await cacheRecipe(ME, recipe(-1, 'neu'))
       await enqueue(ME, { kind: 'create', tempId: -1, input: body('neu') })
       await enqueue(ME, { kind: 'rating', id: -1, rating: 4 })
+      await enqueue(ME, put(-1))
       await enqueue(ME, { kind: 'categoryRecipes', categoryId: 5, recipeIds: [1, -1] })
       deps.createRecipe.mockRejectedValueOnce(conflict(422, 'Name zu lang'))
 
@@ -451,6 +511,7 @@ describe('flushQueue', () => {
       await expect(enqueue(ME, { kind: 'update', id: -1, input: body('neu 2') })).rejects.toThrow(
         'Rezept wurde nicht übernommen',
       )
+      await expect(enqueue(ME, put(-1))).rejects.toThrow('Rezept wurde nicht übernommen')
       // A category list that still holds the temp id saves without it.
       await enqueue(ME, { kind: 'categoryRecipes', categoryId: 5, recipeIds: [1, -1] })
       await flushQueue(ME, deps)
@@ -562,6 +623,8 @@ describe('baseUpdatedAt (#558)', () => {
       }),
       deleteRecipe: vi.fn(async () => {}),
       setCategoryRecipes: vi.fn(async () => {}),
+      addToCategory: vi.fn(async () => {}),
+      removeFromCategory: vi.fn(async () => {}),
     }
   })
 

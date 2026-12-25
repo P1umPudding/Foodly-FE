@@ -11,6 +11,8 @@ export function FilterCheckRow({
   checked,
   onToggle,
   busy = false,
+  locked = false,
+  note,
   look = 'plain',
   children,
   className,
@@ -19,17 +21,22 @@ export function FilterCheckRow({
   checked: boolean
   onToggle: () => void
   busy?: boolean
+  // Can't be changed by this user; `note` says why.
+  locked?: boolean
+  // A line below the label, read with the box.
+  note?: ReactNode
   look?: 'plain' | 'filter'
   children: ReactNode
 } & Omit<HTMLAttributes<HTMLDivElement>, 'onToggle'>) {
   const id = useId()
   const filter = look === 'filter'
+  const blocked = busy || locked
   return (
     <div
       className={cn(
         'flex items-center gap-2 rounded-md px-1 phone:min-h-10 touch:min-h-10',
         filter && 'min-h-8 shrink-0 gap-[9px] px-2',
-        busy ? 'cursor-wait opacity-60' : filter ? 'hover:bg-hover' : 'hover:bg-muted',
+        busy ? 'cursor-wait opacity-60' : locked ? '' : filter ? 'hover:bg-hover' : 'hover:bg-muted',
         className,
       )}
       {...rest}
@@ -38,12 +45,14 @@ export function FilterCheckRow({
       <Checkbox
         id={id}
         checked={checked}
-        onChange={busy ? () => {} : onToggle}
-        aria-disabled={busy || undefined}
+        onChange={blocked ? () => {} : onToggle}
+        aria-disabled={blocked || undefined}
+        aria-describedby={note ? `${id}-note` : undefined}
         checkIcon="check"
         iconStyle={filter ? 'simple' : undefined}
         className={cn(
           'shrink-0 gap-0',
+          locked && 'opacity-60',
           filter &&
             '[&>input]:border-[1.5px] [&>input]:border-border-strong [&>input]:shadow-none [&>input]:checked:border-foreground [&>input]:checked:bg-foreground [&_svg]:size-3',
         )}
@@ -55,11 +64,18 @@ export function FilterCheckRow({
         className={cn(
           'min-w-0 flex-1 self-stretch py-1 text-sm leading-snug font-normal',
           filter && 'phone:text-lg',
+          note && 'flex-col items-start justify-center gap-0',
           filter && (checked ? 'font-medium text-foreground' : 'text-muted-foreground'),
-          busy ? 'cursor-wait' : 'cursor-pointer',
+          busy ? 'cursor-wait' : locked ? 'cursor-default' : 'cursor-pointer',
         )}
       >
         {children}
+        {note && (
+          // aria-hidden: part of the label for a tap, but read as the box's description, not its name.
+          <span aria-hidden id={`${id}-note`} className="mt-0.5 text-xs text-muted-foreground">
+            {note}
+          </span>
+        )}
       </Label>
     </div>
   )

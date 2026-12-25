@@ -199,6 +199,31 @@ describe('recipes and order of a shared category', () => {
     })
   })
 
+  it('one recipe at a time: the owner every one, an editor their own (#885)', async () => {
+    const add = (id: number, recipeId: number) => mockRequest('categories.addRecipe', { id, recipeId })
+    const remove = (id: number, recipeId: number) => mockRequest('categories.removeRecipe', { id, recipeId })
+    await expect(add(FAMILY, 1)).resolves.toMatchObject({ recipes: [15, 12, 1], myRecipes: [12, 1] })
+    await expect(add(FAMILY, 15)).resolves.toMatchObject({ myRecipes: [12, 1] })
+    await remove(FAMILY, 1)
+    await remove(FAMILY, 1)
+    expect(await category(FAMILY)).toMatchObject({ recipes: [15, 12] })
+    await expect(remove(FAMILY, 15)).rejects.toMatchObject({ status: 403 })
+    await expect(add(FAMILY, 16)).rejects.toMatchObject({ status: 422, code: 'RECIPE_NOT_SHAREABLE' })
+    for (const write of [add, remove]) {
+      await expect(write(RUNNERS, 16)).rejects.toMatchObject({ status: 403 })
+      await expect(write(99, 1)).rejects.toMatchObject({ status: 404 })
+    }
+    Object.assign(stored(GUESTS), { recipes: [10, 14], addedBy: { 14: 3 } })
+    await remove(GUESTS, 14)
+    // The owner may add what they only see through a category; it stays theirs.
+    await expect(add(GUESTS, 16)).resolves.toMatchObject({ recipes: [10, 16], privateRecipes: [16] })
+  })
+
+  it('an own recipe that is no longer visible stays in the category, for its owner only', async () => {
+    storedRecipe(10).owner = 3
+    expect(await category(GUESTS)).toMatchObject({ recipes: [10, 15], privateRecipes: [10, 15] })
+  })
+
   it('sorts own and shared ones for me only', async () => {
     await mockRequest('categories.reorder', { categoryIds: [RUNNERS, 4, GUESTS, FAMILY, 3, 2, 1] })
     expect((await list('shared')).map((c) => c.id)).toEqual([RUNNERS, 4, GUESTS, FAMILY, 3, 2, 1])

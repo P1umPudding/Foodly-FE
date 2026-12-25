@@ -1,13 +1,12 @@
-// „Kategorien“ in the editor (#637): the user's own categories the recipe sits in, as tinted chips with ✕, and „+
+// „Kategorien“ in the editor (#637): the categories the recipe sits in, as tinted chips with ✕, and „+
 // Kategorie“, which opens the same panel as the detail's chips (popover, on phones a sheet). Categories are never part of
-// the recipe body: a saved recipe is assigned at once, a new one keeps a local pick until Anlegen. Someone else's category
-// the recipe sits in has no ✕ (#878).
+// the recipe body: a saved recipe is assigned at once, a new one keeps a local pick until Anlegen. Where the user
+// may not take the recipe out of a shared category, the chip has no ✕ (#885).
 import { useId } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button, Label } from '@postxl/ui-components'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { categoryColorVars } from '../../lib/categoryColor'
-import { isOwnCategory } from '../../api/views'
 import { CategoryAssignPanel } from '../category/CategoryAssignPanel'
 import { SharedCategoryIcon } from '../category/SharedCategoryIcon'
 import { useCategoryAssign, type AssignTarget } from '../category/useCategoryAssign'
@@ -32,7 +31,7 @@ export function CategoryField({ target, disabled = false }: { target: AssignTarg
           >
             <span className="truncate">{c.name}</span>
             <SharedCategoryIcon category={c} className="mr-1 size-3" />
-            {isOwnCategory(c) && (
+            {assign.canToggle(c) && (
               <Button
                 variant="ghost"
                 size="icon"

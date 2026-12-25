@@ -1,7 +1,7 @@
 // The category row above a recipe's title: one tinted chip per category it sits in, then the trigger of the panel
 // that adds and removes them ("+" while there are none, a pencil once there are, so removing is findable).
-// Shows for every visible recipe, including foreign ones. Someone else's category is only a chip: the panel ticks the
-// own ones (#878).
+// Shows for every visible recipe, including foreign ones. Someone else's category is only a chip: in one the user
+// edits the panel can tick it, too (#885).
 import { Link } from 'react-router'
 import { Pencil, Plus } from 'lucide-react'
 import { cn } from '@postxl/ui-components'
@@ -15,7 +15,7 @@ import { FOCUS_RING } from '../focusRing'
 import { CategoryAssignPanel } from './CategoryAssignPanel'
 import { SharedCategoryIcon } from './SharedCategoryIcon'
 import { useCategoryAssign } from './useCategoryAssign'
-import { isOwnCategory } from '../../api/views'
+import { canAddTo } from '../../api/views'
 import type { Recipe } from '../../api/protocol'
 
 export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
@@ -23,9 +23,9 @@ export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
   const assign = useCategoryAssign({ kind: 'recipe', recipeId: recipe.id }, categories.list)
   const ready = categories.status === 'ready'
   const cats = ready ? recipeCategories(recipe, categories.list) : []
-  const hasOwn = cats.some(isOwnCategory)
-  const triggerText = !ready ? null : !hasOwn ? 'Zu Kategorie hinzufügen' : 'Kategorien'
-  const TriggerIcon = hasOwn ? Pencil : Plus
+  const editable = cats.some(canAddTo)
+  const triggerText = !ready ? null : !editable ? 'Zu Kategorie hinzufügen' : 'Kategorien'
+  const TriggerIcon = editable ? Pencil : Plus
 
   // Always rendered, also while loading, so the title doesn't jump down once the categories arrive.
   return (

@@ -8,6 +8,7 @@ import { ListTagGroup, ListTagRow } from './ListTags'
 import { RatingMeta } from './Stars'
 import { RoleCollabIndicator } from './RoleCollabIndicator'
 import { CategoryDots } from './CategoryDots'
+import { PrivateMark } from './PrivateMark'
 import { RecipeThumb } from './RecipeThumb'
 import { formatMinutes, visibleRating } from '../../api/views'
 import { useCurrentUserId, useTags, useUser } from '../../catalog/CatalogProvider'
@@ -55,11 +56,13 @@ export function RecipeRow({
   compact = false,
   categories = [],
   showImages = false,
+  onlyMe = false,
 }: {
   recipe: Recipe
   compact?: boolean
   categories?: UserCategory[]
   showImages?: boolean
+  onlyMe?: boolean
 }) {
   const me = useCurrentUserId()
   const owner = useUser(recipe.owner)
@@ -97,6 +100,7 @@ export function RecipeRow({
         {/* Pushes the rest to the right edge; -ml-3 takes back its own gap. */}
         <span aria-hidden className="-ml-3 flex-1" />
         <ListTagGroup tags={recipe.tags} spread />
+        {onlyMe && <PrivateMark iconOnly />}
         {indicator}
         {dots}
       </Link>
@@ -128,6 +132,7 @@ export function RecipeRow({
           {rating !== null && <RatingMeta value={rating} />}
           {ownerName && <span className="min-w-0 truncate">von {ownerName}</span>}
         </div>
+        {onlyMe && <PrivateMark className="mt-0.5" />}
         <ListTagRow tags={recipe.tags} className="lg:hidden" />
       </div>
 

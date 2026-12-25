@@ -4,7 +4,6 @@ import type {
   CategoryMembers,
   CategoryRole,
   GroupId,
-  Recipe,
   RecipeCategoryAccess,
   RecipeId,
   UserCategory,
@@ -14,9 +13,18 @@ import type {
 } from '../api/protocol'
 import { ApiError } from '../api/http'
 import { groupMemberIds, type Role } from '../api/views'
-import { categoryRole, countingRows, effectiveRole, sharedThrough, type AccessData, type MockCategory } from './access'
+import {
+  baseRole,
+  categoryRole,
+  countingRows,
+  effectiveRole,
+  sharedThrough,
+  type AccessData,
+  type MockCategory,
+} from './access'
 
 export const MAX_CATEGORY_SHARES = 100
+export const MAX_CATEGORY_RECIPES = 500
 
 const unprocessable = (message: string) => new ApiError(message, 422, 'UNPROCESSABLE', true)
 const notFound = () => new ApiError('Category not found', 404, 'NOT_FOUND', true)
@@ -123,6 +131,38 @@ export function createCategoriesMock(data: AccessData & { users: User[] }, me: U
     return toWire(category)
   }
 
+  function addRecipe(id: UserCategoryId, recipeId: RecipeId): UserCategory {
+    const category = findCategory(id)
+    const role = roleOn(category)
+    if (role === 'viewer') throw forbidden()
+    const rows = countingRows(category, data)
+    const row = rows.find((r) => r.recipe.id === recipeId)
+    // An editor doesn't see what only the owner sees, so for them it isn't in yet.
+    if (row && (role === 'owner' || row.role !== null)) return toWire(category)
+    const recipe = data.recipes.find((r) => r.id === recipeId)
+    if (role === 'owner') {
+      if (!recipe || effectiveRole(recipe, data, me) === 'other')
+        throw unprocessable('One or more recipes not accessible')
+    } else if (!recipe || baseRole(recipe, data.groups, me) === 'other')
+      throw new ApiError('Only a recipe that is yours or shared with you', 422, 'RECIPE_NOT_SHAREABLE', true)
+    if (!row && rows.length >= MAX_CATEGORY_RECIPES) throw unprocessable('a category holds at most 500 recipes')
+    if (!row) category.recipes = [...category.recipes.filter((r) => r !== recipeId), recipeId]
+    category.addedBy = { ...category.addedBy, [recipeId]: me }
+    return toWire(category)
+  }
+
+  function removeRecipe(id: UserCategoryId, recipeId: RecipeId): void {
+    const category = findCategory(id)
+    const role = roleOn(category)
+    if (role === 'viewer') throw forbidden()
+    if (role !== 'owner' && category.addedBy?.[recipeId] !== me) {
+      const seen = countingRows(category, data).some((r) => r.recipe.id === recipeId && r.role !== null)
+      if (seen) throw forbidden()
+      return
+    }
+    category.recipes = category.recipes.filter((r) => r !== recipeId)
+  }
+
   function reorder(ids: UserCategoryId[]): void {
     if (ids.length > 100) throw unprocessable('categoryIds accepts at most 100 entries')
     // Check every id first, so a bad one changes nothing.
@@ -211,18 +251,12 @@ export function createCategoriesMock(data: AccessData & { users: User[] }, me: U
     })
   }
 
-  // A recipe the user no longer sees also leaves their own categories.
-  function dropIfHidden(recipe: Recipe): void {
-    if (effectiveRole(recipe, data, me) !== 'other') return
-    for (const category of data.categories)
-      if (category.user === me) category.recipes = category.recipes.filter((r) => r !== recipe.id)
-  }
-
   function handle(type: string, payload: unknown): unknown {
-    const { id, input, include, recipeIds, categoryIds, userId, groupId, role } = (payload ?? {}) as {
+    const { id, input, include, recipeId, recipeIds, categoryIds, userId, groupId, role } = (payload ?? {}) as {
       id: UserCategoryId
       input: CategoryInput
       include?: 'shared'
+      recipeId: RecipeId
       recipeIds: RecipeId[]
       categoryIds: UserCategoryId[]
       userId: UserId
@@ -241,6 +275,10 @@ export function createCategoriesMock(data: AccessData & { users: User[] }, me: U
         return undefined
       case 'categories.setRecipes':
         return setRecipes(id, recipeIds)
+      case 'categories.addRecipe':
+        return addRecipe(id, recipeId)
+      case 'categories.removeRecipe':
+        return removeRecipe(id, recipeId)
       case 'categories.reorder':
         return reorder(categoryIds)
       case 'categories.members':
@@ -268,5 +306,5 @@ export function createCategoriesMock(data: AccessData & { users: User[] }, me: U
     }
   }
 
-  return { handle, list, dropIfHidden, recipeAccess }
+  return { handle, list, recipeAccess }
 }
