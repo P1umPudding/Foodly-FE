@@ -18,10 +18,15 @@ export const RecipeImage = forwardRef<
     fallbackClassName?: string
     fallback?: ReactNode
     placeholder?: ReactNode
+    /** Load only near the screen; the caller's box must have a fixed size, so nothing moves when the photo arrives. */
+    lazy?: boolean
     onClick?: (e: React.MouseEvent<HTMLElement>) => void
     onLoad?: () => void
   }
->(function RecipeImage({ image, alt, className, fallbackClassName, fallback, placeholder, onClick, onLoad }, ref) {
+>(function RecipeImage(
+  { image, alt, className, fallbackClassName, fallback, placeholder, lazy = false, onClick, onLoad },
+  ref,
+) {
   const src = useRecipeImageSrc(image)!
   const { failed, onError } = useImageFailed(src)
   // Per src, so a switch to another image shows the placeholder again until that one has loaded.
@@ -47,6 +52,8 @@ export const RecipeImage = forwardRef<
       <>
         <img
           ref={setRefs}
+          // Before src: React sets attributes in order, and src starts the request.
+          loading={lazy ? 'lazy' : undefined}
           src={src}
           alt={alt}
           data-loaded={loaded || undefined}

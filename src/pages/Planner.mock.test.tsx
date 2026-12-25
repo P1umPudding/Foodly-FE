@@ -69,7 +69,7 @@ it('plans a free text at the end of a meal (#667)', { timeout: 10_000 }, async (
   fireEvent.click(await within(dinner).findByRole('button', { name: /weitere/ }))
   const last = within(dinner).getByText('Essen gehen')
   expect(last.closest('a')).toBeNull()
-  const texts = [...dinner.querySelectorAll('span.truncate')].map((s) => s.textContent)
+  const texts = [...dinner.querySelectorAll('span.line-clamp-3')].map((s) => s.textContent)
   expect(texts[texts.length - 1]).toBe('Essen gehen')
 })
 

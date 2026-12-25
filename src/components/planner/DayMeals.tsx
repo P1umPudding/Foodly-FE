@@ -1,5 +1,5 @@
 // One day's three meals with every entry: the phone week's day sections and the list under the month grid. An empty
-// meal is a dashed „+ Frühstück“ row, a filled one has a „+“ beside its name (#667, spec: designer 16.12.).
+// meal is a row „Frühstück planen“ with a dashed „+“ square, a filled one has a „+“ beside its first entry (#667, #861).
 import { Plus } from 'lucide-react'
 import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
@@ -22,51 +22,53 @@ export function DayMeals({
 }) {
   const groupName = (id: number | null) => groups.find((g) => g.id === id)?.name
   return (
-    <div className="flex flex-col divide-y divide-divider">
+    <div className="flex flex-col">
       {day.meals.map(({ meal, entries }) => {
-        const label = `${formatDayLabel(day.date)}, ${MEAL_LABELS[meal]}: einplanen`
-        return (
-          <div key={meal} className="flex flex-col gap-1.5 py-2">
-            {entries.length === 0 ? (
-              <TriggerButton
-                variant="bare"
-                aria-label={label}
-                onClick={() => onAdd(meal)}
-                className="flex min-h-10 items-center gap-1.5 rounded-md border border-dashed border-border px-3 text-left text-sm text-muted-foreground hover:text-foreground"
-              >
+        const cell = `${formatDayLabel(day.date)}, ${MEAL_LABELS[meal]}`
+        const label = `${cell}: einplanen`
+        if (entries.length === 0) {
+          return (
+            <TriggerButton
+              key={meal}
+              variant="bare"
+              aria-label={label}
+              onClick={() => onAdd(meal)}
+              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 py-1 text-left text-sm text-muted-foreground hover:text-foreground"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-border-strong">
                 <Plus aria-hidden className="size-4" />
-                {MEAL_LABELS[meal]}
-              </TriggerButton>
-            ) : (
-              <>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">{MEAL_LABELS[meal]}</span>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <TriggerButton
-                        variant="ghost"
-                        size="iconSm"
-                        aria-label={label}
-                        onClick={() => onAdd(meal)}
-                        className="-my-1 text-muted-foreground touch:size-10"
-                      >
-                        <Plus aria-hidden className="size-4" />
-                      </TriggerButton>
-                    </TooltipTrigger>
-                    <TooltipContent>Einplanen</TooltipContent>
-                  </Tooltip>
-                </div>
-                {entries.map((e) => (
-                  <PlannerEntry
-                    key={e.id}
-                    entry={e}
-                    groupName={groupName(e.groupId)}
-                    variant="row"
-                    onEdit={() => onEdit(e)}
-                  />
-                ))}
-              </>
-            )}
+              </span>
+              {MEAL_LABELS[meal]} planen
+            </TriggerButton>
+          )
+        }
+        return (
+          <div key={meal} role="group" aria-label={cell} className="flex items-start gap-1">
+            <div className="flex min-w-0 flex-1 flex-col">
+              {entries.map((e) => (
+                <PlannerEntry
+                  key={e.id}
+                  entry={e}
+                  groupName={groupName(e.groupId)}
+                  variant="row"
+                  onEdit={() => onEdit(e)}
+                />
+              ))}
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  variant="ghost"
+                  size="iconSm"
+                  aria-label={label}
+                  onClick={() => onAdd(meal)}
+                  className="my-2 shrink-0 text-muted-foreground touch:my-1 touch:size-10"
+                >
+                  <Plus aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Einplanen</TooltipContent>
+            </Tooltip>
           </div>
         )
       })}

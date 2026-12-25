@@ -1,10 +1,12 @@
-// The phone week (spec, designer 16.12.): one section per day with a sticky day head, the three meals below. Opening
+// The phone week: one section per day with a sticky day head, the three meals as rows below (DayMeals). Opening
 // a week that contains today scrolls to today.
 import { useEffect, useRef } from 'react'
+import { cn } from '@postxl/ui-components'
 import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
 import type { PlanDay } from '../../planner/grouping'
 import { DayMeals } from './DayMeals'
+import { TodayBadge } from './TodayBadge'
 
 export function WeekList({
   days,
@@ -42,10 +44,14 @@ export function WeekList({
           >
             <h3
               id={headingId}
-              className="sticky top-(--site-nav-h) z-10 flex items-center gap-2 bg-background py-1.5 text-sm font-semibold tabular-nums"
+              className={cn(
+                // z-20: over the rows' own layers, which scroll beneath it.
+                'sticky top-(--site-nav-h) z-20 flex items-center gap-2 bg-background py-1.5 text-sm font-semibold tabular-nums',
+                !isToday && 'text-muted-foreground',
+              )}
             >
               {formatDayLabel(day.date)}
-              {isToday && <span className="rounded-full bg-sidebar-accent px-2 py-0.5 text-xs font-medium">Heute</span>}
+              {isToday && <TodayBadge />}
             </h3>
             <DayMeals day={day} groups={groups} onAdd={(meal) => onAdd(day.date, meal)} onEdit={onEdit} />
           </section>

@@ -214,6 +214,15 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   nach oben, kein leerer Rahmen. Zeitangaben in Schritten werden Timer-Chips.
 - **Editor:** eine Spalte Inhalt, rechts Bilder, Notizen, Quelle. Zutatenzeile Desktop: Menge · Einheit · Zutat ·
   Zusatz · `⋮`; Handy: lesbare Zeilen, Bearbeiten im Sheet.
+- **Planer, Woche** (Konzept `#/planner`, #861): Desktop 7 Tagesspalten ohne Linienraster, links schmal die Mahlzeiten.
+  Ein Eintrag ist eine Karte (`rounded-lg border bg-card`, kein Schatten): Foto 16:10 randlos, Name `text-sm` 500 mit
+  höchstens 3 Zeilen, unten der Kategoriepunkt. Die ganze Karte ist der Link, „⋯“ (Hover, Fokus, auf Touch immer)
+  bearbeitet. Ohne Foto entfällt der Bildteil; lädt es nicht, bleibt er als grauer Platzhalter stehen, damit nichts
+  springt. Mehrere Einträge stehen untereinander, nur der erste mit Foto, ab 3 „+n weitere“. Eine leere Mahlzeit ist ein
+  gestricheltes Feld mit Plus, ganz klickbar. Handy (und Tagesliste unter dem Monat): klebender Tageskopf, je Eintrag
+  eine Zeile aus `RecipeThumb` (36 px), Mahlzeit in `text-xs`, Name und Kategoriepunkt; leer ein gestricheltes
+  36-px-Quadrat mit Plus und „Abend planen“. Tage gedämpft, heute kräftig mit der Marke „Heute“ (`bg-foreground`,
+  `rounded-sm`). Freitext und „Kein Zugriff“ ohne Foto. Fotos laden erst in Bildschirmnähe (`lazy`).
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und
