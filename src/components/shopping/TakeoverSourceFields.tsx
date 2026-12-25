@@ -2,7 +2,7 @@
 import { useId, type RefObject } from 'react'
 import { Input, Label } from '@postxl/ui-components'
 import type { Group, MealPlanRange, Recipe } from '../../api/protocol'
-import type { PlanFilter as PlanFilterValue } from '../../planner/urlState'
+import type { PlanTarget } from '../../planner/urlState'
 import { rangeProblem } from '../../shopping/planSources'
 import { Field, ServingsStepper } from '../planner/PlanEntryDialog'
 import { PlanFilter } from '../planner/PlanFilter'
@@ -43,8 +43,8 @@ export function PlanSourceFields({
 }: {
   range: MealPlanRange
   onRange: (range: MealPlanRange) => void
-  plan: PlanFilterValue
-  onPlan: (plan: PlanFilterValue) => void
+  plan: PlanTarget
+  onPlan: (plan: PlanTarget) => void
   groups: Group[]
   firstRef: RefObject<HTMLInputElement>
 }) {
@@ -81,7 +81,7 @@ export function PlanSourceFields({
         )}
       </div>
       <Field label="Plan">
-        <PlanFilter value={plan} groups={groups} withAll={false} onChange={onPlan} />
+        <PlanFilter value={plan} groups={groups} onChange={onPlan} />
       </Field>
     </>
   )

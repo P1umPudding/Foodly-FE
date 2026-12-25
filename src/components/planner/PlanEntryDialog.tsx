@@ -23,15 +23,7 @@ import { Minus, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, foodly } from '../../api'
 import { MEALS } from '../../api/mealPlan'
-import type {
-  Group,
-  GroupId,
-  Meal,
-  MealPlanEntry,
-  MealPlanEntryInput,
-  MealPlanEntryPatch,
-  Recipe,
-} from '../../api/protocol'
+import type { Group, Meal, MealPlanEntry, MealPlanEntryInput, MealPlanEntryPatch, Recipe } from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { stepServings } from '../../cook/size'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
@@ -41,6 +33,7 @@ import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
+import type { PlanTarget } from '../../planner/urlState'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { Segment } from '../list/Segment'
@@ -58,7 +51,6 @@ export const TEXT_MAX = 120
 export const NOT_VISIBLE_TO_GROUP = 'Nicht alle in der Gruppe sehen dieses Rezept. Teile es zuerst mit der Gruppe.'
 export const NOT_VISIBLE = 'Du siehst dieses Rezept nicht mehr.'
 
-export type PlanTarget = 'me' | GroupId
 export type PlanEntryPreset = { date: Date; meal: Meal; plan: PlanTarget; recipe?: Recipe }
 
 type Kind = 'recipe' | 'text'
@@ -417,12 +409,7 @@ function PlanEntryFields({
             {entry.groupId === null ? 'Ich' : (groups.find((g) => g.id === entry.groupId)?.name ?? 'Gruppe')}
           </span>
         ) : (
-          <PlanFilter
-            value={draft.plan}
-            groups={groups}
-            withAll={false}
-            onChange={(p) => draft.setPlan(p === 'all' ? 'me' : p)}
-          />
+          <PlanFilter value={draft.plan} groups={groups} onChange={draft.setPlan} />
         )}
       </Field>
 

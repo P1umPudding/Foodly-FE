@@ -141,13 +141,7 @@ export function ShoppingListDialog({
       </div>
       {!list && groups.data && groups.data.length > 0 && (
         <Field label="Für">
-          <PlanFilter
-            label="Für"
-            value={owner}
-            groups={groups.data}
-            withAll={false}
-            onChange={(next) => setOwner(next === 'all' ? 'me' : next)}
-          />
+          <PlanFilter label="Für" value={owner} groups={groups.data} onChange={setOwner} />
         </Field>
       )}
       {!list && groups.status === 'loading' && (

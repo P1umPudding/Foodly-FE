@@ -24,11 +24,11 @@ import { useOffline } from '../../hooks/useOffline'
 import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { addDays, formatDayLabel, localISODate, startOfWeek } from '../../planner/dates'
-import { filterEntries } from '../../planner/urlState'
+import { filterEntries, type PlanTarget } from '../../planner/urlState'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { Segment } from '../list/Segment'
 import { calendarText } from './calendarText'
-import { Field, type PlanTarget } from './PlanEntryDialog'
+import { Field } from './PlanEntryDialog'
 import { PlanFilter } from './PlanFilter'
 
 const TITLE = 'Woche kopieren'
@@ -119,9 +119,8 @@ export function CopyWeekDialog({
         <PlanFilter
           value={plan}
           groups={groups}
-          withAll={false}
           onChange={(p) => {
-            setPlan(p === 'all' ? 'me' : p)
+            setPlan(p)
             setError(null)
           }}
         />

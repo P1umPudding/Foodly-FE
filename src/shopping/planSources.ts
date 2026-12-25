@@ -2,7 +2,7 @@
 import { ApiError, foodly } from '../api'
 import type { MealPlanRange, Recipe, RecipeId } from '../api/protocol'
 import { daysBetween, formatDayLabel, parseISODate } from '../planner/dates'
-import { filterEntries, type PlanFilter } from '../planner/urlState'
+import { filterEntries, type PlanTarget } from '../planner/urlState'
 import { servingsFactor, type TakeoverSource } from './takeover'
 
 const PARALLEL = 6
@@ -27,7 +27,7 @@ export type PlanSources = {
 
 const noAccessError = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404)
 
-export async function loadPlanSources(range: MealPlanRange, plan: PlanFilter): Promise<PlanSources> {
+export async function loadPlanSources(range: MealPlanRange, plan: PlanTarget): Promise<PlanSources> {
   const entries = filterEntries(await foodly.mealPlan.list(range), plan)
   const ids = [...new Set(entries.flatMap((e) => (e.recipe && e.recipe.name !== null ? [e.recipe.id] : [])))]
   const recipes = new Map<RecipeId, Recipe>()
