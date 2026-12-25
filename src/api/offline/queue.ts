@@ -130,6 +130,13 @@ function mergedInput(earlier: CreateRecipe, later: CreateRecipe): CreateRecipe {
     : later
 }
 
+// A queue from before #971 can still hold a recipe's free-text `time`, which is not sent any more.
+function withoutOldFields(op: QueuedOp): QueuedOp {
+  if (op.kind !== 'create' && op.kind !== 'update') return op
+  const { time: _time, ...input } = op.input as CreateRecipe & { time?: unknown }
+  return { ...op, input }
+}
+
 function rewriteTempId(ops: QueuedOp[], tempId: RecipeId, realId: RecipeId): QueuedOp[] {
   const swap = (id: RecipeId) => (id === tempId ? realId : id)
   return ops.map((o) => {
@@ -248,7 +255,7 @@ export function ensureQueueLoaded(userId: number): Promise<void> | null {
     ])
     if (startedIn !== generation) return
     // Another tab may have added a tick under a number already taken here.
-    setOps((stored ?? []).map((op, i) => ({ ...op, seq: i + 1 })))
+    setOps((stored ?? []).map((op, i) => ({ ...withoutOldFields(op), seq: i + 1 })))
     setConflicts(storedConflicts ?? [])
     aliases = new Map(Object.entries(storedAliases ?? {}).map(([temp, real]) => [Number(temp), real]))
     loadedFor = userId

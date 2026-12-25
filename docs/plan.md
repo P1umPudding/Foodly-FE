@@ -217,7 +217,7 @@ verwalten, Teilen (#480) und der Tag-Picker mit freien Tags (#568/#569/#570). Na
 - Nach „Anlegen“ geht es zur Detailseite (ersetzt den Neu-Editor im Verlauf), nicht zum Bearbeiten (#406).
 - Rating abgeben, Notizen bearbeiten.
 - **Tag-/Emoji-Picker** (jederzeit öffenbar; bei `recipe.tags` am präsentesten,
-  aber auch in `time`, `steps` etc. verfügbar): zeigt **alle** Tags (erst die mit
+  aber auch in `sizeText`, `steps` etc. verfügbar): zeigt **alle** Tags (erst die mit
   Bild, dann die ohne), durchsuchbar. Auswahl fügt `{tagId}` an der Cursorstelle
   ein. **Toggle „Name statt Icon"** fügt stattdessen `{!tagId}` ein — der Toggle
   setzt sich beim Schließen/Neuöffnen wieder auf „Icon" zurück.

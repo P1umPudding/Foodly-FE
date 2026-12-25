@@ -37,7 +37,6 @@ const recipe: Recipe = {
   name: 'Pasta',
   tags: [],
   source: null,
-  time: '20 min',
   workMinutes: 20,
   overallMinutes: 40,
   sizeNumber: 4,

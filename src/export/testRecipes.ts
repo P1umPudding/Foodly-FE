@@ -19,7 +19,6 @@ export function recipe(over: Partial<Recipe> = {}): Recipe {
       { user: 1, rating: 4 },
       { user: 23, rating: 2 },
     ],
-    time: 'über Nacht',
     workMinutes: 20,
     overallMinutes: 90,
     sizeNumber: 4,

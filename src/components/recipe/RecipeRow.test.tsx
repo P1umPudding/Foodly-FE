@@ -33,7 +33,6 @@ const base: Recipe = {
     { user: 1, rating: 5 },
     { user: 2, rating: 1 },
   ],
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: null,
@@ -165,7 +164,7 @@ describe('RecipeRow · compact name tooltip', () => {
 })
 
 describe('flat row with one meta line (mockup V3)', () => {
-  const timed = { ...base, time: '20 min + Kochzeit 70 min', overallMinutes: 90 }
+  const timed = { ...base, overallMinutes: 90 }
 
   it('has no card border and exactly one meta line', () => {
     const { container } = renderRow(timed)
@@ -174,15 +173,14 @@ describe('flat row with one meta line (mockup V3)', () => {
     expect(screen.getAllByTestId('recipe-meta')).toHaveLength(1)
   })
 
-  it('shows the total time formatted, time before the rating, never the free text', () => {
+  it('shows the total time formatted, time before the rating', () => {
     renderRow(timed)
     const meta = screen.getByTestId('recipe-meta')
     expect(meta.textContent).toBe('1 h 30 min5,0')
-    expect(document.body.textContent).not.toContain('Kochzeit')
   })
 
   it('no minutes → no time', () => {
-    renderRow({ ...base, time: '45 min' })
+    renderRow(base)
     expect(screen.queryByTestId('recipe-time')).toBeNull()
   })
 

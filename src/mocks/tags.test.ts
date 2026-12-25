@@ -7,7 +7,6 @@ const input = (tags: string[]): CreateRecipe => ({
   name: 'Mit Tags',
   tags,
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: null,

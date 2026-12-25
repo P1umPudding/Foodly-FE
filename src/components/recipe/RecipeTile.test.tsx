@@ -23,7 +23,6 @@ const base: Recipe = {
   tags: [],
   source: null,
   rating: [],
-  time: '20 min + Kochzeit 25 min',
   workMinutes: null,
   overallMinutes: 45,
   sizeNumber: null,
@@ -96,8 +95,7 @@ it('has no category line without categories', () => {
 
 it('shows time and rating with a decimal comma', () => {
   renderTile({ ...base, rating: [{ user: 1, rating: 4 }] })
-  expect(screen.getByText('45 min')).toBeTruthy() // total time, not the free text
-  expect(screen.queryByText(/Kochzeit/)).toBeNull()
+  expect(screen.getByText('45 min')).toBeTruthy() // total time
   expect(screen.getByText('4,0')).toBeTruthy()
 })
 

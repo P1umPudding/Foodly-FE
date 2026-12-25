@@ -35,7 +35,6 @@ export function toLocalRecipe(
     name: input.name,
     tags: input.tags,
     source: input.source,
-    time: input.time,
     workMinutes: input.workMinutes,
     overallMinutes: input.overallMinutes,
     sizeNumber: input.sizeNumber,

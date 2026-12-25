@@ -32,7 +32,6 @@ function sharedRecipe(id: number): Recipe {
     name: `Geteilt ${id}`,
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,
