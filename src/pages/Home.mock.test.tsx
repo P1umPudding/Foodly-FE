@@ -57,11 +57,12 @@ describe('Start page, Zuletzt bearbeitet (mock mode)', () => {
 
 describe('Start page, Geteilt mit dir (mock mode)', () => {
   it(
-    'shows the newest shares (all 5 of the mock) with their owners, newest first',
+    'shows the newest shares (6 of 7 in the mock) with their owners, newest first',
     async () => {
       await renderHome()
       const section = await screen.findByRole('region', { name: 'Geteilt mit dir' }, WAIT)
-      // By myAccessSince: 14 (Jonas, Sept.), 11 (Mara, June 18), 9 (Jonas, June 4), then 7 and 3.
+      // By myAccessSince: 14 (Jonas, Sept.), 11 (Mara, June 18), 9 (Jonas, June 4), then 7, 3 and 15, which comes through a
+      // shared category (#877).
       await within(section).findAllByText('von Jonas', {}, WAIT)
       const links = within(section).getAllByRole('link')
       expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -70,6 +71,7 @@ describe('Start page, Geteilt mit dir (mock mode)', () => {
         '/recipes/9',
         '/recipes/7',
         '/recipes/3',
+        '/recipes/15',
       ])
       expect(links.slice(0, 3).map((a) => within(a).getByText(/^von /).textContent)).toEqual([
         'von Jonas',

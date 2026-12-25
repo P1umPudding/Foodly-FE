@@ -25,6 +25,7 @@ export function toLocalRecipe(
     viewerGroups: base?.viewerGroups ?? [],
     // An old copy without it stays without it; a recipe created here is the user's own.
     ...(base ? base.myRole && { myRole: base.myRole } : { myRole: 'owner' as const }),
+    ...(base?.categoryShare && { categoryShare: base.categoryShare }),
     createdAt: base?.createdAt ?? now,
     // Only a stamp the server handed out: it is the base of the next save (#558). Without a copy there is none.
     updatedAt: base ? base.updatedAt : null,

@@ -14,7 +14,25 @@ export type UserCategory = {
   color: string
   colorLight: string | null
   colorDark: string | null
+  // The user's role, highest over a direct share and groups (#877). Like the rest optional: catalogs kept on the device
+  // from before lack them, and those hold only the user's own, unshared categories.
+  myRole?: RecipeAccessRight
+  shared?: boolean // with at least one person or group
+  myRecipes?: RecipeId[] // of `recipes`, those the user added
+  // Of `recipes`, those only the owner sees here, because they can't pass them on. Empty for everyone else.
+  privateRecipes?: RecipeId[]
+  hasPublicLink?: boolean
 }
+
+export type CategoryRole = 'editor' | 'viewer'
+// GET /categories/:id/members, readable for everyone in the category.
+export type CategoryMembers = {
+  owner: UserId
+  members: { userId: UserId; role: CategoryRole; addedAt: string }[]
+  groups: { groupId: GroupId; name: string; role: CategoryRole; addedAt: string }[]
+}
+// GET /recipes/:id/access: one shared category that passes the recipe on. `personCount` includes its owner.
+export type RecipeCategoryAccess = { ownerId: UserId; addedBy: UserId; role: CategoryRole; personCount: number }
 
 // Body of POST /categories and PUT /categories/{id}. PUT replaces everything, so a rename sends the colours too.
 export type CategoryInput = { name: string; color: string; colorLight: string | null; colorDark: string | null }
@@ -36,6 +54,8 @@ export type Recipe = {
   // The requesting user's highest role over every way they have access, groups included. Read it through `myRole()` in
   // views.ts, never derive the own role from the lists.
   myRole?: RecipeAccessRight
+  // The highest role shared categories pass on for this recipe, to anyone; the same for every user (#877).
+  categoryShare?: CategoryRole | null
 
   createdAt: string | null
   updatedAt: string | null
