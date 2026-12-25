@@ -126,8 +126,8 @@ describe('merging', () => {
     const list = await add(id, { ...butter, amount: 0.3, unit: 'kg', recipeId: 9, mealPlanEntryId: 1 })
     expect(lines(list)).toEqual([['Butter', 500, 'g']])
     expect(list.items[0].sources).toEqual([
-      { recipeId: 2, recipeName: 'Saftiger Schokokuchen', mealPlanEntryId: null },
-      { recipeId: 9, recipeName: 'American Pancakes', mealPlanEntryId: 1 },
+      { recipeId: 2, recipeName: 'Saftiger Schokokuchen', mealPlanEntryId: null, amount: 200, unit: 'g' },
+      { recipeId: 9, recipeName: 'American Pancakes', mealPlanEntryId: 1, amount: 0.3, unit: 'kg' },
     ])
   })
 
@@ -197,6 +197,52 @@ describe('merging', () => {
     await expect(add(id)).rejects.toMatchObject({ status: 422 })
     await expect(add(id, ...Array.from({ length: 201 }, () => ({ name: 'x' })))).rejects.toMatchObject({ status: 422 })
     expect(await get(id)).toMatchObject({ version, items: [] })
+  })
+})
+
+describe('amounts per recipe (#886)', () => {
+  const shares = (list: ShoppingList) => list.items[0].sources.map((s) => [s.recipeId, s.amount, s.unit])
+
+  it('keeps what each recipe brought along, adding up the same one', async () => {
+    const { id } = await create()
+    await add(id, { ...butter, amount: 200, unit: 'g', recipeId: 9 })
+    const both = await add(id, { ...butter, amount: 0.3, unit: 'kg', recipeId: 2 })
+    expect(shares(both)).toEqual([
+      [2, 0.3, 'kg'],
+      [9, 200, 'g'],
+    ])
+    expect(both.items[0].manual).toBe(false)
+    const more = await add(id, { ...butter, amount: 50, unit: 'g', recipeId: 2 })
+    expect(shares(more)[0]).toEqual([2, 350, 'g'])
+    // Editing the item leaves the shares alone.
+    expect(shares(await patch(id, more.items[0].id, { amount: 900 }))).toEqual(shares(more))
+  })
+
+  it('is `manual` once something without a recipe went in, first or last', async () => {
+    for (const order of [
+      [9, undefined],
+      [undefined, 9],
+    ]) {
+      const { id } = await create()
+      const list = await add(id, ...order.map((recipeId) => ({ ...butter, amount: 100, unit: 'g', recipeId })))
+      expect(list.items).toHaveLength(1)
+      expect(list.items[0]).toMatchObject({ amount: 200, manual: true, sources: [{ recipeId: 9, amount: 100 }] })
+    }
+  })
+
+  it('adds up the shares when a plan entry goes', async () => {
+    const { id } = await create()
+    const line = { ...butter, amount: 100, unit: 'g', recipeId: 9 }
+    expect((await add(id, line, { ...line, mealPlanEntryId: 1 })).items[0].sources).toHaveLength(2)
+    await mockRequest('mealPlan.remove', { id: 1 })
+    expect(shares(await get(id))).toEqual([[9, 200, 'g']])
+  })
+
+  it('rounds a share once it is summed', async () => {
+    const { id } = await create()
+    const third = { ...butter, amount: 0.3333, unit: 'g', recipeId: 9 }
+    expect(shares(await add(id, third))).toEqual([[9, 0.333, 'g']])
+    expect(shares(await add(id, third))).toEqual([[9, 0.667, 'g']])
   })
 })
 

@@ -189,7 +189,7 @@ There's no server code and no secrets in the repo.
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
   localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
-  `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
+  `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area or by recipe, #887, sources, typed
   amounts, #824),
   `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
   `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `quickEntry.ts` („Mehrere auf einmal“: a typed or dictated sentence → items, #838), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826), `createOnce.ts` (never the same list twice, #862; the list choice shared by recipe and planner is `components/shopping/useListTarget`). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.

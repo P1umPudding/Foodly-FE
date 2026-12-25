@@ -38,7 +38,7 @@ import { useOffline } from '../../hooks/useOffline'
 import { useStillOpen } from '../../hooks/useStillOpen'
 import type { SpeechEngine } from '../../native/speech'
 import { errorMessage } from '../../lib/errorMessage'
-import { amountInput, areaOf, categoryOrder, parseAmountInput } from '../../shopping/items'
+import { amountInput, areaOf, categoryOrder, parseAmountInput, recipeCount } from '../../shopping/items'
 import { AdminField } from '../admin/AdminField'
 import { AdminFormDialog } from '../admin/AdminFormDialog'
 import { UnitInput } from '../editor/IngredientRow'
@@ -91,6 +91,7 @@ export function ShoppingItemDialog({
   const [note, setNote] = useState(item?.note ?? '')
   const [category, setCategory] = useState<IngredientCategory>(item ? areaOf(item) : 'sonstiges')
   const standard = item?.defaultCategory && areaOf({ category: item.defaultCategory })
+  const manyRecipes = item !== null && recipeCount([item]) > 1
   // Problems show once saving was tried; from then on they follow the typing.
   const [tried, setTried] = useState(false)
   const [pending, setPending] = useState(false)
@@ -310,6 +311,10 @@ export function ShoppingItemDialog({
             <AdminField label="Menge" {...field('amount')}>
               <Input
                 {...inputProps('amount')}
+                aria-describedby={
+                  [manyRecipes && `${id}-total`, shown('amount') && `${id}-amount-error`].filter(Boolean).join(' ') ||
+                  undefined
+                }
                 inputMode="decimal"
                 placeholder="z. B. 1,5"
                 value={amount}
@@ -330,6 +335,11 @@ export function ShoppingItemDialog({
               />
             </AdminField>
           </div>
+          {manyRecipes && (
+            <p id={`${id}-total`} className="-mt-2 text-sm text-muted-foreground">
+              Gilt für die Gesamtmenge aus allen Rezepten.
+            </p>
+          )}
           <AdminField label="Notiz" {...field('note')}>
             <Input {...inputProps('note')} value={note} onChange={(e) => setNote(e.target.value)} />
           </AdminField>

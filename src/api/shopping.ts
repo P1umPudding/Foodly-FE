@@ -122,6 +122,24 @@ export function mergedQuantity(a: Quantity, b: Quantity): Quantity | null {
   return fitsAmount(sum.amount) ? sum : null
 }
 
+// The sum of what recipes brought to an item; both null if one is unknown or they don't add up.
+export const totalQuantity = (parts: Quantity[]): Quantity =>
+  parts.length === 0
+    ? { amount: null, unit: null }
+    : parts.reduce((a, b) => mergedQuantity(a, b) ?? { amount: null, unit: null })
+
+// What is left of `whole` without `part`, possibly 0 or less; null if that can't be told.
+export function remainingQuantity(whole: Quantity, part: Quantity): { amount: number; unit: string | null } | null {
+  if (whole.amount === null || part.amount === null) return null
+  const base = (q: Quantity) => (q.unit === null ? undefined : DIMENSIONS[q.unit.toLowerCase()])
+  const [a, b] = [base(whole), base(part)]
+  const same = (whole.unit?.toLowerCase() ?? null) === (part.unit?.toLowerCase() ?? null)
+  if (!same && (!a || !b || a.base !== b.base)) return null
+  const rest = same ? whole.amount - part.amount : whole.amount * a!.factor - part.amount * b!.factor
+  // A half goes down, as in the backend: adding the part rounded that half up.
+  return { amount: Math.ceil(rest * 1000 - 0.5005) / 1000, unit: same ? whole.unit : a!.base }
+}
+
 // The amount stays unrounded for the merge, as in the backend: 200 g + 1/3 kg = 533.333 g.
 export function checkedItemInput(input: ShoppingItemInput) {
   if (input.mealPlanEntryId !== undefined && input.recipeId === undefined)

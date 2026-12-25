@@ -1,4 +1,5 @@
-// Pure helpers of the shopping lists' overview, and which list a user opened last (per device).
+// Pure helpers of the shopping lists' overview, and what this device remembers: the list a user opened last and how
+// the lists are grouped.
 import { SHOPPING_LIST_NAME_MAX } from '../api/shopping'
 import type { ShoppingList, ShoppingListId, ShoppingListSummary, UserId } from '../api/protocol'
 
@@ -49,4 +50,24 @@ export function listToOpen(userId: UserId | null, lists: ShoppingListSummary[]):
     // Blocked storage: the first list.
   }
   return (lists.find((l) => String(l.id) === last) ?? lists[0])?.id ?? null
+}
+
+export type Grouping = 'categories' | 'recipes'
+
+const GROUPING_KEY = 'foodly:shopping-grouping'
+
+export function rememberGrouping(grouping: Grouping): void {
+  try {
+    localStorage.setItem(GROUPING_KEY, grouping)
+  } catch {
+    // Blocked storage: the choice lasts until the list is left.
+  }
+}
+
+export function storedGrouping(): Grouping {
+  try {
+    return localStorage.getItem(GROUPING_KEY) === 'recipes' ? 'recipes' : 'categories'
+  } catch {
+    return 'categories'
+  }
 }

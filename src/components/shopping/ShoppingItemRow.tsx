@@ -4,7 +4,7 @@ import { Checkbox, Label, cn } from '@postxl/ui-components'
 import { Pencil } from 'lucide-react'
 import type { ShoppingItem, UserId } from '../../api/protocol'
 import { useUser } from '../../catalog/CatalogProvider'
-import { itemQuantity, sourceNames } from '../../shopping/items'
+import { itemQuantity, sourceNames, type ShareRow } from '../../shopping/items'
 import { ROW_DIVIDER } from '../rowDivider'
 import { TagText } from '../TagText'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
@@ -12,6 +12,7 @@ import { TriggerButton } from '../TriggerButton'
 
 export function ShoppingItemRow({
   item,
+  share,
   shared,
   offline,
   canTick,
@@ -20,6 +21,8 @@ export function ShoppingItemRow({
   onEdit,
 }: {
   item: ShoppingItem
+  /** In a recipe's section: its share instead of the item's amount, and no „für …“. */
+  share?: ShareRow
   /** A group's list: a ticked item says who ticked it. */
   shared: boolean
   offline: boolean
@@ -30,8 +33,8 @@ export function ShoppingItemRow({
   onEdit: () => void
 }) {
   const id = useId()
-  const quantity = itemQuantity(item)
-  const names = sourceNames(item)
+  const quantity = share ? share.quantity : itemQuantity(item)
+  const names = share ? [] : sourceNames(item)
   return (
     <li className={cn(ROW_DIVIDER, 'flex items-center gap-3 rounded-md pl-3 hover:bg-muted')}>
       <Checkbox
@@ -54,6 +57,7 @@ export function ShoppingItemRow({
           <span className={cn('wrap-anywhere', item.checked && 'text-muted-foreground line-through')}>{item.name}</span>
           <span id={`${id}-details`} className="flex flex-col text-xs wrap-anywhere text-muted-foreground">
             {quantity && <span className="sr-only">{quantity}</span>}
+            {share?.total && <span className="tabular-nums">insgesamt {share.total}</span>}
             {names.length > 0 && (
               <span>
                 für <TagText value={names.join(', ')} />
