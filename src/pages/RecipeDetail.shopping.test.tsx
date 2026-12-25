@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes, useParams } from 'react-router'
 import { Toaster, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { ApiError, foodly } from '../api'
 import type { Recipe, ShoppingList } from '../api/protocol'
@@ -170,7 +171,7 @@ describe('RecipeDetail · Auf Einkaufsliste', () => {
   it('sits in the ⋯ menu on phones and gives the focus back to it', async () => {
     await renderDetail([list(7, 'Baumarkt')], { width: 390 })
     const menu = screen.getByRole('button', { name: 'Weitere Aktionen' })
-    fireEvent.keyDown(menu, { key: 'Enter' })
+    void openResponsiveMenu(menu)
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Auf Einkaufsliste' }))
     const d = await dialog()
     fireEvent.click(d.getByRole('button', { name: 'Abbrechen' }))

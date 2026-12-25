@@ -4,15 +4,7 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { Carrot, Filter } from 'lucide-react'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  cn,
-} from '@postxl/ui-components'
+import { cn } from '@postxl/ui-components'
 import type { AdminIngredientUsage, Ingredient, IngredientCategory } from '../../../api/protocol'
 import {
   INGREDIENT_CATEGORIES,
@@ -22,6 +14,7 @@ import {
 import { userErrorText } from '../../../lib/errorMessage'
 import { GroupRowsSkeleton } from '../../group/GroupRows'
 import { ROW_DIVIDER } from '../../rowDivider'
+import { ResponsiveMenu } from '../../ResponsiveMenu'
 import { TriggerButton } from '../../TriggerButton'
 import { EmptyState, ErrorState } from '../../StateCard'
 import { countText } from '../format'
@@ -180,32 +173,28 @@ function CategoryFilter({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+      <ResponsiveMenu
+        align="start"
+        title="Kategorien"
+        className="max-h-[60vh] overflow-y-auto"
+        trigger={
           <TriggerButton variant="outline" size="sm" className="gap-1.5 touch:h-10">
             <Filter aria-hidden className="size-4" />
             {selected.length === 0 ? 'Alle Kategorien' : countText(selected.length, 'Kategorie', 'Kategorien')}
           </TriggerButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-[60vh] overflow-y-auto">
-          {INGREDIENT_CATEGORIES.map((c) => (
-            <DropdownMenuCheckboxItem
-              key={c}
-              checked={selected.includes(c)}
-              onSelect={(e) => e.preventDefault()}
-              onCheckedChange={(on) => onChange(on ? [...selected, c] : selected.filter((s) => s !== c))}
-            >
-              {INGREDIENT_CATEGORY_LABELS[c]}
-            </DropdownMenuCheckboxItem>
-          ))}
-          {selected.length > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onChange([])}>Alle Kategorien zeigen</DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        }
+        items={[
+          ...INGREDIENT_CATEGORIES.map((c) => ({
+            label: INGREDIENT_CATEGORY_LABELS[c],
+            state: 'check' as const,
+            checked: selected.includes(c),
+            onSelect: () => onChange(selected.includes(c) ? selected.filter((s) => s !== c) : [...selected, c]),
+          })),
+          ...(selected.length > 0
+            ? [{ label: 'Alle Kategorien zeigen', separated: true, onSelect: () => onChange([]) }]
+            : []),
+        ]}
+      />
       {selected.length > 0 && (
         <span className="truncate text-sm text-muted-foreground">
           {selected.map((c) => INGREDIENT_CATEGORY_LABELS[c]).join(', ')}

@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import { setViewport } from '../test/viewport'
@@ -97,7 +98,7 @@ async function renderDetail(r: Recipe) {
 
 const menuButton = () => screen.getByRole('button', { name: 'Weitere Aktionen' })
 async function openMenu() {
-  fireEvent.keyDown(menuButton(), { key: 'Enter' })
+  void openResponsiveMenu(menuButton())
   return within(await screen.findByRole('menu'))
 }
 async function openDialog() {
@@ -133,7 +134,7 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
   it('sits behind ⋯ with the other entries on phones', async () => {
     setViewport(390)
     await renderDetail(recipe())
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    void openResponsiveMenu(screen.getByRole('button', { name: 'Weitere Aktionen' }))
     const menu = within(await screen.findByRole('menu'))
     fireEvent.click(menu.getByRole('menuitem', { name: 'Aus meiner Liste entfernen' }))
     await screen.findByRole('alertdialog')
@@ -177,7 +178,7 @@ describe('RecipeDetail „Aus meiner Liste entfernen“', () => {
     network.offline = true
     setViewport(390)
     await renderDetail(recipe())
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    void openResponsiveMenu(screen.getByRole('button', { name: 'Weitere Aktionen' }))
     const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Aus meiner Liste entfernen' })
     expect(item.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')).toBeTruthy()

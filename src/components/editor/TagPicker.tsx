@@ -1,14 +1,8 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Input,
-} from '@postxl/ui-components'
+import { Button, Input } from '@postxl/ui-components'
 import { Smile, X } from 'lucide-react'
 import { useTags } from '../../catalog/CatalogProvider'
+import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TagIcon } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
 import { CatalogLoadError } from '../CatalogLoadError'
@@ -66,8 +60,6 @@ export function TagPicker({
   const skipOpen = useRef(false)
   // The symbol picker is open: for a new tag „mit Symbol …“ (#772), or for the chip whose symbol changes (#773).
   const [symbolFor, setSymbolFor] = useState<{ name: string; chip?: TagId } | null>(null)
-  // The chip „Symbol ändern …“ was chosen on, until its menu has closed.
-  const changing = useRef<TagId | null>(null)
   // The chip the focus returns to after the picker; null: the field.
   const backTo = useRef<TagId | null>(null)
   const chipButtons = useRef(new Map<TagId, HTMLButtonElement>())
@@ -245,8 +237,10 @@ export function TagPicker({
               key={id}
               className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 touch:gap-2.5 rounded-sm bg-tag pr-1 pl-2 text-xs font-medium text-muted-foreground"
             >
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
+              <ResponsiveMenu
+                align="start"
+                title={tagName(tagOf(id))}
+                trigger={
                   <TriggerButton
                     ref={(el) => {
                       if (el) chipButtons.current.set(id, el)
@@ -260,29 +254,20 @@ export function TagPicker({
                     <TagIcon tag={tagOf(id)} alt="" size="xs" hashFallback />
                     <span className="truncate">{tagName(tagOf(id))}</span>
                   </TriggerButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  // The picker opens once the menu is gone: its focus going back to the chip would close the picker.
-                  onCloseAutoFocus={(e) => {
-                    if (changing.current === null) return
-                    e.preventDefault()
-                    backTo.current = changing.current
-                    setSymbolFor({ name: tagName(tagOf(changing.current)), chip: changing.current })
-                    changing.current = null
-                  }}
-                >
-                  <DropdownMenuItem
-                    className="gap-2"
-                    onSelect={() => {
-                      changing.current = id
-                    }}
-                  >
-                    <Smile className="size-4" />
-                    Symbol ändern …
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                }
+                items={[
+                  {
+                    label: 'Symbol ändern …',
+                    icon: Smile,
+                    onSelect: () => {},
+                    // The picker opens once the menu is gone: its focus going back to the chip would close the picker.
+                    focus: () => {
+                      backTo.current = id
+                      setSymbolFor({ name: tagName(tagOf(id)), chip: id })
+                    },
+                  },
+                ]}
+              />
               <Button
                 variant="ghost"
                 size="icon"

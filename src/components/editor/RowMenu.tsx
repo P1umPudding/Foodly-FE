@@ -1,6 +1,6 @@
-import { useRef } from 'react'
-import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@postxl/ui-components'
+import { cn } from '@postxl/ui-components'
 import { ArrowDown, ArrowUp, Ellipsis, EllipsisVertical, Trash2 } from 'lucide-react'
+import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
 
 // Moving and removing a row behind one menu (mockup `.ed-note`, `.ed-ing`, `.ed-step`, `.ed-sec-h`): ⋮ on rows,
@@ -27,11 +27,11 @@ export function RowMenu({
   onRemovedFocus?: () => void
   className?: string
 }) {
-  const removed = useRef(false)
   const Icon = icon === 'vertical' ? EllipsisVertical : Ellipsis
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
+    <ResponsiveMenu
+      title={label}
+      trigger={
         <TriggerButton
           variant="ghost"
           size="icon"
@@ -40,37 +40,12 @@ export function RowMenu({
         >
           <Icon className="size-4" />
         </TriggerButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(e) => {
-          if (removed.current && onRemovedFocus) {
-            e.preventDefault()
-            onRemovedFocus()
-          }
-          removed.current = false
-        }}
-      >
-        <DropdownMenuItem className="gap-2" disabled={!canMoveUp} onSelect={onUp}>
-          <ArrowUp className="size-4" />
-          Nach oben
-        </DropdownMenuItem>
-        <DropdownMenuItem className="gap-2" disabled={!canMoveDown} onSelect={onDown}>
-          <ArrowDown className="size-4" />
-          Nach unten
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          className="gap-2"
-          onSelect={() => {
-            removed.current = true
-            onRemove()
-          }}
-        >
-          <Trash2 className="size-4" />
-          Entfernen
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+      items={[
+        { label: 'Nach oben', icon: ArrowUp, disabled: !canMoveUp, onSelect: onUp },
+        { label: 'Nach unten', icon: ArrowDown, disabled: !canMoveDown, onSelect: onDown },
+        { label: 'Entfernen', icon: Trash2, destructive: true, onSelect: onRemove, focus: onRemovedFocus },
+      ]}
+    />
   )
 }

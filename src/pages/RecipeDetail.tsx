@@ -15,17 +15,7 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  buttonVariants,
-  cn,
-  toast,
-} from '@postxl/ui-components'
+import { Button, buttonVariants, cn, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { EmptyState } from '../components/StateCard'
 import {
@@ -57,8 +47,8 @@ import { CompactToggle } from '../components/CompactToggle'
 import { RecipeHero, RecipeImages } from '../components/recipe/RecipeImages'
 import { DeleteRecipeDialog } from '../components/recipe/DeleteRecipeDialog'
 import { LeaveRecipeDialog } from '../components/recipe/LeaveRecipeDialog'
-import { recipeMenuActions } from '../components/recipe/recipeActions'
-import { ToggleMenuItem } from '../components/ToggleMenuItem'
+import { recipeMenuActions, type RecipeAction } from '../components/recipe/recipeActions'
+import { ResponsiveMenu, type MenuItem } from '../components/ResponsiveMenu'
 import { HeaderActions, HeaderCrumbName } from '../components/shell/PageHeader'
 import { Lightbox } from '../components/recipe/Lightbox'
 import { TriggerButton } from '../components/TriggerButton'
@@ -114,7 +104,6 @@ export function RecipeDetail() {
   // Needs the server too, but says so itself.
   const [exportOpen, setExportOpen] = useState(false)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
-  const openingDialog = useRef(false)
   // Leaving the share (#544) and Anlegen of a copy need the server.
   const offline = useOffline()
   const leaveOfflineHintId = useId()
@@ -184,6 +173,86 @@ export function RecipeDetail() {
   const hasSteps = recipe ? recipe.sections.some((s) => s.steps.length > 0) : false
   const canLeave = recipe !== null && currentUserId !== null && roleOf(recipe, currentUserId) !== 'other'
   const menuActions = recipeMenuActions({ isDesktop, owner, canLeave, offlineEnabled, wakeSupported })
+
+  // A dialog opened from the menu takes the focus itself and gives it back to ⋯. What needs the server stays reachable
+  // offline, so its hint is read out.
+  const menuItems: Record<RecipeAction, MenuItem> = {
+    check: {
+      label: 'Zutaten abhaken',
+      icon: ListChecks,
+      state: 'toggle',
+      checked: checkable,
+      onSelect: () => setCheckable(!checkable),
+    },
+    wake: {
+      label: 'Bildschirm anlassen',
+      icon: MonitorSmartphone,
+      state: 'toggle',
+      checked: wakeEnabled,
+      onSelect: () => setWakeLock(!wakeEnabled),
+    },
+    plan: {
+      label: 'Einplanen',
+      icon: CalendarPlus,
+      blocked: offline,
+      describedBy: offline ? planOfflineHintId : undefined,
+      onSelect: () => {
+        planFromMenu.current = true
+        setPlanOpen(true)
+      },
+      focus: 'self',
+    },
+    shop: {
+      label: 'Auf Einkaufsliste',
+      icon: ShoppingCart,
+      blocked: offline,
+      describedBy: offline ? shopOfflineHintId : undefined,
+      onSelect: () => {
+        shopFromMenu.current = true
+        setShopOpen(true)
+      },
+      focus: 'self',
+    },
+    copy: {
+      label: 'Kopie erstellen',
+      icon: Copy,
+      blocked: offline,
+      describedBy: offline ? copyOfflineHintId : undefined,
+      onSelect: onCopy,
+      focus: 'self',
+    },
+    offline: {
+      label: 'Offline behalten',
+      icon: Pin,
+      state: 'toggle',
+      checked: pinned,
+      onSelect: () => setPinned(!pinned),
+    },
+    export: {
+      label: 'Als Datei exportieren',
+      icon: FileDown,
+      onSelect: () => setExportOpen(true),
+      focus: 'self',
+    },
+    leave: {
+      label: 'Aus meiner Liste entfernen',
+      icon: UserMinus,
+      destructive: true,
+      separated: true,
+      blocked: offline,
+      describedBy: offline ? leaveOfflineHintId : undefined,
+      onSelect: () => setLeaveOpen(true),
+      focus: 'self',
+    },
+    delete: {
+      label: 'Löschen',
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: () => setDeleteOpen(true),
+      focus: 'self',
+    },
+  }
 
   const onShared = (members: RecipeMembers) => {
     if (!loaded || !recipe || currentUserId === null) return
@@ -306,148 +375,22 @@ export function RecipeDetail() {
               </Tooltip>
             )}
             {menuActions.length >= 2 && (
-              <DropdownMenu modal={false}>
-                <Tooltip>
-                  {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs, so it can't sit under
-                      TooltipTrigger asChild. */}
-                  <DropdownMenuTrigger asChild>
-                    <TooltipTrigger asChild>
-                      <TriggerButton
-                        ref={actionsTrigger}
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Weitere Aktionen"
-                        className={cn(HEADER_HIT, 'phone:size-10')}
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </TriggerButton>
-                    </TooltipTrigger>
-                  </DropdownMenuTrigger>
-                  <TooltipContent>Weitere Aktionen</TooltipContent>
-                </Tooltip>
-                {/* The dialog opened from the menu takes focus itself; only a plain close (Escape) returns it to ⋯. */}
-                <DropdownMenuContent
-                  align="end"
-                  onCloseAutoFocus={(e) => {
-                    if (openingDialog.current) e.preventDefault()
-                    openingDialog.current = false
-                  }}
-                >
-                  {menuActions.includes('check') && (
-                    <ToggleMenuItem
-                      checked={checkable}
-                      onCheckedChange={setCheckable}
-                      icon={<ListChecks className="size-4" />}
-                    >
-                      Zutaten abhaken
-                    </ToggleMenuItem>
-                  )}
-                  {menuActions.includes('wake') && (
-                    <ToggleMenuItem
-                      checked={wakeEnabled}
-                      onCheckedChange={setWakeLock}
-                      icon={<MonitorSmartphone className="size-4" />}
-                    >
-                      Bildschirm anlassen
-                    </ToggleMenuItem>
-                  )}
-                  {menuActions.includes('plan') && (
-                    <DropdownMenuItem
-                      className="gap-2 aria-disabled:opacity-50"
-                      aria-disabled={offline || undefined}
-                      aria-describedby={offline ? planOfflineHintId : undefined}
-                      onSelect={() => {
-                        if (offline) return
-                        openingDialog.current = true
-                        planFromMenu.current = true
-                        setPlanOpen(true)
-                      }}
-                    >
-                      <CalendarPlus className="size-4" />
-                      Einplanen
-                    </DropdownMenuItem>
-                  )}
-                  {menuActions.includes('shop') && (
-                    <DropdownMenuItem
-                      className="gap-2 aria-disabled:opacity-50"
-                      aria-disabled={offline || undefined}
-                      aria-describedby={offline ? shopOfflineHintId : undefined}
-                      onSelect={() => {
-                        if (offline) return
-                        openingDialog.current = true
-                        shopFromMenu.current = true
-                        setShopOpen(true)
-                      }}
-                    >
-                      <ShoppingCart className="size-4" />
-                      Auf Einkaufsliste
-                    </DropdownMenuItem>
-                  )}
-                  {menuActions.includes('copy') && (
-                    <DropdownMenuItem
-                      className="gap-2 aria-disabled:opacity-50"
-                      aria-disabled={offline || undefined}
-                      aria-describedby={offline ? copyOfflineHintId : undefined}
-                      onSelect={onCopy}
-                    >
-                      <Copy className="size-4" />
-                      Kopie erstellen
-                    </DropdownMenuItem>
-                  )}
-                  {menuActions.includes('offline') && (
-                    <ToggleMenuItem checked={pinned} onCheckedChange={setPinned} icon={<Pin className="size-4" />}>
-                      Offline behalten
-                    </ToggleMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    className="gap-2"
-                    onSelect={() => {
-                      openingDialog.current = true
-                      setExportOpen(true)
-                    }}
+              <ResponsiveMenu
+                title={plainName}
+                tooltip="Weitere Aktionen"
+                trigger={
+                  <TriggerButton
+                    ref={actionsTrigger}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Weitere Aktionen"
+                    className={cn(HEADER_HIT, 'phone:size-10')}
                   >
-                    <FileDown className="size-4" />
-                    Als Datei exportieren
-                  </DropdownMenuItem>
-                  {menuActions.includes('leave') && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        // aria-disabled, not disabled: a disabled entry is skipped by the keyboard, so its hint
-                        // would never be read.
-                        className="gap-2 aria-disabled:opacity-50"
-                        aria-disabled={offline || undefined}
-                        aria-describedby={offline ? leaveOfflineHintId : undefined}
-                        onSelect={() => {
-                          if (offline) return
-                          openingDialog.current = true
-                          setLeaveOpen(true)
-                        }}
-                      >
-                        <UserMinus className="size-4" />
-                        Aus meiner Liste entfernen
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                  {menuActions.includes('delete') && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        className="gap-2"
-                        onSelect={() => {
-                          openingDialog.current = true
-                          setDeleteOpen(true)
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                        Löschen
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <MoreHorizontal className="h-4 w-4" />
+                  </TriggerButton>
+                }
+                items={menuActions.map((action) => menuItems[action])}
+              />
             )}
           </HeaderActions>
           {offline && (
