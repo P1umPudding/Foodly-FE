@@ -8,7 +8,7 @@ import { CatalogProvider } from '../../catalog/CatalogProvider'
 import { useAuthSession } from '../../hooks/useAuthSession'
 import { safeNext } from '../../lib/safeNext'
 import { TimerProvider } from '../../timers/TimerProvider'
-import type { LoginState } from '../auth/loginState'
+import { expiredLoginState } from '../auth/loginState'
 import { AppShell } from './AppShell'
 import { AppToaster } from './AppToaster'
 import { AppUpdateToast } from './AppUpdateToast'
@@ -26,8 +26,7 @@ export function RequireAuth() {
     // (#645) belongs to whoever is sharing it now, so /share keeps it.
     if (end?.reason === 'signed-out' && pathname !== '/share') return <Navigate to="/login" replace />
     const next = new URLSearchParams({ next: pathname + search + hash })
-    const state: LoginState | undefined = end?.reason === 'expired' ? { expired: true, email: end.email } : undefined
-    return <Navigate to={`/login?${next.toString()}`} replace state={state} />
+    return <Navigate to={`/login?${next.toString()}`} replace state={expiredLoginState()} />
   }
   // Keyed on the user, so a sign-in as someone else (e.g. in another tab) reloads `me` and the catalogs and
   // swaps in that user's timers; the previous user's alarm ends with their provider. One Toaster for both

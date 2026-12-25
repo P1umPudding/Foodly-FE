@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mockData, mockRequest } from './index'
 import { MAX_PUBLIC_LINKS, MOCK_EXPIRED_TOKEN, MOCK_PUBLIC_TOKEN } from './publicLinks'
-import type { PublicLink, PublicRecipe } from '../api/protocol'
+import type { PaginatedRecipes, PublicLink, PublicRecipe, Recipe } from '../api/protocol'
 
 const create = (id: number, expiresAt: string | null = null) =>
   mockRequest('publicLinks.create', { id, expiresAt }) as Promise<PublicLink>
@@ -35,6 +35,23 @@ describe('mock public links (#516)', () => {
     expect((await list(id)).map((l) => l.id)).toEqual([second.id])
     await expect(read(first.token)).rejects.toMatchObject({ status: 410 })
     await expect(create(id, '2020-01-01T00:00:00Z')).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('copies into the own recipes (#876), without a reload and only while the link works', async () => {
+    const copy = (await mockRequest('recipes.copyFromPublicLink', { recipeToken: MOCK_PUBLIC_TOKEN })) as Recipe
+    const source = mockData.recipes.find((r) => r.id === 1)!
+    const withoutIds = (r: Recipe) =>
+      r.sections.map(({ id: _, ...s }) => ({ ...s, ingredients: s.ingredients.map(({ id: _id, ...line }) => line) }))
+    expect(withoutIds(copy)).toEqual(withoutIds(source))
+    expect(copy.sections[0].id).not.toBe(source.sections[0].id)
+    expect(copy).toMatchObject({ name: source.name, owner: 1, editors: [], myRole: 'owner' })
+    expect(copy.id).not.toBe(1)
+    expect(copy).not.toHaveProperty('author')
+    const found = (await mockRequest('recipes.search', { query: {}, page: 1 })) as PaginatedRecipes
+    expect(found.items.map((r) => r.id)).toContain(copy.id)
+    await expect(mockRequest('recipes.copyFromPublicLink', { recipeToken: MOCK_EXPIRED_TOKEN })).rejects.toMatchObject({
+      status: 410,
+    })
   })
 
   it('stops at the limit and refuses viewers', async () => {

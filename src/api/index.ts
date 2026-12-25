@@ -1377,6 +1377,14 @@ export const foodly = {
       ? socket.request<PublicRecipe>('publicLinks.read', { token })
       : rest.getPublic<PublicRecipe>(`/public/recipes/${encodeURIComponent(token)}`),
 
+  // Saves what the link shows as the caller's own recipe (#876). 404/410 like publicRecipe.
+  copyFromPublicLink: async (source: { recipeToken: string }): Promise<Recipe> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<Recipe>('recipes.copyFromPublicLink', source)
+      : rest.post<Recipe>('/recipes/from-public-link', source)
+  },
+
   // The owner hands the recipe to one of its editors (#553) and becomes an editor; the answer is the recipe as GET now
   // returns it to them.
   transferOwnership: async (id: RecipeId, userId: UserId): Promise<Recipe> => {

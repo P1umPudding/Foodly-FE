@@ -666,6 +666,28 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       mockData.recipes.push(copy)
       return savedToWire(copy)
     }
+    case 'recipes.copyFromPublicLink': {
+      const { recipeToken } = payload as { recipeToken: string }
+      const { author: _author, sizeNote: _sizeNote, ...content } = publicLinksMock.read(recipeToken)
+      const copy: Recipe = {
+        ...content,
+        sections: content.sections.map((section) => ({
+          ...section,
+          id: nextId++,
+          ingredients: section.ingredients.map((line) => ({ ...line, id: nextId++ })),
+        })),
+        id: nextId++,
+        owner: CURRENT_USER_ID,
+        editors: [],
+        viewers: [],
+        editorGroups: [],
+        viewerGroups: [],
+        rating: [],
+        ...freshStamps(),
+      }
+      mockData.recipes.push(copy)
+      return savedToWire(copy)
+    }
     case 'recipes.delete': {
       const index = mockData.recipes.findIndex((r) => r.id === id)
       if (index === -1) throw new Error(`recipe ${id} not found`)

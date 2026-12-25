@@ -1,6 +1,6 @@
 // A recipe behind a public link, `/r/:token` (#516): for anyone who has the link, signed in or not. No session, no
 // catalogs, no shell; only the recipe's content, built from the detail page's parts.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { buttonVariants, cn } from '@postxl/ui-components'
 import { Link2Off } from 'lucide-react'
@@ -24,9 +24,11 @@ import {
 } from '../components/recipe/RecipeParts'
 import { SectionBlock } from '../components/recipe/SectionBlock'
 import { TagChips } from '../components/recipe/TagChips'
+import { TakeOverRecipe } from '../components/recipe/TakeOverRecipe'
 import { Brand } from '../components/shell/BrandMark'
 import { Page } from '../components/shell/Page'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { useAuthSession } from '../hooks/useAuthSession'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useNoIndex } from '../hooks/useNoIndex'
 import { useRequest } from '../hooks/useRequest'
@@ -53,22 +55,30 @@ export function PublicRecipe() {
   const { token = '' } = useParams()
   const { status, data: recipe, error, reload } = useRequest(() => foodly.publicRecipe(token), [token])
   useNoIndex()
+  // Taking the recipe over can find that the link has ended since.
+  const [gone, setGone] = useState<ApiError | null>(null)
 
   return (
-    <Frame author={recipe?.author.displayName}>
+    <Frame author={gone ? undefined : recipe?.author.displayName} focusExit={gone !== null}>
       {status === 'loading' && (
         <>
           <h1 className="sr-only">Rezept</h1>
           <RecipeSkeleton />
         </>
       )}
-      {status === 'error' && <LoadError error={error} onRetry={reload} />}
-      {recipe && <Content recipe={recipe} />}
+      {(status === 'error' || gone) && <LoadError error={gone ?? error} onRetry={reload} />}
+      {recipe && !gone && <Content recipe={recipe} token={token} onLinkGone={setGone} />}
     </Frame>
   )
 }
 
-function Frame({ author, children }: { author?: string; children: ReactNode }) {
+// `focusExit`: the button that led here is gone, so the way out takes the focus.
+function Frame({ author, focusExit, children }: { author?: string; focusExit: boolean; children: ReactNode }) {
+  const signedIn = useAuthSession() !== null
+  const exitRef = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    if (focusExit) exitRef.current?.focus()
+  }, [focusExit])
   return (
     <main className="min-h-dvh bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(2.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] text-foreground">
       <Page>
@@ -80,10 +90,11 @@ function Frame({ author, children }: { author?: string; children: ReactNode }) {
             </p>
           )}
           <Link
-            to="/login"
+            ref={exitRef}
+            to={signedIn ? '/' : '/login'}
             className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'ml-auto shrink-0 touch:h-10')}
           >
-            Anmelden
+            {signedIn ? 'Zur Startseite' : 'Anmelden'}
           </Link>
         </div>
         {children}
@@ -110,7 +121,15 @@ function LoadError({ error, onRetry }: { error: Error | null; onRetry: () => voi
   )
 }
 
-function Content({ recipe }: { recipe: PublicRecipeData }) {
+function Content({
+  recipe,
+  token,
+  onLinkGone,
+}: {
+  recipe: PublicRecipeData
+  token: string
+  onLinkGone: (error: ApiError) => void
+}) {
   const tags = useMemo(() => tagsOf(recipe), [recipe])
   const plainName = plainTagText(recipe.name, Object.fromEntries(tags.map((t) => [t.id, t])))
   useDocumentTitle(`${plainName} · Foodly`)
@@ -147,6 +166,9 @@ function Content({ recipe }: { recipe: PublicRecipeData }) {
                 sizeNumber={recipe.sizeNumber}
                 sizeText={recipe.sizeText}
               />
+            </div>
+            <div className="mt-5">
+              <TakeOverRecipe token={token} onLinkGone={onLinkGone} />
             </div>
           </div>
         </header>
