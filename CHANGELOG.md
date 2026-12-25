@@ -2,6 +2,44 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.12.0 — 25.12.2026
+
+**Neu**
+- Einladungslinks zu Rezepten: Rolle, Ablauf und Begrenzung wählen (#874), annehmen auf einer eigenen Seite (#873).
+- Öffentliche Rezept-Links: Ansehen ohne Konto (#516), als eigene Kopie übernehmen (#876). Alle Links auch als QR-Code
+  (#875).
+- Einkauf: mehrere Artikel in einem Satz eingeben (#838) oder einsprechen (#837), Reihenfolge der Kategorien je Liste
+  (#857), Zutaten in eine andere Kategorie legen (#858), Größe des Rezepts beim Hinzufügen wählen (#889).
+- Planer: neue Wochenansicht mit Fotos (#861), mehrere Pläne zugleich anzeigen (#900), Einkaufsliste direkt aus der
+  Woche erstellen (#862).
+- Android: Laufende Timer stehen als Benachrichtigung mit Countdown, Pause und Stopp auf dem Handy (#656).
+- Koch-Modus: „Ganze Anleitung“ auf einen Blick und fünf Schriftgrößen (#894).
+- Portionen und Faktor frei eingeben, auch mit Komma (#633). Rezepte können eine Form nennen, z. B. „1 Auflaufform“
+  (#635).
+- Fotos nach dem Aufnehmen zuschneiden (#867).
+- Kategorieseite: mehrere Rezepte auf einmal hinzufügen (#899).
+
+**Verbessert**
+- Einkauf: Artikel, Rezept und Plan unter einem Plus (#859).
+- Handy: Menüs öffnen von unten (#597) und schließen per Wischen (#655), die Tastatur springt nicht mehr von selbst auf
+  (#639).
+- Zutaten heißen so, wie du sie eingegeben hast (#608). Tippen auf den Namen zeigt Nährwerte und Synonyme (#615).
+- Offline-Abgleich überträgt nur noch Geändertes (#625, #626).
+- Kategorien sortieren: Die Zeile folgt dem Finger (#630).
+- App-Icon und Logo in Hellgrün (#839).
+
+**Behoben**
+- Einkauf: Eine abgebrochene Übernahme trägt nach erneutem Öffnen nichts doppelt ein (#912).
+- Öffentliche Rezeptansicht zeigt die Mehrzahl der Zutaten (#896).
+
+**Noch nicht auf einem echten Gerät getestet**
+- Timer-Benachrichtigung (#656) und Spracheingabe (#837) in der Android-App. Die Prüflisten stehen in `docs/native.md`.
+
+**Technik**
+- Native Hülle Version 7 (Timer-Benachrichtigung, Spracherkennung, neues Icon): 0.12.0 kommt in der Android-App als
+  neue APK, nicht als Live-Update.
+- Braucht Backend 0.6.0 oder neuer, live ist 0.8.0.
+
 ## 0.11.0 — 24.12.2026
 
 **Neu**
