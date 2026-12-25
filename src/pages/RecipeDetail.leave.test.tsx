@@ -1,12 +1,12 @@
 // „Aus meiner Liste entfernen“ (#544): editors and viewers take a shared recipe off their list, the owner never sees it.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
-import { foodly } from '../api'
+import { ApiError, foodly } from '../api'
 import { setViewport } from '../test/viewport'
-import type { Recipe } from '../api/protocol'
+import type { Recipe, UserCategory } from '../api/protocol'
 
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 
@@ -16,11 +16,13 @@ vi.mock('react-router', () => ({
   useLocation: () => ({ key: 'default' }),
   useParams: () => ({ id: '5' }),
   useNavigate: () => navigate,
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))
 
+const catalog = vi.hoisted(() => ({ categories: [] as UserCategory[], status: 'ready' }))
 const refreshCategories = vi.hoisted(() => vi.fn())
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: catalog.categories, status: catalog.status }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => refreshCategories,
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
@@ -109,6 +111,8 @@ async function openDialog() {
 beforeEach(() => {
   setViewport(1200)
   network.offline = false
+  catalog.categories = []
+  catalog.status = 'ready'
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -215,9 +219,111 @@ describe('access through a group (#600)', () => {
     const dialog = await openDialog()
     await dialog.findByText('Du siehst das Rezept weiter über die Gruppe WG, solange du in ihr bist.')
     fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Direkte Freigabe entfernt'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Direkte Freigabe entfernt', {
+        description: 'Du siehst das Rezept weiter über die Gruppe WG.',
+      }),
+    )
     expect(leave).toHaveBeenCalledWith(5, { keepCopy: true })
     expect(navigate).not.toHaveBeenCalled()
     expect(foodly.getRecipe).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('access through a category (#880)', () => {
+  const category = (id: number, name: string, over: Partial<UserCategory> = {}): UserCategory => ({
+    id,
+    user: 2,
+    name,
+    recipes: [5],
+    order: id,
+    color: '#16a34a',
+    colorLight: null,
+    colorDark: null,
+    myRole: 'viewer',
+    shared: true,
+    myRecipes: [],
+    ...over,
+  })
+  const own = { user: 1, myRole: 'owner' as const }
+  const notDirect = { viewers: [], myRole: 'viewer' as const }
+
+  it.each([
+    [
+      'one of someone else',
+      [category(7, 'Familie')],
+      'Du siehst das Rezept nur über die Kategorie „Familie“. Um es zu entfernen, musst du die Kategorie verlassen.',
+      ['Zur Kategorie', '/categories/7'],
+    ],
+    [
+      'an own one, put there by someone else',
+      [category(7, 'Gäste', own)],
+      'Du siehst das Rezept nur über deine Kategorie „Gäste“. Um es zu entfernen, nimm es aus der Kategorie.',
+      ['Zur Kategorie', '/categories/7'],
+    ],
+    [
+      'several',
+      [category(7, 'Familie'), category(8, 'Laufen'), category(9, 'Selbst hinzugefügt', { myRecipes: [5] })],
+      'Du siehst das Rezept über die Kategorie „Familie“ und die Kategorie „Laufen“. Es verschwindet erst aus deiner Liste, wenn du es über keinen dieser Wege mehr siehst.',
+      ['Zu den Kategorien', '/categories'],
+    ],
+  ] as const)(
+    'only through %s: explains and leads there, nothing to confirm',
+    async (_, categories, text, [link, to]) => {
+      catalog.categories = [...categories]
+      await renderDetail(recipe(notDirect))
+      const dialog = await openDialog()
+      dialog.getByText(text)
+      expect(dialog.getByRole('link', { name: link }).getAttribute('href')).toBe(to)
+      expect(dialog.queryByRole('button', { name: 'Entfernen' })).toBeNull()
+      fireEvent.click(dialog.getByRole('button', { name: 'Schließen' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    },
+  )
+
+  it('directly and through a category: says it stays, and so does the toast', async () => {
+    catalog.categories = [category(7, 'Familie')]
+    const leave = vi.spyOn(foodly, 'leaveRecipe').mockResolvedValue()
+    await renderDetail(recipe({ myRole: 'viewer' }))
+    const dialog = await openDialog()
+    dialog.getByText('Du siehst das Rezept weiter über die Kategorie „Familie“, solange du in ihr bist.')
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Direkte Freigabe entfernt', {
+        description: 'Du siehst das Rezept weiter über die Kategorie „Familie“.',
+      }),
+    )
+    expect(leave).toHaveBeenCalledWith(5, { keepCopy: true })
+    expect(navigate).not.toHaveBeenCalled()
+    expect(refreshCategories).toHaveBeenCalled()
+  })
+
+  it('a category the user put it into themselves keeps nothing', async () => {
+    catalog.categories = [category(7, 'Gäste', { ...own, myRecipes: [5] })]
+    await renderDetail(recipe({ myRole: 'viewer' }))
+    ;(await openDialog()).getByText(/^Du verlierst den Zugriff\./)
+  })
+
+  it('promises nothing while the categories are unknown', async () => {
+    catalog.status = 'loading'
+    await renderDetail(recipe())
+    const dialog = await openDialog()
+    dialog.getByText('Zugriff wird geprüft …')
+    expect(dialog.getByRole('button', { name: 'Entfernen' }).getAttribute('aria-disabled')).toBe('true')
+    cleanup()
+    catalog.status = 'error'
+    await renderDetail(recipe())
+    ;(await openDialog()).getByText(/^Deine direkte Freigabe endet\..*ließ sich nicht prüfen\.$/)
+  })
+
+  it('explains it too when only the server knows', async () => {
+    vi.spyOn(foodly, 'leaveRecipe').mockRejectedValue(new ApiError('via category', 409, 'ACCESS_VIA_CATEGORY'))
+    await renderDetail(recipe())
+    const dialog = await openDialog()
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await dialog.findByText('Du siehst das Rezept nur über eine Kategorie. Um es zu entfernen, musst du sie verlassen.')
+    expect(dialog.getByRole('link', { name: 'Zu den Kategorien' }).getAttribute('href')).toBe('/categories')
+    expect(dialog.queryByRole('alert')).toBeNull()
+    expect(refreshCategories).toHaveBeenCalled()
   })
 })

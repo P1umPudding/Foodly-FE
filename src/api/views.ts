@@ -310,3 +310,8 @@ export function groupMemberIds(group: Group): UserId[] {
 export function sharedWithGroup(recipe: Recipe, group: GroupId): boolean {
   return Boolean(recipe.editorGroups?.includes(group) || recipe.viewerGroups?.includes(group))
 }
+
+// Whether the user sees the recipe through this category (#880), i.e. someone else put it in. What they put in themselves
+// they had before, and lose there, too, once they lose it.
+export const givesAccess = (category: UserCategory, recipe: RecipeId): boolean =>
+  category.recipes.includes(recipe) && category.myRecipes !== undefined && !category.myRecipes.includes(recipe)

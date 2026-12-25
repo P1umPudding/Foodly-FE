@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { ShareRecipeDialog } from './ShareRecipeDialog'
 import { foodly, ApiError } from '../../api'
 import { membersOf } from '../../api/views'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
-import type { Group, Recipe, RecipeMembers, ShareInvite, User } from '../../api/protocol'
+import type { Group, Recipe, RecipeCategoryAccess, RecipeMembers, ShareInvite, User } from '../../api/protocol'
 
 const USERS: User[] = [
   { id: 1, name: 'Kolja', profilePicture: null },
@@ -124,6 +124,7 @@ beforeEach(() => {
   catalog.knows = new Set(USERS.map((u) => u.id))
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   vi.spyOn(foodly, 'listPublicLinks').mockResolvedValue([])
+  vi.spyOn(foodly, 'recipeAccess').mockResolvedValue([])
   vi.spyOn(foodly.invites, 'list').mockResolvedValue([])
   vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
     Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
@@ -973,5 +974,83 @@ describe('kinds of sharing (#874)', () => {
     await screen.findByRole('img', { name: /^QR-Code zu/ })
     setViewport(844)
     expect(await screen.findByRole('img', { name: /^QR-Code zu/ })).toBeTruthy()
+  })
+})
+
+describe('„Über Kategorien“ (#880)', () => {
+  const access = (over: Partial<RecipeCategoryAccess> = {}): RecipeCategoryAccess => ({
+    ownerId: 2,
+    addedBy: 3,
+    role: 'viewer',
+    personCount: 3,
+    ...over,
+  })
+  const name = (id: number) => USERS.find((u) => u.id === id)!.name
+  const rows = async () => {
+    const section = (await screen.findByText('Über Kategorien')).parentElement!
+    return within(section)
+      .getAllByRole('listitem')
+      .map((li) =>
+        [...li.querySelectorAll('span:not([aria-hidden]) > span, :scope > span:last-child')].map((s) => s.textContent),
+      )
+  }
+
+  it('says whose category it is, who added the recipe, and how to end it', async () => {
+    vi.mocked(foodly.recipeAccess).mockResolvedValue([
+      access(),
+      access({ addedBy: 2, role: 'editor', personCount: 1 }),
+      access({ addedBy: 1 }),
+      access({ ownerId: 1, addedBy: 2 }),
+      access({ ownerId: 1, addedBy: 1 }),
+    ])
+    renderDialog(recipe({ categoryShare: 'editor' }))
+    screen.getByText('Noch mit niemandem direkt geteilt.')
+    const takeOut = 'Beenden kannst du das, indem du das Rezept aus der Kategorie nimmst.'
+    expect(await rows()).toEqual([
+      [
+        `Kategorie von ${name(2)}`,
+        `hinzugefügt von ${name(3)}, 3 Personen`,
+        `Beenden kannst du das, indem du ${name(3)} den Zugriff nimmst.`,
+        'Betrachter',
+      ],
+      [
+        `Kategorie von ${name(2)}`,
+        '1 Person',
+        `Beenden kannst du das, indem du ${name(2)} den Zugriff nimmst.`,
+        'Bearbeiter',
+      ],
+      [`Kategorie von ${name(2)}`, 'hinzugefügt von dir, 3 Personen', takeOut, 'Betrachter'],
+      ['Deine Kategorie', `hinzugefügt von ${name(2)}, 3 Personen`, takeOut, 'Betrachter'],
+      ['Deine Kategorie', '3 Personen', takeOut, 'Betrachter'],
+    ])
+  })
+
+  it('tells an editor who can end what the recipe’s owner added', async () => {
+    vi.mocked(foodly.recipeAccess).mockResolvedValue([access({ addedBy: 2 }), access({ ownerId: 3, addedBy: 2 })])
+    renderDialog(recipe({ owner: 2, editors: [1], myRole: 'editor' }))
+    await screen.findByText(`Beenden kann das nur ${name(2)}.`)
+    screen.getByText(`Beenden können das nur ${name(2)} und ${name(3)}.`)
+  })
+
+  it('is missing without such shares, and never asked for by a viewer', async () => {
+    renderDialog()
+    await waitFor(() => expect(foodly.recipeAccess).toHaveBeenCalled())
+    expect(screen.queryByText('Über Kategorien')).toBeNull()
+    cleanup()
+    vi.mocked(foodly.recipeAccess).mockClear()
+    renderDialog(recipe({ owner: 2, viewers: [1], myRole: 'viewer' }))
+    await screen.findByText(/^Du kannst weitere Personen/)
+    expect(foodly.recipeAccess).not.toHaveBeenCalled()
+  })
+
+  it('leaves the rest usable when it can’t be loaded, and can be tried again', async () => {
+    vi.mocked(foodly.recipeAccess).mockRejectedValueOnce(new Error('down')).mockResolvedValue([access()])
+    renderDialog()
+    await screen.findByText('Ob es über Kategorien geteilt ist, ließ sich nicht laden.')
+    await addPerson('Ma', name(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await screen.findByText('Über Kategorien')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(setViewers).toHaveBeenCalled())
   })
 })
