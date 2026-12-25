@@ -14,6 +14,7 @@ import {
   offlineImageSize,
   offlineKeys,
   offlinePut,
+  offlinePutAll,
   offlinePutImage,
   offlineUsage,
   sizeOf,
@@ -49,6 +50,7 @@ function stamp(): number {
 
 const recipeKey = (userId: number, id: RecipeId) => `${userId}:${id}`
 const catalogKey = (userId: number, name: string) => `${userId}:catalog:${name}`
+const catalogTagKey = (userId: number, name: string) => `${userId}:catalogTag:${name}`
 
 // The user the stored copy belongs to, kept beside the store: after an expiry or a reload there is no session to
 // compare with, and the next one to sign in may be someone else. Natively in Preferences, since iOS may clear
@@ -303,8 +305,27 @@ export async function isRecipePinned(userId: number, id: RecipeId): Promise<bool
   return (await offlineGet<CachedRecipe>('recipes', recipeKey(userId, id)))?.pinned ?? false
 }
 
-export function writeCatalog(userId: number, name: string, value: unknown): Promise<void> {
-  return offlinePut('meta', catalogKey(userId, name), value)
+// The ETag always belongs to exactly the stored data (#626): both are written in one transaction, and data that isn't a
+// server answer as it came (a local change) is written without one, which drops the old tag.
+export function writeCatalog(userId: number, name: string, value: unknown, etag?: string | null): Promise<void> {
+  return offlinePutAll('meta', {
+    [catalogKey(userId, name)]: value,
+    [catalogTagKey(userId, name)]: etag ?? undefined,
+  })
+}
+
+export async function readCatalogTag(userId: number, name: string): Promise<string | undefined> {
+  const [etag, value] = await Promise.all([
+    offlineGet<string>('meta', catalogTagKey(userId, name)),
+    readCatalog(userId, name),
+  ])
+  if (etag === undefined || value !== undefined) return etag
+  await dropCatalogTag(userId, name)
+  return undefined
+}
+
+export function dropCatalogTag(userId: number, name: string): Promise<void> {
+  return offlineDelete('meta', catalogTagKey(userId, name))
 }
 
 export function readCatalog<T>(userId: number, name: string): Promise<T | undefined> {

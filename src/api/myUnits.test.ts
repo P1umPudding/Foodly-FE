@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 function json(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response
+  return { ok: true, status: 200, headers: new Headers(), json: async () => body } as unknown as Response
 }
 
 beforeEach(() => {

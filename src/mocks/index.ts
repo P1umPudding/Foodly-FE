@@ -434,6 +434,14 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
   }
 }
 
+// Catalog name -> request type and payload.
+const CATALOG_REQUESTS: Record<string, [type: string, payload?: unknown]> = {
+  me: ['me'],
+  tags: ['tags.list', { sort: 'usage' }],
+  ingredients: ['ingredients.list'],
+  categories: ['categories.list'],
+}
+
 async function handleRequest(type: string, id: number | undefined, payload: unknown): Promise<unknown> {
   switch (type) {
     case 'auth.register': {
@@ -455,6 +463,14 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       return mockData.recipes.filter(isVisible).map(toWire)
     case 'recipes.get':
       return toWire(readableRecipe(id as RecipeId))
+    // The catalog routes with their ETag (#626); null stands for 304.
+    case 'catalog.load': {
+      const { name, etag: known } = payload as { name: string; etag?: string }
+      const [request, body] = CATALOG_REQUESTS[name]
+      const value = structuredClone(await handleRequest(request, undefined, body))
+      const etag = JSON.stringify(value)
+      return etag === known ? null : { value, etag }
+    }
     case 'recipes.syncState':
       return mockData.recipes
         .filter(isVisible)

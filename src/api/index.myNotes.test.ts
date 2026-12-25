@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 function json(body: unknown, status = 200): Response {
-  return { ok: status < 400, status, json: async () => body } as unknown as Response
+  return { ok: status < 400, status, headers: new Headers(), json: async () => body } as unknown as Response
 }
 
 let notes: Map<number, string>

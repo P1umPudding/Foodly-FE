@@ -1,5 +1,5 @@
 import { SocketClient } from './socket'
-import { rest, collectPages } from './rest'
+import { rest, collectPages, type Tagged } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
@@ -261,21 +261,38 @@ const auth = {
   },
 }
 
+// The catalogs the offline store keeps, by their name there. With `etag`: null when the server's answer is still that
+// one. Every read keeps the ETag beside the data, so the sync after an app start finds it (#626).
+type Catalogs = { me: User; tags: Tag[]; ingredients: Ingredient[]; categories: UserCategory[] }
+
+function loadCatalog<K extends keyof Catalogs>(name: K, etag?: string): Promise<Tagged<Catalogs[K]> | null> {
+  if (USE_MOCKS) return socket.request<Tagged<Catalogs[K]> | null>('catalog.load', { name, etag })
+  return catalogRest[name](etag) as Promise<Tagged<Catalogs[K]> | null>
+}
+
+const catalogRest: { [K in keyof Catalogs]: (etag?: string) => Promise<Tagged<Catalogs[K]> | null> } = {
+  me: (etag) => rest.getTagged<User>('/users/me', etag),
+  tags: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Tag>>('/tags?sort=usage', etag)),
+  ingredients: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Ingredient>>('/ingredients', etag)),
+  categories: async (etag) => {
+    const path = (page: number) => `/categories?page=${page}&limit=100`
+    const first = await rest.getTagged<PaginatedResponse<UserCategory>>(path(1), etag)
+    if (first === null || !first.value.cursor) return listAnswer(Promise.resolve(first))
+    // The ETag covers page 1 only, so it says nothing about a longer list.
+    const all = await collectPages((page) =>
+      page === 1 ? Promise.resolve(first.value) : rest.get<PaginatedResponse<UserCategory>>(path(page)),
+    )
+    return { value: all, etag: null }
+  },
+}
+
+async function listAnswer<T>(answer: Promise<Tagged<PaginatedResponse<T>> | null>): Promise<Tagged<T[]> | null> {
+  const tagged = await answer
+  return tagged && { value: tagged.value.data, etag: tagged.etag }
+}
+
 // The plain fetchers without the offline cache; the sync uses them directly.
 const live = {
-  me: (): Promise<User> => (USE_MOCKS ? socket.request<User>('me') : rest.get<User>('/users/me')),
-  listTags: (): Promise<Tag[]> =>
-    USE_MOCKS
-      ? socket.request<Tag[]>('tags.list', { sort: 'usage' })
-      : rest.get<PaginatedResponse<Tag>>('/tags?sort=usage').then((r) => r.data),
-  listIngredients: (): Promise<Ingredient[]> =>
-    USE_MOCKS
-      ? socket.request<Ingredient[]>('ingredients.list')
-      : rest.get<PaginatedResponse<Ingredient>>('/ingredients').then((r) => r.data),
-  listCategories: (): Promise<UserCategory[]> =>
-    USE_MOCKS
-      ? socket.request<UserCategory[]>('categories.list')
-      : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.get', { id }) : rest.get<Recipe>(`/recipes/${id}`),
   getSyncState: (): Promise<RecipeSyncState[]> =>
@@ -393,6 +410,17 @@ const catalogRead = <T>(name: string, read: () => Promise<T>) =>
     (userId) => readCatalog<T>(userId, name),
     (userId, value) => writeCatalog(userId, name, value),
   )
+
+// Asked without an ETag, so there is always an answer.
+const taggedCatalogRead = <K extends keyof Catalogs>(name: K): Promise<Catalogs[K]> =>
+  offlineRead<Tagged<Catalogs[K]>>(
+    () => loadCatalog(name) as Promise<Tagged<Catalogs[K]>>,
+    async (userId) => {
+      const value = await readCatalog<Catalogs[K]>(userId, name)
+      return value === undefined ? undefined : { value, etag: null }
+    },
+    (userId, { value, etag }) => writeCatalog(userId, name, value, etag),
+  ).then((answer) => answer.value)
 
 function sendRating(id: RecipeId, rating: number | null): Promise<unknown> {
   if (USE_MOCKS)
@@ -632,10 +660,10 @@ const offline = {
       isCurrent: () => currentUserId() === userId,
       isRemoved: USE_MOCKS ? (e) => isRemovedError(e) || isMockNotFound(e) : isRemovedError,
       catalogs: {
-        me: live.me,
-        tags: live.listTags,
-        ingredients: live.listIngredients,
-        categories: live.listCategories,
+        me: (etag) => loadCatalog('me', etag),
+        tags: (etag) => loadCatalog('tags', etag),
+        ingredients: (etag) => loadCatalog('ingredients', etag),
+        categories: (etag) => loadCatalog('categories', etag),
       },
     })
     // Two callers joining one running pass get the same promise; the guard keeps that to one notice per pass.
@@ -895,8 +923,8 @@ export const foodly = {
   // An offline `me` still sets the stub user, so the note and comment stubs know whose data they hold.
   me: (): Promise<User> =>
     USE_MOCKS
-      ? catalogRead('me', live.me)
-      : catalogRead('me', live.me).then(
+      ? taggedCatalogRead('me')
+      : taggedCatalogRead('me').then(
           (user) => {
             setStubUser(user?.id ?? null)
             return user
@@ -912,7 +940,7 @@ export const foodly = {
     if (unique.length === 0) return Promise.resolve([])
     return USE_MOCKS ? socket.request<User[]>('users.get', { ids: unique }) : getUsersInChunks(unique)
   },
-  listCategories: (): Promise<UserCategory[]> => catalogRead('categories', live.listCategories),
+  listCategories: (): Promise<UserCategory[]> => taggedCatalogRead('categories'),
 
   createCategory: async (input: CategoryInput): Promise<UserCategory> => {
     requireOnline()
@@ -1179,7 +1207,7 @@ export const foodly = {
   },
 
   // Most used first (own use, then all, #568): the order the tag picker suggests in.
-  listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags).then(withQueuedTags),
+  listTags: (): Promise<Tag[]> => taggedCatalogRead('tags').then(withQueuedTags),
 
   // A search over all tags of all users (#694/#700), for the tag picker's suggestions. Without network it asks
   // nothing and finds nothing: the picker has its local list. The answer is filtered and capped here too, so a backend
@@ -1193,7 +1221,7 @@ export const foodly = {
     return found.filter((t) => tagKey(tagName(t)).includes(key)).slice(0, limit)
   },
 
-  listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
+  listIngredients: (): Promise<Ingredient[]> => taggedCatalogRead('ingredients'),
 
   // Offline: a temp id (negative) until the upload; the upload's idChanged event and resolveId carry the real one.
   createRecipe: (input: CreateRecipe): Promise<Recipe> =>

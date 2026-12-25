@@ -1,5 +1,6 @@
-// „Daten laden“: upload waiting changes first (O3), then refresh the catalogs and the cached recipes that changed
-// (#625): one request for the server's versions, then only the recipes whose copy differs. Only in the
+// „Daten laden“: upload waiting changes first (O3), then refresh the catalogs that changed (ETag, #626)
+// and the cached recipes that changed (#625): one request for the server's versions, then only the recipes whose copy
+// differs. Only in the
 // foreground, online, with offline mode on and the network the „Hochladen“ / „Laden“ settings allow. The fetchers
 // are the live ones from index.ts (passed in, so this file never imports it): a sync must neither count as opening
 // a recipe nor fall back to the cache. Free places below „Rezepte offline“ are then filled with recipes the device
@@ -16,10 +17,12 @@ import type {
 } from '../protocol'
 import {
   cacheRecipe,
+  dropCatalogTag,
   enforceOfflineLimits,
   listCachedRecipes,
   offlineRecipeStats,
   patchCachedRecipe,
+  readCatalogTag,
   remeasureCachedRecipe,
   removeCachedRecipe,
   writeCatalog,
@@ -32,7 +35,8 @@ import { loadOfflineSettings, type Transfer } from './settings'
 
 export type SyncDeps = {
   getRecipe: (id: RecipeId) => Promise<Recipe>
-  catalogs: Record<string, () => Promise<unknown>>
+  // Asked with the ETag of the stored copy; null: that copy is current (304).
+  catalogs: Record<string, (etag?: string) => Promise<{ value: unknown; etag: string | null } | null>>
   // The server's versions. Without it every cached recipe is loaded.
   getSyncState?: () => Promise<RecipeSyncState[]>
   // The running build: another one than at the last full sync asks for a new one.
@@ -63,8 +67,8 @@ export function readSyncedAt(userId: number): Promise<number | undefined> {
   return offlineGet<number>('meta', syncedAtKey(userId))
 }
 
-// Every cached recipe is loaded once a day and after an app update, whatever the versions say, so a copy that went
-// wrong for any reason heals by itself.
+// Every cached recipe and catalog is loaded once a day and after an app update, whatever versions and ETags say, so a
+// copy that went wrong for any reason heals by itself.
 const FULL_SYNC_MS = 24 * 60 * 60 * 1000
 type FullSync = { at: number; appVersion?: string }
 const fullSyncKey = (userId: number) => `${userId}:fullSync`
@@ -106,22 +110,31 @@ async function runSync(userId: number, deps: SyncDeps): Promise<SyncResult> {
   // Joins the upload started by syncOffline (one at a time): local edits must reach the server before the download.
   if (upload && (await canUpload())) await upload().catch(() => {})
   await ensureQueueLoaded(userId)
+  const fullSync = await fullSyncDue(userId, deps.appVersion)
   for (const [name, load] of Object.entries(deps.catalogs)) {
     // The local category lists hold assignments still waiting for upload.
-    if (name === 'categories' && hasPendingCategoryOps()) continue
+    if (name === 'categories' && hasPendingCategoryOps()) {
+      // Not checked by this full sync, so the next sync must load it.
+      if (fullSync) await dropCatalogTag(userId, name).catch(() => {})
+      continue
+    }
     try {
-      const value = await load()
+      const etag = fullSync ? undefined : await readCatalogTag(userId, name)
+      let answer = await load(etag)
+      // „Unchanged“ counts only for the copy asked about: it may have been cleared or changed meanwhile.
+      if (!answer && isCurrent() && (await readCatalogTag(userId, name)) !== etag) answer = await load()
       if (!isCurrent()) return 'skipped'
-      await writeCatalog(userId, name, value)
+      if (answer) await writeCatalog(userId, name, answer.value, answer.etag)
     } catch {
-      // Keep the old copy.
+      // Keep the old copy. One the full sync couldn't replace must not pass for current next time.
+      if (fullSync && isCurrent()) await dropCatalogTag(userId, name).catch(() => {})
     }
   }
   if (!isCurrent()) return 'skipped'
   // Recipes with changes still waiting keep their local state; temp ids don't exist on the server.
   await ensureQueueLoaded(userId)
   const pending = pendingRecipeIds()
-  const compared = await refreshCachedRecipes(userId, deps, pending)
+  const compared = await refreshCachedRecipes(userId, deps, pending, fullSync)
   if (!isCurrent()) return 'skipped'
   const { limitMb, maxRecipes } = loadOfflineSettings()
   if (deps.searchRecipes)
@@ -138,12 +151,17 @@ const isUnchanged = (copy: Recipe, state: RecipeSyncState) =>
   copy.syncVersion === state.syncVersion && copy.myRole === state.myRole && copy.myAccessSince === state.myAccessSince
 
 // Resolves to false when the connection broke before every copy was compared, so some may be as old as before.
-async function refreshCachedRecipes(userId: number, deps: SyncDeps, pending: ReadonlySet<RecipeId>): Promise<boolean> {
+async function refreshCachedRecipes(
+  userId: number,
+  deps: SyncDeps,
+  pending: ReadonlySet<RecipeId>,
+  fullSync: boolean,
+): Promise<boolean> {
   const { isCurrent = () => true, isRemoved = isRemovedError } = deps
   // Listed before the versions are asked for: a recipe cached after that may be missing there without being gone.
   const copies = (await listCachedRecipes(userId)).filter((copy) => !isTempId(copy.id) && !pending.has(copy.id))
   let states: Map<RecipeId, RecipeSyncState> | null = null
-  if (copies.length && deps.getSyncState && !(await fullSyncDue(userId, deps.appVersion))) {
+  if (copies.length && deps.getSyncState && !fullSync) {
     try {
       states = new Map((await deps.getSyncState()).map((state) => [state.id, state]))
     } catch (e) {
@@ -187,7 +205,8 @@ async function refreshCachedRecipes(userId: number, deps: SyncDeps, pending: Rea
       }
     }
   }
-  if (!states)
+  // Not after a fallback for missing versions: the catalogs were still asked by ETag then.
+  if (fullSync)
     await offlinePut('meta', fullSyncKey(userId), { at: Date.now(), appVersion: deps.appVersion } satisfies FullSync)
   return reached
 }
