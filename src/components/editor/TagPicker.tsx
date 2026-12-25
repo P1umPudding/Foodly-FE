@@ -67,7 +67,7 @@ export function TagPicker({
   const chipButtons = useRef(new Map<TagId, HTMLButtonElement>())
 
   const chosen = (id: TagId) => value.some((v) => sameTag(v, id))
-  const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id, svg: null }
+  const tagOf = (id: TagId): Tag => byId[id] ?? findTag(list, id) ?? { id }
 
   const typed = normalizeTagName(query)
   const found = useTagSearch(query)

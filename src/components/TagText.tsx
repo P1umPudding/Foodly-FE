@@ -11,7 +11,7 @@ import { TAG_TOKEN, tokenTag } from '../lib/tagTokens'
 // Tag icons are sized per context (body text vs. the larger meta vs. the title),
 // but always through this one component so the dimensions live in one place and
 // are never hand-written inline at each call site.
-// `square` sizes the square symbols (line icons, the stand-in `Hash`); `height` the images, whose width follows.
+// `square` sizes the square symbols (line icons, the stand-in `Hash`); `height` the emoji, whose width follows.
 const TAG_ICON_SIZE = {
   xs: { height: 'h-3.5', square: 'size-3.5', align: '' }, // tag chips (14 px, docs/design.md)
   option: { height: 'h-4', square: 'size-4', align: '' }, // the rows of the tag suggestions (16 px, #771)
@@ -23,14 +23,11 @@ const TAG_ICON_SIZE = {
 export type TagSize = keyof typeof TAG_ICON_SIZE
 
 // Line symbols (`lucide:`, `tabler:`) draw in the text colour through <svg><use href={iconUrl}/></svg>; Fluent emoji keep
-// their colours (the one exception to the colour rule, docs/design.md); the operator's SVG (`svg`/`svg:`) is an image.
-export type TagSymbolKind = 'line' | 'emoji' | 'image'
+// their colours (the one exception to the colour rule, docs/design.md).
+export type TagSymbolKind = 'line' | 'emoji'
 
 export function tagSymbolKind(tag: Tag): TagSymbolKind {
-  if (tag.svg !== null) return 'image'
-  const ref = tagIconRef(tag) ?? ''
-  if (/^(lucide|tabler):/.test(ref)) return 'line'
-  return ref.startsWith('fluent:') ? 'emoji' : 'image'
+  return tagIconRef(tag)?.startsWith('fluent:') ? 'emoji' : 'line'
 }
 
 // One symbol whose URL is known (useTagIcon). A file that fails marks the tag broken, so every place falls back.
@@ -48,11 +45,11 @@ export function TagSymbol({
   className?: string
   kindClassName?: Partial<Record<TagSymbolKind, string>>
 }) {
-  const { id, svg } = tag
+  const { id } = tag
   // React doesn't listen for `error` on <use>, so the listener goes on by hand.
   const watchUse = useCallback(
-    (use: SVGUseElement | null) => use?.addEventListener('error', () => markTagIconBroken({ id, svg }), { once: true }),
-    [id, svg],
+    (use: SVGUseElement | null) => use?.addEventListener('error', () => markTagIconBroken({ id }), { once: true }),
+    [id],
   )
   const kind = tagSymbolKind(tag)
   if (kind === 'line')
@@ -65,7 +62,7 @@ export function TagSymbol({
         className={cn(className, kindClassName?.line)}
       >
         {/* A new element per tag: React 18 can't remove the old listener from a reused one. */}
-        <use key={`${id}\u0000${svg}`} ref={watchUse} href={src} />
+        <use key={id} ref={watchUse} href={src} />
       </svg>
     )
   return (
@@ -79,8 +76,8 @@ export function TagSymbol({
   )
 }
 
-// `fallback` shows while the icon loads (REST) and when it can't be shown, so a
-// missing icon never renders as a broken image. `hashFallback`: a tag without an icon (`svg: null`, e.g. a free tag,
+// `fallback` shows while the icon loads and when it can't be shown, so a
+// missing icon never renders as a broken image. `hashFallback`: a tag without an icon (e.g. a free tag,
 // #568) shows Lucide `Hash` instead; one whose icon is still loading or broken still gets `fallback`.
 export function TagIcon({
   tag,
@@ -115,7 +112,7 @@ export function TagIcon({
       src={src}
       alt={alt}
       className={cn('inline-block shrink-0', align)}
-      kindClassName={{ line: square, emoji: cn('w-auto', height), image: cn('w-auto', height) }}
+      kindClassName={{ line: square, emoji: cn('w-auto', height) }}
     />
   )
 }

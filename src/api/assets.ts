@@ -1,8 +1,8 @@
 // Resolve backend asset hashes/ids to URLs, the single place for the backend's
 // asset routes. Mock data maps to files served from /public.
 
-import { apiUrl, rest } from './rest'
-import type { ImageRef, Tag } from './protocol'
+import { apiUrl } from './rest'
+import type { ImageRef, Tag, TagId } from './protocol'
 import { TAG_ICON_REF, tagIconRef } from './tags'
 
 const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
@@ -10,25 +10,11 @@ const USE_MOCKS = import.meta.env.VITE_MOCK === '1'
 // Public assets live under Vite's base (a sub-path in the Skaile preview).
 const publicUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`
 
-const tagIconPath = (tag: Tag) => `/tags/${encodeURIComponent(tag.id)}/icon`
-
-// The REST URL needs the bearer, which <img> doesn't send, so it never goes into
-// an <img src> directly: components render the object URL from loadTagIcon.
-export function tagImageSrc(tag: Tag): string {
-  return USE_MOCKS
-    ? publicUrl(`tags/${tag.svg ?? tagIconRef(tag)?.slice('svg:'.length)}.svg`)
-    : apiUrl(tagIconPath(tag))
-}
-
-// Icons the backend serves (`/tags/:id/icon`): a tag with `svg`, or a variant with an `svg:` ref (#695), also as a
-// token without a catalog entry.
-const servedIcon = (tag: Tag) => tag.svg !== null || !!tagIconRef(tag)?.startsWith('svg:')
-
 // The one place that resolves a symbol ref to its source (#768). `lucide`/`tabler`/`fluent` refs are static files the
 // build puts under public/tag-icons/ (#767), same origin, no bearer. A line icon is a <symbol> in its set's sprite, one
 // per first character of the name (#793, `lineSpriteChunk`/`lineSymbolId` in scripts/build-tag-icons.mjs: keep in step);
 // its URL is what <use href> takes (`lucide/l.svg#i-leaf`). An emoji is its own file for an <img src>
-// (`fluent/1f331.svg`). Any other ref (`svg:` included, see servedIcon) has no static file.
+// (`fluent/1f331.svg`). Any other ref has no file.
 export function iconUrl(ref: string): string | null {
   if (!TAG_ICON_REF.test(ref)) return null
   const [set, name] = ref.split(':')
@@ -40,7 +26,7 @@ export function iconUrl(ref: string): string | null {
 export const tagIconFileUrl = (path: string) => publicUrl(`tag-icons/${path}`)
 
 const staticIcon = (tag: Tag) => {
-  const ref = tag.svg === null ? tagIconRef(tag) : null
+  const ref = tagIconRef(tag)
   return ref ? iconUrl(ref) : null
 }
 
@@ -81,20 +67,12 @@ function staticIconState(url: string): string | null | undefined {
   return spriteIds.get(sprite.file)?.has(sprite.id) ? url : null
 }
 
-// Keyed by id and hash, so a replaced icon gets a fresh entry. Object URLs are
-// never revoked: there is at most one per tag. Failures stay cached as null for
-// the session (a reload retries) instead of refetching on every render.
-const tagIconLoads = new Map<string, Promise<string | null>>()
-const tagIconResults = new Map<string, string | null>()
-const tagIconKey = (tag: Tag) => `${tag.id}\u0000${tag.svg}`
+// Tags whose file failed to load, for the session (a reload retries).
+const brokenTagIcons = new Set<TagId>()
 
-// Every TagIcon of a tag re-reads the cache when a load settles or an image
-// turns out broken, so one failure never shows as a broken image elsewhere.
+// Every TagIcon of a tag re-reads the state when a sprite is read or an image turns out broken, so one failure never
+// shows as a broken image elsewhere.
 const tagIconListeners = new Set<() => void>()
-const settleTagIcon = (key: string, src: string | null) => {
-  tagIconResults.set(key, src)
-  tagIconListeners.forEach((notify) => notify())
-}
 
 export function subscribeTagIcons(notify: () => void): () => void {
   tagIconListeners.add(notify)
@@ -102,7 +80,7 @@ export function subscribeTagIcons(notify: () => void): () => void {
 }
 
 // Object URLs run in the app's origin when opened directly, so they are only made for these types (#498); anything
-// else counts as a failed load. SVG only for tag icons, which are only ever rendered in an <img>.
+// else counts as a failed load. SVG only where the caller allows it (the mock's images, a recipe file's).
 const RASTER_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const SVG = 'image/svg+xml'
 const mimeOf = (type: string) => type.split(';')[0].trim().toLowerCase()
@@ -124,54 +102,28 @@ export function imageType(type: string, head: Uint8Array, { svg = false } = {}):
   return RASTER_TYPES.includes(mime) || (svg && mime === SVG) ? mime : null
 }
 
-// The backend sends image/svg+xml; an untyped SVG blob wouldn't render in an <img>, hence the explicit type.
-async function tagIconBlob(blob: Blob): Promise<Blob> {
-  const type = imageType(blob.type, new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer()), { svg: true })
-  if (!type) throw new Error(`tag icon of type ${blob.type}`)
-  return new Blob([blob], { type })
-}
-
-// undefined = not settled yet; null = no icon, the load failed or the image is broken.
+// undefined = its sprite is not read yet; null = no symbol, or its file is missing or broken.
 export function peekTagIcon(tag: Tag): string | null | undefined {
-  const key = tagIconKey(tag)
-  if (tagIconResults.has(key)) return tagIconResults.get(key)
-  const file = staticIcon(tag)
-  if (file) return staticIconState(file)
-  if (!servedIcon(tag)) return null
-  return USE_MOCKS ? tagImageSrc(tag) : undefined
+  if (brokenTagIcons.has(tag.id)) return null
+  const url = staticIcon(tag)
+  return url === null ? null : staticIconState(url)
 }
 
-export function loadTagIcon(tag: Tag): Promise<string | null> {
-  const known = peekTagIcon(tag)
-  if (known !== undefined) return Promise.resolve(known)
+export async function loadTagIcon(tag: Tag): Promise<string | null> {
   const sprite = spriteOf(staticIcon(tag) ?? '')
-  if (sprite) return loadSpriteIds(sprite.file).then(() => peekTagIcon(tag) ?? null)
-  const key = tagIconKey(tag)
-  let load = tagIconLoads.get(key)
-  if (!load) {
-    load = rest
-      .getBlob(tagIconPath(tag))
-      .then(tagIconBlob)
-      .then((blob) => URL.createObjectURL(blob))
-      .catch(() => null)
-      .then((src) => {
-        settleTagIcon(key, src)
-        return src
-      })
-    tagIconLoads.set(key, load)
-  }
-  return load
+  if (sprite) await loadSpriteIds(sprite.file)
+  return peekTagIcon(tag) ?? null
 }
 
-// For an <img> that failed to render (e.g. invalid SVG, missing mock file).
-export function markTagIconBroken(tag: Tag): void {
-  settleTagIcon(tagIconKey(tag), null)
+// For a file that failed to render.
+export function markTagIconBroken(tag: Pick<Tag, 'id'>): void {
+  brokenTagIcons.add(tag.id)
+  tagIconListeners.forEach((notify) => notify())
 }
 
-// On sign-out (another user may follow) and in tests, where the module state would leak between cases.
+// For tests, where the module state would leak between cases.
 export function resetTagIconCache(): void {
-  tagIconLoads.clear()
-  tagIconResults.clear()
+  brokenTagIcons.clear()
   spriteIds.clear()
   spriteLoads.clear()
 }

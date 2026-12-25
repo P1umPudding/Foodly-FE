@@ -735,7 +735,7 @@ function FieldChip({ chip, actions, disabled }: { chip: HTMLElement; actions: Ch
   const { byId } = useTags()
   const token = chip.getAttribute(CHIP) ?? ''
   const [, bang, id] = /^\{(!?)([^{}]+)\}$/.exec(token) ?? ['', '', token]
-  // A tag in the catalog or a variant whose id carries a symbol ref, shown by its name (#765/#766); an unknown id as is.
+  // A tag in the catalog or a variant whose id carries a ref, shown by its name (#765/#766); an unknown id as is.
   const known = tokenTag(id, byId)
   const tag = known?.tag
   const name = known?.name ?? id

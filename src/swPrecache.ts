@@ -14,7 +14,7 @@ export function precacheList(bundleFiles: string[], publicFiles: string[]): stri
   return ['./', ...[...new Set([...fromBundle, ...fromPublic])].sort()]
 }
 
-// Icons, manifest and favicon belong to the shell; the mock images in recipes/ and tags/ stay uncached like every
+// Icons, manifest and favicon belong to the shell; the mock images in recipes/ stay uncached like every
 // image, and the worker, redirects and headers are no app files.
 function isShellPublicFile(file: string): boolean {
   return file === 'manifest.webmanifest' || file === 'favicon.svg' || file.startsWith('icons/')

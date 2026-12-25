@@ -9,7 +9,7 @@ import { fieldText } from '../../test/tagField'
 // TagTextField reads the tag catalog, and its „Tag einfügen“ button has a tooltip.
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
+  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id }) }),
 }))
 
 function Stateful({ initial }: { initial: DraftNote[] }) {

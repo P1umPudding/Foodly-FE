@@ -411,6 +411,13 @@ describe('replaceTag (#773)', () => {
     expect(draft.tags).toEqual(['Scharf', NEW])
     expect(draft.name).toBe(`{${NEW}}`)
   })
+
+  it('a tag and its old variant (#973) become one', () => {
+    const old = `Vegan~svg:${'a'.repeat(64)}`
+    const draft = replaceTag(toDraft(recipe({ tags: ['Vegan', 'Scharf', old], name: `{${old}}` })), 'Vegan', NEW)
+    expect(draft.tags).toEqual([NEW, 'Scharf'])
+    expect(draft.name).toBe(`{${NEW}}`)
+  })
 })
 
 describe('displayName (#608)', () => {

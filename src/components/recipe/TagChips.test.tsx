@@ -1,68 +1,61 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TagChips } from './TagChips'
 import { resetTagIconCache } from '../../api/assets'
 
-// The mode is read when the modules load, so pin REST before the imports run
-// (vi.hoisted), whatever the shell env or .env.local sets.
-vi.hoisted(() => vi.stubEnv('VITE_MOCK', ''))
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => ({
-    byId: { vegan: { id: 'vegan', svg: 'abc' }, scharf: { id: 'scharf', svg: null } },
+    byId: {
+      vegan: { id: 'vegan', icon: 'fluent:1f331' },
+      blatt: { id: 'blatt', icon: 'lucide:leaf' },
+      scharf: { id: 'scharf' },
+    },
     status: 'ready',
   }),
 }))
 
-const originalCreateObjectURL = URL.createObjectURL
-
-beforeEach(() => {
-  URL.createObjectURL = vi.fn(() => 'blob:vegan')
-})
-
 afterEach(() => {
-  URL.createObjectURL = originalCreateObjectURL
   vi.restoreAllMocks()
   resetTagIconCache()
 })
 
-afterAll(() => vi.unstubAllEnvs())
-
-const icon = { ok: true, status: 200, blob: async () => new Blob(['<svg/>'], { type: 'image/svg+xml' }) }
 const chip = (name: string) => screen.getByText(name).parentElement!
 
-describe('TagChips in REST mode', () => {
+describe('TagChips', () => {
   it('renders every tag as a grey chip with its name', () => {
-    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => undefined))
     render(<TagChips tags={['vegan', 'scharf']} />)
     for (const name of ['vegan', 'scharf']) expect(chip(name).className).toContain('bg-tag')
   })
 
-  it('puts the tag icon in front of the name once loaded; a tag without icon gets no placeholder', async () => {
-    let resolve!: (r: Response) => void
-    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise((r) => (resolve = r)))
+  it('puts an emoji in front of the name; a tag without a symbol gets no placeholder', () => {
     const { container } = render(<TagChips tags={['vegan', 'scharf']} />)
-    expect(container.querySelector('img')).toBeNull()
-    expect(chip('vegan').children).toHaveLength(1) // no slot while the icon loads
-
-    resolve(icon as unknown as Response)
-    await vi.waitFor(() => expect(chip('vegan').querySelector('img')?.getAttribute('src')).toBe('blob:vegan'))
+    expect(chip('vegan').querySelector('img')?.getAttribute('src')).toMatch(/tag-icons\/fluent\/1f331\.svg$/)
     expect(container.textContent).toBe('veganscharf')
-    expect(chip('scharf').querySelector('img')).toBeNull()
+    expect(chip('scharf').children).toHaveLength(1)
     expect(container.querySelectorAll('img')).toHaveLength(1)
   })
 
-  it('always names the tag, also next to its icon (#569)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(icon as unknown as Response)
+  it('puts a line symbol in front of the name once its sprite is read', async () => {
+    let resolve!: (r: Response) => void
+    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise((r) => (resolve = r)))
+    render(<TagChips tags={['blatt']} />)
+    expect(chip('blatt').children).toHaveLength(1) // no slot while the sprite loads
+
+    resolve(new Response('<svg><symbol id="i-leaf"></symbol></svg>'))
+    await vi.waitFor(() =>
+      expect(chip('blatt').querySelector('use')?.getAttribute('href')).toMatch(/lucide\/l\.svg#i-leaf$/),
+    )
+    expect(chip('blatt').textContent).toBe('blatt')
+  })
+
+  it('always names the tag, also next to its icon (#569)', () => {
     render(<TagChips tags={['vegan']} />)
-    await vi.waitFor(() => expect(chip('vegan').querySelector('img')).toBeTruthy())
     expect(chip('vegan').querySelector('img')?.getAttribute('alt')).toBe('')
     expect(chip('vegan').textContent).toBe('vegan')
   })
 
-  it('drops a broken icon and keeps the name', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(icon as unknown as Response)
+  it('drops a broken icon and keeps the name', () => {
     const { container } = render(<TagChips tags={['vegan']} />)
-    await vi.waitFor(() => expect(container.querySelector('img')).toBeTruthy())
     fireEvent.error(container.querySelector('img')!)
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toBe('vegan')
@@ -71,7 +64,6 @@ describe('TagChips in REST mode', () => {
   })
 
   it('truncates a long name: within the row cap in lists, within the available width elsewhere', () => {
-    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => undefined))
     const { unmount } = render(<TagChips tags={['scharf']} max={2} />)
     expect(screen.getByText('scharf').className).toContain('truncate')
     expect(chip('scharf').className).toContain('max-w-40')
@@ -82,7 +74,6 @@ describe('TagChips in REST mode', () => {
   })
 
   it('caps the chips at `max`', () => {
-    vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => undefined))
     const { container } = render(<TagChips tags={['vegan', 'scharf', 'neu']} max={2} />)
     expect(container.textContent).toBe('veganscharf')
   })

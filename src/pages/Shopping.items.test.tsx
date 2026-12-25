@@ -20,7 +20,7 @@ vi.mock('../catalog/CatalogProvider', () => {
   return {
     useCurrentUserId: () => 1,
     useIngredients: () => ({ byId, status: 'ready' }),
-    useTags: () => ({ byId: { Vegan: { id: 'Vegan', svg: null } } }),
+    useTags: () => ({ byId: { Vegan: { id: 'Vegan' } } }),
     useUser: (id: number) => ({ id, name: id === 1 ? 'Kolja' : 'Daniel' }),
   }
 })

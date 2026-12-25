@@ -27,7 +27,7 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 - Phase 4 ohne Teilen: Rezept anlegen, bearbeiten, kopieren (✅ vorhanden),
   **löschen**, Kategorien verwalten (anlegen, umbenennen, sortieren, Rezepte zuordnen; Ziehen mit Auto-Scroll,
   Positionsansage und Gleit-Animation #380),
-  Bild-Upload und -Anzeige (`GET /images/{hash}`, FE #144), Tag-Icons über `GET /tags/{id}/icon` (G3).
+  Bild-Upload und -Anzeige (`GET /images/{hash}`, FE #144), Tag-Symbole als statische Dateien (#768, #973).
 - Phase 5 ohne Gruppen und „kürzlich hinzugefügt“: Kategorien, eigene zuletzt
   erstellte, „Jump back in“.
 - Phase 6 Mobile komplett.
@@ -494,7 +494,7 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 ## Offene Punkte (später)
 
-- Tag-SVGs (`tag.svg` Hash) rendern: erledigt (#54, #352; Mock-SVGs in `public/tags/`).
+- ~~Tag-SVGs (`tag.svg` Hash) rendern~~: entfallen, Symbole kommen nur aus `lucide:`, `tabler:` und `fluent:` (#973).
 
 ### Daten-/Protokoll-Fragen (mit Backend klären)
 

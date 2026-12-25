@@ -142,7 +142,7 @@ describe('RecipeRow · compact name tooltip', () => {
   })
 
   it('shows tag names without braces when the name is truncated', async () => {
-    tags.byId = { Vegan: { id: 'Vegan', svg: null } }
+    tags.byId = { Vegan: { id: 'Vegan' } }
     // jsdom has no layout: fake an overflowing name so the tooltip attaches.
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(300)
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100)
@@ -221,8 +221,8 @@ describe('flat row with one meta line (mockup V3)', () => {
 })
 
 describe('RecipeRow · tags in lists (#686)', () => {
-  const symbol = (id: string): Tag => ({ id, svg: id.toLowerCase() })
-  const text = (id: string): Tag => ({ id, svg: null })
+  const symbol = (id: string): Tag => ({ id, icon: 'fluent:1f331' })
+  const text = (id: string): Tag => ({ id })
   beforeEach(() => {
     tags.byId = Object.fromEntries(
       [

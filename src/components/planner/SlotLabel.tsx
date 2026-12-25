@@ -43,7 +43,7 @@ export function SlotIcon({ look, className }: { look: Pick<MealSlot, 'icon' | 'c
 }
 
 function ColoredIcon({ look, className }: { look: Pick<MealSlot, 'icon' | 'color'>; className: string }) {
-  const tag = { id: look.icon, name: '', icon: look.icon, svg: null }
+  const tag = { id: look.icon, name: '', icon: look.icon }
   const src = useTagIcon(tag)
   return (
     <span

@@ -43,7 +43,7 @@ describe('TagPicker when the tag catalog failed', () => {
     expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText('Tags werden geladen …').closest('[role=status]')).not.toBeNull()
     expect(screen.getByRole('combobox')).toBeTruthy()
-    await act(async () => answer([{ id: 'Scharf', svg: null }]))
+    await act(async () => answer([{ id: 'Scharf' }]))
     expect(screen.queryByText('Tags konnten nicht geladen werden.')).toBeNull()
     expect(screen.queryByText('Tags werden geladen …')).toBeNull()
     expect(listTags).toHaveBeenCalledTimes(2)

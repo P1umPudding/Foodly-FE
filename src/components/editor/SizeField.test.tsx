@@ -11,7 +11,7 @@ const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider })
 vi.mock('../../catalog/CatalogProvider', () => ({
   useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
   useCategoryWriter: () => ({ patch: () => true, refresh: () => {}, reorder: async () => {} }),
-  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
+  useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id }) }),
 }))
 
 // Holds the number like the editor draft does and derives the error the same way BasicsCard does.

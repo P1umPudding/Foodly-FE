@@ -134,9 +134,10 @@ werden hier nicht wiederholt.
   fehlte in der Liste, wer inzwischen eine Einladung angenommen hat.
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das
   Backend-Schema (Rezeptbilder: Lesen als `ImageRef`, Schreiben als IDs;
-  angezeigt über das öffentliche `GET /images/{hash}`, FE #144). Tag-Icons braucht die REST-Route mit Bearer, darum lädt
-  `assets.ts` sie als Blob (`loadTagIcon`, gecacht); `useTagIcon` ist der eine Hook,
-  der `assets.ts` statt `foodly.*` aufruft.
+  angezeigt über das öffentliche `GET /images/{hash}`, FE #144). Tag-Symbole sind statische Dateien (unten,
+  „Tag-Symbole“); `useTagIcon` ist der eine Hook, der `assets.ts` statt `foodly.*` aufruft. Die Betreiber-Symbole von
+  früher (`Name~svg:<hash>`, `/tags/:id/icon`) gibt es seit #973 nicht mehr: `parseTagId` liest eine solche ID aus
+  altem Offline-Speicher oder einer Datei als `Name` ohne Symbol.
 
 ## 3. Kataloge & globaler State
 

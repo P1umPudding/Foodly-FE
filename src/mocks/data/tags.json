@@ -1,29 +1,74 @@
 [
-  { "id": "Hauptgericht", "svg": null },
-  { "id": "Italienisch", "svg": null },
-  { "id": "Vegetarisch", "svg": "vegetarisch" },
-  { "id": "Backen", "svg": null },
-  { "id": "Dessert", "svg": "dessert" },
-  { "id": "Schnell", "svg": "schnell" },
-  { "id": "Portionen", "svg": null },
-  { "id": "Springform", "svg": null },
-  { "id": "Backzeit", "svg": null },
-  { "id": "Kochzeit", "svg": null },
-  { "id": "Formgröße", "svg": null },
-  { "id": "Salat", "svg": null },
-  { "id": "Suppe", "svg": null },
-  { "id": "Vegan", "svg": "vegan" },
-  { "id": "Indisch", "svg": null },
-  { "id": "Mexikanisch", "svg": null },
-  { "id": "Vorspeise", "svg": null },
-  { "id": "Frühstück", "svg": null },
-  { "id": "Asiatisch", "svg": null },
-  { "id": "Stück", "svg": null },
-  { "id": "Pastagericht", "svg": null },
-  { "id": "Vegan~fluent:1f331", "svg": null },
-  { "id": "Vegan~lucide:leaf", "svg": null },
   {
-    "id": "Portionen~svg:3f9a00000000000000000000000000000000000000000000000000000000c0de",
-    "svg": "3f9a00000000000000000000000000000000000000000000000000000000c0de"
+    "id": "Hauptgericht"
+  },
+  {
+    "id": "Italienisch"
+  },
+  {
+    "id": "Vegetarisch~lucide:carrot"
+  },
+  {
+    "id": "Backen"
+  },
+  {
+    "id": "Dessert~fluent:1f370"
+  },
+  {
+    "id": "Schnell~lucide:zap"
+  },
+  {
+    "id": "Portionen"
+  },
+  {
+    "id": "Springform"
+  },
+  {
+    "id": "Backzeit"
+  },
+  {
+    "id": "Kochzeit"
+  },
+  {
+    "id": "Formgröße"
+  },
+  {
+    "id": "Salat"
+  },
+  {
+    "id": "Suppe"
+  },
+  {
+    "id": "Vegan"
+  },
+  {
+    "id": "Indisch"
+  },
+  {
+    "id": "Mexikanisch"
+  },
+  {
+    "id": "Vorspeise"
+  },
+  {
+    "id": "Frühstück"
+  },
+  {
+    "id": "Asiatisch"
+  },
+  {
+    "id": "Stück"
+  },
+  {
+    "id": "Pastagericht"
+  },
+  {
+    "id": "Vegan~fluent:1f331"
+  },
+  {
+    "id": "Vegan~lucide:leaf"
+  },
+  {
+    "id": "Portionen~tabler:tools-kitchen-2"
   }
 ]

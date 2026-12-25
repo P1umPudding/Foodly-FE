@@ -8,7 +8,7 @@ import { PortionScaler } from './PortionScaler'
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
 
 vi.mock('../../catalog/CatalogProvider', () => ({
-  useTags: () => ({ byId: { Portionen: { id: 'Portionen', svg: 'p.svg' }, Portion: { id: 'Portion', svg: null } } }),
+  useTags: () => ({ byId: { Portionen: { id: 'Portionen', icon: 'lucide:utensils' }, Portion: { id: 'Portion' } } }),
 }))
 
 function renderScaler(props: Partial<Parameters<typeof PortionScaler>[0]> = {}) {

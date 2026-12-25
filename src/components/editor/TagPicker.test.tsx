@@ -7,15 +7,14 @@ import { TagPicker } from './TagPicker'
 import { resetTagIconCache } from '../../api/assets'
 import type { Tag, TagId } from '../../api/protocol'
 
-// The mode is read when the modules load, so pin mock mode before the imports run (vi.hoisted): there the icon
-// src is known at once, without a fetch.
+// The mode is read when the modules load, so pin mock mode before the imports run (vi.hoisted).
 vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 // The catalog in usage order (as GET /tags?sort=usage answers); `add` appends like the real one.
 const catalog = vi.hoisted(() => {
   const seed = (): Tag[] => [
-    { id: 'Vegan', svg: 'vegan' },
-    { id: 'Vegetarisch', svg: 'vegetarisch' },
-    { id: 'Scharf', svg: null },
+    { id: 'Vegan', icon: 'fluent:1f331' },
+    { id: 'Vegetarisch', icon: 'fluent:1f331' },
+    { id: 'Scharf' },
   ]
   const state = { list: seed(), seed, server: { Vegan: 1, Vegetarisch: 1, Scharf: 1 } as Record<string, number> }
   return state
@@ -56,7 +55,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
     list: catalog.list,
     status: 'ready',
     add: (id: string) => {
-      const tag = { id, svg: null }
+      const tag = { id }
       catalog.list = [...catalog.list, tag]
       return tag
     },
@@ -115,10 +114,10 @@ describe('TagPicker', () => {
 
   it('shows how many recipes use each tag, none for a new tag or a count of 0 (#641)', () => {
     catalog.list = [
-      { id: 'Vegan', svg: 'vegan', recipeCount: 3 },
-      { id: 'Vegetarisch', svg: 'vegetarisch', recipeCount: 1 },
-      { id: 'Scharf', svg: null, recipeCount: 0 },
-      { id: 'Grillen', svg: null },
+      { id: 'Vegan', icon: 'fluent:1f331', recipeCount: 3 },
+      { id: 'Vegetarisch', icon: 'fluent:1f331', recipeCount: 1 },
+      { id: 'Scharf', recipeCount: 0 },
+      { id: 'Grillen' },
     ]
     render(
       <TooltipProvider>
@@ -232,10 +231,22 @@ describe('TagPicker', () => {
 
     const icon = chip('Vegan').querySelector('img')!
     expect(icon.getAttribute('alt')).toBe('')
-    expect(icon.getAttribute('src')).toMatch(/tags\/vegan\.svg$/)
+    expect(icon.getAttribute('src')).toMatch(/tag-icons\/fluent\/1f331\.svg$/)
     expect(chip('Scharf').querySelector('img')).toBeNull()
     expect(chip('Scharf').querySelector('svg.lucide-hash')).not.toBeNull()
     expect(screen.getByRole('option', { name: 'Vegetarisch' }).querySelector('img')).not.toBeNull()
+  })
+
+  it('shows an old tag id (#973) by its name, without a symbol, and keeps the id', () => {
+    const old = `Eigen~svg:${'a'.repeat(64)}`
+    const onChange = vi.fn()
+    render(<Stateful initial={[old]} onChange={onChange} />)
+
+    expect(chips()).toEqual(['Eigen entfernen'])
+    expect(chip('Eigen').querySelector('img')).toBeNull()
+    fireEvent.focus(input())
+    fireEvent.click(screen.getByRole('option', { name: 'Scharf' }))
+    expect(onChange).toHaveBeenCalledWith([old, 'Scharf'])
   })
 
   it('drops an icon that fails to load and keeps the name, other icons stay', () => {
@@ -250,7 +261,7 @@ describe('TagPicker', () => {
   })
 
   it('suggests the most used tags on focus without input, in the server order, at most 8', () => {
-    catalog.list = Array.from({ length: 10 }, (_, i) => ({ id: `Tag ${i + 1}`, svg: null }))
+    catalog.list = Array.from({ length: 10 }, (_, i) => ({ id: `Tag ${i + 1}` }))
     render(<Stateful initial={['Tag 2']} />)
 
     fireEvent.focus(input())
@@ -284,10 +295,7 @@ describe('TagPicker', () => {
   })
 
   it('puts the exact match first and offers no new tag for it', () => {
-    catalog.list = [
-      { id: 'Suppen', svg: null },
-      { id: 'Suppe', svg: null },
-    ]
+    catalog.list = [{ id: 'Suppen' }, { id: 'Suppe' }]
     render(<Stateful />)
 
     fireEvent.focus(input())
@@ -437,7 +445,7 @@ describe('TagPicker', () => {
 
 describe('TagPicker with tag variants (#766)', () => {
   it('shows a chosen variant by its name and finds variants by name only', () => {
-    catalog.list = [...catalog.seed(), { id: 'Vegan~fluent:1f331', svg: null }]
+    catalog.list = [...catalog.seed(), { id: 'Vegan~fluent:1f331' }]
     render(<Stateful initial={['Vegan~fluent:1f331']} />)
     expect(chips()).toEqual(['Vegan entfernen'])
     expect(chip('Vegan').textContent).toBe('Vegan')
@@ -463,8 +471,8 @@ describe('TagPicker with tag variants (#766)', () => {
 describe('TagPicker: each variant its own row (#771)', () => {
   it('shows symbol, name and number of each variant, searched on the name only', () => {
     catalog.list = [
-      { id: 'Vegan~fluent:1f331', svg: null, recipeCount: 42 },
-      { id: 'Vegan', svg: null, recipeCount: 12 },
+      { id: 'Vegan~fluent:1f331', recipeCount: 42 },
+      { id: 'Vegan', recipeCount: 12 },
     ]
     render(
       <TooltipProvider>
