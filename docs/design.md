@@ -220,7 +220,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Zusatz · `⋮`; Handy: lesbare Zeilen, Bearbeiten im Sheet.
 - **Planer, Woche** (Konzept `#/planner`, #861): Desktop 7 Tagesspalten ohne Linienraster, links schmal die Slots
   des Plans (#845): Icon in Slotfarbe (`text-cat-dot`, dekorativ), daneben der Name. Bei mehreren Plänen teilen
-  gleichnamige Slots eine Zeile; Einträge ohne Slot stehen in einer letzten Zeile „Ohne Slot“ ohne Plus.
+  gleichnamige Slots eine Zeile; Einträge ohne Slot stehen in einer letzten Zeile „Überlegungen“
+  ohne Plus, nur wenn es welche gibt (#847); in der Tagesliste unter eigener Zwischenüberschrift.
   Ein Eintrag ist eine Karte (`rounded-lg border bg-card`, kein Schatten): Foto 16:10 randlos, Name `text-sm` 500 mit
   höchstens 3 Zeilen, unten der Kategoriepunkt. Die ganze Karte ist der Link, „⋯“ (Hover, Fokus, auf Touch immer)
   bearbeitet. Ohne Foto entfällt der Bildteil; lädt es nicht, bleibt er als grauer Platzhalter stehen, damit nichts

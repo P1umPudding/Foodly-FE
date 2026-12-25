@@ -32,7 +32,6 @@ import type {
   MealPlanEntry,
   MealPlanEntryInput,
   MealPlanEntryPatch,
-  MealSlot,
   MealSlotId,
   Recipe,
 } from '../../api/protocol'
@@ -70,6 +69,9 @@ export const NOT_VISIBLE = 'Du siehst dieses Rezept nicht mehr.'
 export type PlanEntryPreset = { date: Date; slot?: string; plan: PlanTarget; recipe?: Recipe }
 export type SlotsRequest = ReturnType<typeof useMealSlots>
 
+// The select's value for „Ohne Slot“: Radix takes no empty one.
+const NO_SLOT = 'none'
+
 type Kind = 'recipe' | 'text'
 
 // The dialog opens either to plan (a preset) or to edit one entry.
@@ -80,7 +82,7 @@ export type PlanEntryTarget =
 function usePlanEntryDraft(
   target: PlanEntryTarget,
   { data: slots, reload: reloadSlots }: SlotsRequest,
-  onSaved: (entry: MealPlanEntry, slot: MealSlot | undefined) => void,
+  onSaved: (entry: MealPlanEntry, place: string | undefined) => void,
   onGone: () => void,
 ) {
   const { entry } = target
@@ -96,19 +98,20 @@ function usePlanEntryDraft(
   const [date, setDate] = useState(start.date)
   // A preset and another plan's slot count by name, whenever the slots arrive; a chosen one by id, so it survives a new
   // name, and one that is gone leaves the field empty instead of becoming another.
-  const [choice, setChoice] = useState<{ name: string } | { id: MealSlotId } | null>(
+  const [choice, setChoice] = useState<{ name: string } | { id: MealSlotId | null } | null>(
     start.slot === undefined ? null : { name: start.slot },
   )
   const [plan, setPlan] = useState<PlanTarget>(start.plan)
   const planSlots = slotsOfPlan(slots ?? [], plan)
-  // An entry without a (known) slot stays there until one is chosen.
+  const byId = (id: MealSlotId | null) => (id === null ? null : planSlots.find((s) => s.id === id))
+  // null: „Ohne Slot“; undefined: none to show (yet), so one has to be chosen.
   const slot =
     choice === null
       ? entry
-        ? planSlots.find((s) => s.id === entry.slotId)
+        ? byId(entry.slotId)
         : planSlots[planSlots.length - 1]
       : 'id' in choice
-        ? planSlots.find((s) => s.id === choice.id)
+        ? byId(choice.id)
         : (slotNamed(planSlots, choice.name) ?? planSlots[0])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -136,7 +139,7 @@ function usePlanEntryDraft(
   const fixedRecipe = target.preset?.recipe !== undefined
   const choosePlan = (next: PlanTarget) => {
     if (next !== plan && next !== 'me' && !fixedRecipe) setRecipe(null)
-    if (slot) setChoice({ name: slot.name })
+    if (slot !== undefined) setChoice(slot ? { name: slot.name } : { id: null })
     setPlan(next)
     setError(null)
   }
@@ -147,12 +150,14 @@ function usePlanEntryDraft(
   if (entry) {
     const iso = localISODate(date)
     if (iso !== entry.date) patch.date = iso
-    if (slot && slot.id !== entry.slotId) patch.slotId = slot.id
+    const slotId = slot ? slot.id : slot
+    if (slotId !== undefined && slotId !== entry.slotId) patch.slotId = slotId
     if (entry.recipe === null && trimmed !== entry.text) patch.text = trimmed
     if (entry.recipe !== null && servings !== entry.servings) patch.servings = servings
   }
   const canSave = entry
-    ? Object.keys(patch).length > 0 && (entry.recipe !== null || textValid)
+    ? // A chosen slot that is gone has to be replaced first.
+      (choice === null || slot !== undefined) && Object.keys(patch).length > 0 && (entry.recipe !== null || textValid)
     : slot !== undefined && (kind === 'recipe' ? recipe !== null : textValid)
 
   const save = (): Promise<MealPlanEntry> => {
@@ -173,7 +178,7 @@ function usePlanEntryDraft(
     setPending(true)
     setError(null)
     try {
-      onSaved(await save(), slot)
+      onSaved(await save(), slot === null ? 'Überlegung' : slot?.name)
     } catch (err) {
       if (entry && err instanceof ApiError && err.status === 404) onGone()
       else if (slot && err instanceof ApiError && err.code === 'SLOT_NOT_IN_PLAN') {
@@ -213,7 +218,7 @@ function usePlanEntryDraft(
     // Radix also reports '' when the options change under the value; only a real choice counts.
     setSlotId: (id: string) => {
       if (id === '') return
-      setChoice({ id: Number(id) })
+      setChoice({ id: id === NO_SLOT ? null : Number(id) })
       setError(null)
     },
     plan,
@@ -239,14 +244,15 @@ export function PlanEntryDialog({
   onSaved,
   onDeleted,
   onGone,
-  groups,
+  groups: knownGroups,
   slots,
   onCloseAutoFocus,
   ...target
 }: {
   open: boolean
   onClose: () => void
-  onSaved: (entry: MealPlanEntry, slot: MealSlot | undefined) => void
+  /** `place`: the slot's name or „Überlegung“, for the toast. */
+  onSaved: (entry: MealPlanEntry, place: string | undefined) => void
   /** Edit only: the entry was deleted. */
   onDeleted?: () => void
   /** Edit only: the server no longer knows the entry (404 on save or delete). */
@@ -261,6 +267,13 @@ export function PlanEntryDialog({
   const firstFieldRef = useRef<HTMLInputElement>(null)
   const gone = onGone ?? onClose
   const draft = usePlanEntryDraft(target, slots, onSaved, gone)
+  // The groups may be missing (still loading, failed) while a slot of theirs was tapped: nobody plans for a group without
+  // seeing it (#847).
+  const presetPlan = target.preset?.plan
+  const groups =
+    typeof presetPlan === 'number' && !knownGroups.some((g) => g.id === presetPlan)
+      ? [...knownGroups, { id: presetPlan, name: 'Gruppe', owner: 0, members: [] }]
+      : knownGroups
   const title = target.entry ? EDIT_TITLE : TITLE
   const description = target.entry ? EDIT_DESCRIPTION : DESCRIPTION
 
@@ -457,15 +470,16 @@ function PlanEntryFields({
             </Button>
           </div>
         ) : (
-          <Select value={draft.slot ? String(draft.slot.id) : ''} onValueChange={draft.setSlotId}>
+          <Select
+            value={draft.slot === null ? NO_SLOT : draft.slot ? String(draft.slot.id) : ''}
+            onValueChange={draft.setSlotId}
+          >
             <SelectTrigger
               aria-label="Mahlzeit"
               className="w-full text-left touch:h-10"
               disabled={slots.status === 'loading'}
             >
-              <SelectValue
-                placeholder={slots.status === 'loading' ? 'Lädt …' : entry ? 'Ohne Slot' : 'Mahlzeit wählen'}
-              />
+              <SelectValue placeholder={slots.status === 'loading' ? 'Lädt …' : 'Mahlzeit wählen'} />
             </SelectTrigger>
             <SelectContent>
               {draft.planSlots.map((s) => (
@@ -473,6 +487,9 @@ function PlanEntryFields({
                   <SlotLabel name={s.name} look={s} />
                 </SelectItem>
               ))}
+              <SelectItem value={NO_SLOT} className="touch:min-h-10">
+                Ohne Slot
+              </SelectItem>
             </SelectContent>
           </Select>
         )}

@@ -299,7 +299,7 @@ export function Planner() {
             slots={slots}
             groups={groups.data ?? []}
             onClose={() => setDialog(null)}
-            onSaved={(entry, slot) =>
+            onSaved={(entry, place) =>
               closeDialog(() => {
                 // Planned or moved out of the shown period or plan: say so, or it looks like nothing happened.
                 const { from, to } = toISORange(range)
@@ -307,7 +307,7 @@ export function Planner() {
                 if (shownHere) return
                 const day = parseISODate(entry.date)
                 const verb = dialog.target.entry ? 'Verschoben' : 'Eingeplant'
-                toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}${slot ? `, ${slot.name}` : ''}`)
+                toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}${place ? `, ${place}` : ''}`)
               })
             }
             onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}

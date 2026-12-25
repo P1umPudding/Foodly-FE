@@ -35,10 +35,10 @@ export function PlanRecipeDialog({
       groups={groups.data ?? []}
       onClose={onClose}
       onCloseAutoFocus={onCloseAutoFocus}
-      onSaved={(entry, slot) => {
+      onSaved={(entry, place) => {
         onClose()
         const day = parseISODate(entry.date)
-        toast.success(`Eingeplant für ${day ? formatDayLabel(day) : entry.date}${slot ? `, ${slot.name}` : ''}`, {
+        toast.success(`Eingeplant für ${day ? formatDayLabel(day) : entry.date}${place ? `, ${place}` : ''}`, {
           action: { label: 'Ansehen', onClick: () => void navigate(`/planner?view=week&date=${entry.date}`) },
         })
       }}

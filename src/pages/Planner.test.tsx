@@ -148,12 +148,62 @@ describe('Planner', () => {
       vi.mocked(foodly.mealPlan.slots.list).mockResolvedValue(mealSlots)
       renderPage()
       await screen.findByText('Obst')
-      within(cell('Di 15.12., Ohne Slot')).getByText('Obst')
-      expect(screen.queryByRole('button', { name: /Ohne Slot: einplanen/ })).toBeNull()
+      within(cell('Di 15.12., Überlegungen')).getByText('Obst')
+      expect(screen.queryByRole('button', { name: /Überlegungen: einplanen/ })).toBeNull()
       await waitFor(() => expect(foodly.mealPlan.slots.list).toHaveBeenCalledTimes(2))
       await act(async () => {})
       expect(foodly.mealPlan.slots.list).toHaveBeenCalledTimes(2)
       expect(foodly.mealPlan.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows every entry once, „Überlegungen“ of all plans in the last row (#847)', async () => {
+      const idea = (id: number, groupId: number | null, text: string) => ({
+        ...snackEntry,
+        id,
+        groupId,
+        text,
+        slotId: null,
+      })
+      vi.mocked(foodly.mealPlan.list).mockResolvedValue([
+        ...week,
+        snackEntry,
+        idea(20, null, 'Meine Idee'),
+        idea(21, 4, 'Idee der WG'),
+      ])
+      renderPage()
+      await screen.findByTestId('week-grid')
+      expect(rowsOfTuesday().slice(-1)).toEqual(['Überlegungen'])
+      expect(screen.getAllByRole('group', { name: /Überlegungen$/ })).toHaveLength(1)
+      for (const text of ['Meine Idee', 'Idee der WG']) within(cell('Di 15.12., Überlegungen')).getByText(text)
+      for (const text of ['Reste', 'Obst', 'Kein Zugriff', 'Pfannkuchen', 'Meine Idee', 'Idee der WG'])
+        expect(screen.getAllByText(text)).toHaveLength(1)
+
+      setViewport(390)
+      fireEvent.click(toggle('Ich'))
+      await screen.findAllByRole('region')
+      const list = within(cell('Di 15.12., Überlegungen'))
+      expect(list.getByText('Überlegungen').tagName).toBe('H4')
+      list.getByText('Meine Idee')
+      expect(screen.queryByText('Idee der WG')).toBeNull()
+      expect(screen.queryByRole('group', { name: 'Mi 16.12., Überlegungen' })).toBeNull()
+    })
+
+    it('lists „Überlegungen“ in the month and its day, too (#847)', async () => {
+      vi.mocked(foodly.mealPlan.list).mockResolvedValue([{ ...snackEntry, slotId: null }, ...week])
+      renderPage('/planner?view=month&date=2026-12-15')
+      const grid = within(await screen.findByTestId('month-grid'))
+      expect(grid.getAllByText('Obst')).toHaveLength(1)
+      within(cell('Di 15.12., Überlegungen')).getByText('Obst')
+      expect(screen.getAllByText('Obst')).toHaveLength(2)
+    })
+
+    it('names the plan as a group’s when the groups can’t be loaded (#847)', async () => {
+      vi.mocked(foodly.listGroups).mockRejectedValue(new Error('weg'))
+      renderPage()
+      await screen.findByTestId('week-grid')
+      fireEvent.click(screen.getByRole('button', { name: 'Mi 16.12., Snack: einplanen' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByRole('radio', { name: 'Gruppe' }).getAttribute('aria-checked')).toBe('true')
     })
 
     it('shows the error card when the slots fail, and tries again', async () => {
