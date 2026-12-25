@@ -961,4 +961,17 @@ describe('kinds of sharing (#874)', () => {
     expect(within(accessList()).getByText('Mara')).toBeTruthy()
     expect(screen.queryByText('Personen werden geladen')).toBeNull()
   })
+
+  it('keeps an open QR code and the choices when the phone is turned (#875)', async () => {
+    setViewport(390)
+    vi.spyOn(foodly.invites, 'list').mockResolvedValue([
+      { id: 1, token: 'abc', role: 'viewer', createdAt: '', createdBy: 2, expiresAt: null, maxUses: null, uses: 0 },
+    ])
+    renderDialog()
+    chooseKind('Einladungslink')
+    fireEvent.click(await screen.findByRole('button', { name: 'QR-Code' }))
+    await screen.findByRole('img', { name: /^QR-Code zu/ })
+    setViewport(844)
+    expect(await screen.findByRole('img', { name: /^QR-Code zu/ })).toBeTruthy()
+  })
 })

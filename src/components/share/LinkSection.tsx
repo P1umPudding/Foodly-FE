@@ -15,7 +15,7 @@ import {
   Spinner,
   toast,
 } from '@postxl/ui-components'
-import { Link2, Trash2 } from 'lucide-react'
+import { Link2, QrCode, Trash2 } from 'lucide-react'
 import { ApiError } from '../../api'
 import type { ShareTarget, UserId } from '../../api/protocol'
 import { useUserLookup } from '../../catalog/CatalogProvider'
@@ -24,6 +24,7 @@ import { shareLink } from '../../lib/shareLink'
 import { Skeleton } from '../Skeleton'
 import { ErrorState } from '../StateCard'
 import { expiryText } from './expiry'
+import { QrCodeDialog } from './QrCodeDialog'
 import { THIS_THING } from './target'
 import type { Links } from './useLinks'
 
@@ -168,6 +169,7 @@ export function LinkSection<L extends AnyLink>({
               details={detailsOf?.(link)}
               url={urlOf(link)}
               title={title}
+              kind={texts.heading}
               offline={offline}
               removeLabel={texts.remove}
               onRemove={() => {
@@ -203,6 +205,7 @@ function LinkRow({
   details,
   url,
   title,
+  kind,
   offline,
   removeLabel,
   onRemove,
@@ -211,14 +214,18 @@ function LinkRow({
   details?: { lead: string; sub: string }
   url: string | null
   title: string
+  // What the QR code's view calls a link without details.
+  kind: string
   offline: boolean
   removeLabel: string
   onRemove: () => void
 }) {
   // The buttons of several rows are told apart by what the row says.
   const textId = useId()
+  const rowRef = useRef<HTMLLIElement>(null)
+  const [qrOpen, setQrOpen] = useState(false)
   return (
-    <li className="border-t border-divider first:border-t-0">
+    <li ref={rowRef} className="border-t border-divider first:border-t-0">
       <div className="flex flex-wrap items-center gap-x-1 py-2">
         <div id={textId} className="min-w-40 flex-1 text-sm">
           <p>
@@ -230,19 +237,34 @@ function LinkRow({
             {link.createdBy === null ? 'erstellt von einem gelöschten Konto' : <Creator id={link.createdBy} />}
           </p>
         </div>
-        <div className="-mr-2.5 ml-auto flex">
+        <div className="-mr-2.5 ml-auto flex flex-wrap justify-end">
           {url !== null && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-describedby={textId}
-              onClick={() => void shareLink({ url, title })}
-              className="gap-1.5 touch:h-10"
-            >
-              <Link2 aria-hidden className="size-4" />
-              Link teilen
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-describedby={textId}
+                onClick={() => void shareLink({ url, title })}
+                className="gap-1.5 touch:h-10"
+              >
+                <Link2 aria-hidden className="size-4" />
+                Link teilen
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-describedby={textId}
+                aria-haspopup="dialog"
+                data-qr-code
+                onClick={() => setQrOpen(true)}
+                className="gap-1.5 touch:h-10"
+              >
+                <QrCode aria-hidden className="size-4" />
+                QR-Code
+              </Button>
+            </>
           )}
           <Button
             type="button"
@@ -259,6 +281,20 @@ function LinkRow({
           </Button>
         </div>
       </div>
+      {url !== null && (
+        <QrCodeDialog
+          open={qrOpen}
+          onClose={() => setQrOpen(false)}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            // Looked up, not a ref: postxl's Button doesn't forward refs.
+            rowRef.current?.querySelector<HTMLElement>('[data-qr-code]')?.focus()
+          }}
+          url={url}
+          title={title}
+          text={`${details?.lead ?? kind}, ${expiryText(link.expiresAt)}`}
+        />
+      )}
     </li>
   )
 }

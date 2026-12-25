@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../../api'
 import type { ShareInvite, ShareTarget } from '../../api/protocol'
+import * as qr from '../../lib/qrCode'
+import { inviteLink } from '../../lib/shareLink'
 import { setViewport } from '../../test/viewport'
 import { InviteLinks } from './InviteLinks'
 import { useLinks } from './useLinks'
@@ -177,5 +179,18 @@ describe('InviteLinks (#874)', () => {
     fireEvent.click(createButton())
     expect(create).not.toHaveBeenCalled()
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('shows the QR code of the invite address with role and expiry (#875)', async () => {
+    const code = vi.spyOn(qr, 'qrCode')
+    renderLinks([invite({ expiresAt: IN_7_DAYS })])
+    fireEvent.click(await screen.findByRole('button', { name: 'QR-Code' }))
+    const dialog = await screen.findByRole('dialog', { name: 'QR-Code' })
+    expect(within(dialog).getByText('Betrachter, läuft ab am 31.12.2026')).toBeTruthy()
+    expect(await within(dialog).findByRole('img', { name: 'QR-Code zu „Suppe“' })).toBeTruthy()
+    expect(code).toHaveBeenCalledWith(inviteLink('abc'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(submit).not.toHaveBeenCalled()
   })
 })

@@ -31,7 +31,7 @@ const renderPage = () =>
 const entry = (name: string) => screen.getByRole('region', { name })
 
 describe('Licenses (#775)', () => {
-  it('lists Foodly itself and the four sources with licence and project link', () => {
+  it('lists Foodly itself, the four sources and the QR code library with licence and project link', () => {
     renderPage()
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Foodly',
@@ -39,6 +39,7 @@ describe('Licenses (#775)', () => {
       'Tabler Icons',
       'Fluent Emoji',
       'Unicode Emoji / CLDR',
+      'uqr',
     ])
     within(entry('Lucide')).getByText('Lizenz: ISC, Teile MIT (Feather)')
     within(entry('Unicode Emoji / CLDR')).getByText('Lizenz: Unicode License v3')
@@ -64,6 +65,7 @@ describe('Licenses (#775)', () => {
     within(entry('Tabler Icons')).getByText(/MIT License/)
     within(entry('Fluent Emoji')).getByText(/MIT License/)
     within(entry('Unicode Emoji / CLDR')).getByText(/COPYRIGHT AND PERMISSION NOTICE/)
+    within(entry('uqr')).getByText(/MIT License[\s\S]*Project Nayuki/)
     // Fluent's file is indented by four spaces: the page shows it flush left.
     expect(within(entry('Fluent Emoji')).getByText(/MIT License/).textContent).toMatch(/^MIT License\n\nCopyright/)
   })

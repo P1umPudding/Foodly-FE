@@ -160,7 +160,10 @@ export function ShareRecipeDialog({
   onTransferred: (recipe: Recipe) => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
-  const isDesktop = useIsDesktop()
+  // As it was on opening: turning the phone would mount the other shell, and with it drop an open QR code and the choices
+  // for a new link.
+  const isDesktopNow = useIsDesktop()
+  const [isDesktop] = useState(isDesktopNow)
   const offline = useOffline()
   const { byId: tags } = useTags()
   const searchRef = useRef<HTMLInputElement>(null)
