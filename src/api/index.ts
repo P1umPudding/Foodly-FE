@@ -96,6 +96,7 @@ import {
 import { queueRating, queueRecipeWrite } from './offline/localWrites'
 import { errorStatus, isConflictError, isGoneError, isRemovedError, isStaleError } from './offline/conflicts'
 import type {
+  AcceptedInvite,
   AdminGroup,
   AdminIngredientText,
   AdminIngredientUsage,
@@ -114,6 +115,7 @@ import type {
   Hash,
   ImageRef,
   Ingredient,
+  InvitePreview,
   IngredientCategory,
   PaginatedRecipes,
   MyNoteWire,
@@ -835,6 +837,25 @@ async function uploadTicks(): Promise<boolean> {
   return queuedTicks().size === 0
 }
 
+// Invite links (#873). Not the registration codes, which are admin.invites.
+const invites = {
+  // Works signed out, like publicRecipe.
+  preview: async (token: string): Promise<InvitePreview> => {
+    const invite = await (USE_MOCKS
+      ? socket.request<InvitePreview>('invites.preview', { token })
+      : rest.getPublic<InvitePreview>(`/public/invites/${encodeURIComponent(token)}`))
+    // Nothing else on that page notices that the network is back, and „Annehmen“ stays locked until then.
+    markReachable(true)
+    return invite
+  },
+  accept: async (token: string): Promise<AcceptedInvite> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<AcceptedInvite>('invites.accept', { token })
+      : rest.post<AcceptedInvite>(`/invites/${encodeURIComponent(token)}/accept`)
+  },
+}
+
 const shopping = {
   lists: (): Promise<ShoppingListSummary[]> => {
     const live = () => (USE_MOCKS ? socket.request<ShoppingListSummary[]>('shopping.lists') : shoppingRest.lists())
@@ -1483,6 +1504,8 @@ export const foodly = {
 
   // The planer (#663, Backend #658). Writes need the network like every other form.
   mealPlan,
+
+  invites,
 
   // Shopping lists (#822, Backend #659).
   shopping,

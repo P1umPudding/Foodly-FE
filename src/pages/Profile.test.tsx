@@ -11,7 +11,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useMe: () => ({ id: 1, name: 'Kolja', profilePicture: null, isAdmin: catalog.isAdmin }),
 }))
 
-type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'mealPlan' | 'shopping' | 'admin'>
+type RequestMethod = Exclude<keyof typeof foodly, 'auth' | 'offline' | 'invites' | 'mealPlan' | 'shopping' | 'admin'>
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
@@ -49,6 +49,7 @@ describe('Profile', () => {
       (k): k is RequestMethod =>
         k !== 'auth' &&
         k !== 'offline' &&
+        k !== 'invites' &&
         k !== 'mealPlan' &&
         k !== 'shopping' &&
         k !== 'admin' &&

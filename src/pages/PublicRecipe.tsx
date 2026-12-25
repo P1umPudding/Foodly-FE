@@ -1,6 +1,6 @@
 // A recipe behind a public link, `/r/:token` (#516): for anyone who has the link, signed in or not. No session, no
 // catalogs, no shell; only the recipe's content, built from the detail page's parts.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { buttonVariants, cn } from '@postxl/ui-components'
 import { Link2Off } from 'lucide-react'
@@ -28,6 +28,7 @@ import { Brand } from '../components/shell/BrandMark'
 import { Page } from '../components/shell/Page'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { useNoIndex } from '../hooks/useNoIndex'
 import { useRequest } from '../hooks/useRequest'
 import { userErrorText } from '../lib/errorMessage'
 import { plainTagText, TAG_TOKEN } from '../lib/tagTokens'
@@ -46,16 +47,6 @@ function tagsOf(recipe: PublicRecipeData): Tag[] {
   collect(recipe)
   // The operator's own icons (`svg:<hash>`) come from a route that needs a session, so those tags keep their name only.
   return [...ids].map((id) => ({ id, svg: null, ...(parseTagId(id).icon?.startsWith('svg:') && { icon: null }) }))
-}
-
-function useNoIndex(): void {
-  useEffect(() => {
-    const meta = document.createElement('meta')
-    meta.name = 'robots'
-    meta.content = 'noindex'
-    document.head.append(meta)
-    return () => meta.remove()
-  }, [])
 }
 
 export function PublicRecipe() {

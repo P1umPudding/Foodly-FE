@@ -48,6 +48,7 @@ import { COMMENT_MAX, newCommentId, type RecipeComment } from '../api/comments'
 import { SEED_COMMENTS } from './comments'
 import { imageRef, withImageRefs } from './images'
 import { createAdminMock } from './admin'
+import { createInvitesMock } from './invites'
 import { createPublicLinksMock } from './publicLinks'
 import { createShoppingMock, type MockShoppingList } from './shopping'
 import { unitsOf } from '../glossary/units'
@@ -90,6 +91,7 @@ export const CURRENT_USER_ID = 1
 const adminMock = createAdminMock(mockData, CURRENT_USER_ID)
 const shoppingMock = createShoppingMock(mockData, CURRENT_USER_ID)
 const publicLinksMock = createPublicLinksMock(mockData, CURRENT_USER_ID)
+const invitesMock = createInvitesMock(mockData, CURRENT_USER_ID)
 // The one invite code the mock rejects (INVITE_INVALID). Mock mode is always signed in, so the register page
 // never shows it there; it serves tests of the mock contract.
 export const INVALID_INVITE_CODE = 'UNGUELTIG'
@@ -428,6 +430,7 @@ export async function mockRequest(type: string, payload?: unknown): Promise<unkn
   // Before, so a read shows changes made since; after, for a write that answers without the recipe.
   stampRecipes()
   try {
+    if (type.startsWith('invites.')) return invitesMock.handle(type, payload)
     return await handleRequest(type, id, payload)
   } finally {
     stampRecipes()

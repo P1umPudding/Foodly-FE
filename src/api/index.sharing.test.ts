@@ -88,3 +88,13 @@ it('publicRecipe sends no bearer and never refreshes, whatever the answer (#516)
   await expect(foodly.publicRecipe('a/b')).rejects.toMatchObject({ status: 401 })
   expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/recipes/a%2Fb', {})
 })
+
+it('invites: the preview goes without a bearer, accepting with one (#873)', async () => {
+  const accepted = { kind: 'recipe', id: 5, role: 'viewer', changed: true }
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, accepted)))
+  await foodly.invites.preview('a/b')
+  expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/invites/a%2Fb', {})
+  fetchSpy.mockClear()
+  await expect(foodly.invites.accept('a/b')).resolves.toEqual(accepted)
+  expect(callsOf(fetchSpy)).toEqual([{ url: '/api/v1/invites/a%2Fb/accept', method: 'POST', body: null }])
+})

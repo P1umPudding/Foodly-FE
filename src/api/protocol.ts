@@ -96,6 +96,24 @@ export type PublicRecipe = Pick<
   | 'updatedAt'
 > & { author: { displayName: string }; sizeNote: string | null }
 
+// What an invite link (#873) shows before anyone accepts it, readable without an account.
+export type InvitePreview = {
+  kind: 'recipe'
+  title: string
+  image: ImageRef | null
+  recipeCount: number | null // null for a recipe
+  role: 'editor' | 'viewer'
+  inviter: { displayName: string }
+  expiresAt: string | null
+}
+
+export type AcceptedInvite = {
+  kind: 'recipe'
+  id: RecipeId
+  role: 'owner' | 'editor' | 'viewer' // the caller's role now
+  changed: boolean // false: they already had this role or a higher one
+}
+
 // kcal and grams.
 export type Nutrition = {
   kcal: number
