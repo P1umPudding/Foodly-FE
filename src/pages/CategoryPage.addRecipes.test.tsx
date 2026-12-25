@@ -324,7 +324,11 @@ describe('Category page: add recipes', () => {
         .mockRejectedValueOnce(new Error('Server weg'))
         .mockResolvedValueOnce({ ...all, items: all.items.slice(2), cursor: null })
       fireEvent.click(within(main()).getByRole('button', { name: 'Rezepte hinzufügen' }))
-      await waitFor(() => expect(names()).toHaveLength(2))
+      await waitFor(() => {
+        expect(names()).toHaveLength(2)
+        // Observed in an effect, which may run after the rows are there.
+        expect(reach).not.toHaveLength(0)
+      })
       act(() => reach[reach.length - 1]())
       expect((await within(dialog()).findByRole('alert')).textContent).toContain(
         'Weitere Rezepte konnten nicht geladen werden',

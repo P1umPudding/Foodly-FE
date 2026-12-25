@@ -86,6 +86,8 @@ describe('RecipeEditorRoute · remount on route change', () => {
       </TooltipProvider>,
     )
 
+    // The first test here loads the editor's code.
+    await lazyPageLoaded()
     await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta 5'))
 
     fireEvent.click(screen.getByText('go new'))
