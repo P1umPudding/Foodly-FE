@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MealPlanEntry, MealSlot } from '../api/protocol'
 import { allRows, mealSlots, myRows } from '../test/mealSlots'
 import { groupByDayAndSlot } from './grouping'
-import { LOOSE_ROW, planForRow, slotRows } from './slots'
+import { defaultPlaces, LOOSE_ROW, planForRow, sameSlotNames, slotRows } from './slots'
 
 const slot = (id: number, groupId: number | null, name: string, color = '#111111'): MealSlot => ({
   ...mealSlots[0],
@@ -63,5 +63,31 @@ describe('groupByDayAndSlot', () => {
     expect(rows[3].row).toBe(LOOSE_ROW)
     expect(rows[3].entries.map((e) => e.id)).toEqual([1, 2])
     expect(groupByDayAndSlot([], myRows, day, day)[0].rows).toHaveLength(3)
+  })
+})
+
+describe('copying into another plan', () => {
+  const slots = [
+    slot(1, null, 'Mittag'),
+    slot(2, null, 'Snack'),
+    slot(3, 4, 'mittag'),
+    slot(4, 5, 'SNACK'),
+    slot(5, 5, 'Mittag'),
+  ]
+
+  it('compares the slot names of two plans whatever their case and order', () => {
+    expect(sameSlotNames(slots, 'me', 5)).toBe(true)
+    expect(sameSlotNames(slots, 'me', 4)).toBe(false)
+    expect(sameSlotNames(slots, 4, 'me')).toBe(false)
+  })
+
+  it('places entries on the shifted day, in the slot of the same name or none', () => {
+    const entry = (id: number, slotId: number | null) => ({ id, slotId, date: '2026-12-31' }) as MealPlanEntry
+    const places = defaultPlaces([entry(1, 1), entry(2, 2), entry(3, null)], slots, 4, 7)
+    expect([...places.values()]).toEqual([
+      { date: '2027-01-07', slotId: 3 },
+      { date: '2027-01-07', slotId: null },
+      { date: '2027-01-07', slotId: null },
+    ])
   })
 })

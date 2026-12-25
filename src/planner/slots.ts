@@ -1,6 +1,7 @@
 // The planer's rows: the slots of the shown plans (#845). With several plans, slots of the same name share a row (spec
 // #778, Q3); look and order come from the first plan that has it, the user's own before the groups.
-import type { GroupId, MealPlanEntry, MealSlot } from '../api/protocol'
+import type { GroupId, MealPlanEntry, MealPlanEntryId, MealSlot, MealSlotId } from '../api/protocol'
+import { addDays, localISODate, parseISODate } from './dates'
 import type { PlanSelection, PlanTarget } from './urlState'
 
 export type SlotRow = { key: string; name: string; look: Pick<MealSlot, 'icon' | 'color'> | null; slots: MealSlot[] }
@@ -17,6 +18,28 @@ export const slotNamed = (slots: MealSlot[], name: string) => slots.find((s) => 
 export function slotInPlan(entry: MealPlanEntry, slots: MealSlot[], plan: PlanTarget): MealSlot | null {
   const own = slots.find((s) => s.id === entry.slotId)
   return (own && slotNamed(slotsOfPlan(slots, plan), own.name)) ?? null
+}
+
+// Whether every slot of one plan has its namesake in the other; then nothing needs assigning (#853).
+export function sameSlotNames(slots: MealSlot[], a: PlanTarget, b: PlanTarget): boolean {
+  const namesOf = (plan: PlanTarget) => new Set(slotsOfPlan(slots, plan).map((s) => nameKey(s.name)))
+  const [one, other] = [namesOf(a), namesOf(b)]
+  return one.size === other.size && [...one].every((name) => other.has(name))
+}
+
+// Where the copied entries go in the target week: at first the same weekday and `slotInPlan`.
+export type Place = { date: string; slotId: MealSlotId | null }
+export type Places = ReadonlyMap<MealPlanEntryId, Place>
+export function defaultPlaces(entries: MealPlanEntry[], slots: MealSlot[], plan: PlanTarget, shift: number): Places {
+  return new Map(
+    entries.map((e) => [
+      e.id,
+      {
+        date: localISODate(addDays(parseISODate(e.date) as Date, shift)),
+        slotId: slotInPlan(e, slots, plan)?.id ?? null,
+      },
+    ]),
+  )
 }
 
 // `groupIds`: the groups in the user's order, for „Alle“.

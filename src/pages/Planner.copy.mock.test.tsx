@@ -49,7 +49,11 @@ const copyWeek = async (choose?: (dialog: ReturnType<typeof within>) => Promise<
   fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Woche kopieren …' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Woche kopieren' }))
   await choose?.(dialog)
-  fireEvent.click(dialog.getByRole('button', { name: 'Kopieren' }))
+  // Another plan here always has other slots, so its entries are assigned first.
+  if (choose) fireEvent.click(dialog.getByRole('button', { name: 'Weiter' }))
+  const copy = dialog.getByRole('button', { name: 'Kopieren' })
+  await waitFor(() => expect(copy.hasAttribute('aria-disabled')).toBe(false), { timeout: 3000 })
+  fireEvent.click(copy)
 }
 
 it(
