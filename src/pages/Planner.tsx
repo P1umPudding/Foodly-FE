@@ -5,7 +5,7 @@ import { lazy, Suspense, type RefObject, useCallback, useEffect, useRef, useStat
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
-import type { MealPlanCopyResult, MealPlanEntry, MealPlanRange } from '../api/protocol'
+import type { MealPlanCopyResult, MealPlanEntry, MealPlanRange, MealSlot } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { Button, toast } from '@postxl/ui-components'
 import { ENTRY_GONE, PlanEntryDialog, type PlanEntryTarget } from '../components/planner/PlanEntryDialog'
@@ -137,7 +137,8 @@ export function Planner() {
   const offline = useOffline()
   const weekMenuRef = useRef<HTMLButtonElement>(null)
   // The week as it was when the dialog opened; Back or any other change of the shown period closes the dialog.
-  const [copying, setCopying] = useState<{ key: number; weekStart: Date; entries: MealPlanEntry[] } | null>(null)
+  type Copying = { key: number; weekStart: Date; entries: MealPlanEntry[]; slots: MealSlot[] }
+  const [copying, setCopying] = useState<Copying | null>(null)
   // „Einkaufsliste erstellen“ (#862): the shown week, this week from today on.
   const shoppingRef = useRef<HTMLButtonElement>(null)
   const [shopping, setShopping] = useState<{ range: MealPlanRange; plan: PlanTarget } | null>(null)
@@ -151,9 +152,9 @@ export function Planner() {
     setShopping(null)
   }, [shownPeriod])
   const openCopy = () => {
-    if (entries.data) {
-      const data = entries.data
-      setCopying((c) => ({ key: (c?.key ?? 0) + 1, weekStart: range.from, entries: data }))
+    if (entries.data && slots.data) {
+      const week = { weekStart: range.from, entries: entries.data, slots: slots.data }
+      setCopying((c) => ({ key: (c?.key ?? 0) + 1, ...week }))
     }
   }
   // setParams hands its callback the params of the render it comes from, and the toast outlives many.
@@ -166,7 +167,8 @@ export function Planner() {
     refocus.current = weekMenuRef
     reload()
     const copied = data.length === 1 ? '1 Eintrag kopiert' : `${data.length} Einträge kopiert`
-    const skippedText = skipped > 0 ? `, ${skipped} übersprungen (für die Gruppe nicht sichtbar)` : ''
+    const skippedText =
+      skipped > 0 ? `, ${skipped} übersprungen (für ${copiedPlan === 'me' ? 'dich' : 'die Gruppe'} nicht sichtbar)` : ''
     toast.success(`${copied}${skippedText}`, {
       // The toast outlives this render: the target week is built from the URL as it is when „Ansehen“ is tapped.
       // A filter on another plan would hide the copies, so the copied plan joins the selection (#900).
@@ -335,6 +337,7 @@ export function Planner() {
             open
             weekStart={copying.weekStart}
             entries={copying.entries}
+            slots={copying.slots}
             groups={groups.data ?? []}
             plan={presetPlan(plans)}
             returnFocusTo={weekMenuRef}

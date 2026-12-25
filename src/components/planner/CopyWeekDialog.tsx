@@ -1,6 +1,6 @@
-// „Woche kopieren …“ (#670, spec Phase 10 P9): one plan's entries of the shown week, appended to another week
-// (`foodly.mealPlan.copy`). A Dialog on the desktop, a bottom sheet on the phone, like „Einplanen“. Callers key it per
-// opening, so every open starts from the filter's plan and next week.
+// „Woche kopieren …“ (#670, spec Phase 10 P9): one plan's entries of the shown week, appended to another week or to
+// another plan's (#852, `foodly.mealPlan.copy`). A Dialog on the desktop, a bottom sheet on the phone, like
+// „Einplanen“. Callers key it per opening, so every open starts from the filter's plan and next week.
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import {
   Alert,
@@ -18,12 +18,13 @@ import {
   Spinner,
 } from '@postxl/ui-components'
 import { foodly } from '../../api'
-import type { Group, MealPlanCopyResult, MealPlanEntry } from '../../api/protocol'
+import type { Group, MealPlanCopyResult, MealPlanEntry, MealSlot } from '../../api/protocol'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { addDays, formatDayLabel, localISODate, startOfWeek } from '../../planner/dates'
+import { slotInPlan } from '../../planner/slots'
 import { filterEntries, type PlanTarget } from '../../planner/urlState'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { Segment } from '../list/Segment'
@@ -32,9 +33,10 @@ import { Field } from './PlanEntryDialog'
 import { PlanFilter } from './PlanFilter'
 
 const TITLE = 'Woche kopieren'
-const DESCRIPTION = 'Die Einträge eines Plans aus dieser Woche in eine andere Woche kopieren'
+const DESCRIPTION = 'Die Einträge eines Plans aus dieser Woche in eine andere Woche oder einen anderen Plan kopieren'
 export const ADDED_HINT = 'Einträge werden zusätzlich angelegt, vorhandene bleiben.'
 export const EMPTY_HINT = 'In dieser Woche ist nichts geplant.'
+export const SAME_WEEK_HINT = 'Im selben Plan geht das nur in eine andere Woche.'
 
 type Target = 'next' | 'other'
 
@@ -44,18 +46,21 @@ export function CopyWeekDialog({
   onCopied,
   weekStart,
   entries,
+  slots,
   groups,
   plan: initialPlan,
   returnFocusTo,
 }: {
   open: boolean
   onClose: () => void
-  /** `plan` is the plan copied (it may differ from the page's filter). */
+  /** `plan` is the plan copied into (it may differ from the page's filter). */
   onCopied: (result: MealPlanCopyResult, targetFrom: Date, plan: PlanTarget) => void
   /** Monday of the shown week. */
   weekStart: Date
   /** The shown week's entries of every plan; the dialog picks the chosen plan's. */
   entries: MealPlanEntry[]
+  /** The slots of every plan. */
+  slots: MealSlot[]
   groups: Group[]
   plan: PlanTarget
   /** It opens from a menu entry that is gone on close; focus goes back here (the menu's ⋯). */
@@ -65,7 +70,10 @@ export function CopyWeekDialog({
   const offline = useOffline()
   const offlineHintId = useId()
   const emptyHintId = useId()
+  const sameWeekHintId = useId()
   const [plan, setPlan] = useState<PlanTarget>(initialPlan)
+  // null: the copied plan itself, also after that one changes.
+  const [otherPlan, setOtherPlan] = useState<PlanTarget | null>(null)
   const [target, setTarget] = useState<Target>('next')
   // Any day of the other week; the copy starts on its Monday.
   const [otherDay, setOtherDay] = useState(() => addDays(weekStart, 14))
@@ -76,8 +84,12 @@ export function CopyWeekDialog({
 
   const weekEnd = addDays(weekStart, 6)
   const targetFrom = target === 'next' ? addDays(weekStart, 7) : startOfWeek(otherDay)
-  const empty = filterEntries(entries, plan).length === 0
-  const sameWeek = localISODate(targetFrom) === localISODate(weekStart)
+  const source = filterEntries(entries, plan)
+  const empty = source.length === 0
+  const targetPlan = otherPlan ?? plan
+  const samePlan = targetPlan === plan
+  const sameWeek = samePlan && localISODate(targetFrom) === localISODate(weekStart)
+  const loose = samePlan ? 0 : source.filter((e) => e.slotId !== null && !slotInPlan(e, slots, targetPlan)).length
   const canCopy = !empty && !sameWeek
 
   const submit = async (e: FormEvent) => {
@@ -92,8 +104,9 @@ export function CopyWeekDialog({
         from: localISODate(weekStart),
         to: localISODate(weekEnd),
         targetFrom: localISODate(targetFrom),
+        ...(samePlan ? {} : { target: { groupId: targetPlan === 'me' ? null : targetPlan } }),
       })
-      onCopied(result, targetFrom, plan)
+      onCopied(result, targetFrom, targetPlan)
     } catch (err) {
       setError(errorMessage(err, 'Kopieren fehlgeschlagen'))
     } finally {
@@ -125,6 +138,19 @@ export function CopyWeekDialog({
           }}
         />
       </Field>
+      {groups.length > 0 && (
+        <Field label="Zielplan">
+          <PlanFilter
+            label="Zielplan"
+            value={targetPlan}
+            groups={groups}
+            onChange={(p) => {
+              setOtherPlan(p === plan ? null : p)
+              setError(null)
+            }}
+          />
+        </Field>
+      )}
       <Field label="Zielwoche">
         <Segment
           aria-label="Zielwoche"
@@ -151,8 +177,8 @@ export function CopyWeekDialog({
             selected={otherDay}
             defaultMonth={otherDay}
             weekStartsOn={1}
-            // The shown week itself is no target.
-            disabled={{ from: weekStart, to: weekEnd }}
+            // The shown week itself is a target only in another plan.
+            disabled={samePlan ? { from: weekStart, to: weekEnd } : undefined}
             onSelect={(d: Date | undefined) => {
               if (!d) return
               setOtherDay(d)
@@ -163,6 +189,15 @@ export function CopyWeekDialog({
         )}
       </Field>
       <p className="text-sm text-muted-foreground">{ADDED_HINT}</p>
+      <p role="status" className="text-sm empty:hidden">
+        {loose === 1 && '1 Eintrag ohne passenden Slot wird eine Überlegung.'}
+        {loose > 1 && `${loose} Einträge ohne passenden Slot werden Überlegungen.`}
+      </p>
+      {sameWeek && (
+        <p id={sameWeekHintId} className="text-sm text-muted-foreground">
+          {SAME_WEEK_HINT}
+        </p>
+      )}
       {empty && (
         <p id={emptyHintId} className="text-sm text-muted-foreground">
           {EMPTY_HINT}
@@ -181,12 +216,12 @@ export function CopyWeekDialog({
     </div>
   )
 
-  // aria-disabled, not disabled: the button stays focusable, so its reason (empty week, offline) is read out.
+  // aria-disabled, not disabled: the button stays focusable, so its reason (empty week, offline, same week) is read out.
   const copy = (
     <Button
       type="submit"
       aria-disabled={!canCopy || pending || offline || undefined}
-      aria-describedby={empty ? emptyHintId : offline ? offlineHintId : undefined}
+      aria-describedby={empty ? emptyHintId : offline ? offlineHintId : sameWeek ? sameWeekHintId : undefined}
       className="gap-1.5 touch:h-10 aria-disabled:pointer-events-none aria-disabled:opacity-50"
     >
       {pending && <Spinner className="size-4" />}
