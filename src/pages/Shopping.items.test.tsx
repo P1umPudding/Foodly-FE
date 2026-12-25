@@ -1,13 +1,14 @@
 // The items of a list on the shopping page (#824): sections, ticking, adding, editing, clearing.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { toast, TooltipProvider } from '@postxl/ui-components'
+import { toast, Toaster, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { ApiError, foodly } from '../api'
 import type { ShoppingItem, ShoppingList } from '../api/protocol'
 import { SHOPPING_UNCHANGED } from '../api/shopping'
 import * as items from '../shopping/items'
 import { toSummary } from '../shopping/lists'
+import { forgetDoubts } from '../shopping/sendItems'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 import { Shopping } from './Shopping'
 
@@ -77,6 +78,7 @@ async function renderPage() {
         <Routes>
           <Route path="/shopping/:id" element={<Shopping />} />
         </Routes>
+        <Toaster />
       </TooltipProvider>
     </MemoryRouter>,
   )
@@ -334,6 +336,137 @@ describe('adding', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Artikel hinzufügen' })
     await act(async () => {})
     expect(dialog.querySelector('input:focus')).toBeNull()
+  })
+})
+
+describe('several at once (#838)', () => {
+  const send = () => vi.mocked(foodly.shopping.addItems)
+  beforeEach(() => {
+    forgetDoubts()
+    vi.spyOn(foodly.shopping, 'getLive').mockImplementation(async () => server)
+    vi.spyOn(foodly.shopping, 'addItems').mockImplementation(async (_, inputs) =>
+      change((items) => [...items, ...inputs.map((input, i) => item(20 + items.length + i, input.name))]),
+    )
+  })
+  const openQuick = async () => {
+    await renderPage()
+    await chooseAdd('Neuer Artikel')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Artikel hinzufügen' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Mehrere auf einmal' }))
+    return { dialog, text: dialog.getByRole<HTMLTextAreaElement>('textbox', { name: 'Artikel' }) }
+  }
+
+  it('shows what it read, sends the ticked ones at once and takes the next text', async () => {
+    const { dialog, text } = await openQuick()
+    expect(document.activeElement).toBe(text)
+    expect(dialog.getByRole('button', { name: '0 Artikel hinzufügen' }).getAttribute('aria-disabled')).toBe('true')
+    type(text, '500 Gramm Mehl, Butter und zwei Zwiebeln')
+    dialog.getByText('3 Artikel erkannt')
+    const rows = within(dialog.getByRole('list', { name: '3 Artikel erkannt' }))
+    expect(rows.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual([
+      'Mehl',
+      'Butter',
+      'Zwiebel',
+    ])
+    rows.getByText('500 g', { selector: '[aria-hidden]' })
+    fireEvent.click(rows.getByRole('checkbox', { name: 'Butter' }))
+    // Typing on doesn't tick it again.
+    type(text, '500 Gramm Mehl, Butter und zwei Zwiebeln, Brot')
+    fireEvent.click(dialog.getByRole('button', { name: '3 Artikel hinzufügen' }))
+    await screen.findByText('3 Artikel hinzugefügt')
+    expect(send().mock.calls).toEqual([
+      [
+        4,
+        [{ name: 'Mehl', amount: 500, unit: 'g' }, { name: 'Zwiebel', ingredientId: 4, amount: 2 }, { name: 'Brot' }],
+      ],
+    ])
+    await waitFor(() => expect(text.value).toBe(''))
+    expect(document.activeElement).toBe(text)
+  })
+
+  it('keeps the text on an error, and says when the list is full', async () => {
+    const { dialog, text } = await openQuick()
+    type(text, 'Brot, Käse')
+    send().mockRejectedValueOnce(new ApiError('a list holds at most 500 items', 422, 'UNPROCESSABLE', true))
+    fireEvent.click(dialog.getByRole('button', { name: '2 Artikel hinzufügen' }))
+    expect((await dialog.findByRole('alert')).textContent).toBe('Die Liste ist voll, höchstens 500 Artikel.')
+    expect(text.value).toBe('Brot, Käse')
+    expect(text.readOnly).toBe(false)
+  })
+
+  it('never sends again by itself after a request without an answer, and asks if the list changed', async () => {
+    const { dialog, text } = await openQuick()
+    type(text, 'Brot, Käse')
+    send().mockImplementationOnce(async () => {
+      change((items) => [...items, item(30, 'Brot'), item(31, 'Käse')])
+      throw new ApiError('Gateway', 504, 'HTTP')
+    })
+    fireEvent.click(dialog.getByRole('button', { name: '2 Artikel hinzufügen' }))
+    await dialog.findByRole('alert')
+    expect(send()).toHaveBeenCalledTimes(1)
+    expect(text.value).toBe('Brot, Käse')
+    fireEvent.click(dialog.getByRole('button', { name: '2 Artikel hinzufügen' }))
+    const anyway = await dialog.findByRole('button', { name: 'Trotzdem hinzufügen' })
+    expect(send()).toHaveBeenCalledTimes(1)
+    fireEvent.click(anyway)
+    await screen.findByText('2 Artikel hinzugefügt')
+    expect(send()).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the text locked after a partial send and sends only the rest', async () => {
+    const { dialog, text } = await openQuick()
+    type(text, Array.from({ length: 202 }, (_, i) => `Ding${i}`).join(','))
+    send()
+      .mockImplementationOnce(async () => change((items) => items))
+      .mockRejectedValueOnce(new ApiError('nein', 400, 'BAD_REQUEST'))
+    // By text: a role query over 200 rows takes seconds.
+    fireEvent.click(dialog.getByText('202 Artikel hinzufügen'))
+    await dialog.findByText(/^200 von 202 Artikeln sind schon hinzugefügt\./)
+    expect(text.readOnly).toBe(true)
+    fireEvent.click(dialog.getByText('2 Artikel hinzufügen'))
+    await screen.findByText('202 Artikel hinzugefügt')
+    expect(send().mock.calls.map(([, inputs]) => inputs.length)).toEqual([200, 2, 2])
+    expect(text.value).toBe('')
+    expect(text.readOnly).toBe(false)
+  })
+
+  it('closes when the list is gone', async () => {
+    const { dialog, text } = await openQuick()
+    type(text, 'Brot')
+    vi.mocked(foodly.shopping.getLive).mockRejectedValue(new ApiError('Not found', 404))
+    fireEvent.click(dialog.getByRole('button', { name: '1 Artikel hinzufügen' }))
+    await screen.findByText('Diese Liste gibt es nicht mehr')
+    expect(send()).not.toHaveBeenCalled()
+  })
+
+  it('goes on reading offline but doesn’t send', async () => {
+    const { dialog, text } = await openQuick()
+    vi.spyOn(foodly.offline, 'isOffline').mockReturnValue(true)
+    type(text, 'Brot, Käse')
+    dialog.getByText('2 Artikel erkannt')
+    const button = dialog.getByRole('button', { name: '2 Artikel hinzufügen' })
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Hinzufügen ist offline nicht möglich.',
+    )
+    fireEvent.click(button)
+    expect(send()).not.toHaveBeenCalled()
+  })
+
+  it('keeps both inputs when switching, and the keyboard shut on touch', async () => {
+    setCoarsePointer(true)
+    const { dialog, text } = await openQuick()
+    expect(document.activeElement).not.toBe(text)
+    type(text, 'Brot')
+    fireEvent.click(dialog.getByRole('button', { name: 'Einzeln eingeben' }))
+    type(dialog.getByRole('combobox', { name: 'Name' }), 'Wurst')
+    fireEvent.click(dialog.getByRole('button', { name: 'Mehrere auf einmal' }))
+    expect(dialog.getByRole<HTMLTextAreaElement>('textbox', { name: 'Artikel' }).value).toBe('Brot')
+    fireEvent.click(dialog.getByRole('button', { name: 'Einzeln eingeben' }))
+    expect(dialog.getByRole<HTMLInputElement>('combobox', { name: 'Name' }).value).toBe('Wurst')
+    fireEvent.click(dialog.getByRole('button', { name: 'Mehrere auf einmal' }))
+    fireEvent.click(dialog.getByRole('button', { name: '1 Artikel hinzufügen' }))
+    await screen.findByText('1 Artikel hinzugefügt')
+    expect(document.activeElement?.tagName).not.toBe('TEXTAREA')
   })
 })
 

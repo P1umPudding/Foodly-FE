@@ -1,7 +1,6 @@
 // „Artikel hinzufügen“ and „Artikel bearbeiten“ (#824): name, amount, unit and note, editing also the category (#858).
-// Adding suggests catalog entries
-// and stays open for the next item; editing can't change the catalog link, so its name is plain text. The caller keys
-// it per opening.
+// Adding suggests catalog entries and stays open for the next item, or takes several in one text (#838); editing can't
+// change the catalog link, so its name is plain text. The caller keys it per opening.
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   Button,
@@ -13,7 +12,7 @@ import {
   SelectValue,
   toast,
 } from '@postxl/ui-components'
-import { Trash2 } from 'lucide-react'
+import { ListPlus, PenLine, Trash2 } from 'lucide-react'
 import { ApiError, foodly } from '../../api'
 import {
   SHOPPING_ITEM_NAME_MAX,
@@ -32,6 +31,7 @@ import type {
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { INGREDIENT_CATEGORY_LABELS } from '../../catalog/ingredientCategories'
 import { catalogMatches } from '../../editor/catalogMatches'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
@@ -42,6 +42,7 @@ import { AdminField } from '../admin/AdminField'
 import { AdminFormDialog } from '../admin/AdminFormDialog'
 import { UnitInput } from '../editor/IngredientRow'
 import { SuggestInput } from '../editor/SuggestInput'
+import { useQuickAdd } from './useQuickAdd'
 
 const FREE_TEXT = '__freetext'
 const FIELD = 'touch:h-10'
@@ -71,6 +72,7 @@ export function ShoppingItemDialog({
 }) {
   const id = useId()
   const isDesktop = useIsDesktop()
+  const coarse = useCoarsePointer()
   const onOpenAutoFocus = useFocusOnOpen(`[id="${id}-name"]`)
   const offline = useOffline()
   const { byId } = useIngredients()
@@ -91,6 +93,8 @@ export function ShoppingItemDialog({
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
   const stillOpen = useStillOpen(open)
+  const [several, setSeveral] = useState(false)
+  const quick = useQuickAdd({ open, onClose, list, onSaved, onListGone })
 
   const nameNow = useRef(name)
   useEffect(() => {
@@ -205,6 +209,16 @@ export function ShoppingItemDialog({
       onClose()
     }, 'Löschen fehlgeschlagen')
 
+  // The field to type in next, once it is there. Not on touch: the keyboard stays shut (#639).
+  const shownSeveral = useRef(several)
+  useEffect(() => {
+    if (shownSeveral.current === several) return
+    shownSeveral.current = several
+    if (coarse) return
+    if (several) quick.focus()
+    else focusField('name')
+  })
+
   const { matches, exact } = catalogMatches(catalog, name)
   const typed = name.trim()
 
@@ -214,13 +228,16 @@ export function ShoppingItemDialog({
       onClose={onClose}
       title={item ? 'Artikel bearbeiten' : 'Artikel hinzufügen'}
       description={
-        item ? 'Name, Menge, Einheit, Notiz und Kategorie ändern' : 'Name, Menge, Einheit und Notiz eingeben'
+        item
+          ? 'Name, Menge, Einheit, Notiz und Kategorie ändern'
+          : several
+            ? 'Mehrere Artikel in einem Text eingeben und prüfen'
+            : 'Name, Menge, Einheit und Notiz eingeben'
       }
-      submitLabel={item ? 'Speichern' : 'Hinzufügen'}
       cancelLabel={item ? 'Abbrechen' : 'Fertig'}
-      pending={pending}
-      error={error}
-      onSubmit={submit}
+      {...(several
+        ? { ...quick.form, offlineHint: 'Hinzufügen ist offline nicht möglich.' }
+        : { submitLabel: item ? 'Speichern' : 'Hinzufügen', pending, error, onSubmit: submit })}
       onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
       onEscapeKeyDown={(e) => {
@@ -228,73 +245,102 @@ export function ShoppingItemDialog({
         if ((e.target as Element | null)?.matches('[role=combobox][aria-expanded=true]')) e.preventDefault()
       }}
     >
-      <AdminField label="Name" {...field('name')}>
-        {item ? (
-          <Input {...inputProps('name')} value={name} onChange={(e) => setName(e.target.value)} />
-        ) : (
-          <SuggestInput
-            label="Name"
-            placeholder="z. B. Butter"
-            id={`${id}-name`}
-            describedBy={shown('name') ? `${id}-name-error` : undefined}
-            invalid={shown('name') !== null}
-            inputClassName={FIELD}
-            keepListInView={!isDesktop}
-            value={name}
-            onValueChange={(next) => {
-              setName(next)
-              setIngredientId(null)
-            }}
-            suggestions={
-              ingredientId !== null
-                ? []
-                : [
-                    ...matches.map((i) => ({ id: String(i.id), label: i.name })),
-                    ...(typed !== '' && !exact ? [{ id: FREE_TEXT, label: `„${typed}“ als Freitext übernehmen` }] : []),
-                  ]
-            }
-            onSelect={(picked) => {
-              if (picked === FREE_TEXT) return
-              setIngredientId(Number(picked))
-              setName(byId[Number(picked)].name)
-            }}
-          />
-        )}
-      </AdminField>
-      <div className="grid grid-cols-2 gap-3">
-        <AdminField label="Menge" {...field('amount')}>
-          <Input
-            {...inputProps('amount')}
-            inputMode="decimal"
-            placeholder="z. B. 1,5"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-        </AdminField>
-        <AdminField label="Einheit" {...field('unit')}>
-          <UnitInput
-            value={unit}
-            onChange={setUnit}
-            field={{
-              id: `${id}-unit`,
-              className: FIELD,
-              describedBy: shown('unit') ? `${id}-unit-error` : undefined,
-              invalid: shown('unit') !== null,
-            }}
-            keepListInView={!isDesktop}
-          />
-        </AdminField>
-      </div>
-      <AdminField label="Notiz" {...field('note')}>
-        <Input {...inputProps('note')} value={note} onChange={(e) => setNote(e.target.value)} />
-      </AdminField>
-      {item && (
-        <CategoryField id={`${id}-category`} list={list} value={category} standard={standard} onChange={setCategory} />
-      )}
       {!item && (
-        <p role="status" className="min-h-5 text-sm text-muted-foreground">
-          {added && `„${added}“ hinzugefügt`}
-        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-disabled={pending || quick.form.pending || undefined}
+          className="gap-1.5 self-start touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          onClick={() => {
+            if (!pending && !quick.form.pending) setSeveral(!several)
+          }}
+        >
+          {several ? <PenLine aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}
+          {several ? 'Einzeln eingeben' : 'Mehrere auf einmal'}
+        </Button>
+      )}
+      {several ? (
+        quick.fields
+      ) : (
+        <>
+          <AdminField label="Name" {...field('name')}>
+            {item ? (
+              <Input {...inputProps('name')} value={name} onChange={(e) => setName(e.target.value)} />
+            ) : (
+              <SuggestInput
+                label="Name"
+                placeholder="z. B. Butter"
+                id={`${id}-name`}
+                describedBy={shown('name') ? `${id}-name-error` : undefined}
+                invalid={shown('name') !== null}
+                inputClassName={FIELD}
+                keepListInView={!isDesktop}
+                value={name}
+                onValueChange={(next) => {
+                  setName(next)
+                  setIngredientId(null)
+                }}
+                suggestions={
+                  ingredientId !== null
+                    ? []
+                    : [
+                        ...matches.map((i) => ({ id: String(i.id), label: i.name })),
+                        ...(typed !== '' && !exact
+                          ? [{ id: FREE_TEXT, label: `„${typed}“ als Freitext übernehmen` }]
+                          : []),
+                      ]
+                }
+                onSelect={(picked) => {
+                  if (picked === FREE_TEXT) return
+                  setIngredientId(Number(picked))
+                  setName(byId[Number(picked)].name)
+                }}
+              />
+            )}
+          </AdminField>
+          <div className="grid grid-cols-2 gap-3">
+            <AdminField label="Menge" {...field('amount')}>
+              <Input
+                {...inputProps('amount')}
+                inputMode="decimal"
+                placeholder="z. B. 1,5"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </AdminField>
+            <AdminField label="Einheit" {...field('unit')}>
+              <UnitInput
+                value={unit}
+                onChange={setUnit}
+                field={{
+                  id: `${id}-unit`,
+                  className: FIELD,
+                  describedBy: shown('unit') ? `${id}-unit-error` : undefined,
+                  invalid: shown('unit') !== null,
+                }}
+                keepListInView={!isDesktop}
+              />
+            </AdminField>
+          </div>
+          <AdminField label="Notiz" {...field('note')}>
+            <Input {...inputProps('note')} value={note} onChange={(e) => setNote(e.target.value)} />
+          </AdminField>
+          {item && (
+            <CategoryField
+              id={`${id}-category`}
+              list={list}
+              value={category}
+              standard={standard}
+              onChange={setCategory}
+            />
+          )}
+          {!item && (
+            <p role="status" className="min-h-5 text-sm text-muted-foreground">
+              {added && `„${added}“ hinzugefügt`}
+            </p>
+          )}
+        </>
       )}
       {item && (
         <Button
