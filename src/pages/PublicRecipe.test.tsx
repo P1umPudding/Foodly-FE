@@ -81,6 +81,32 @@ describe('public recipe view (#516)', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
+  it('shows the plural the answer brings, by the same rule as the app (#896)', async () => {
+    const karotte = { id: 9, name: 'Karotte', plural: 'Karotten', weightPlural: true }
+    const gurke = { id: 10, name: 'Gurke', plural: 'Gurken', weightPlural: false }
+    const mehl = { id: 11, name: 'Mehl', plural: null, weightPlural: null }
+    const ingredients = [
+      { ...line, id: 1, amount: '3', ingredient: karotte },
+      { ...line, id: 2, amount: '1', ingredient: karotte },
+      { ...line, id: 3, amount: '200', unit: 'g', ingredient: karotte },
+      { ...line, id: 4, amount: '200', unit: 'g', ingredient: gurke },
+      { ...line, id: 5, amount: '3', ingredient: mehl },
+      { ...line, id: 6, amount: '3', ingredient: karotte, displayName: 'Möhre' },
+    ]
+    vi.spyOn(foodly, 'publicRecipe').mockResolvedValue({
+      ...RECIPE,
+      sections: [{ ...RECIPE.sections[0], ingredients }],
+    })
+    open()
+    await screen.findByText('Mehl')
+    const rows = () => screen.getAllByRole('row').map((r) => r.textContent)
+    expect(rows()).toEqual(['3Karotten', '1Karotte', '200 gKarotten', '200 gGurke', '3Mehl', '3Möhre'])
+    // Follows the scaled amount.
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
+    expect(rows()[1]).toBe('2Karotten')
+  })
+
   it('scales the amounts', async () => {
     vi.spyOn(foodly, 'publicRecipe').mockResolvedValue(RECIPE)
     open()
