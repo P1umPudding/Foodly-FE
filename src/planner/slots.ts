@@ -4,7 +4,8 @@ import type { GroupId, MealPlanEntry, MealPlanEntryId, MealSlot, MealSlotId } fr
 import { addDays, localISODate, parseISODate } from './dates'
 import type { PlanSelection, PlanTarget } from './urlState'
 
-export type SlotRow = { key: string; name: string; look: Pick<MealSlot, 'icon' | 'color'> | null; slots: MealSlot[] }
+export type SlotLook = Pick<MealSlot, 'icon' | 'color' | 'time'>
+export type SlotRow = { key: string; name: string; look: SlotLook | null; slots: MealSlot[] }
 
 const nameKey = (name: string) => name.toLowerCase()
 const planOf = (slot: MealSlot): PlanTarget => slot.groupId ?? 'me'
@@ -17,6 +18,12 @@ export function withSlotsInOrder(slots: MealSlot[], ids: MealSlotId[]): MealSlot
   const queue = ids.flatMap((id) => slots.filter((s) => s.id === id))
   const moved = new Set(queue)
   return slots.map((s) => (moved.has(s) ? (queue.shift() as MealSlot) : s))
+}
+
+// „16:00“ → „~16 Uhr“, „08:30“ → „~8:30 Uhr“ (#850).
+export function slotTimeText(time: string): string {
+  const [hour, minute] = time.split(':')
+  return `~${Number(hour)}${minute === '00' ? '' : `:${minute}`} Uhr`
 }
 
 export const slotNamed = (slots: MealSlot[], name: string) => slots.find((s) => nameKey(s.name) === nameKey(name))

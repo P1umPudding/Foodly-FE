@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react'
 import type { Group, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
 import type { PlanDay } from '../../planner/grouping'
-import { LOOSE_ROW, type SlotRow } from '../../planner/slots'
+import { LOOSE_ROW, type SlotRow, slotTimeText } from '../../planner/slots'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { DayNutrition } from './DayNutrition'
@@ -34,14 +34,14 @@ export function DayMeals({
             <TriggerButton
               key={row.key}
               variant="bare"
-              aria-label={label}
+              aria-label={row.look?.time ? `${cell}, ${slotTimeText(row.look.time)}: einplanen` : label}
               onClick={() => onAdd(row)}
               className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 py-1 text-left text-sm text-muted-foreground hover:text-foreground"
             >
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-border-strong">
                 <Plus aria-hidden className="size-4" />
               </span>
-              <SlotLabel name={`${row.name} planen`} look={row.look} />
+              <SlotLabel name={row.name} suffix=" planen" look={row.look} />
             </TriggerButton>
           )
         }

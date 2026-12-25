@@ -120,6 +120,47 @@ describe('PlanEntryDialog', () => {
     expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 5, servings: null })
   })
 
+  describe('the slot’s standard servings (#850)', () => {
+    // Mittag for 2, Abend for 6, Frühstück without.
+    const slots: SlotsRequest = {
+      ...slotsRequest,
+      data: mealSlots.map((s) => ({ ...s, defaultServings: s.id === 2 ? 2 : s.id === 3 ? 6 : null })),
+    }
+    const shown = (servings: string) => within(screen.getByRole('group', { name: 'Portionen' })).getByText(servings)
+    const more = () => fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
+
+    it('come before the recipe’s and follow the slot until the count is changed', async () => {
+      vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes, toast], cursor: null })
+      const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
+      renderDialog(wednesdayLunch, [wg], slots)
+      fireEvent.click(await screen.findByRole('button', { name: 'Pfannkuchen' }))
+      shown('2')
+      await chooseSlot('Abend')
+      shown('6')
+      await chooseSlot('Frühstück')
+      shown('4')
+      await chooseSlot('Mittag')
+      more()
+      shown('3')
+      await chooseSlot('Abend')
+      shown('3')
+      fireEvent.click(submit())
+      await waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 3, recipeId: 3, servings: 3 })
+    })
+
+    it('don’t give a recipe without a portion count any', async () => {
+      vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes, toast], cursor: null })
+      const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
+      renderDialog(wednesdayLunch, [wg], slots)
+      fireEvent.click(await screen.findByRole('button', { name: 'Toast' }))
+      expect(screen.queryByRole('group', { name: 'Portionen' })).toBeNull()
+      fireEvent.click(submit())
+      await waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 5, servings: null })
+    })
+  })
+
   it('plans a free text of up to 120 characters, with a changed day and meal', async () => {
     vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
     const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
@@ -338,18 +379,28 @@ describe('PlanEntryDialog editing an entry', () => {
   }
   const textEntry: MealPlanEntry = { ...saved, id: 8, text: 'Essen gehen' }
 
-  function renderEdit(entry: MealPlanEntry) {
+  function renderEdit(entry: MealPlanEntry, slots: SlotsRequest = slotsRequest) {
     const handlers = { onSaved: vi.fn(), onClose: vi.fn(), onDeleted: vi.fn(), onGone: vi.fn() }
     render(
       <MemoryRouter useTransitions={false}>
         <TooltipProvider>
-          <PlanEntryDialog open entry={entry} groups={[wg]} slots={slotsRequest} {...handlers} />
+          <PlanEntryDialog open entry={entry} groups={[wg]} slots={slots} {...handlers} />
         </TooltipProvider>
       </MemoryRouter>,
     )
     return handlers
   }
   const save = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement
+
+  it('keeps its own servings, whatever the slot’s standard is (#850)', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(recipeEntry)
+    renderEdit(recipeEntry, { ...slotsRequest, data: mealSlots.map((s) => ({ ...s, defaultServings: 9 })) })
+    within(screen.getByRole('group', { name: 'Portionen' })).getByText('4')
+    await chooseSlot('Frühstück')
+    within(screen.getByRole('group', { name: 'Portionen' })).getByText('4')
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(7, { slotId: 41 }))
+  })
 
   it('shows plan and recipe read-only, links the recipe and saves changed servings only', async () => {
     const search = vi.spyOn(foodly, 'searchRecipes')

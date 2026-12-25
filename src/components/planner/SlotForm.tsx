@@ -1,10 +1,11 @@
-// One slot's name, icon and colour (#848), inside „Slots verwalten“ in place of the list. Callers key it per opening.
+// One slot's name, icon, colour, rough time and standard servings (#848, #850), inside „Slots verwalten“ in place of the list. Callers key it per opening.
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Alert, AlertDescription, Button, Input, Label, RadioGroup, Spinner, toast } from '@postxl/ui-components'
 import { ChevronDown } from 'lucide-react'
 import { ApiError, foodly } from '../../api'
 import { MEAL_SLOTS_MAX, MEAL_SLOT_NAME_MAX } from '../../api/mealPlan'
 import type { MealSlot, MealSlotPatch } from '../../api/protocol'
+import { formatSize, parseSizeInput, round2 } from '../../cook/size'
 import { useFocusOnMount } from '../../hooks/useFocusOnOpen'
 import { useStillOpen } from '../../hooks/useStillOpen'
 import { SUGGESTED_COLORS, SUGGESTED_COLOR_NAMES, firstFreeColor } from '../../lib/categoryColor'
@@ -24,6 +25,14 @@ function saveError(err: unknown): string {
   if (code === 'SLOT_NAME_TAKEN') return NAME_TAKEN
   if (code === 'TOO_MANY_SLOTS') return TOO_MANY
   return errorMessage(err, 'Speichern fehlgeschlagen')
+}
+
+const SERVINGS_MAX = 9999.99
+// null: none.
+function parseServings(text: string): number | null | 'invalid' {
+  if (text.trim() === '') return null
+  const servings = round2(parseSizeInput(text) ?? 0)
+  return servings > 0 && servings <= SERVINGS_MAX ? servings : 'invalid'
 }
 
 export function SlotForm({
@@ -61,6 +70,12 @@ export function SlotForm({
       slot?.color ??
       firstFreeColor(planSlots.map((s) => ({ ...s, order: s.position, colorLight: null, colorDark: null }))),
   )
+  const [time, setTime] = useState(slot?.time ?? '')
+  const [servingsText, setServingsText] = useState(slot?.defaultServings ? formatSize(slot.defaultServings) : '')
+  const servings = parseServings(servingsText)
+  // Not while typing: „0“ is on the way to „0,5“.
+  const [servingsLeft, setServingsLeft] = useState(false)
+  const servingsWrong = servingsLeft && servings === 'invalid'
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -68,17 +83,24 @@ export function SlotForm({
   const stillOpen = useStillOpen(true)
   const formRef = useRef<HTMLFormElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const servingsRef = useRef<HTMLInputElement>(null)
   useFocusOnMount(nameRef, formRef)
   const trimmed = name.trim()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (trimmed === '' || offline || inFlight.current) return
+    if (servings === 'invalid') {
+      setServingsLeft(true)
+      return servingsRef.current?.focus()
+    }
     // Only what changed, so another member's edit of the rest stays.
     const patch: MealSlotPatch = {
       ...(trimmed !== slot?.name && { name: trimmed }),
       ...(icon !== slot?.icon && { icon }),
       ...(color !== slot?.color && { color }),
+      ...((time || null) !== (slot?.time ?? null) && { time: time || null }),
+      ...(servings !== (slot?.defaultServings ?? null) && { defaultServings: servings }),
     }
     if (slot && Object.keys(patch).length === 0) return onCancel()
     inFlight.current = true
@@ -90,7 +112,13 @@ export function SlotForm({
         await send(() =>
           slot
             ? foodly.mealPlan.slots.update(slot.id, patch)
-            : foodly.mealPlan.slots.create({ ...(plan !== 'me' && { groupId: plan }), name: trimmed, icon, color }),
+            : foodly.mealPlan.slots.create({
+                ...(plan !== 'me' && { groupId: plan }),
+                ...patch,
+                name: trimmed,
+                icon,
+                color,
+              }),
         ),
       )
     } catch (err) {
@@ -168,6 +196,53 @@ export function SlotForm({
             <ColorSwatch key={c} color={c} label={SUGGESTED_COLOR_NAMES[i]} />
           ))}
         </RadioGroup>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={`${id}-time`} className="text-xs font-normal text-muted-foreground">
+              Ungefähre Uhrzeit
+            </Label>
+            <Input
+              type="time"
+              id={`${id}-time`}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              aria-describedby={`${id}-optional`}
+              className="touch:h-10"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={`${id}-servings`} className="text-xs font-normal text-muted-foreground">
+              Standard-Portionen
+            </Label>
+            <Input
+              ref={servingsRef}
+              id={`${id}-servings`}
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={8}
+              placeholder="wie im Rezept"
+              value={servingsText}
+              onChange={(e) => {
+                setServingsText(e.target.value)
+                setServingsLeft(false)
+              }}
+              onBlur={() => setServingsLeft(true)}
+              aria-invalid={servingsWrong || undefined}
+              aria-describedby={servingsWrong ? `${id}-servings-error` : `${id}-optional`}
+              className="touch:h-10"
+            />
+          </div>
+        </div>
+        {servingsWrong && (
+          <p id={`${id}-servings-error`} role="alert" className="text-sm text-destructive">
+            Gib bei den Portionen eine Zahl ein, z. B. 2.
+          </p>
+        )}
+        <p id={`${id}-optional`} className="text-xs text-muted-foreground">
+          Beides ist freiwillig. Eine neue Uhrzeit rückt den Slot einmal an die passende Stelle.
+        </p>
       </div>
       {offline && (
         <p id={`${id}-offline`} className="text-sm text-muted-foreground">

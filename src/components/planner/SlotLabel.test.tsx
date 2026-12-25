@@ -23,3 +23,8 @@ it('has no icon without a look („Ohne Slot“)', () => {
   const { container } = render(<SlotLabel name="Ohne Slot" look={null} />)
   expect(container.querySelector('svg, [data-cat]')).toBeNull()
 })
+
+it('shows the rough time after the name (#850)', () => {
+  const { container } = render(<SlotLabel name="Kaffee" suffix=" planen" look={{ ...mealSlots[0], time: '16:00' }} />)
+  expect(container.textContent).toBe('Kaffee ~16 Uhr planen')
+})
