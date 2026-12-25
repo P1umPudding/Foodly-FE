@@ -100,7 +100,8 @@ werden hier nicht wiederholt.
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),
   `foodly.publicRecipe` geht ohne Bearer, Refresh und Offline-Cache; statt der Kataloge steht ein
   `StaticCatalogProvider` bereit, der nur die im Rezept genannten Tags kennt. `noindex` kommt als Meta-Tag und als
-  Header für `/r/*` (`src/securityHeaders.ts`).
+  Header für `/r/*` (`src/securityHeaders.ts`). „In mein Foodly übernehmen“ (#876, `foodly.copyFromPublicLink`) legt
+  Angemeldeten eine eigene Kopie an; abgemeldet führt der Knopf über `/login?next=…` zurück, kopiert wird erst dort.
 - **Einladungslinks** (#873, Backend #868): `/invite/:token` (`pages/Invite`) zeigt ohne Anmeldung, wer wozu einlädt
   (`foodly.invites.preview`, ohne Bearer). Erst „Annehmen“ gibt die Rolle (`foodly.invites.accept`), auch nach dem
   Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der

@@ -121,3 +121,11 @@ it('the invites of a recipe use their routes (#874)', async () => {
     { url: '/api/v1/recipes/5/invites/7', method: 'DELETE', body: null },
   ])
 })
+
+it('copyFromPublicLink posts the token (#876)', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(200, { id: 42 }))
+  await expect(foodly.copyFromPublicLink({ recipeToken: 't' })).resolves.toEqual({ id: 42 })
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/from-public-link', method: 'POST', body: { recipeToken: 't' } },
+  ])
+})

@@ -117,5 +117,5 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
     }
   }
 
-  return { handle }
+  return { handle, read }
 }

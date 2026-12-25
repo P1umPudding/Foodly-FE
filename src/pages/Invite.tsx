@@ -6,7 +6,7 @@ import { Link2Off } from 'lucide-react'
 import { ApiError, foodly } from '../api'
 import type { InvitePreview } from '../api/protocol'
 import { AuthFrame } from '../components/auth/AuthCard'
-import type { LoginState } from '../components/auth/loginState'
+import { expiredLoginState } from '../components/auth/loginState'
 import { SESSION_EXPIRED } from '../components/auth/texts'
 import { PageTitle } from '../components/PageTitle'
 import { RecipeImage } from '../components/recipe/RecipeImage'
@@ -15,6 +15,7 @@ import { Skeleton } from '../components/Skeleton'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { useAuthSession } from '../hooks/useAuthSession'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { useLeft } from '../hooks/useLeft'
 import { useNoIndex } from '../hooks/useNoIndex'
 import { useDisconnected } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
@@ -154,13 +155,7 @@ function Answer({ token, onRefused }: { token: string; onRefused: (text: string)
   // State lags a fast double click; the ref doesn't.
   const inFlight = useRef(false)
   // „Nicht jetzt“ or Back while the answer is on its way: it must not pull the user to the recipe.
-  const left = useRef(false)
-  useEffect(() => {
-    left.current = false
-    return () => {
-      left.current = true
-    }
-  }, [])
+  const left = useLeft()
 
   const accept = async () => {
     if (inFlight.current || offline) return
@@ -218,8 +213,7 @@ function Answer({ token, onRefused }: { token: string; onRefused: (text: string)
 function SignIn({ token }: { token: string }) {
   const search = new URLSearchParams({ next: `/invite/${encodeURIComponent(token)}` }).toString()
   // Like RequireAuth: the session may have ended just now, on „Annehmen“, and took that button away.
-  const end = foodly.auth.sessionEnd()
-  const state: LoginState | undefined = end?.reason === 'expired' ? { expired: true, email: end.email } : undefined
+  const state = expiredLoginState()
   return (
     <>
       {state && (
