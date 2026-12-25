@@ -177,7 +177,7 @@ export function TakeoverDialog({
       const result = await sendItems(
         listId,
         toSend.map((row) => row.input),
-        { confirmed },
+        { confirmed, rest: sent.size > 0 },
       )
       const added = sent.size + result.added
       // Also after a failure: the page then shows what the person has to judge.

@@ -252,6 +252,27 @@ describe('when sending fails', () => {
     expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 2, 2])
   })
 
+  it('asks after closing the dialog in between, as a part is on the list already (#912)', async () => {
+    vi.mocked(foodly.getRecipe).mockResolvedValue(many)
+    await previewPlan([planned(9, { recipe: { id: 3, name: 'Buffet', mainImage: null } })])
+    await screen.findByText('Zutat 201')
+    add().mockResolvedValueOnce(server).mockRejectedValueOnce(new NetworkError('weg'))
+    fireEvent.click(screen.getByText('202 Artikel hinzufügen'))
+    await screen.findByText(/200 von 202 Artikeln sind schon hinzugefügt\./)
+    fireEvent.click(screen.getByText('Abbrechen'))
+    await waitFor(() => expect(screen.queryByText('Zutat 201')).toBeNull())
+
+    await chooseAdd('Aus dem Plan')
+    fireEvent.click(await screen.findByText('Weiter'))
+    await screen.findByText('Zutat 201')
+    fireEvent.click(screen.getByText('202 Artikel hinzufügen'))
+    await screen.findByText(/Ein Teil der Artikel steht schon auf der Liste\./)
+    expect(add()).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByText('Trotzdem hinzufügen'))
+    await screen.findByText('202 Artikel hinzugefügt')
+    expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 2, 200, 2])
+  })
+
   it('says when the list is full', async () => {
     await openSuppe()
     add().mockRejectedValueOnce(new ApiError('a list holds at most 500 items', 422, 'UNPROCESSABLE', true))
