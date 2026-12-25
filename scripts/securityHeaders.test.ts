@@ -35,7 +35,7 @@ describe('security headers (#498)', () => {
       "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       'X-Frame-Options: DENY',
       'Strict-Transport-Security: max-age=31536000',
-      'Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=()',
+      'Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=(self)',
       'Referrer-Policy: strict-origin-when-cross-origin',
       'X-Content-Type-Options: nosniff',
     ])

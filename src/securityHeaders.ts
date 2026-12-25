@@ -38,7 +38,7 @@ export function securityHeaders({ scriptHashes, api }: { scriptHashes: string[];
     `  Content-Security-Policy: ${csp}`,
     '  X-Frame-Options: DENY',
     '  Strict-Transport-Security: max-age=31536000',
-    '  Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=()',
+    '  Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=(self)',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  X-Content-Type-Options: nosniff',
     // The Android APK (#560, scripts/build-apk.sh). version.json is read by the app from its own origin.

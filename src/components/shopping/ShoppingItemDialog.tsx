@@ -36,6 +36,7 @@ import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { useStillOpen } from '../../hooks/useStillOpen'
+import type { SpeechEngine } from '../../native/speech'
 import { errorMessage } from '../../lib/errorMessage'
 import { amountInput, areaOf, categoryOrder, parseAmountInput } from '../../shopping/items'
 import { AdminField } from '../admin/AdminField'
@@ -58,6 +59,8 @@ export function ShoppingItemDialog({
   onItemGone,
   onListGone,
   onCloseAutoFocus,
+  speech = null,
+  voice = false,
 }: {
   open: boolean
   onClose: () => void
@@ -69,6 +72,9 @@ export function ShoppingItemDialog({
   onItemGone: (id: ShoppingItemId) => void
   onListGone: () => void
   onCloseAutoFocus: (e: Event) => void
+  speech?: SpeechEngine | null
+  /** Opens with „Mehrere auf einmal“, recording (#837). */
+  voice?: boolean
 }) {
   const id = useId()
   const isDesktop = useIsDesktop()
@@ -93,8 +99,8 @@ export function ShoppingItemDialog({
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
   const stillOpen = useStillOpen(open)
-  const [several, setSeveral] = useState(false)
-  const quick = useQuickAdd({ open, onClose, list, onSaved, onListGone })
+  const [several, setSeveral] = useState(voice)
+  const quick = useQuickAdd({ open, onClose, list, onSaved, onListGone, speech, autoRecord: voice })
 
   const nameNow = useRef(name)
   useEffect(() => {
@@ -219,6 +225,7 @@ export function ShoppingItemDialog({
     else focusField('name')
   })
 
+  const switchOff = pending || quick.form.pending || quick.voice.recording
   const { matches, exact } = catalogMatches(catalog, name)
   const typed = name.trim()
 
@@ -238,7 +245,7 @@ export function ShoppingItemDialog({
       {...(several
         ? { ...quick.form, offlineHint: 'Hinzufügen ist offline nicht möglich.' }
         : { submitLabel: item ? 'Speichern' : 'Hinzufügen', pending, error, onSubmit: submit })}
-      onOpenAutoFocus={onOpenAutoFocus}
+      onOpenAutoFocus={voice ? quick.voice.onOpenAutoFocus : onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
       onEscapeKeyDown={(e) => {
         // The first Escape in an open suggestion list only closes the list (see SuggestInput).
@@ -250,10 +257,10 @@ export function ShoppingItemDialog({
           type="button"
           variant="ghost"
           size="sm"
-          aria-disabled={pending || quick.form.pending || undefined}
+          aria-disabled={switchOff || undefined}
           className="gap-1.5 self-start touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           onClick={() => {
-            if (!pending && !quick.form.pending) setSeveral(!several)
+            if (!switchOff) setSeveral(!several)
           }}
         >
           {several ? <PenLine aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}

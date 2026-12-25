@@ -1,10 +1,11 @@
 // The items of the open list (#824): the open ones by supermarket area, the ticked ones below under „Erledigt“, with
 // the dialogs to add, edit and clear them. The page keys it by list, so its dialogs go with the list.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@postxl/ui-components'
+import { Button, cn } from '@postxl/ui-components'
 import { ShoppingCart } from 'lucide-react'
 import type { Group, ShoppingItem, ShoppingItemId, ShoppingList } from '../../api/protocol'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useSpeechEngine } from '../../hooks/useSpeechEngine'
 import { recipeCount, sectionItems } from '../../shopping/items'
 import type { useShoppingList } from '../../shopping/useShoppingList'
 import { EmptyState } from '../StateCard'
@@ -16,7 +17,12 @@ import { ShoppingItemRow } from './ShoppingItemRow'
 import { TakeoverDialog } from './TakeoverDialog'
 
 // `item` outlives `open` for the exit animation; `key` is new per opening.
-type DialogState = { kind: 'item' | 'clear' | 'recipe' | 'plan'; item: ShoppingItem | null; open: boolean; key: number }
+type DialogState = {
+  kind: 'item' | 'voice' | 'clear' | 'recipe' | 'plan'
+  item: ShoppingItem | null
+  open: boolean
+  key: number
+}
 
 // postxl's Checkbox may put the attribute on its input or around it.
 const itemBox = (id: ShoppingItemId | string) => `input[data-item="${id}"], [data-item="${id}"] input`
@@ -50,7 +56,9 @@ export function ShoppingItems({
 
   const root = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const voiceButton = useRef<HTMLButtonElement>(null)
   const clearButton = useRef<HTMLButtonElement>(null)
+  const speech = useSpeechEngine()
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const openings = useRef(0)
   const openDialog = (kind: DialogState['kind'], item: ShoppingItem | null) =>
@@ -59,7 +67,11 @@ export function ShoppingItems({
   const restoreFocus = (e: Event) => {
     e.preventDefault()
     const edited = dialog?.item && root.current?.querySelector<HTMLElement>(`[data-edit-item="${dialog.item.id}"]`)
-    const target = edited || (dialog?.kind === 'clear' && clearButton.current) || addButton.current
+    const target =
+      edited ||
+      (dialog?.kind === 'clear' && clearButton.current) ||
+      (dialog?.kind === 'voice' && voiceButton.current) ||
+      addButton.current
     if (target) target.focus()
     else onFocusLost()
   }
@@ -104,13 +116,16 @@ export function ShoppingItems({
       offline={offline}
       offlineHintId={tickHintId}
       onAdd={(what) => openDialog(what, null)}
+      onVoice={speech ? () => openDialog('voice', null) : undefined}
+      voiceRef={voiceButton}
     />
   )
 
   return (
     <div
       ref={root}
-      className="flex flex-col gap-5"
+      // The page's bottom padding clears one round button (#74), this the microphone above it.
+      className={cn('flex flex-col gap-5', speech && 'phone:pb-16')}
       onFocus={(e) => {
         const { item, editItem } = (e.target.closest<HTMLElement>('[data-item], [data-edit-item]') ?? e.target).dataset
         // Any other element (the clear button) has no new place to follow to.
@@ -169,13 +184,15 @@ export function ShoppingItems({
         </Section>
       )}
 
-      {dialog?.kind === 'item' && (
+      {(dialog?.kind === 'item' || dialog?.kind === 'voice') && (
         <ShoppingItemDialog
           key={dialog.key}
           open={dialog.open}
           onClose={closeDialog}
           list={list}
           item={dialog.item}
+          speech={speech}
+          voice={dialog.kind === 'voice'}
           onSaved={actions.put}
           onDeleted={actions.dropItem}
           onItemGone={(itemId) => actions.itemGone(list.id, itemId)}

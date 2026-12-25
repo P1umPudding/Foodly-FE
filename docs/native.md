@@ -195,6 +195,27 @@ Aus anderen Apps lässt sich ein Link, ein Text mit Link oder ein Foto an Foodly
   (`/recipes/new?import=url&url=…`, der Abruf startet sofort). Ohne Link erscheinen ein Hinweis und das Menü „Neues
   Rezept“. Abgemeldet geht es zum Login und danach zurück zu `/share` mit denselben Parametern.
 
+## Artikel einsprechen (Spracherkennung, #837)
+
+`src/native/speech.ts` macht aus Gesprochenem Text für die Schnelleingabe der Einkaufsliste, immer auf Deutsch (`de-DE`).
+Foodly speichert und sendet keinen Ton; umwandeln tut ihn die Spracherkennung von Gerät oder Browser.
+
+- **App:** `@capgo/capacitor-speech-recognition` 8.6.0 (MPL-2.0; ab 9.x braucht es Capacitor 9). Gewählt vor
+  `@capacitor-community/speech-recognition`, weil es auf dem Gerät erkennen kann.
+- **Erkennung auf dem Gerät** nur, wenn das deutsche Sprachmodell schon da ist. Android fragt das über das eigene Plugin
+  `OnDeviceSpeechPlugin.java` (ab Android 13), nicht über `isOnDeviceRecognitionAvailable` von Capgo: Das meldet auch ein
+  Modell, das erst geladen werden müsste. `start()` lädt es dann und schaltet das Mikrofon danach ein, auch wenn der
+  Dialog längst zu ist, und auf Android 13 fehlt die Download-Schnittstelle. Ohne Modell erkennt der Standarddienst des
+  Geräts, meist auf Servern des Anbieters.
+- **Android-Manifest:** `RECORD_AUDIO` (gefragt wird beim ersten Tippen) und `<queries>` für
+  `android.speech.RecognitionService`. Ohne `<queries>` sieht die App ab Android 11 keinen Erkennungsdienst.
+- **iOS:** `NSMicrophoneUsageDescription` und `NSSpeechRecognitionUsageDescription` in `Info.plist`.
+- **Web:** Web Speech API, wo der Browser sie hat; Chrome erkennt auf dem Gerät, wenn Deutsch dort geladen ist. Der Header
+  `Permissions-Policy` erlaubt dafür `microphone=(self)`.
+- **Ende:** „Stopp“, 4 s ohne neuen Text, 10 s ohne ein Wort, Schließen des Dialogs, App im Hintergrund.
+- **Neue Hülle:** seit `android/shell-version` 7. Eine ältere Hülle ohne Plugin zeigt den Knopf nicht. Ändert sich
+  `OnDeviceSpeechPlugin.java`, muss `shell-version` steigen.
+
 ## Kamera (Rezept aus Foto, QR-Code)
 
 `src/native/camera.ts` (`@capacitor/camera`, #359): „Foto aufnehmen“ in „Rezept aus Foto“ fragt nativ nach Kamera oder
@@ -608,6 +629,19 @@ Mit einer APK ab `shell-version` 3:
 - [ ] Mit einem geänderten neuen Rezept offen teilen: Erst kommt „Entwurf verwerfen?“.
 - [ ] Nach dem Import die App aus „Zuletzt verwendet“ wieder öffnen: Der Import startet nicht noch einmal.
 - [ ] PWA: In Android Chrome installieren. Die Web-App erscheint im Teilen-Menü, Teilen eines Links öffnet den Import.
+
+### Artikel einsprechen (#837, Owner am Gerät)
+
+Mit einer APK ab `shell-version` 7:
+
+- [ ] Einkaufsliste → Mikrofon über dem Plus: Beim ersten Mal fragt Android nach dem Mikrofon. Erlauben: „Foodly hört
+      zu“, der Text läuft mit, die Vorschau folgt. Nichts wird von selbst hinzugefügt.
+- [ ] Nach einer Sprechpause endet die Aufnahme. Noch einmal aufnehmen: Das Neue steht in einer eigenen Zeile darunter.
+- [ ] „Stopp“, Dialog schließen und Home-Taste während der Aufnahme: Die Mikrofon-Anzeige von Android geht aus.
+- [ ] Mikrofon ablehnen (oder in den Einstellungen entziehen): Hinweis im Dialog, Tippen geht weiter.
+- [ ] Nichts sagen: „Nichts verstanden“, vorhandener Text bleibt.
+- [ ] Flugmodus nach dem Öffnen der Liste: Der Knopf ist gesperrt wie das Plus.
+- [ ] Ältere APK mit neuem Web-Stand (falls möglich): kein Mikrofon-Knopf, kein Absturz.
 
 ## Web-App installieren (PWA)
 
