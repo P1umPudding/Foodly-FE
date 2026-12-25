@@ -21,7 +21,6 @@ import type {
   MealSlotRemoval,
 } from './protocol'
 
-export const MEALS: readonly Meal[] = ['breakfast', 'lunch', 'dinner']
 export const MEAL_PLAN_TEXT_MAX = 120
 const MAX_LIST_DAYS = 62
 const MAX_COPY_DAYS = 31

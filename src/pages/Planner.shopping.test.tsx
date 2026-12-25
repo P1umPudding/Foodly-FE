@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router'
 import { Toaster, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../api'
+import { mealSlots } from '../test/mealSlots'
 import type { MealPlanEntry, Recipe, ShoppingList } from '../api/protocol'
 import { forgetCreateDoubts } from '../shopping/createOnce'
 import { toSummary } from '../shopping/lists'
@@ -109,6 +110,7 @@ beforeEach(() => {
   setCoarsePointer(false)
   server = []
   vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([planned(1, null), planned(2, 4)])
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(mealSlots)
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 4, name: 'WG', owner: 1, members: [2] }])
   vi.spyOn(foodly, 'getRecipe').mockResolvedValue(suppe)
   vi.spyOn(foodly.shopping, 'lists').mockImplementation(async () => server.map(toSummary))

@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
-import type { Group, MealPlanEntry } from '../api/protocol'
-import { mealSlots, slotIdOf } from '../test/mealSlots'
+import type { Group, MealPlanEntry, MealSlot } from '../api/protocol'
+import { chooseSlot, mealSlots, slotField, slotIdOf } from '../test/mealSlots'
 import { setViewport } from '../test/viewport'
 import { Planner } from './Planner'
 
@@ -103,6 +103,66 @@ describe('Planner', () => {
     within(cell('Mi 16.12., Mittag')).getByText('Reste')
     within(cell('Mi 16.12., Abend')).getByText('Kein Zugriff')
     await within(cell('Mi 16.12., Abend')).findByRole('img', { name: 'Gruppe WG' })
+  })
+
+  describe('with a „Snack“ slot in the group’s plan (#845)', () => {
+    const snack: MealSlot = { ...mealSlots[3], id: 44, name: 'Snack', position: 3 }
+    const snackEntry = { ...entry({ id: 5, date: '2026-12-15', meal: 'lunch', groupId: 4, text: 'Obst' }), slotId: 44 }
+    const rowsOfTuesday = () =>
+      screen.getAllByRole('group', { name: /^Di 15\.12\., / }).map((c) => c.getAttribute('aria-label')?.split(', ')[1])
+
+    beforeEach(() => {
+      vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue([...mealSlots, snack])
+      vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([...week, snackEntry])
+      vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+      vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    })
+
+    it.each([
+      ['/planner?plan=4', ['Frühstück', 'Mittag', 'Abend', 'Snack']],
+      ['/planner?plan=me', ['Frühstück', 'Mittag', 'Abend']],
+      ['/planner', ['Frühstück', 'Mittag', 'Abend', 'Snack']],
+    ])('shows the rows of the chosen plans for %s', async (path, rows) => {
+      renderPage(path)
+      await screen.findByTestId('week-grid')
+      expect(rowsOfTuesday()).toEqual(rows)
+    })
+
+    it('plans into it from „Alle“: the group’s plan, its slot, and the toast names it', async () => {
+      const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue({ ...snackEntry, date: '2026-12-23' })
+      const success = vi.spyOn(toast, 'success')
+      renderPage()
+      await screen.findByTestId('week-grid')
+      fireEvent.click(screen.getByRole('button', { name: 'Mi 16.12., Snack: einplanen' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(slotField().textContent).toBe('Snack')
+      expect(dialog.getByRole('radio', { name: 'WG' }).getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
+      fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Nüsse' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
+      await waitFor(() => expect(success).toHaveBeenCalledWith('Eingeplant: Mi 23.12., Snack'))
+      expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 44, groupId: 4, text: 'Nüsse' })
+    })
+
+    it('loads slots and plan again, once, for a slot it doesn’t know, and keeps the entry in view', async () => {
+      vi.mocked(foodly.mealPlan.slots.list).mockResolvedValue(mealSlots)
+      renderPage()
+      await screen.findByText('Obst')
+      within(cell('Di 15.12., Ohne Slot')).getByText('Obst')
+      expect(screen.queryByRole('button', { name: /Ohne Slot: einplanen/ })).toBeNull()
+      await waitFor(() => expect(foodly.mealPlan.slots.list).toHaveBeenCalledTimes(2))
+      await act(async () => {})
+      expect(foodly.mealPlan.slots.list).toHaveBeenCalledTimes(2)
+      expect(foodly.mealPlan.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows the error card when the slots fail, and tries again', async () => {
+      vi.mocked(foodly.mealPlan.slots.list).mockRejectedValueOnce(new Error('weg'))
+      renderPage()
+      await screen.findByText('Plan konnte nicht geladen werden')
+      fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+      await screen.findByTestId('week-grid')
+    })
   })
 
   it('steps by week, jumps back to today, and Back restores the previous week', async () => {
@@ -267,9 +327,9 @@ describe('Planner', () => {
     const text = (id: number, groupId: number | null, name: string) => ({ ...week[1], id, groupId, text: name })
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([
       text(11, null, 'Meins'),
-      { ...text(12, 4, 'Von WG'), meal: 'dinner' },
-      { ...text(13, 5, 'Von Familie'), meal: 'breakfast' },
-      { ...text(14, 6, 'Von Freunden'), date: '2026-12-15' },
+      { ...text(12, 4, 'Von WG'), slotId: slotIdOf('dinner', 4) },
+      { ...text(13, 5, 'Von Familie'), slotId: slotIdOf('breakfast', 5) },
+      { ...text(14, 6, 'Von Freunden'), slotId: null, date: '2026-12-15' },
     ])
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family, friends])
     renderPage()
@@ -377,7 +437,7 @@ describe('Planner', () => {
     renderPage('/planner?plan=4')
     fireEvent.click(await screen.findByRole('button', { name: 'Rezept einplanen' }))
     const dialog = within(await screen.findByRole('dialog'))
-    expect(dialog.getByRole('radio', { name: 'Abend' }).getAttribute('aria-checked')).toBe('true')
+    await waitFor(() => expect(slotField().textContent).toBe('Abend'))
     // The filter's group is the preset plan.
     expect(dialog.getByRole('radio', { name: 'WG' }).getAttribute('aria-checked')).toBe('true')
     fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
@@ -401,6 +461,7 @@ describe('Planner', () => {
     const dialog = within(await screen.findByRole('dialog'))
     fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
     fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
+    await chooseSlot('Mittag')
     fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
     await waitFor(() => expect(success).toHaveBeenCalledWith('Eingeplant: Mi 23.12., Mittag'))
   })

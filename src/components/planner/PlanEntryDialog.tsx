@@ -1,7 +1,7 @@
-// „Einplanen“ (#667, spec Phase 10): a recipe or a free text for one day, meal and plan, in a Dialog on the desktop and
+// „Einplanen“ (#667, spec Phase 10): a recipe or a free text for one day, slot (#845) and plan, in a Dialog on the desktop and
 // a bottom sheet on the phone (the CategoryEditDialog pattern). Callers key it per opening and pass the preset
-// (day, meal, plan; P7 also the recipe), so every open starts fresh. With an `entry` it is „Eintrag bearbeiten“ (#668):
-// plan and recipe are read-only, servings, text, day and meal change (a move lands at the end), and it deletes.
+// (day, slot, plan; P7 also the recipe), so every open starts fresh. With an `entry` it is „Eintrag bearbeiten“ (#668):
+// plan and recipe are read-only, servings, text, day and slot change (a move lands at the end), and it deletes.
 import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import {
   Alert,
@@ -16,14 +16,26 @@ import {
   DialogTitle,
   Input,
   Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SheetClose,
   Spinner,
 } from '@postxl/ui-components'
 import { Minus, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, foodly } from '../../api'
-import { MEALS } from '../../api/mealPlan'
-import type { Group, Meal, MealPlanEntry, MealPlanEntryInput, MealPlanEntryPatch, Recipe } from '../../api/protocol'
+import type {
+  Group,
+  MealPlanEntry,
+  MealPlanEntryInput,
+  MealPlanEntryPatch,
+  MealSlot,
+  MealSlotId,
+  Recipe,
+} from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { stepServings } from '../../cook/size'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
@@ -32,8 +44,8 @@ import { useOffline } from '../../hooks/useOffline'
 import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, parseISODate } from '../../planner/dates'
-import { MEAL_LABELS } from '../../planner/grouping'
-import { slotOfMeal } from '../../planner/slotOfMeal'
+import { slotNamed, slotsOfPlan } from '../../planner/slots'
+import type { useMealSlots } from '../../planner/usePlanEntries'
 import type { PlanTarget } from '../../planner/urlState'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
@@ -42,6 +54,7 @@ import { DayField } from './DayField'
 import { DeleteEntryButton } from './DeleteEntryButton'
 import { PlanFilter } from './PlanFilter'
 import { RecipePicker } from './RecipePicker'
+import { SlotLabel } from './SlotLabel'
 
 const TITLE = 'Einplanen'
 const DESCRIPTION = 'Rezept oder Freitext für einen Tag und eine Mahlzeit einplanen'
@@ -50,9 +63,12 @@ const EDIT_DESCRIPTION = 'Portionen, Text, Tag oder Mahlzeit ändern oder den Ei
 export const ENTRY_GONE = 'Eintrag wurde inzwischen entfernt'
 export const TEXT_MAX = 120
 export const NOT_VISIBLE_TO_GROUP = 'Nicht alle in der Gruppe sehen dieses Rezept. Teile es zuerst mit der Gruppe.'
+export const SLOT_GONE = 'Diese Mahlzeit gibt es nicht mehr. Wähle eine andere.'
 export const NOT_VISIBLE = 'Du siehst dieses Rezept nicht mehr.'
 
-export type PlanEntryPreset = { date: Date; meal: Meal; plan: PlanTarget; recipe?: Recipe }
+/** `slot`: the name of the slot; without one the plan's last. */
+export type PlanEntryPreset = { date: Date; slot?: string; plan: PlanTarget; recipe?: Recipe }
+export type SlotsRequest = ReturnType<typeof useMealSlots>
 
 type Kind = 'recipe' | 'text'
 
@@ -61,10 +77,15 @@ export type PlanEntryTarget =
   | { preset: PlanEntryPreset; entry?: undefined }
   | { entry: MealPlanEntry; preset?: undefined }
 
-function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEntry) => void, onGone: () => void) {
+function usePlanEntryDraft(
+  target: PlanEntryTarget,
+  { data: slots, reload: reloadSlots }: SlotsRequest,
+  onSaved: (entry: MealPlanEntry, slot: MealSlot | undefined) => void,
+  onGone: () => void,
+) {
   const { entry } = target
   const start = entry
-    ? { date: parseISODate(entry.date) ?? new Date(), meal: entry.meal, plan: entry.groupId ?? ('me' as const) }
+    ? { date: parseISODate(entry.date) ?? new Date(), slot: undefined, plan: entry.groupId ?? ('me' as const) }
     : target.preset
   const [kind, setKind] = useState<Kind>(entry && entry.recipe === null ? 'text' : 'recipe')
   const [recipe, setRecipeState] = useState<Recipe | null>(target.preset?.recipe ?? null)
@@ -73,8 +94,22 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
   )
   const [text, setText] = useState(entry?.text ?? '')
   const [date, setDate] = useState(start.date)
-  const [meal, setMeal] = useState(start.meal)
+  // A preset and another plan's slot count by name, whenever the slots arrive; a chosen one by id, so it survives a new
+  // name, and one that is gone leaves the field empty instead of becoming another.
+  const [choice, setChoice] = useState<{ name: string } | { id: MealSlotId } | null>(
+    start.slot === undefined ? null : { name: start.slot },
+  )
   const [plan, setPlan] = useState<PlanTarget>(start.plan)
+  const planSlots = slotsOfPlan(slots ?? [], plan)
+  // An entry without a (known) slot stays there until one is chosen.
+  const slot =
+    choice === null
+      ? entry
+        ? planSlots.find((s) => s.id === entry.slotId)
+        : planSlots[planSlots.length - 1]
+      : 'id' in choice
+        ? planSlots.find((s) => s.id === choice.id)
+        : (slotNamed(planSlots, choice.name) ?? planSlots[0])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -101,6 +136,7 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
   const fixedRecipe = target.preset?.recipe !== undefined
   const choosePlan = (next: PlanTarget) => {
     if (next !== plan && next !== 'me' && !fixedRecipe) setRecipe(null)
+    if (slot) setChoice({ name: slot.name })
     setPlan(next)
     setError(null)
   }
@@ -111,24 +147,17 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
   if (entry) {
     const iso = localISODate(date)
     if (iso !== entry.date) patch.date = iso
+    if (slot && slot.id !== entry.slotId) patch.slotId = slot.id
     if (entry.recipe === null && trimmed !== entry.text) patch.text = trimmed
     if (entry.recipe !== null && servings !== entry.servings) patch.servings = servings
   }
-  const mealChanged = entry !== undefined && meal !== entry.meal
   const canSave = entry
-    ? (mealChanged || Object.keys(patch).length > 0) && (entry.recipe !== null || textValid)
-    : kind === 'recipe'
-      ? recipe !== null
-      : textValid
+    ? Object.keys(patch).length > 0 && (entry.recipe !== null || textValid)
+    : slot !== undefined && (kind === 'recipe' ? recipe !== null : textValid)
 
-  const save = async (): Promise<MealPlanEntry> => {
-    if (entry)
-      return foodly.mealPlan.update(
-        entry.id,
-        mealChanged ? { ...patch, slotId: await slotOfMeal(entry.groupId, meal) } : patch,
-      )
-    const slotId = await slotOfMeal(plan === 'me' ? null : plan, meal)
-    const where = { date: localISODate(date), slotId, ...(plan === 'me' ? {} : { groupId: plan }) }
+  const save = (): Promise<MealPlanEntry> => {
+    if (entry) return foodly.mealPlan.update(entry.id, patch)
+    const where = { date: localISODate(date), slotId: slot?.id ?? null, ...(plan === 'me' ? {} : { groupId: plan }) }
     // Without a portion count the recipe has no servings to scale, so the entry stores none (null).
     const input: MealPlanEntryInput =
       kind === 'recipe' && recipe
@@ -144,10 +173,15 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
     setPending(true)
     setError(null)
     try {
-      onSaved(await save())
+      onSaved(await save(), slot)
     } catch (err) {
       if (entry && err instanceof ApiError && err.status === 404) onGone()
-      else
+      else if (slot && err instanceof ApiError && err.code === 'SLOT_NOT_IN_PLAN') {
+        // Deleted meanwhile: the fresh list no longer has it, so another one has to be chosen.
+        setChoice({ id: slot.id })
+        reloadSlots()
+        setError(SLOT_GONE)
+      } else
         setError(
           err instanceof ApiError && err.code === 'RECIPE_NOT_VISIBLE_TO_GROUP'
             ? NOT_VISIBLE_TO_GROUP
@@ -174,8 +208,14 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
     setText: changed(setText),
     date,
     setDate: changed(setDate),
-    meal,
-    setMeal: changed(setMeal),
+    planSlots,
+    slot,
+    // Radix also reports '' when the options change under the value; only a real choice counts.
+    setSlotId: (id: string) => {
+      if (id === '') return
+      setChoice({ id: Number(id) })
+      setError(null)
+    },
     plan,
     setPlan: choosePlan,
     pending,
@@ -200,24 +240,27 @@ export function PlanEntryDialog({
   onDeleted,
   onGone,
   groups,
+  slots,
   onCloseAutoFocus,
   ...target
 }: {
   open: boolean
   onClose: () => void
-  onSaved: (entry: MealPlanEntry) => void
+  onSaved: (entry: MealPlanEntry, slot: MealSlot | undefined) => void
   /** Edit only: the entry was deleted. */
   onDeleted?: () => void
   /** Edit only: the server no longer knows the entry (404 on save or delete). */
   onGone?: () => void
   groups: Group[]
+  /** The slots of all the user's plans. */
+  slots: SlotsRequest
   /** Where focus goes on close, when the opener is gone (a menu item). */
   onCloseAutoFocus?: (e: Event) => void
 } & PlanEntryTarget) {
   const isDesktop = useIsDesktop()
   const firstFieldRef = useRef<HTMLInputElement>(null)
   const gone = onGone ?? onClose
-  const draft = usePlanEntryDraft(target, onSaved, gone)
+  const draft = usePlanEntryDraft(target, slots, onSaved, gone)
   const title = target.entry ? EDIT_TITLE : TITLE
   const description = target.entry ? EDIT_DESCRIPTION : DESCRIPTION
 
@@ -240,7 +283,13 @@ export function PlanEntryDialog({
   }
 
   const fields = (
-    <PlanEntryFields draft={draft} groups={groups} firstFieldRef={firstFieldRef} inlineCalendar={!isDesktop} />
+    <PlanEntryFields
+      draft={draft}
+      groups={groups}
+      slots={slots}
+      firstFieldRef={firstFieldRef}
+      inlineCalendar={!isDesktop}
+    />
   )
 
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
@@ -324,11 +373,13 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 function PlanEntryFields({
   draft,
   groups,
+  slots,
   firstFieldRef,
   inlineCalendar,
 }: {
   draft: Draft
   groups: Group[]
+  slots: SlotsRequest
   firstFieldRef: RefObject<HTMLInputElement>
   inlineCalendar: boolean
 }) {
@@ -398,15 +449,33 @@ function PlanEntryFields({
       </Field>
 
       <Field label="Mahlzeit">
-        <Segment
-          aria-label="Mahlzeit"
-          value={draft.meal}
-          onChange={draft.setMeal}
-          withLabels
-          full
-          itemClassName="h-8 touch:h-10"
-          options={MEALS.map((m) => ({ value: m, label: MEAL_LABELS[m] }))}
-        />
+        {slots.status === 'error' ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span role="alert">Die Mahlzeiten konnten nicht geladen werden.</span>
+            <Button type="button" variant="outline" size="sm" className="touch:h-10" onClick={slots.reload}>
+              Erneut versuchen
+            </Button>
+          </div>
+        ) : (
+          <Select value={draft.slot ? String(draft.slot.id) : ''} onValueChange={draft.setSlotId}>
+            <SelectTrigger
+              aria-label="Mahlzeit"
+              className="w-full text-left touch:h-10"
+              disabled={slots.status === 'loading'}
+            >
+              <SelectValue
+                placeholder={slots.status === 'loading' ? 'Lädt …' : entry ? 'Ohne Slot' : 'Mahlzeit wählen'}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {draft.planSlots.map((s) => (
+                <SelectItem key={s.id} value={String(s.id)} className="touch:min-h-10">
+                  <SlotLabel name={s.name} look={s} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </Field>
 
       <Field label="Plan">

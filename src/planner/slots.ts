@@ -1,0 +1,36 @@
+// The planer's rows: the slots of the shown plans (#845). With several plans, slots of the same name share a row (spec
+// #778, Q3); look and order come from the first plan that has it, the user's own before the groups.
+import type { GroupId, MealPlanEntry, MealSlot } from '../api/protocol'
+import type { PlanSelection, PlanTarget } from './urlState'
+
+export type SlotRow = { key: string; name: string; look: Pick<MealSlot, 'icon' | 'color'> | null; slots: MealSlot[] }
+
+const nameKey = (name: string) => name.toLowerCase()
+const planOf = (slot: MealSlot): PlanTarget => slot.groupId ?? 'me'
+
+// `slots` as the server sends them: plan by plan, each in its order.
+export const slotsOfPlan = (slots: MealSlot[], plan: PlanTarget) => slots.filter((s) => planOf(s) === plan)
+
+export const slotNamed = (slots: MealSlot[], name: string) => slots.find((s) => nameKey(s.name) === nameKey(name))
+
+// `groupIds`: the groups in the user's order, for „Alle“.
+export function slotRows(slots: MealSlot[], plans: PlanSelection, groupIds: GroupId[]): SlotRow[] {
+  const order = plans === 'all' ? [...new Set<PlanTarget>(['me', ...groupIds, ...slots.map(planOf)])] : plans
+  const rows = new Map<string, SlotRow>()
+  for (const slot of order.flatMap((plan) => slotsOfPlan(slots, plan))) {
+    const key = nameKey(slot.name)
+    const row = rows.get(key)
+    if (row) row.slots.push(slot)
+    else rows.set(key, { key, name: slot.name, look: slot, slots: [slot] })
+  }
+  return [...rows.values()]
+}
+
+// Entries without a slot, or with one that isn't known (yet): the last row, only where there are any.
+export const LOOSE_ROW: SlotRow = { key: '', name: 'Ohne Slot', look: null, slots: [] }
+
+export const isInRow = (row: SlotRow, entry: MealPlanEntry) => row.slots.some((s) => s.id === entry.slotId)
+
+// The plan a new entry in `row` goes to: the preset one, unless only other plans have this slot.
+export const planForRow = (row: SlotRow, preset: PlanTarget): PlanTarget =>
+  row.slots.length === 0 || row.slots.some((s) => planOf(s) === preset) ? preset : planOf(row.slots[0])

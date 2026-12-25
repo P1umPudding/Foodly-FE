@@ -102,8 +102,8 @@ There's no server code and no secrets in the repo.
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576), `cropPhoto.ts` the free cut of a recipe photo (#867).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, slots, the error codes).
-    `slots.*` are a plan's own rows of the day (#844, Backend #841 to #843); until #845 the UI still plans by meal and
-    `src/planner/slotOfMeal.ts` finds the slot. Plan dates are local calendar days (`src/planner/dates.ts`, never
+    `slots.*` are a plan's own rows of the day (#844, Backend #841 to #843); the UI plans by `slotId` only (#845), `meal`
+    is for old apps. Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
   - `shopping.ts` — the shopping lists (`foodly.shopping.*`, #822, Backend #659 `/shopping-lists`): the REST calls
     (`shoppingRest`), the limits and the mock's item rules (checks, merging); the mock's lists live in
@@ -187,8 +187,10 @@ There's no server code and no secrets in the repo.
   tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —
   cooking timers per user.
   `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
-  `urlState.ts` (`?view&date&plan`, the plan filter in the FE, several plans at once, #900), `grouping.ts` (days → meals), `usePlanEntries.ts`
-  (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
+  `urlState.ts` (`?view&date&plan`, the plan filter in the FE, several plans at once, #900), `grouping.ts` (days → rows),
+  `slots.ts` (the rows of the chosen plans; slots of the same name share one, #845), `usePlanEntries.ts` (entries, slots,
+  an unknown slot loads both again; `useOnReturn`: resume, visible tab, `online`), `useKeptRequest.ts` (a refresh keeps
+  what is shown).
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
   localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
   `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area or by recipe, #887, sources, typed
