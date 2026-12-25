@@ -5,7 +5,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from '@postxl/ui-components'
+import { foodly } from '../api'
 import type { UserId } from '../api/protocol'
+import { isShown, syncAndroidTimers } from '../native/androidTimers'
+import type { ShownTimer, TimerAction } from '../native/androidTimers'
+import { platform } from '../native/platform'
 import { ensureNotificationPermission, isActive, startTimerNotifications } from '../native/timerNotifications'
 import { startAlarm, stopAlarm as stopAlarmSound, unlockAudio } from './alarm'
 
@@ -43,7 +47,8 @@ function newId(): TimerId {
   return typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `t${Date.now()}-${Math.random()}`
 }
 
-// Only named timers persist (unnamed ones are throwaway). Running timers are
+// Only named timers persist (unnamed ones are throwaway), in the Android app also those in the notifications: a tap
+// there must find its timer after the app was closed (#656). Running timers are
 // restored from their absolute `endAt`: still-future → keep running. Anything
 // that has hit 0 (elapsed while away, or stored expired/paused-at-0) is reset to
 // its full duration and paused — ready to start again with a play button, rather
@@ -64,7 +69,9 @@ function adoptLegacyTimers(userId: UserId): void {
   }
 }
 
-function loadPersistedTimers(userId: UserId | null): Timer[] {
+const isNamed = (t: Pick<Timer, 'label'>) => t.label.trim() !== ''
+
+function readPersistedTimers(userId: UserId | null): PersistedTimer[] {
   if (userId === null) return []
   adoptLegacyTimers(userId)
   try {
@@ -72,29 +79,70 @@ function loadPersistedTimers(userId: UserId | null): Timer[] {
     if (!raw) return []
     const saved = JSON.parse(raw)
     if (!Array.isArray(saved)) return []
-    const now = Date.now()
-    return (saved as PersistedTimer[])
-      .filter((t) => t && typeof t.label === 'string' && t.label.trim() !== '')
-      .map((t) => {
-        if (t.status === 'running' && typeof t.endAt === 'number' && t.endAt - now > 0) {
-          return { ...t, remainingMs: t.endAt - now }
-        }
-        if (t.status === 'paused' && t.remainingMs > 0) {
-          return { ...t, endAt: null }
-        }
-        // At 0 (or elapsed while away): reset to full duration, paused & ready.
-        return { ...t, status: 'paused' as TimerStatus, endAt: null, remainingMs: t.durationMs }
-      })
+    return (saved as PersistedTimer[]).filter((t) => t && typeof t.label === 'string')
   } catch {
     return []
   }
 }
 
+function restoreTimers(saved: PersistedTimer[]): Timer[] {
+  const now = Date.now()
+  return saved.flatMap((t) => {
+    if (t.status === 'running' && typeof t.endAt === 'number' && t.endAt - now > 0) {
+      return { ...t, remainingMs: t.endAt - now }
+    }
+    if (t.status === 'paused' && t.remainingMs > 0) {
+      return { ...t, endAt: null }
+    }
+    // At 0 (or elapsed while away): reset to full duration, paused & ready. An unnamed one is used up.
+    return isNamed(t) ? { ...t, status: 'paused' as TimerStatus, endAt: null, remainingMs: t.durationMs } : []
+  })
+}
+
+// What was tapped in the notifications (Android, #656).
+function applyActions(timers: Timer[], actions: TimerAction[], now: number): Timer[] {
+  return actions.reduce((list, { id, kind, endAt, remainingMs }) => {
+    if (kind === 'stop') return list.filter((t) => t.id !== id)
+    return list.map((t): Timer => {
+      if (t.id !== id) return t
+      if (kind === 'pause') return { ...t, status: 'paused', endAt: null, remainingMs }
+      return endAt > now
+        ? { ...t, status: 'running', endAt, remainingMs: endAt - now }
+        : { ...t, status: 'expired', endAt: null, remainingMs: 0 }
+    })
+  }, timers)
+}
+
+// The start in the Android app (#656): the notifications' state wins. It is on disk at once, while the WebView may have
+// lost what happened just before it was killed. `tapped`: their actions are applied already.
+function adoptShown(timers: Timer[], shown: ShownTimer[], tapped: Set<TimerId>, now: number): Timer[] {
+  const adopted = shown
+    // One that has ended is over for us, too; its message comes with the next sync.
+    .filter((s) => !s.running || s.endAt > now)
+    .map(
+      (s): Timer => ({
+        id: s.id,
+        label: s.label,
+        durationMs: s.durationMs,
+        remainingMs: s.running ? s.endAt - now : s.remainingMs,
+        endAt: s.running ? s.endAt : null,
+        status: s.running ? 'running' : 'paused',
+      }),
+    )
+  const known = timers.flatMap((t) => {
+    const same = adopted.find((a) => a.id === t.id)
+    if (same) return same
+    // Ours still counts, theirs is gone: ended or removed after our last write.
+    return isShown(t) && !tapped.has(t.id) ? restoreTimers([{ ...t, status: 'expired' }]) : t
+  })
+  return [...known, ...adopted.filter((a) => !timers.some((t) => t.id === a.id))]
+}
+
 function persistTimers(userId: UserId | null, timers: Timer[]): void {
   if (userId === null) return
   try {
-    const named: PersistedTimer[] = timers
-      .filter((t) => t.label.trim() !== '')
+    const kept: PersistedTimer[] = timers
+      .filter((t) => isNamed(t) || (platform() === 'android' && isShown(t)))
       .map((t) => ({
         id: t.id,
         label: t.label,
@@ -105,14 +153,18 @@ function persistTimers(userId: UserId | null, timers: Timer[]): void {
         // per-tick value or the write signature would thrash every 250 ms.
         remainingMs: t.status === 'running' ? 0 : t.remainingMs,
       }))
-    localStorage.setItem(keyFor(userId), JSON.stringify(named))
+    localStorage.setItem(keyFor(userId), JSON.stringify(kept))
   } catch {
     // Storage unavailable (private mode / quota) — persistence is best-effort.
   }
 }
 
 export function TimerProvider({ userId, children }: { userId: UserId | null; children: ReactNode }) {
-  const [timers, setTimers] = useState<Timer[]>(() => loadPersistedTimers(userId))
+  const [timers, setTimers] = useState<Timer[]>(() => restoreTimers(readPersistedTimers(userId)))
+  // Android: false until the timers contain what the notifications know. Until then nothing rings and nothing is sent.
+  const [settled, setSettled] = useState(() => platform() !== 'android')
+  // The last notification action the timers contain; changes together with them.
+  const [ack, setAck] = useState(0)
   const [alarmingIds, setAlarmingIds] = useState<Set<TimerId>>(new Set())
 
   // Refs read by the interval callback so it never closes over stale state, and
@@ -120,7 +172,13 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
   // double-invokes the setTimers updater, so side-effects must live outside it).
   const timersRef = useRef(timers)
   timersRef.current = timers
+  const ackRef = useRef(ack)
+  ackRef.current = ack
+  const settledRef = useRef(settled)
+  settledRef.current = settled
   const alarmedIds = useRef<Set<TimerId>>(new Set())
+  // Those of them that rang in the app; the others ended in the background, where a notification does.
+  const rangIds = useRef<Set<TimerId>>(new Set())
   const toastIds = useRef<Map<TimerId, string | number>>(new Map())
 
   // Silence an alarm: stop the sound, drop the highlight, dismiss the toast. Does
@@ -169,8 +227,34 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
   // alarm or toast: Android's WebView may keep ticking (see the tick), and on iOS the first tick after the return
   // would ring late, so the return settles those timers before it.
   useEffect(() => {
-    return startTimerNotifications({
+    const applyTaps = (actions: TimerAction[], now: number) => {
+      for (const { id, kind, endAt } of actions) {
+        clearAlarm(id)
+        rangIds.current.delete(id)
+        // One that has ended since rang as a notification, like in onBecameActive.
+        if (kind === 'resume' && endAt <= now) alarmedIds.current.add(id)
+        else alarmedIds.current.delete(id)
+      }
+      setTimers((prev) => applyActions(prev, actions, now))
+    }
+    const stop = startTimerNotifications({
+      owner: String(userId),
+      onStart: ({ timers: shown, actions, ack: seq }) => {
+        const now = Date.now()
+        applyTaps(actions, now)
+        const tapped = new Set(actions.map((a) => a.id))
+        if (shown) setTimers((prev) => adoptShown(prev, shown, tapped, now))
+        setAck(seq)
+        setSettled(true)
+      },
+      isSettled: () => settledRef.current,
       getTimers: () => timersRef.current,
+      getAck: () => ackRef.current,
+      getRang: () => [...rangIds.current],
+      onActions: (actions) => {
+        applyTaps(actions, Date.now())
+        setAck(actions[actions.length - 1].seq)
+      },
       onBecameActive: () => {
         const now = Date.now()
         const ended = timersRef.current
@@ -187,12 +271,17 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
         )
       },
     })
-  }, [])
+    return () => {
+      // „Datenschutz“ and „Lizenzen“ lie outside RequireAuth, so this also unmounts for a user who stays signed in:
+      // their notifications go on until the session ends (timerSession.ts).
+      stop(userId !== null && foodly.auth.session()?.userId === userId)
+    }
+  }, [clearAlarm, userId])
 
   const hasRunning = timers.some((t) => t.status === 'running')
 
   useEffect(() => {
-    if (!hasRunning) return
+    if (!hasRunning || !settled) return
 
     const tick = () => {
       const now = Date.now()
@@ -202,6 +291,7 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
         if (t.status === 'running' && t.endAt !== null && t.endAt <= now && !alarmedIds.current.has(t.id)) {
           alarmedIds.current.add(t.id)
           if (!isActive()) continue
+          rangIds.current.add(t.id)
           // The 60s safety auto-stop only silences (clearAlarm) — it must not
           // delete an unnamed timer. Only an explicit Stopp removes it.
           startAlarm(t.id, () => clearAlarm(t.id))
@@ -227,19 +317,21 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
 
     const handle = setInterval(tick, TICK_MS)
     return () => clearInterval(handle)
-  }, [hasRunning, stopAlarm, clearAlarm])
+  }, [hasRunning, settled, stopAlarm, clearAlarm])
 
-  // Persist named timers on any meaningful change. The signature excludes running
+  // Persist timers and update their notifications on any meaningful change. The signature excludes running
   // timers' per-tick remainingMs (recomputed from endAt on load), so ticking
-  // doesn't trigger writes — only add/pause/resume/restart/remove/expiry do.
-  const persistSig = JSON.stringify(
-    timers
-      .filter((t) => t.label.trim() !== '')
-      .map((t) => [t.id, t.label, t.durationMs, t.status, t.status === 'running' ? t.endAt : t.remainingMs]),
+  // doesn't trigger either — only add/pause/resume/restart/remove/expiry do.
+  const signature = JSON.stringify(
+    timers.map((t) => [t.id, t.label, t.durationMs, t.status, t.status === 'running' ? t.endAt : t.remainingMs]),
   )
   useEffect(() => {
     persistTimers(userId, timersRef.current)
-  }, [persistSig, userId])
+  }, [signature, userId])
+  // After the write: an acknowledged action is gone from the plugin.
+  useEffect(() => {
+    syncAndroidTimers()
+  }, [signature, ack, settled])
 
   // Audio and notifications are unlocked here in either case: this is the user's gesture.
   const add = useCallback(
@@ -286,6 +378,7 @@ export function TimerProvider({ userId, children }: { userId: UserId | null; chi
       unlockAudio()
       clearAlarm(id)
       alarmedIds.current.delete(id)
+      rangIds.current.delete(id)
       const now = Date.now()
       setTimers((prev) =>
         prev.map((t) =>

@@ -1,18 +1,15 @@
-// Timer notifications for the native app. JS doesn't run reliably in the background (iOS suspends it), so on the
-// way out every running timer gets a local notification at its end time, and on the way back in they are all
-// cancelled again: in the foreground the in-app alarm rings, never both. Web: no-ops, no plugin is ever loaded.
+// Timer notifications for the native app. JS doesn't run reliably in the background (iOS suspends it), so on iOS every
+// running timer gets a local notification at its end time on the way out, and on the way back in they are all
+// cancelled again: in the foreground the in-app alarm rings, never both. On Android our own plugin does that and shows
+// running timers as well (androidTimers.ts, #656); local-notifications only handles the permissions there.
+// Web: no-ops, no plugin is ever loaded.
 
 import type { PluginListenerHandle } from '@capacitor/core'
+import { onAndroidTimerOpen, startAndroidTimers, syncAndroidTimers, takeTimerActions } from './androidTimers'
+import type { AndroidTimer, ShownTimer, TimerAction } from './androidTimers'
 import { isNative, platform } from './platform'
 
-export type NotifiableTimer = {
-  id: string
-  label: string
-  status: 'running' | 'paused' | 'expired'
-  endAt: number | null
-}
-
-const CHANNEL_ID = 'timers'
+export type NotifiableTimer = AndroidTimer
 
 let plugins: Promise<[typeof import('@capacitor/local-notifications'), typeof import('@capacitor/app')]> | null = null
 const loadPlugins = () =>
@@ -49,48 +46,59 @@ async function cancelPending(): Promise<void> {
 }
 
 async function scheduleRunning(timers: NotifiableTimer[]): Promise<void> {
-  // A timer that ended in the last tick interval still counts: both platforms deliver a past `at` right away.
+  // A timer that ended in the last tick interval still counts: a past `at` is delivered right away.
   const due = timers.filter((t): t is NotifiableTimer & { endAt: number } => t.status === 'running' && t.endAt !== null)
   if (due.length === 0) return
   const [{ LocalNotifications }] = await loadPlugins()
   // schedule() would open the permission dialog itself; that is only asked for on a timer start.
   if ((await LocalNotifications.checkPermissions()).display !== 'granted') return
-  const android = platform() === 'android'
-  // Without "Alarms & reminders" Android's schedule() opens that settings screen on every trip to the
-  // background; inexact is the agreed fallback (E4).
-  const exact = !android || (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
   await LocalNotifications.schedule({
     notifications: due.map((t) => ({
       id: notificationId(t.id),
       title: 'Foodly',
       body: t.label.trim() ? `${t.label.trim()} ist fertig` : 'Timer ist fertig',
-      channelId: CHANNEL_ID,
       schedule: { at: new Date(t.endAt), allowWhileIdle: true },
-      ...(android ? { isExactNotification: exact } : { sound: 'default' }), // iOS is silent without a sound
+      sound: 'default', // iOS is silent without a sound
     })),
   })
 }
 
 // Runs for the lifetime of a TimerProvider. `onBecameActive` runs before the cancel, synchronously in the event,
-// so a timer that ended in the background is settled before the next tick could ring for it.
+// so a timer that ended in the background is settled before the next tick could ring for it. `onActions` (Android):
+// buttons tapped in a notification; `getAck` the last one of them that `getTimers` contains; `getRang` the timers the
+// in-app alarm rang for; `onStart` once at the beginning, what the plugin knows of the timers of `owner`, and `isSettled`
+// whether they contain that. The returned function's `keep`: the user stays signed in (see startAndroidTimers).
 export function startTimerNotifications({
+  owner,
+  onStart,
+  isSettled,
   getTimers,
+  getAck,
+  getRang,
   onBecameActive,
+  onActions,
 }: {
+  owner: string
+  onStart: (board: { timers: ShownTimer[] | null; actions: TimerAction[]; ack: number }) => void
+  isSettled: () => boolean
   getTimers: () => NotifiableTimer[]
+  getAck: () => number
+  getRang: () => string[]
   onBecameActive: () => void
-}): () => void {
+  onActions: (actions: TimerAction[]) => void
+}): (keep?: boolean) => void {
   if (!isNative()) return () => {}
+  const android = platform() === 'android'
   let disposed = false
   let handle: PluginListenerHandle | null = null
 
-  enqueue(async () => {
-    const [{ LocalNotifications }] = await loadPlugins()
-    if (platform() === 'android') {
-      await LocalNotifications.createChannel({ id: CHANNEL_ID, name: 'Timer', importance: 5, vibration: true })
-    }
-    // Leftovers from a previous run (the app was killed in the background).
-    await cancelPending()
+  // Leftovers from a previous run (the app was killed in the background), on Android from an app before #656.
+  enqueue(cancelPending)
+  const stopAndroid = startAndroidTimers({
+    owner,
+    onStart,
+    getState: () => (isSettled() ? { timers: getTimers(), ack: getAck(), rang: getRang() } : null),
+    onActions,
   })
 
   void loadPlugins()
@@ -103,8 +111,13 @@ export function startTimerNotifications({
         active = nowActive
         if (nowActive) {
           onBecameActive()
-          enqueue(cancelPending)
-        } else {
+          if (android) takeTimerActions()
+          else enqueue(cancelPending)
+        }
+        if (android) {
+          // Also without a change: a permission may have been granted, or a timer ended since the last tick.
+          syncAndroidTimers()
+        } else if (!nowActive) {
           enqueue(() => (disposed ? Promise.resolve() : scheduleRunning(getTimers())))
         }
       })
@@ -115,9 +128,12 @@ export function startTimerNotifications({
     })
     .catch(() => {})
 
-  return () => {
+  return (keep = false) => {
     disposed = true
     void handle?.remove()
+    stopAndroid(keep)
+    // The plugin clears its own.
+    if (android) return
     enqueue(async () => {
       await cancelPending()
       // Sign-out or user switch: no lock-screen notification may name the previous user's timers.
@@ -135,8 +151,10 @@ export function ensureNotificationPermission(): void {
   if (!isNative() || permissionRequest) return
   permissionRequest = loadPlugins()
     .then(async ([{ LocalNotifications }]) => {
-      if ((await LocalNotifications.checkPermissions()).display === 'prompt')
-        await LocalNotifications.requestPermissions()
+      if ((await LocalNotifications.checkPermissions()).display !== 'prompt') return
+      await LocalNotifications.requestPermissions()
+      // The timer that asked has started long since.
+      syncAndroidTimers()
     })
     .catch(() => {})
     .finally(() => {
@@ -147,13 +165,17 @@ export function ensureNotificationPermission(): void {
 export function onNotificationTap(handler: () => void): () => void {
   if (!isNative()) return () => {}
   let disposed = false
-  let handle: PluginListenerHandle | null = null
-  void loadPlugins()
-    .then(([{ LocalNotifications }]) =>
-      LocalNotifications.addListener('localNotificationActionPerformed', () => {
-        if (!disposed) handler()
-      }),
-    )
+  let handle: { remove: () => Promise<void> } | null = null
+  const onTap = () => {
+    if (!disposed) handler()
+  }
+  const listening =
+    platform() === 'android'
+      ? onAndroidTimerOpen(onTap)
+      : loadPlugins().then(([{ LocalNotifications }]) =>
+          LocalNotifications.addListener('localNotificationActionPerformed', onTap),
+        )
+  void listening
     .then((h) => {
       if (disposed) void h.remove()
       else handle = h

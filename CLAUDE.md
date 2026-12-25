@@ -137,7 +137,8 @@ There's no server code and no secrets in the repo.
   (`isNative()`, `platform()`) reads the `window.Capacitor` the native shell
   injects, without importing `@capacitor/core`; plugin adapters are imported
   dynamically so Capacitor stays out of the web entry chunk
-  (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
+  (`timerNotifications.ts`: timer notifications in the background; `androidTimers.ts`: running timers in Android's
+  notifications, our own plugin in `android/app/src/main/java`, ADR 0012, #656; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
   the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
