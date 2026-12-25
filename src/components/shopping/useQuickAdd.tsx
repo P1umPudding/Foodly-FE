@@ -8,7 +8,9 @@ import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useStillOpen } from '../../hooks/useStillOpen'
 import { parseQuickEntry, type QuickItem } from '../../shopping/quickEntry'
 import { sendItems } from '../../shopping/sendItems'
+import type { SpeechEngine } from '../../native/speech'
 import { PreviewRow } from './TakeoverPreview'
+import { useVoiceInput } from './useVoiceInput'
 
 const NONE: ReadonlySet<string> = new Set()
 
@@ -18,12 +20,17 @@ export function useQuickAdd({
   list,
   onSaved,
   onListGone,
+  speech,
+  autoRecord,
 }: {
   open: boolean
   onClose: () => void
   list: ShoppingList
   onSaved: (list: ShoppingList) => void
   onListGone: () => void
+  speech: SpeechEngine | null
+  /** Record right away: opened with the microphone (#837). */
+  autoRecord: boolean
 }) {
   const id = useId()
   const { byId } = useIngredients()
@@ -44,12 +51,22 @@ export function useQuickAdd({
   const isTicked = ({ key }: QuickItem) => !unticked.has(key)
   const toSend = items.filter((item) => isTicked(item) && !sent.has(item.key))
 
+  const voice = useVoiceInput({
+    engine: speech,
+    open,
+    autoStart: autoRecord,
+    locked: pending || sent.size > 0,
+    text,
+    setText,
+    itemCount: items.length,
+  })
+
   const textId = `${id}-text`
   const headingId = `${id}-items`
   const focus = () => document.getElementById(textId)?.focus()
 
   const submit = async () => {
-    if (inFlight.current || toSend.length === 0) return
+    if (inFlight.current || voice.recording || toSend.length === 0) return
     inFlight.current = true
     setPending(true)
     setError(null)
@@ -100,7 +117,7 @@ export function useQuickAdd({
           autoComplete="off"
           className="max-h-[30dvh]"
           // Once a part is on the list the text stays, so its items can be told apart from the rest.
-          readOnly={pending || sent.size > 0}
+          readOnly={pending || sent.size > 0 || voice.recording}
           value={text}
           onChange={(e) => setText(e.target.value)}
           aria-describedby={sent.size > 0 ? `${id}-locked` : undefined}
@@ -110,9 +127,16 @@ export function useQuickAdd({
             Den Text kannst du wieder ändern, sobald auch der Rest auf der Liste ist.
           </p>
         )}
+        {voice.control}
       </div>
       <div>
-        <p id={headingId} role="status" className="text-sm text-muted-foreground">
+        {/* Silent while recording: the microphone would hear the screen reader count. */}
+        <p
+          id={headingId}
+          role="status"
+          aria-live={voice.recording ? 'off' : undefined}
+          className="text-sm text-muted-foreground"
+        >
           {items.length === 0
             ? 'Trenne Artikel mit Komma, „und“ oder einer neuen Zeile.'
             : `${items.length} Artikel erkannt`}
@@ -142,9 +166,11 @@ export function useQuickAdd({
   return {
     fields,
     focus,
+    voice,
     form: {
       submitLabel: ask ? 'Trotzdem hinzufügen' : `${toSend.length} Artikel hinzufügen`,
-      submitDisabled: toSend.length === 0,
+      // Only what was checked goes onto the list, and while recording the items still change.
+      submitDisabled: toSend.length === 0 || voice.recording,
       pending,
       error,
       onSubmit: () => void submit(),

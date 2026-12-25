@@ -6,7 +6,7 @@ import { cn } from '@postxl/ui-components'
 import { TriggerButton } from './TriggerButton'
 
 /**
- * The buttons' place, stacked upwards from the last child (#837 puts a second one above the "+"). In the body: inside
+ * The buttons' place, stacked upwards from the last child (the microphone above the "+", #837). In the body: inside
  * the page, `useRubberBand`'s transform on <main> would move a fixed element along.
  * Moving it or resizing the button? The phone bottom padding of the pages that show one must still clear its top edge
  * (#74). It never shows in the editor, so it can assume the tab bar.

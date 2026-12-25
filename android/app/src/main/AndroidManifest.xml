@@ -75,4 +75,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Google Play would otherwise derive autofocus as required from CAMERA. -->
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- „Artikel einsprechen“ (#837): asked for at the first tap on the microphone. Not required hardware either. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Android 11+ hides the speech recognizer from the app otherwise, and the button would never show. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 </manifest>

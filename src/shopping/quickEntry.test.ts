@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseQuickEntry } from './quickEntry'
+import { appendSpoken, parseQuickEntry } from './quickEntry'
 
 const entry = (id: number, name: string, plural: string | null = null, aliases: string[] = []) => ({
   id,
@@ -113,4 +113,11 @@ describe('parseQuickEntry', () => {
     expect(input.name).toHaveLength(200)
     expect(read('0 Eier, 5000000000 Brote')).toEqual(['0 Eier', '5000000000 Brote'])
   })
+})
+
+it('puts what was said after the text before it, without joining the two (#837)', () => {
+  expect(appendSpoken('', 'Milch')).toBe('Milch')
+  expect(appendSpoken('2 Butter\n', '')).toBe('2 Butter')
+  const text = appendSpoken('500 g Reis', '3 Eier und Milch')
+  expect(read(text)).toEqual(['500 g Reis', '3 Ei', 'Milch'])
 })

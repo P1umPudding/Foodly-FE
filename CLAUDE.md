@@ -147,9 +147,10 @@ There's no server code and no secrets in the repo.
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
+  `speech.ts`: speech to text for „Artikel einsprechen“ on the shopping list (#837; in the browser the Web Speech API);
   `cacheFile.ts`: an exported file into the app's cache, for `shareNativeFile` (#646; `src/lib/saveFile.ts` picks it or a
   web download);
-  `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
+  `appState.ts`: `onAppResume` and `onAppPause`, the app back in the foreground or leaving it (#636, #837);
   `shareTarget.ts`: „Teilen an Foodly“ (#645), what another app shared to the Android app, from the app's own
   `ShareTargetPlugin.java` (`NativeShareListener` sends text to `/share`, a photo to „Rezept aus Foto“; the web app
   reaches `/share` through `share_target` in `manifest.webmanifest`);

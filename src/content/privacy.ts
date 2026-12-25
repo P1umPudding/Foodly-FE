@@ -86,6 +86,10 @@ export const privacy: {
               ' Cloudflare liefert die Webseite aus und leitet Anfragen weiter. Dabei verarbeitet Cloudflare technisch nötige Verbindungsdaten wie die IP-Adresse.',
             ],
             [
+              { strong: 'Spracheingabe:' },
+              ' Wenn du Artikel einsprichst, wandelt die Spracherkennung deines Geräts oder Browsers den Ton in Text um. Je nach Gerät geschieht das auf Servern des Anbieters, z. B. Google oder Apple. Foodly speichert keine Aufnahmen.',
+            ],
+            [
               { strong: 'Backups:' },
               ' verschlüsselt bei Cloudflare R2 (Speicherort Europa), ältere Sicherungen werden automatisch gelöscht.',
             ],

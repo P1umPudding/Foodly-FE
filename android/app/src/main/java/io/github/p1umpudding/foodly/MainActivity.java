@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         // handled before; Android only hands it over again.
         registerPlugin(ShareTargetPlugin.class);
         registerPlugin(TimerNotificationsPlugin.class);
+        registerPlugin(OnDeviceSpeechPlugin.class);
         String action = getIntent().getAction();
         if (savedInstanceState != null && (Intent.ACTION_SEND.equals(action) || TimerNotifications.ACTION_OPEN.equals(action))) {
             setIntent(new Intent(Intent.ACTION_MAIN));

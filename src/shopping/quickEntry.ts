@@ -290,6 +290,9 @@ function splitLine(tokens: Token[], textOf: (from: number, to: number) => string
   return [...all, ...amountsAfterNames(parts)]
 }
 
+/** What was just said, after the text before the recording (#837): on its own line, so nothing runs together. */
+export const appendSpoken = (before: string, spoken: string) => [before.trimEnd(), spoken].filter(Boolean).join('\n')
+
 export function parseQuickEntry(text: string, catalog: readonly CatalogEntry[]): QuickItem[] {
   const names = catalog
     .flatMap(catalogForms)

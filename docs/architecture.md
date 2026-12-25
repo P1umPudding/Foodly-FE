@@ -309,6 +309,9 @@ alles wie bisher.
   Countdown, Pause und Stopp. Details: [`native.md`](native.md).
 - `keepAwake.ts` (#326): `keepAwake()`/`allowSleep()` über das Keep-Awake-Plugin, in einer Warteschlange. `useWakeLock`
   nutzt nativ nur diesen Adapter (`supported` immer `true`), im Web die Screen Wake Lock API.
+- `speech.ts` (#837): Spracherkennung für „Artikel einsprechen“. `speechEngine()` liefert `null`, wo es keine gibt
+  (Browser, Gerät oder ältere Hülle), dann fehlt der Knopf. Einziger Adapter mit eigenem Web-Weg (Web Speech API), damit
+  Pausen, Hintergrund und Fehler für beide an einer Stelle stehen. Details: [`native.md`](native.md).
 - `openExternal.ts` (#326): öffnet eine URL im In-App-Browser. Der Quelle-Link in `RecipeDetail` ruft ihn nativ per
   `onClick` (mit `preventDefault`) auf; im Web bleibt er ein Link mit `target="_blank"`.
 - `appShell.ts` (#324): Splash und Statusleiste. `main.tsx` ruft vor `bootstrap()` `startSplash()` (3-s-Fallback),

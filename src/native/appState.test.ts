@@ -54,6 +54,17 @@ it('calls the handler natively when the app becomes active, not when it leaves',
   expect(handler).toHaveBeenCalledTimes(1)
 })
 
+it('tells when the app leaves the foreground (#837)', async () => {
+  const { onAppPause } = await load(true)
+  const handler = vi.fn()
+  onAppPause(handler)
+  await flush()
+  m.listeners[0]({ isActive: true })
+  expect(handler).not.toHaveBeenCalled()
+  m.listeners[0]({ isActive: false })
+  expect(handler).toHaveBeenCalledTimes(1)
+})
+
 it('removes a listener that is registered after the unsubscribe', async () => {
   const { onAppResume } = await load(true)
   const handler = vi.fn()

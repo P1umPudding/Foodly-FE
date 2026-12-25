@@ -1,13 +1,14 @@
 // Every way to add items to the open list behind one plus, as with „Neues Rezept“ (#859): a button above the list on
-// the desktop, the round one on the phone.
-import { forwardRef, useState } from 'react'
-import { BookOpen, CalendarDays, ListPlus, Plus } from 'lucide-react'
+// the desktop, the round one on the phone. The microphone (#837) stands next to it, on the phone above it.
+import { forwardRef, useState, type Ref } from 'react'
+import { BookOpen, CalendarDays, ListPlus, Mic, Plus } from 'lucide-react'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { FloatingButton, FloatingButtons } from '../FloatingButton'
 import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
 
 const TITLE = 'Hinzufügen'
+const VOICE = 'Artikel einsprechen'
 
 export const AddItemsMenu = forwardRef<
   HTMLButtonElement,
@@ -16,8 +17,11 @@ export const AddItemsMenu = forwardRef<
     /** The text that says what works offline. */
     offlineHintId: string | undefined
     onAdd: (what: 'item' | 'recipe' | 'plan') => void
+    /** Missing where speech can't be recognized: no microphone then. */
+    onVoice?: () => void
+    voiceRef?: Ref<HTMLButtonElement>
   }
->(function AddItemsMenu({ offline, offlineHintId, onAdd }, ref) {
+>(function AddItemsMenu({ offline, offlineHintId, onAdd, onVoice, voiceRef }, ref) {
   const isDesktop = useIsDesktop()
   const [open, setOpen] = useState(false)
   // Going offline closes the open menu for good: coming back must not bring it back.
@@ -63,5 +67,42 @@ export const AddItemsMenu = forwardRef<
       ]}
     />
   )
-  return isDesktop ? menu : <FloatingButtons>{menu}</FloatingButtons>
+  const record = () => {
+    if (!offline) onVoice?.()
+  }
+  if (!isDesktop)
+    return (
+      <FloatingButtons>
+        {onVoice && (
+          <FloatingButton
+            ref={voiceRef}
+            aria-label={VOICE}
+            variant="outline"
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            onClick={record}
+            {...locked}
+          >
+            <Mic aria-hidden className="size-6" />
+          </FloatingButton>
+        )}
+        {menu}
+      </FloatingButtons>
+    )
+  if (!onVoice) return menu
+  return (
+    <div className="flex flex-wrap gap-2">
+      <TriggerButton
+        ref={voiceRef}
+        size="sm"
+        variant="outline"
+        className="shrink-0 gap-1.5 touch:h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        onClick={record}
+        {...locked}
+      >
+        <Mic aria-hidden className="size-4" />
+        {VOICE}
+      </TriggerButton>
+      {menu}
+    </div>
+  )
 })
