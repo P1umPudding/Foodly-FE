@@ -1,9 +1,9 @@
 // „Aus Rezept“ and „Aus dem Plan“ on a list, „Auf Einkaufsliste“ on a recipe (#826) and „Einkaufsliste erstellen“ in the
 // planner (#862): where the ingredients come from,
 // then always a preview, whose ticked rows go onto the list. The caller keys it per opening.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { Alert, AlertDescription, Button, toast } from '@postxl/ui-components'
+import { Alert, AlertDescription, Button, Checkbox, Label, toast } from '@postxl/ui-components'
 import { ArrowLeft } from 'lucide-react'
 import { foodly } from '../../api'
 import type { Group, MealPlanRange, Recipe, ShoppingList, ShoppingListId } from '../../api/protocol'
@@ -90,6 +90,9 @@ export function TakeoverDialog({
   const [loaded, setLoaded] = useState<PlanSources | null>(() =>
     typeof source === 'string' ? null : { sources: [source], planned: 1, noAccess: 0 },
   )
+  // „Auch Überlegungen“: off for every newly loaded plan.
+  const [withLoose, setWithLoose] = useState(false)
+  const shown = loaded?.loose && withLoose ? loaded.loose.all : loaded
   const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -104,10 +107,7 @@ export function TakeoverDialog({
   // State lags a fast double submit; the ref doesn't.
   const inFlight = useRef(false)
 
-  const preview = useMemo(
-    () => (loaded ? takeoverGroups(loaded.sources, catalog, tags) : null),
-    [loaded, catalog, tags],
-  )
+  const preview = useMemo(() => (shown ? takeoverGroups(shown.sources, catalog, tags) : null), [shown, catalog, tags])
   const isTicked = (row: TakeoverRow) => ticks.get(row.key) ?? !row.pantry
   const toSend = (preview ?? []).flatMap((g) => g.rows).filter((row) => isTicked(row) && !sent.has(row.key))
 
@@ -156,10 +156,12 @@ export function TakeoverDialog({
         }
       } else next = await loadPlanSources(range, plan)
       if (mine !== loads.current || !stillOpen.current) return
-      const problem = nothingToTake(kind, next, takeoverGroups(next.sources, catalog, tags).length === 0)
+      const all = next.loose?.all ?? next
+      const problem = nothingToTake(kind, all, takeoverGroups(all.sources, catalog, tags).length === 0)
       if (problem) setNotice(problem)
       else {
         setTicks(new Map())
+        setWithLoose(false)
         setLoaded(next)
         // Going back shows the recipe as it is now, with the size the preview was made for.
         if (full) {
@@ -281,7 +283,15 @@ export function TakeoverDialog({
               </Button>
             )}
             {target.field?.(locked, { range, plan })}
-            {preview.length === 0 && <p className="text-sm">Dieses Rezept hat keine Zutaten.</p>}
+            {loaded?.loose && (
+              <LooseCheckbox
+                count={loaded.loose.count}
+                checked={withLoose}
+                disabled={locked}
+                onChange={() => setWithLoose(!withLoose)}
+              />
+            )}
+            {preview.length === 0 && !loaded?.loose && <p className="text-sm">Dieses Rezept hat keine Zutaten.</p>}
             <TakeoverPreview
               groups={preview}
               isTicked={isTicked}
@@ -294,8 +304,8 @@ export function TakeoverDialog({
                 Der Zutatenkatalog fehlt gerade, deshalb sind Vorräte nicht vorab abgewählt.
               </p>
             )}
-            {loaded !== null && loaded.noAccess > 0 && (
-              <p className="text-sm text-muted-foreground">{noAccessText(loaded.noAccess)}</p>
+            {shown !== null && shown.noAccess > 0 && (
+              <p className="text-sm text-muted-foreground">{noAccessText(shown.noAccess)}</p>
             )}
           </>
         ) : kind === 'recipe' ? (
@@ -324,7 +334,7 @@ export function TakeoverDialog({
           </>
         )}
         <p role="status" className="text-sm empty:hidden">
-          {notice}
+          {loaded?.loose && preview?.length === 0 ? onlyLooseText(loaded.planned) : notice}
         </p>
         {ask && error && (
           <Alert variant="destructive" role="alert">
@@ -347,6 +357,34 @@ export function TakeoverDialog({
         )}
       </div>
     </AdminFormDialog>
+  )
+}
+
+const onlyLooseText = (planned: number) =>
+  planned === 0
+    ? 'In diesem Zeitraum sind nur Überlegungen geplant.'
+    : 'Außer Überlegungen ist in diesem Zeitraum kein Rezept mit Zutaten geplant.'
+
+function LooseCheckbox({
+  count,
+  ...box
+}: {
+  count: number
+  checked: boolean
+  disabled: boolean
+  onChange: () => void
+}) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-3 px-1">
+      <Checkbox id={id} {...box} checkIcon="check" className="shrink-0 gap-0" />
+      <Label
+        htmlFor={id}
+        className="flex min-h-9 flex-1 cursor-pointer items-center text-sm font-normal touch:min-h-11"
+      >
+        Auch Überlegungen ({count})
+      </Label>
+    </div>
   )
 }
 

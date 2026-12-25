@@ -93,6 +93,16 @@ describe('DayNutrition', () => {
     expect(table.getByRole('row', { name: /Energie/ }).textContent).toContain('2200 kcal')
   })
 
+  it('leaves „Überlegungen“ out, and shows nothing when there is nothing else (#846)', async () => {
+    const get = stubRecipes()
+    const loose = { ...planned(2, 'Salat', 4), slotId: null }
+    const { rerender, container } = render(<DayNutrition entries={[planned(1, 'Linsensuppe', 2), loose]} />)
+    await screen.findByText('Nährwerte: ca. 500 kcal pro Person · 1.000 kcal gesamt')
+    expect(get).toHaveBeenCalledTimes(1)
+    rerender(<DayNutrition entries={[loose]} />)
+    expect(container.textContent).toBe('')
+  })
+
   it('updates the total when an entry’s servings change, without loading again', async () => {
     const getRecipe = stubRecipes()
     const { rerender } = render(<DayNutrition entries={[planned(1, 'Linsensuppe', 2)]} />)

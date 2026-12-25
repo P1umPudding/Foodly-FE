@@ -94,6 +94,22 @@ describe('TodayPlanned (#671)', () => {
     expect(screen.queryByText(nothingToShow)).toBeNull()
   })
 
+  it('puts entries without a slot last, as „Überlegung“ (#846)', async () => {
+    setup(() =>
+      Promise.resolve([
+        entry('dinner', { slotId: null, recipe: recipe(6, 'Curry') }),
+        entry('dinner', { recipe: recipe(5, 'Lasagne') }),
+        // A slot added meanwhile, not loaded yet: planned all the same.
+        entry('dinner', { slotId: 99, text: 'Brot', position: 1 }),
+      ]),
+    )
+    const section = await screen.findByRole('region', { name: 'Heute geplant' })
+    const labels = within(section)
+      .getAllByText(/^(Abend|Ohne Slot|Überlegung|Lasagne|Curry|Brot)$/)
+      .map((l) => l.textContent)
+    expect(labels).toEqual(['Abend', 'Lasagne', 'Überlegung', 'Curry', 'Ohne Slot', 'Brot'])
+  })
+
   it('keeps the position order within a meal, free text and cards mixed', async () => {
     setup(() =>
       Promise.resolve([
