@@ -68,8 +68,8 @@ it('hands a category over and reads who passes a recipe on (#877)', async () => 
   ])
 })
 
-it('still lists only the own categories until the pages show the others (#878)', async () => {
+it('lists own and shared categories together (#878)', async () => {
   const calls = answer(() => jsonResponse(200, { data: [], cursor: null }))
   await foodly.listCategories()
-  expect(calls()[0][1]).toBe('/api/v1/categories?page=1&limit=100')
+  expect(calls()[0][1]).toBe('/api/v1/categories?page=1&limit=100&include=shared')
 })

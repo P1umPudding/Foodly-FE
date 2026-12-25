@@ -444,7 +444,7 @@ const CATALOG_REQUESTS: Record<string, [type: string, payload?: unknown]> = {
   me: ['me'],
   tags: ['tags.list', { sort: 'usage' }],
   ingredients: ['ingredients.list'],
-  categories: ['categories.list'],
+  categories: ['categories.list', { include: 'shared' }],
 }
 
 async function handleRequest(type: string, id: number | undefined, payload: unknown): Promise<unknown> {

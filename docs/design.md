@@ -161,7 +161,7 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
 ## 3. Struktur und Navigation
 
 - **Desktop/Tablet (ab 761 px):** linke Seitenleiste (`bg-sidebar`): oben „Neues Rezept“ (primary), dann die Ziele,
-  dann „Kategorien“ (Punkt, Name, Anzahl), unten Profil (Avatar). Einklappbar auf 64 px mit Tooltips. Unter 1024 px
+  dann „Kategorien“ (Punkt, Name, bei fremden das Zeichen `Users`, Anzahl), unten Profil (Avatar). Einklappbar auf 64 px mit Tooltips. Unter 1024 px
   startet sie eingeklappt; eine selbst gewählte Einstellung (pro Gerät gemerkt) hat Vorrang (#222). Kopfzeile: Titel
   oder Breadcrumb, Seitenaktionen, Timer-Knopf.
 - **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label) mit fünf Tabs: Start, Rezepte, Planer, Einkauf und rechts
@@ -234,6 +234,10 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und
   als 6. Kachel der Button „+N weitere“: neutral (`bg-muted`), keine Kategoriefarbe. Er klappt alle auf, darunter
   steht rechtsbündig „Weniger anzeigen“. Der Zustand gilt nur im Speicher.
+- **Geteilte Kategorien (#878):** stehen zwischen den eigenen, in der Reihenfolge der Person. Fremde tragen in
+  Seitenleiste, Kacheln und Chips das Zeichen `Users`, in Filter und Gruppenköpfen „von Anna“ hinter dem Namen. In
+  „Kategorien“ und auf der Kategorieseite kommt die Rolle dazu: „von Anna, du kannst bearbeiten“. Statt Bearbeiten und
+  Löschen gibt es „Kategorie verlassen“.
 
 ## 5. Zustände
 

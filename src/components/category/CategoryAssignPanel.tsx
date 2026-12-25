@@ -13,6 +13,7 @@ import type { useCategories } from '../../catalog/CatalogProvider'
 import type { PanelVariant } from '../ResponsivePanel'
 import type { CategoryAssign } from './useCategoryAssign'
 import type { UserCategory } from '../../api/protocol'
+import { isOwnCategory } from '../../api/views'
 import { userErrorText } from '../../lib/errorMessage'
 
 // The name limit of the categories spec (same as the category dialog, K3).
@@ -58,7 +59,7 @@ export function CategoryAssignPanel({
           onRetry={onRetry}
         />
       ) : (
-        <AssignList list={list} assign={assign} variant={variant} />
+        <AssignList list={list.filter(isOwnCategory)} assign={assign} variant={variant} />
       )}
     </div>
   )

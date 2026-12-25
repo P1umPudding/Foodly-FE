@@ -100,7 +100,9 @@ werden hier nicht wiederholt.
   Kategorien das Rezept weitergeben, und zählt in `collaborationState` wie eine Freigabe. Die Felder sind optional, weil
   alte Offline-Kopien sie nicht haben. Beteiligte einer Kategorie liest und ändert `foodly` einzeln
   (`getCategoryMembers`, `setCategoryMember`, `setCategoryGroup`, …), nie als ganze Liste. Die Regeln rechnet nur der Mock
-  nach (`src/mocks/access.ts`, `categories.ts`). `listCategories` holt bis #878 nur eigene Kategorien.
+  nach (`src/mocks/access.ts`, `categories.ts`).
+  `listCategories` liefert eigene und geteilte Kategorien in der Reihenfolge des Nutzers (#878). Ändern, löschen und
+  füllen darf nur der Besitzer: Wer Kategorien zum Zuordnen anbietet, filtert mit `isOwnCategory` (`views.ts`).
 - **Öffentliche Links** (#516, Backend #515): Besitzer und Bearbeiter verwalten sie im Teilen-Dialog
   (`share/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),

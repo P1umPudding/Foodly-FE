@@ -1,10 +1,10 @@
 import { Clock, Folder, ListChecks, Tag as TagIcon, Users } from 'lucide-react'
 import { Skeleton } from '../Skeleton'
 import type { ListState } from '../../list/state'
-import { filterLabels } from '../../list/filterLabels'
+import { ambiguousCategory, filterLabels } from '../../list/filterLabels'
 import { UNCATEGORIZED_ID } from '../../list/filter'
 import type { Ingredient, Tag, UserCategory } from '../../api/protocol'
-import type { CatalogStatus, CategoriesStatus } from '../../catalog/CatalogProvider'
+import { useUser, type CatalogStatus, type CategoriesStatus } from '../../catalog/CatalogProvider'
 import { CatalogLoadError } from '../CatalogLoadError'
 import { FilterButton } from './FilterButton'
 import { CategoryFilter } from './filters/CategoryFilter'
@@ -52,6 +52,7 @@ export function FilterBar({
   const tagsKnown =
     tagsStatus === 'ready' && tags.length > 0 && !(typeof navigator !== 'undefined' && !navigator.onLine)
   const labels = filterLabels(state, { categories, ingredients: labelIngredients, tags: tagsKnown ? tags : undefined })
+  const ambiguous = ambiguousCategory(state, categories)
   // While the categories load, a filter from the URL would flash "#3" (the other catalogs load before the page
   // renders). "Ohne Kategorie" needs no catalog. After a load error the list passes no category selection: it is
   // ignored until a retry succeeds.
@@ -70,6 +71,7 @@ export function FilterBar({
         label="Kategorie"
         icon={Folder}
         value={categoryValue}
+        addition={ambiguous && !unresolved && <OwnerInBrackets category={ambiguous} />}
         onClear={() => set({ categories: [] })}
       >
         {categoriesStatus === 'loading' ? (
@@ -139,4 +141,9 @@ function OptionsSkeleton({ testId }: { testId: string }) {
       ))}
     </div>
   )
+}
+
+function OwnerInBrackets({ category }: { category: UserCategory }) {
+  const owner = useUser(category.user)
+  return <> ({owner?.name ?? 'mit dir geteilt'})</>
 }

@@ -12,6 +12,7 @@ const me = vi.hoisted(() => ({ id: 1 }))
 vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => me.id,
   useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
+  useRefreshCategories: () => () => {},
   useUsers: () => [],
   useUser: () => undefined,
   useUserLookup: () => ({ user: undefined, unknown: true }),

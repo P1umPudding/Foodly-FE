@@ -14,6 +14,7 @@ import { useHasAppHistory } from '../hooks/useHasAppHistory'
 import { useCategories, useCurrentUserId, useTags } from '../catalog/CatalogProvider'
 import { useCategoryActions } from '../catalog/useCategoryActions'
 import { canEdit } from '../editor/access'
+import { isOwnCategory } from '../api/views'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
 import {
@@ -83,7 +84,7 @@ export function RecipeEditor() {
   // source's categories.
   const [pickedCategories, setPickedCategories] = useState<UserCategoryId[] | null>(null)
   const startCategories = copySource
-    ? categories.list.filter((c) => c.recipes.includes(copySource.id)).map((c) => c.id)
+    ? categories.list.filter((c) => isOwnCategory(c) && c.recipes.includes(copySource.id)).map((c) => c.id)
     : []
   const shownCategories = pickedCategories ?? startCategories
   const categoriesChanged =
@@ -483,13 +484,13 @@ export function RecipeEditor() {
           toast.error('Rezept angelegt, deine Bewertung konnte nicht übernommen werden.')
         }
       }
-      // Categories are per user and set by the client (#541, #637), through the catalog so the list, sidebar and Start
+      // The own categories, set by the client (#541, #637), through the catalog so the list, sidebar and Start
       // sort the recipe in at once. Read fresh: the PUT replaces a category's whole list. Offline the PUTs queue under
       // the temp id, which the queue swaps for the real one after the upload; one after another, since each offline
       // write rewrites the whole cached category list.
       if (copySource || pickedCategories?.length) {
         try {
-          const fresh = await foodly.listCategories()
+          const fresh = (await foodly.listCategories()).filter(isOwnCategory)
           const wanted = pickedCategories ?? fresh.filter((c) => c.recipes.includes(copySource!.id)).map((c) => c.id)
           for (const c of fresh) {
             if (wanted.includes(c.id) && !c.recipes.includes(recipe.id)) {

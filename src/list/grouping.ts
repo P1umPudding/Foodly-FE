@@ -7,6 +7,7 @@ export type RecipeGroup = {
   categoryId: UserCategoryId | null
   name: string
   colors: CategoryColorInput | null
+  category: UserCategory | null
   recipes: Recipe[]
 }
 
@@ -22,13 +23,20 @@ export function deriveGroups(recipes: Recipe[], categories: UserCategory[]): Rec
   const groups: RecipeGroup[] = []
   const uncategorised = recipes.filter((r) => !inAnyCategory.has(r.id))
   if (uncategorised.length > 0) {
-    groups.push({ key: 'uncat', categoryId: null, name: 'Ohne Kategorie', colors: null, recipes: uncategorised })
+    groups.push({
+      key: 'uncat',
+      categoryId: null,
+      name: 'Ohne Kategorie',
+      colors: null,
+      category: null,
+      recipes: uncategorised,
+    })
   }
   for (const c of ordered) {
     const inThis = recipes.filter((r) => c.recipes.includes(r.id))
     if (inThis.length === 0) continue
     const colors = { color: c.color, colorLight: c.colorLight, colorDark: c.colorDark }
-    groups.push({ key: `cat-${c.id}`, categoryId: c.id, name: c.name, colors, recipes: inThis })
+    groups.push({ key: `cat-${c.id}`, categoryId: c.id, name: c.name, colors, category: c, recipes: inThis })
   }
   return groups
 }

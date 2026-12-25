@@ -47,8 +47,7 @@ const recipeLinks = async (name: string) => {
 }
 
 it('lists them among all recipes', SLOW, async () => {
-  // Ungrouped: the catalog still holds only the own categories (#878), so 16 would sit in the folded „Ohne Kategorie“.
-  await renderAt('/recipes?group=0')
+  await renderAt('/recipes')
   await recipeLinks(EDITABLE)
   await recipeLinks(READ_ONLY)
 })

@@ -14,6 +14,7 @@ export function FilterButton({
   label,
   icon: Icon,
   value,
+  addition,
   onClear,
   modal,
   children,
@@ -21,6 +22,8 @@ export function FilterButton({
   label: string
   icon: LucideIcon
   value: FilterValue | null
+  // Follows the value's name and is cut off with it.
+  addition?: ReactNode
   onClear: () => void
   // As in ResponsivePanel.
   modal?: boolean
@@ -83,7 +86,10 @@ export function FilterButton({
             {active ? (
               <>
                 <span className="shrink-0">{label}:</span>{' '}
-                <span className="min-w-0 max-w-45 truncate font-semibold text-foreground">{value.first}</span>
+                <span className="min-w-0 max-w-45 truncate font-semibold text-foreground">
+                  {value.first}
+                  {addition}
+                </span>
                 {value.more > 0 && (
                   <>
                     {' '}
