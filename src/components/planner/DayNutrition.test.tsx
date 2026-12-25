@@ -38,6 +38,7 @@ const entry = (over: Partial<MealPlanEntry>): MealPlanEntry => ({
   id: nextId++,
   groupId: null,
   date: '2026-12-21',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,

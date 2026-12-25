@@ -6,6 +6,7 @@ import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../../api'
 import type { Group, MealPlanEntry, Recipe } from '../../api/protocol'
+import { mealSlots } from '../../test/mealSlots'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
 import { NOT_VISIBLE, NOT_VISIBLE_TO_GROUP, PlanEntryDialog, type PlanEntryPreset } from './PlanEntryDialog'
 
@@ -30,6 +31,7 @@ const saved: MealPlanEntry = {
   id: 99,
   groupId: null,
   date: '2026-12-16',
+  slotId: 2,
   meal: 'lunch',
   position: 0,
   servings: null,
@@ -61,6 +63,7 @@ beforeEach(() => {
   network.offline = false
   setViewport(1200)
   setCoarsePointer(false)
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(mealSlots)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -86,7 +89,7 @@ describe('PlanEntryDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
     fireEvent.click(submit())
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', recipeId: 3, servings: 5 })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 3, servings: 5 })
   })
 
   it('searches the loaded recipes by name in the browser', async () => {
@@ -107,7 +110,7 @@ describe('PlanEntryDialog', () => {
     expect(screen.queryByRole('button', { name: 'Mehr Portionen' })).toBeNull()
     fireEvent.click(submit())
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', recipeId: 5, servings: null })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 5, servings: null })
   })
 
   it('plans a free text of up to 120 characters, with a changed day and meal', async () => {
@@ -126,7 +129,7 @@ describe('PlanEntryDialog', () => {
     expect(screen.getByRole('button', { name: 'Tag: Fr 18.12.' })).toBeTruthy()
     fireEvent.click(submit())
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-18', meal: 'dinner', text: 'Essen gehen' })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-18', slotId: 3, text: 'Essen gehen' })
   })
 
   it('offers only the group’s recipes for a group plan and keeps the dialog open on the 422', async () => {
@@ -140,7 +143,7 @@ describe('PlanEntryDialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Pfannkuchen' }))
     fireEvent.click(submit())
     expect((await screen.findByRole('alert')).textContent).toBe(NOT_VISIBLE_TO_GROUP)
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', groupId: 4, recipeId: 3, servings: 4 })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 42, groupId: 4, recipeId: 3, servings: 4 })
     expect(onSaved).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
 
@@ -205,7 +208,7 @@ describe('PlanEntryDialog', () => {
     await act(async () => {})
     fireEvent.click(submit())
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', recipeId: 3, servings: 4 })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 3, servings: 4 })
   })
 
   it('keeps the keyboard shut on touch and shows the calendar inline on the phone', async () => {
@@ -229,6 +232,7 @@ describe('PlanEntryDialog editing an entry', () => {
     ...saved,
     id: 7,
     groupId: 4,
+    slotId: 42,
     servings: 4,
     recipe: { id: 3, name: 'Pfannkuchen', mainImage: null },
   }
@@ -275,7 +279,7 @@ describe('PlanEntryDialog editing an entry', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Fr 18\.12\./ }))
     fireEvent.click(screen.getByRole('radio', { name: 'Abend' }))
     fireEvent.click(save())
-    await waitFor(() => expect(update).toHaveBeenCalledWith(7, { date: '2026-12-18', meal: 'dinner' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(7, { date: '2026-12-18', slotId: 43 }))
   })
 
   it('changes a free text, never to an empty one', async () => {

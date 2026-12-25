@@ -101,7 +101,9 @@ There's no server code and no secrets in the repo.
     `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576), `cropPhoto.ts` the free cut of a recipe photo (#867).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
-    (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
+    (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, slots, the error codes).
+    `slots.*` are a plan's own rows of the day (#844, Backend #841 to #843); until #845 the UI still plans by meal and
+    `src/planner/slotOfMeal.ts` finds the slot. Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
   - `shopping.ts` — the shopping lists (`foodly.shopping.*`, #822, Backend #659 `/shopping-lists`): the REST calls
     (`shoppingRest`), the limits and the mock's item rules (checks, merging); the mock's lists live in

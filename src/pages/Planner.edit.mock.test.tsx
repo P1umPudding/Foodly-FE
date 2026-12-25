@@ -44,7 +44,7 @@ const editReste = async () => {
 }
 
 it('moves an entry from Wednesday lunch to the end of Friday dinner', { timeout: 10_000 }, async () => {
-  await foodly.mealPlan.create({ date: '2026-12-18', meal: 'dinner', text: 'Pizza' })
+  await foodly.mealPlan.create({ date: '2026-12-18', slotId: 3, text: 'Pizza' })
   await renderPlanner()
   const dialog = await editReste()
   fireEvent.click(dialog.getByRole('button', { name: 'Tag: Mi 16.12.' }))

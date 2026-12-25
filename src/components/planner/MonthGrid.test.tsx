@@ -16,6 +16,7 @@ vi.mock('../../catalog/CatalogProvider', () => ({
 const entry = (id: number, date: string, over: Partial<MealPlanEntry> = {}): MealPlanEntry => ({
   id,
   date,
+  slotId: 3,
   meal: 'dinner',
   groupId: null,
   position: id,

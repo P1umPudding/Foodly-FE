@@ -143,6 +143,7 @@ describe('Home', () => {
         id: 1,
         groupId: null,
         date: '2026-11-12',
+        slotId: 2,
         meal: 'lunch',
         position: 0,
         servings: null,

@@ -8,6 +8,7 @@ import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { MealPlanEntry, Recipe } from '../api/protocol'
+import { mealSlots } from '../test/mealSlots'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
@@ -58,6 +59,7 @@ const saved: MealPlanEntry = {
   id: 50,
   groupId: null,
   date: '2026-12-16',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: 4,
@@ -111,7 +113,7 @@ async function planAndSee(create: ReturnType<typeof vi.spyOn>) {
   fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'dinner', recipeId: 5, servings: 4 })
+  expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 3, recipeId: 5, servings: 4 })
   await screen.findByText('Eingeplant für Mi 16.12., Abend')
   fireEvent.click(screen.getByRole('button', { name: 'Ansehen' }))
   await screen.findByText('planner?view=week&date=2026-12-16')
@@ -121,6 +123,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 16, 9, 30))
   setCoarsePointer(false)
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(mealSlots)
 })
 afterEach(() => {
   vi.useRealTimers()

@@ -20,7 +20,11 @@ import type {
   UserId,
 } from '../api/protocol'
 
-type Data = AccessData & { users: User[]; mealPlan: { groupId: number | null }[] }
+type Data = AccessData & {
+  users: User[]
+  mealPlan: { groupId: number | null }[]
+  mealSlots: { groupId: number | null }[]
+}
 type Account = { email: string; createdAt: string; disabledAt: string | null }
 
 const ADMIN_EMAILS = new Set(['kolja@example.com'])
@@ -203,6 +207,7 @@ export function createAdminMock(data: Data, currentUser: UserId) {
         // Like groups.delete: the group's plan and recipe shares go with it.
         dropGroupShares(data, group.id)
         data.mealPlan = data.mealPlan.filter((e) => e.groupId !== group.id)
+        data.mealSlots = data.mealSlots.filter((s) => s.groupId !== group.id)
         return undefined
       }
       case 'admin.invites.list':

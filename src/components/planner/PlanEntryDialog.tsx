@@ -33,6 +33,7 @@ import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
+import { slotOfMeal } from '../../planner/slotOfMeal'
 import type { PlanTarget } from '../../planner/urlState'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
@@ -110,19 +111,24 @@ function usePlanEntryDraft(target: PlanEntryTarget, onSaved: (entry: MealPlanEnt
   if (entry) {
     const iso = localISODate(date)
     if (iso !== entry.date) patch.date = iso
-    if (meal !== entry.meal) patch.meal = meal
     if (entry.recipe === null && trimmed !== entry.text) patch.text = trimmed
     if (entry.recipe !== null && servings !== entry.servings) patch.servings = servings
   }
+  const mealChanged = entry !== undefined && meal !== entry.meal
   const canSave = entry
-    ? Object.keys(patch).length > 0 && (entry.recipe !== null || textValid)
+    ? (mealChanged || Object.keys(patch).length > 0) && (entry.recipe !== null || textValid)
     : kind === 'recipe'
       ? recipe !== null
       : textValid
 
-  const save = (): Promise<MealPlanEntry> => {
-    if (entry) return foodly.mealPlan.update(entry.id, patch)
-    const where = { date: localISODate(date), meal, ...(plan === 'me' ? {} : { groupId: plan }) }
+  const save = async (): Promise<MealPlanEntry> => {
+    if (entry)
+      return foodly.mealPlan.update(
+        entry.id,
+        mealChanged ? { ...patch, slotId: await slotOfMeal(entry.groupId, meal) } : patch,
+      )
+    const slotId = await slotOfMeal(plan === 'me' ? null : plan, meal)
+    const where = { date: localISODate(date), slotId, ...(plan === 'me' ? {} : { groupId: plan }) }
     // Without a portion count the recipe has no servings to scale, so the entry stores none (null).
     const input: MealPlanEntryInput =
       kind === 'recipe' && recipe

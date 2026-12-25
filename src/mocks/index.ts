@@ -16,6 +16,11 @@ import type {
   MealPlanEntryInput,
   MealPlanEntryPatch,
   MealPlanRange,
+  MealSlot,
+  MealSlotId,
+  MealSlotInput,
+  MealSlotPatch,
+  MealSlotRemoval,
   Recipe,
   GroupSharesInput,
   RecipeId,
@@ -59,7 +64,21 @@ import { createPublicLinksMock } from './publicLinks'
 import { createShoppingMock, type MockShoppingList } from './shopping'
 import { unitsOf } from '../glossary/units'
 import type { PaginatedRecipes, RecipeSearchQuery } from '../api/protocol'
-import { copiedItems, entryNotFound, inRange, newItem, patchedItem } from '../api/mealPlan'
+import {
+  compareSlots,
+  copiedItems,
+  entryNotFound,
+  inRange,
+  newItem,
+  patchedItem,
+  slotNotFound,
+  standardSlots,
+  withNewSlot,
+  withoutSlot,
+  withPatchedSlot,
+  withSlotOrder,
+  type SlotItem,
+} from '../api/mealPlan'
 import { addDays, localISODate } from '../planner/dates'
 
 import recipes from './data/recipes.json'
@@ -70,6 +89,7 @@ import categories from './data/categories.json'
 import sharedCategories from './data/sharedCategories.json'
 import groups from './data/groups.json'
 import mealPlan from './data/mealPlan.json'
+import mealSlots from './data/mealSlots.json'
 import shoppingLists from './data/shoppingLists.json'
 
 type RawRecipe = Omit<Recipe, 'mainImage' | 'images'> & { mainImage: ImageId | null; images: ImageId[] }
@@ -92,6 +112,7 @@ export const mockData = {
   categories: [...categories, ...(sharedCategories as unknown as MockCategory[])] as MockCategory[],
   groups: groups as Group[],
   mealPlan: planFromToday(mealPlan as RawPlanEntry[]),
+  mealSlots: mealSlots as SlotItem[],
   shoppingLists: shoppingLists as MockShoppingList[],
 }
 
@@ -380,9 +401,9 @@ function searchTags(q: string, limit = 10): Tag[] {
     .slice(0, limit)
 }
 
-// --- Planer (Backend #658, spec B-P). Personal entries in the mock are all the current user's.
+// --- Planer (Backend #658, spec B-P). Personal entries and slots in the mock are all the current user's.
 
-function inMyPlans(entry: MockPlanEntry): boolean {
+function inMyPlans(entry: { groupId: GroupId | null }): boolean {
   return entry.groupId === null || mockData.groups.some((g) => g.id === entry.groupId && isMyGroup(g))
 }
 
@@ -402,6 +423,16 @@ function myPlanEntry(id: unknown): MockPlanEntry {
   const entry = mockData.mealPlan.find((e) => e.id === id && inMyPlans(e))
   if (!entry) throw entryNotFound()
   return entry
+}
+
+function mySlot(id: unknown): SlotItem {
+  const slot = mockData.mealSlots.find((s) => s.id === id && inMyPlans(s))
+  if (!slot) throw slotNotFound()
+  return slot
+}
+
+function slotToWire({ standardMeal: _, ...slot }: SlotItem): MealSlot {
+  return { ...slot, entryCount: mockData.mealPlan.filter((e) => e.slotId === slot.id).length }
 }
 
 function myGroup(id: GroupId): Group {
@@ -541,6 +572,7 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       const created: Group = { id: nextId++, name: checkedName(input.name), owner: CURRENT_USER_ID, members: [] }
       created.members = groupMembers(input.members, created.owner)
       mockData.groups.push(created)
+      mockData.mealSlots.push(...standardSlots(created.id, () => nextId++))
       return structuredClone(created)
     }
     case 'groups.update': {
@@ -563,6 +595,7 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
     case 'groups.delete': {
       mockData.groups.splice(mockData.groups.indexOf(ownGroup(id)), 1)
       mockData.mealPlan = mockData.mealPlan.filter((e) => e.groupId !== id)
+      mockData.mealSlots = mockData.mealSlots.filter((s) => s.groupId !== id)
       dropGroupShares(mockData, id as GroupId)
       return undefined
     }
@@ -808,11 +841,13 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
     case 'images.delete':
       return undefined
     case 'mealPlan.list':
-      return inRange(mockData.mealPlan.filter(inMyPlans), payload as MealPlanRange).map(planEntryToWire)
+      return inRange(mockData.mealPlan.filter(inMyPlans), mockData.mealSlots, payload as MealPlanRange).map(
+        planEntryToWire,
+      )
     case 'mealPlan.create': {
       const { input } = payload as { input: MealPlanEntryInput }
-      const item = newItem(mockData.mealPlan, nextId, input)
-      if (item.groupId !== null) myGroup(item.groupId)
+      if (input.groupId !== undefined) myGroup(input.groupId)
+      const item = newItem(mockData.mealPlan, mockData.mealSlots, nextId, input)
       const refused = input.recipeId === undefined ? null : unplanableRecipe(input.recipeId, item.groupId)
       if (refused) throw refused
       const entry: MockPlanEntry = { ...item, createdBy: CURRENT_USER_ID, recipeId: input.recipeId ?? null }
@@ -823,7 +858,7 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
     case 'mealPlan.update': {
       const { patch } = payload as { patch: MealPlanEntryPatch }
       const entry = myPlanEntry(id)
-      Object.assign(entry, patchedItem(mockData.mealPlan, entry, patch))
+      Object.assign(entry, patchedItem(mockData.mealPlan, mockData.mealSlots, entry, patch))
       return planEntryToWire(entry)
     }
     case 'mealPlan.remove':
@@ -832,12 +867,44 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
     case 'mealPlan.copy': {
       const { input } = payload as { input: MealPlanCopyInput }
       const groupId = input.groupId ?? null
-      if (groupId !== null) myGroup(groupId)
-      const planable = (e: MockPlanEntry) => e.recipeId === null || unplanableRecipe(e.recipeId, groupId) === null
-      const { copies, skipped } = copiedItems(mockData.mealPlan, input, () => nextId++, planable)
+      const target = input.target ? input.target.groupId : groupId
+      for (const plan of [groupId, target]) if (plan !== null) myGroup(plan)
+      const planable = (e: MockPlanEntry) => e.recipeId === null || unplanableRecipe(e.recipeId, target) === null
+      const { copies, skipped } = copiedItems(mockData.mealPlan, mockData.mealSlots, input, () => nextId++, planable)
       const created = copies.map((e) => ({ ...e, createdBy: CURRENT_USER_ID }))
       mockData.mealPlan.push(...created)
       return { data: created.map(planEntryToWire), skipped }
+    }
+    case 'mealPlan.slots.list':
+      return mockData.mealSlots.filter(inMyPlans).sort(compareSlots).map(slotToWire)
+    case 'mealPlan.slots.create': {
+      const { input } = payload as { input: MealSlotInput }
+      if (input.groupId !== undefined) myGroup(input.groupId)
+      const slotId = nextId
+      mockData.mealSlots = withNewSlot(mockData.mealSlots, slotId, input)
+      nextId++
+      return slotToWire(mySlot(slotId))
+    }
+    case 'mealPlan.slots.update': {
+      const { patch } = payload as { patch: MealSlotPatch }
+      mockData.mealSlots = withPatchedSlot(mockData.mealSlots, mySlot(id), patch)
+      return slotToWire(mySlot(id))
+    }
+    case 'mealPlan.slots.reorder': {
+      const { groupId, ids } = payload as { groupId: GroupId | null; ids: MealSlotId[] }
+      if (groupId !== null) myGroup(groupId)
+      mockData.mealSlots = withSlotOrder(mockData.mealSlots, groupId, ids)
+      return mockData.mealSlots
+        .filter((s) => s.groupId === groupId)
+        .sort(compareSlots)
+        .map(slotToWire)
+    }
+    case 'mealPlan.slots.remove': {
+      const { removal } = payload as { removal?: MealSlotRemoval }
+      const { slots, entries } = withoutSlot(mockData.mealSlots, mockData.mealPlan, mySlot(id), removal)
+      mockData.mealSlots = slots
+      mockData.mealPlan = entries
+      return undefined
     }
     default:
       throw new Error(`[mock] no handler for message type "${type}"`)
