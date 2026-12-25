@@ -237,6 +237,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   1024 px, in der Monatsansicht nicht) und „⋯“; am Handy steht der Zeitraum in einer zweiten Zeile.
   Woche kopieren (#852): „Plan“ und „Zielplan“ (Standard derselbe). In einem anderen Plan landen Einträge im
   gleichnamigen Slot; der Dialog nennt vorher, wie viele mangels Slot zu Überlegungen werden.
+  Haben die Pläne andere Slots, führt „Weiter“ zu „Einträge zuordnen“ (#853, `CopyAssignment`): je Tag Quelle links und
+  Ziel rechts (am Handy darunter), vorbelegt nach Slotnamen. Verschieben durch Ziehen (Touch: gedrückt halten) oder
+  Eintrag wählen, dann das Ziel; die Ziele sind dann gestrichelt, die Leiste oben sagt jeden Schritt an.
   Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,
   das offen bleibt, der Knopf zeigt „WG“ bzw. „2 Gruppen“. Dialoge wählen dagegen genau einen Plan (`PlanFilter`).
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6

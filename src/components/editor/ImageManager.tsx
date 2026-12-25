@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
   TouchSensor,
   closestCenter,
   defaultDropAnimationSideEffects,
@@ -33,6 +32,7 @@ import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
 import { reducedMotion } from '../../lib/reducedMotion'
+import { MousePointerSensor } from '../dragSensors'
 import { usePhotoCrop } from '../photo/usePhotoCrop'
 import { RecipeImage } from '../recipe/RecipeImage'
 import { ResponsiveMenu } from '../ResponsiveMenu'
@@ -50,18 +50,6 @@ const HERO = 'col-span-4 aspect-[4/3] rounded-lg phone:col-span-5 phone:aspect-v
 const THUMB = 'aspect-square rounded-md'
 
 const positionLabel = (index: number) => (index === 0 ? 'Titelbild' : `Bild ${index + 1}`)
-
-// Mouse and pen: a short move starts the drag, a plain click opens the menu. Touch goes through TouchSensor instead
-// (long press), which can stop the page from scrolling once the drag runs; a pointer drag can't without
-// `touch-action: none`, and that would block scrolling over the images.
-class MousePointerSensor extends PointerSensor {
-  static activators = [
-    {
-      eventName: 'onPointerDown' as const,
-      handler: ({ nativeEvent: e }: ReactPointerEvent) => e.pointerType !== 'touch' && e.isPrimary && e.button === 0,
-    },
-  ]
-}
 
 const announcements: Announcements = {
   onDragStart: ({ active }) => `${positionLabel(active.data.current?.sortable.index ?? 0)} aufgenommen.`,

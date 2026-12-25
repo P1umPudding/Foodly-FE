@@ -206,7 +206,7 @@ werden hier nicht wiederholt.
   dadurch nicht, auch nicht nach einem Deploy: Der Service Worker lädt bei einer neuen Version alle Shell-Dateien neu
   (`cache: 'reload'`), nur ohne ihn hilft der HTTP-Cache (`/assets/*` ist `immutable`, unveränderte Vendor-Chunks
   behalten ihren Hash). Weniger Code beim Start bräuchte PURE-Annotationen in postxl (upstream). Bibliotheken, die nur lazy Seiten importieren
-  (jsQR, die dnd-kit-Kopie des Editors, Capacitor), bleiben in deren Chunks. Die Warnung meldet sich jetzt nur, wenn der
+  (jsQR, die dnd-kit-Kopie von Editor und Planer-Zuordnung, Capacitor), bleiben in lazy Chunks. Die Warnung meldet sich jetzt nur, wenn der
   App-Code des Einstiegs oder eine der beiden Vendor-Gruppen über 800 kB wächst; was beim Start insgesamt geladen wird
   (Stand #751 rund 976 kB), überwacht sie nicht mehr. Stand #751: Einstieg
   315 kB, `vendor` 480 kB, `vendor-react` 182 kB (roh, Web).

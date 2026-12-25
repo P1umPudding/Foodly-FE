@@ -11,6 +11,9 @@ import { setViewport } from '../../test/viewport'
 import { ADDED_HINT, CopyWeekDialog, EMPTY_HINT, SAME_WEEK_HINT } from './CopyWeekDialog'
 import type { PlanTarget } from '../../planner/urlState'
 
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
+}))
 const network = vi.hoisted(() => ({ offline: false }))
 vi.mock('../../hooks/useOffline', () => ({ useOffline: () => network.offline }))
 
@@ -33,7 +36,7 @@ const slot = (id: number, groupId: number | null, name: string): MealSlot => ({ 
 const slots = [...mealSlots, slot(90, null, 'Snack'), slot(91, null, 'Brunch'), slot(92, 4, 'SNACK')]
 const inSlot = (id: number, slotId: number | null) => ({ ...entry(id, null), slotId })
 
-function renderDialog(entries: MealPlanEntry[], plan: PlanTarget = 'me') {
+function renderDialog(entries: MealPlanEntry[], plan: PlanTarget = 'me', allSlots = slots) {
   const onCopied = vi.fn()
   render(
     <MemoryRouter useTransitions={false}>
@@ -42,7 +45,7 @@ function renderDialog(entries: MealPlanEntry[], plan: PlanTarget = 'me') {
           open
           weekStart={new Date(2026, 11, 14)}
           entries={entries}
-          slots={slots}
+          slots={allSlots}
           groups={[wg]}
           plan={plan}
           returnFocusTo={createRef()}
@@ -138,6 +141,9 @@ describe('CopyWeekDialog', () => {
     pickPlan('Zielplan', 'WG')
     expect(checked('Plan', 'Ich')).toBe('true')
     screen.getByText('2 Einträge ohne passenden Slot werden Überlegungen.')
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    await waitFor(() => expect(copyButton().hasAttribute('aria-disabled')).toBe(false))
+    expect(copy).not.toHaveBeenCalled()
     fireEvent.click(copyButton())
     await waitFor(() => expect(onCopied).toHaveBeenCalledWith(result, new Date(2026, 11, 21), 4))
     expect(copy).toHaveBeenCalledWith({
@@ -145,18 +151,31 @@ describe('CopyWeekDialog', () => {
       to: '2026-12-20',
       targetFrom: '2026-12-21',
       target: { groupId: 4 },
+      assignments: [
+        { entryId: 1, date: '2026-12-23', slotId: 42 },
+        { entryId: 2, date: '2026-12-23', slotId: 92 },
+        { entryId: 3, date: '2026-12-23', slotId: null },
+        { entryId: 4, date: '2026-12-23', slotId: null },
+        { entryId: 5, date: '2026-12-23', slotId: null },
+      ],
     })
   })
 
-  it('names the personal plan as target with null', async () => {
+  it('copies at once, without assignments, when both plans have the same slot names', async () => {
     const copy = vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [], skipped: 0 })
-    renderDialog([{ ...entry(1, 4), slotId: 42 }], 4)
+    renderDialog([{ ...entry(1, 4), slotId: 42 }], 4, mealSlots)
     expect(checked('Zielplan', 'WG')).toBe('true')
     pickPlan('Zielplan', 'Ich')
     expect(screen.queryByText(/ohne passenden Slot/)).toBeNull()
     fireEvent.click(copyButton())
     await waitFor(() =>
-      expect(copy).toHaveBeenCalledWith(expect.objectContaining({ groupId: 4, target: { groupId: null } })),
+      expect(copy).toHaveBeenCalledWith({
+        groupId: 4,
+        from: '2026-12-14',
+        to: '2026-12-20',
+        targetFrom: '2026-12-21',
+        target: { groupId: null },
+      }),
     )
   })
 
@@ -171,7 +190,7 @@ describe('CopyWeekDialog', () => {
 
   it('allows the shown week in another plan, and says why not in the same one', async () => {
     const copy = vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [], skipped: 0 })
-    renderDialog([entry(1, null)])
+    renderDialog([entry(1, null)], 'me', mealSlots)
     pickPlan('Zielplan', 'WG')
     fireEvent.click(screen.getByRole('radio', { name: 'Andere Woche' }))
     fireEvent.click(screen.getByRole('button', { name: /^Mi 16\.12\./ }))
