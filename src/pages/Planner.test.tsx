@@ -316,15 +316,15 @@ describe('Planner', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Jan. 2027')
   })
 
-  it('shows the dots on the phone and the tapped day’s list below', async () => {
+  it('shows the used slots on the phone and the tapped day’s list below', async () => {
     setViewport(390)
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage('/planner?view=month&date=2026-12-16')
-    const today = await screen.findByRole('button', { name: 'Mi 16.12., 2 Einträge' })
-    expect(within(today).getAllByTestId('planner-dot')).toHaveLength(2)
+    const today = await screen.findByRole('button', { name: 'Mi 16.12., 2 Einträge: Mittag, Abend' })
+    expect(within(today).getAllByTestId('slot-icon')).toHaveLength(2)
     expect(within(today).queryByText('Reste')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Mo 14\.12\., 1 Eintrag: / }))
     within(screen.getByRole('region', { name: 'Mo 14.12.' })).getByRole('button', { name: 'Pfannkuchen bearbeiten' })
   })
 
