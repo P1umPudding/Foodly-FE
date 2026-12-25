@@ -57,6 +57,18 @@ it('adds the items without a plan entry or recipe that is gone since the preview
   ])
 })
 
+it('does not send onto a list a send is still running for', async () => {
+  let answer = () => {}
+  add().mockImplementationOnce((_, batch) => new Promise((resolve) => (answer = () => resolve(stored(batch.length)))))
+  const first = sendItems(4, items(2))
+  await vi.waitFor(() => expect(add()).toHaveBeenCalled())
+  expect(await sendItems(4, items(2))).toMatchObject({ reason: 'refused', added: 0 })
+  answer()
+  expect(await first).toMatchObject({ status: 'done' })
+  expect(add()).toHaveBeenCalledTimes(1)
+  expect(await sendItems(4, items(1))).toMatchObject({ status: 'done' })
+})
+
 describe('a request that breaks off without an answer', () => {
   it('is never sent again by itself; the next attempt goes through while the list is unchanged', async () => {
     add().mockRejectedValueOnce(new NetworkError('weg'))

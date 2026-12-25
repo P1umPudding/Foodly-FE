@@ -1,11 +1,11 @@
 // „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plans in the FE. The week is a 7 × 3
 // grid of cards on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
 // URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
-import type { Meal, MealPlanCopyResult, MealPlanEntry } from '../api/protocol'
+import type { Meal, MealPlanCopyResult, MealPlanEntry, MealPlanRange } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { Button, toast } from '@postxl/ui-components'
 import { ENTRY_GONE, PlanEntryDialog, type PlanEntryTarget } from '../components/planner/PlanEntryDialog'
@@ -49,6 +49,11 @@ import {
   type PlannerState,
   type PlanTarget,
 } from '../planner/urlState'
+
+// Loaded on first use, like the recipe page's „Auf Einkaufsliste“.
+const PlanToListDialog = lazy(() =>
+  import('../components/planner/PlanToListDialog').then((m) => ({ default: m.PlanToListDialog })),
+)
 
 const todayISO = () => localISODate(new Date())
 
@@ -122,9 +127,17 @@ export function Planner() {
   const weekMenuRef = useRef<HTMLButtonElement>(null)
   // The week as it was when the dialog opened; Back or any other change of the shown period closes the dialog.
   const [copying, setCopying] = useState<{ key: number; weekStart: Date; entries: MealPlanEntry[] } | null>(null)
+  // „Einkaufsliste erstellen“ (#862): the shown week, this week from today on.
+  const shoppingRef = useRef<HTMLButtonElement>(null)
+  const [shopping, setShopping] = useState<{ range: MealPlanRange; plan: PlanTarget } | null>(null)
+  const openShopping = () => {
+    const { from, to } = toISORange(range)
+    setShopping({ range: { from: from <= today && today <= to ? today : from, to }, plan: presetPlan(plans) })
+  }
   const shownPeriod = `${view}/${localISODate(range.from)}`
   useEffect(() => {
     setCopying(null)
+    setShopping(null)
   }, [shownPeriod])
   const openCopy = () => {
     if (entries.data) {
@@ -182,6 +195,7 @@ export function Planner() {
             onNext={() => step(1)}
             // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
             weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
+            shopping={view === 'week' ? { onOpen: openShopping, ready, buttonRef: shoppingRef } : undefined}
             offline={offline}
             menuRef={weekMenuRef}
           />
@@ -279,6 +293,21 @@ export function Planner() {
             onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}
             onGone={() => closeDialog(() => toast.error(ENTRY_GONE))}
           />
+        )}
+        {shopping && (
+          <Suspense fallback={null}>
+            <PlanToListDialog
+              range={shopping.range}
+              plan={shopping.plan}
+              groups={groups.data ?? []}
+              // A send that ends after Back closed its dialog must not close a newer one.
+              onClose={() => setShopping((now) => (now === shopping ? null : now))}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault()
+                shoppingRef.current?.focus()
+              }}
+            />
+          </Suspense>
         )}
         {copying && (
           <CopyWeekDialog

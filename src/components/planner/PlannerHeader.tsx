@@ -1,13 +1,13 @@
 // The planner's head as in the design concept (#861): the Woche/Monat segment and „Heute“ on the left, ‹ period › and
 // the week's „⋯“ with „Woche kopieren …“ (#670) on the right; on the phone ‹ period › has a row of its own below.
 import { useId, type ReactNode, type RefObject } from 'react'
-import { Button } from '@postxl/ui-components'
-import { ChevronLeft, ChevronRight, Copy, MoreHorizontal } from 'lucide-react'
+import { Button, cn } from '@postxl/ui-components'
+import { ChevronLeft, ChevronRight, Copy, MoreHorizontal, ShoppingCart } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
 import { Segment } from '../list/Segment'
-import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useIsDesktop, useIsWideDesktop } from '../../hooks/useIsDesktop'
 import type { PlannerView } from '../../planner/urlState'
 
 export function PlannerHeader({
@@ -18,6 +18,7 @@ export function PlannerHeader({
   onPrevious,
   onNext,
   weekMenu,
+  shopping,
   offline,
   menuRef,
 }: {
@@ -29,12 +30,23 @@ export function PlannerHeader({
   onNext: () => void
   /** The week view's ⋯ with „Woche kopieren …“, usable once the week has loaded (the copy needs its entries). */
   weekMenu?: { onCopyWeek: () => void; ready: boolean }
+  /** The week view's „Einkaufsliste erstellen“ (#862). */
+  shopping?: { onOpen: () => void; ready: boolean; buttonRef: RefObject<HTMLButtonElement> }
   offline: boolean
   menuRef: RefObject<HTMLButtonElement>
 }) {
   const desktop = useIsDesktop()
   const [previous, next] = view === 'month' ? ['Voriger Monat', 'Nächster Monat'] : ['Vorige Woche', 'Nächste Woche']
   const menu = weekMenu && <WeekMenu {...weekMenu} offline={offline} menuRef={menuRef} />
+  const shoppingHintId = useId()
+  const shoppingButton = shopping && (
+    <ShoppingButton {...shopping} offlineHintId={offline ? shoppingHintId : undefined} />
+  )
+  const shoppingHint = shopping && offline && (
+    <p id={shoppingHintId} className="text-xs text-muted-foreground">
+      Eine Einkaufsliste erstellen ist offline nicht möglich.
+    </p>
+  )
   const segment = (full: boolean) => (
     <Segment
       aria-label="Ansicht"
@@ -56,12 +68,15 @@ export function PlannerHeader({
     </Button>
   )
   const period = (
-    <div className="flex items-center gap-1">
+    <div className="flex min-w-0 flex-1 items-center gap-1">
       <StepButton label={previous} onClick={onPrevious}>
         <ChevronLeft aria-hidden className="size-4" />
       </StepButton>
       {/* A fixed least width: ‹ › stay under the pointer while stepping through periods. */}
-      <h2 className="min-w-44 flex-1 text-center text-base font-semibold tabular-nums phone:min-w-0" aria-live="polite">
+      <h2
+        className="min-w-44 flex-1 text-center text-base font-semibold tabular-nums touch:min-w-40 phone:min-w-0"
+        aria-live="polite"
+      >
         {title}
       </h2>
       <StepButton label={next} onClick={onNext}>
@@ -72,13 +87,17 @@ export function PlannerHeader({
 
   if (desktop) {
     return (
-      <div className="flex items-center gap-2">
-        {segment(false)}
-        {todayButton}
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          {period}
-          {menu}
+      <div className="flex flex-col items-end gap-1">
+        <div className="flex w-full items-center gap-2">
+          {segment(false)}
+          {todayButton}
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            {period}
+            {shoppingButton}
+            {menu}
+          </div>
         </div>
+        {shoppingHint}
       </div>
     )
   }
@@ -89,8 +108,57 @@ export function PlannerHeader({
         {todayButton}
         {menu}
       </div>
-      {period}
+      <div className="flex items-center gap-2">
+        {period}
+        {shoppingButton}
+      </div>
+      {shoppingHint}
     </div>
+  )
+}
+
+// Icon only on the phone and beside a narrow week, where the text would wrap the row.
+function ShoppingButton({
+  onOpen,
+  ready,
+  buttonRef,
+  offlineHintId,
+}: {
+  onOpen: () => void
+  ready: boolean
+  buttonRef: RefObject<HTMLButtonElement>
+  offlineHintId: string | undefined
+}) {
+  const wide = useIsWideDesktop()
+  const label = 'Einkaufsliste erstellen'
+  const button = (
+    <TriggerButton
+      ref={buttonRef}
+      variant="outline"
+      size={wide ? 'sm' : 'iconSm'}
+      aria-label={wide ? undefined : label}
+      disabled={!ready}
+      // aria-disabled offline, not disabled: the hint stays readable for the keyboard.
+      aria-disabled={offlineHintId !== undefined || undefined}
+      {...(offlineHintId && { 'aria-describedby': offlineHintId })}
+      className={cn(
+        'shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+        wide ? 'gap-1.5 touch:h-10' : 'touch:size-10',
+      )}
+      onClick={() => {
+        if (!offlineHintId) onOpen()
+      }}
+    >
+      <ShoppingCart aria-hidden className="size-4" />
+      {wide && label}
+    </TriggerButton>
+  )
+  if (wide) return button
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 

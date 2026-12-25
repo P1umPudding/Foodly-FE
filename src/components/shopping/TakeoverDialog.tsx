@@ -1,11 +1,12 @@
-// „+ Rezept“ and „Aus dem Plan“ on a list, and „Auf Einkaufsliste“ on a recipe (#826): where the ingredients come from,
+// „+ Rezept“ and „Aus dem Plan“ on a list, „Auf Einkaufsliste“ on a recipe (#826) and „Einkaufsliste erstellen“ in the
+// planner (#862): where the ingredients come from,
 // then always a preview, whose ticked rows go onto the list. The caller keys it per opening.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Alert, AlertDescription, Button, toast } from '@postxl/ui-components'
 import { ArrowLeft } from 'lucide-react'
 import { foodly } from '../../api'
-import type { Group, Recipe, ShoppingList, ShoppingListId } from '../../api/protocol'
+import type { Group, MealPlanRange, Recipe, ShoppingList, ShoppingListId } from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
@@ -14,6 +15,7 @@ import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { localISODate, weekRange } from '../../planner/dates'
 import type { PlanTarget } from '../../planner/urlState'
+import { listFilled } from '../../shopping/createOnce'
 import { loadPlanSources, rangeProblem, type PlanSources } from '../../shopping/planSources'
 import { sendItems } from '../../shopping/sendItems'
 import { servingsFactor, takeoverGroups, type TakeoverRow, type TakeoverSource } from '../../shopping/takeover'
@@ -23,13 +25,18 @@ import { TakeoverPreview } from './TakeoverPreview'
 
 const TITLES = { recipe: 'Zutaten aus einem Rezept', plan: 'Zutaten aus dem Plan', fixed: 'Auf Einkaufsliste' }
 
+/** The period and plan as set in the dialog; a new list takes its name and owner from them. */
+export type TakeoverPlanSource = { range: MealPlanRange; plan: PlanTarget }
+
 export type TakeoverTarget = {
   /** false while the lists load or without a valid name for a new one. */
   ready: boolean
+  /** Creating the list broke off: period, plan and list stay until that is settled. */
+  unsure?: boolean
   /** The list to send to; creates it if there is none yet. */
-  resolve: () => Promise<ShoppingListId>
+  resolve: (source: TakeoverPlanSource) => Promise<ShoppingListId>
   /** Choosing the list; locked once a part of the items is on one. */
-  field?: (locked: boolean) => ReactNode
+  field?: (locked: boolean, source: TakeoverPlanSource) => ReactNode
 }
 
 const articles = (n: number) => `${n.toLocaleString('de-DE')} Artikel`
@@ -39,6 +46,7 @@ export function TakeoverDialog({
   onClose,
   source,
   groups = [],
+  range: presetRange,
   plan: presetPlan = 'me',
   target,
   onList,
@@ -50,6 +58,8 @@ export function TakeoverDialog({
   /** A given source (the open recipe) goes straight to the preview. */
   source: 'recipe' | 'plan' | TakeoverSource
   groups?: Group[]
+  /** The period to start with; without it the rest of this week. */
+  range?: MealPlanRange
   plan?: PlanTarget
   target: TakeoverTarget
   /** On the list's own page: shows its newest state. Without it the toast leads to the list. */
@@ -66,6 +76,7 @@ export function TakeoverDialog({
   const [recipe, setRecipe] = useState<Recipe | null>(null)
   const [servings, setServings] = useState<number | null>(null)
   const [range, setRange] = useState(() => {
+    if (presetRange) return presetRange
     const today = new Date()
     return { from: localISODate(today), to: localISODate(weekRange(today).to) }
   })
@@ -162,7 +173,7 @@ export function TakeoverDialog({
       else toast.error(message)
     }
     try {
-      const listId = await target.resolve()
+      const listId = await target.resolve({ range, plan })
       const result = await sendItems(
         listId,
         toSend.map((row) => row.input),
@@ -172,6 +183,7 @@ export function TakeoverDialog({
       // Also after a failure: the page then shows what the person has to judge.
       if (result.list) onList?.(result.list)
       if (result.status === 'done') {
+        if (result.list) listFilled(result.list)
         // On the list's own page there is nothing to go to, unless the person has left it meanwhile.
         const here = onList !== undefined && stillOpen.current
         toast.success(
@@ -202,7 +214,7 @@ export function TakeoverDialog({
     }
   }
 
-  const locked = sending || sent.size > 0 || unsure
+  const locked = sending || sent.size > 0 || unsure || target.unsure === true
   const sourceReady = kind === 'recipe' ? recipe !== null : rangeProblem(range) === null
 
   const { leaving, leave } = useSlideOut()
@@ -255,7 +267,7 @@ export function TakeoverDialog({
                 {kind === 'recipe' ? 'Anderes Rezept' : 'Anderer Zeitraum'}
               </Button>
             )}
-            {target.field?.(locked)}
+            {target.field?.(locked, { range, plan })}
             {preview.length === 0 && <p className="text-sm">Dieses Rezept hat keine Zutaten.</p>}
             <TakeoverPreview
               groups={preview}
@@ -285,14 +297,17 @@ export function TakeoverDialog({
             searchRef={firstField}
           />
         ) : (
-          <PlanSourceFields
-            range={range}
-            onRange={changeSource(setRange)}
-            plan={plan}
-            onPlan={changeSource(setPlan)}
-            groups={groups}
-            firstRef={firstField}
-          />
+          <>
+            <PlanSourceFields
+              range={range}
+              onRange={changeSource(setRange)}
+              plan={plan}
+              onPlan={changeSource(setPlan)}
+              groups={groups}
+              firstRef={firstField}
+            />
+            {target.field?.(false, { range, plan })}
+          </>
         )}
         <p role="status" className="text-sm empty:hidden">
           {notice}
@@ -308,7 +323,7 @@ export function TakeoverDialog({
                 className="touch:h-10"
                 onClick={() => {
                   onClose()
-                  if (!onList) void target.resolve().then((id) => navigate(`/shopping/${id}`))
+                  if (!onList) void target.resolve({ range, plan }).then((id) => navigate(`/shopping/${id}`))
                 }}
               >
                 Liste ansehen
