@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { chooseSlot } from '../test/mealSlots'
 import { setViewport } from '../test/viewport'
 import { lazyPageLoaded } from '../test/lazyRoutes'
 
@@ -49,7 +50,7 @@ it('moves an entry from Wednesday lunch to the end of Friday dinner', { timeout:
   const dialog = await editReste()
   fireEvent.click(dialog.getByRole('button', { name: 'Tag: Mi 16.12.' }))
   fireEvent.click(await screen.findByRole('button', { name: /^Fr 18\.12\./ }))
-  fireEvent.click(dialog.getByRole('radio', { name: 'Abend' }))
+  await chooseSlot('Abend')
   fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

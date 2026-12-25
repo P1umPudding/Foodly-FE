@@ -1,10 +1,11 @@
-// The phone week: one section per day with a sticky day head, the three meals as rows below (DayMeals). Opening
+// The phone week: one section per day with a sticky day head, the plan's slots as rows below (DayMeals). Opening
 // a week that contains today scrolls to today.
 import { useEffect, useRef } from 'react'
 import { cn } from '@postxl/ui-components'
-import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
+import type { Group, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
 import type { PlanDay } from '../../planner/grouping'
+import type { SlotRow } from '../../planner/slots'
 import { DayMeals } from './DayMeals'
 import { TodayBadge } from './TodayBadge'
 
@@ -18,7 +19,7 @@ export function WeekList({
   days: PlanDay[]
   today: string
   groups: Group[]
-  onAdd: (date: Date, meal: Meal) => void
+  onAdd: (date: Date, row: SlotRow) => void
   onEdit: (entry: MealPlanEntry) => void
 }) {
   const todayRef = useRef<HTMLElement>(null)
@@ -53,7 +54,7 @@ export function WeekList({
               {formatDayLabel(day.date)}
               {isToday && <TodayBadge />}
             </h3>
-            <DayMeals day={day} groups={groups} onAdd={(meal) => onAdd(day.date, meal)} onEdit={onEdit} />
+            <DayMeals day={day} groups={groups} onAdd={(row) => onAdd(day.date, row)} onEdit={onEdit} />
           </section>
         )
       })}

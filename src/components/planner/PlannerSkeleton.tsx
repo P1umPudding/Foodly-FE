@@ -7,7 +7,16 @@ import type { PlannerView } from '../../planner/urlState'
 import { Skeleton } from '../Skeleton'
 
 // `days`: the month grid's 35 or 42 days, so the layout doesn't jump when the entries arrive.
-export function PlannerSkeleton({ view = 'week', days = 35 }: { view?: PlannerView; days?: number }) {
+// `rows`: the week's slots, once they are known.
+export function PlannerSkeleton({
+  view = 'week',
+  days = 35,
+  rows = 3,
+}: {
+  view?: PlannerView
+  days?: number
+  rows?: number
+}) {
   const desktop = useIsDesktop()
   if (view === 'month') {
     return (
@@ -44,7 +53,7 @@ export function PlannerSkeleton({ view = 'week', days = 35 }: { view?: PlannerVi
         data-testid="planner-skeleton"
         className="grid grid-cols-[4rem_repeat(7,minmax(0,1fr))] gap-1.5 min-[1101px]:gap-2"
       >
-        {Array.from({ length: 32 }, (_, i) =>
+        {Array.from({ length: 8 * (rows + 1) }, (_, i) =>
           i < 8 || i % 8 === 0 ? (
             <div key={i} className="px-1.5 py-1">
               {i > 0 && <Skeleton className="h-4 w-4/5" />}
@@ -68,7 +77,7 @@ export function PlannerSkeleton({ view = 'week', days = 35 }: { view?: PlannerVi
       {Array.from({ length: 3 }, (_, i) => (
         <div key={i} className="flex flex-col">
           <Skeleton className="my-1.5 h-4 w-24" />
-          {Array.from({ length: 3 }, (_, row) => (
+          {Array.from({ length: rows }, (_, row) => (
             <div key={row} className="flex min-h-12 items-center gap-3 px-1 py-1">
               <Skeleton className="size-9 shrink-0 rounded-lg" />
               <Skeleton className="h-4 w-48 max-w-full" />

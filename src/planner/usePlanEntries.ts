@@ -1,44 +1,29 @@
-// The planner's entries for one period. Unlike useRequest, a refresh of the same period keeps the shown entries until
-// the new ones arrive (and keeps them if it fails): group members may have planned meanwhile, so the page refreshes
-// whenever it comes back (useOnReturn), and that must not flash the skeleton. Only a new period or a retry after an
-// error starts from 'loading'.
-import { useCallback, useEffect, useState } from 'react'
+// The planner's entries for one period and the slots of all the user's plans. Group members may have changed both
+// meanwhile, so the pages refresh them whenever they come back.
+import { useEffect, useRef } from 'react'
 import { foodly } from '../api'
-import type { MealPlanEntry, MealPlanRange } from '../api/protocol'
-import { toError } from '../lib/toError'
+import type { MealPlanEntry, MealPlanRange, MealSlot } from '../api/protocol'
 import { onAppResume } from '../native/appState'
+import { useKeptRequest } from './useKeptRequest'
 
-type PlanState =
-  | { key: string; status: 'loading'; data: null; error: null }
-  | { key: string; status: 'ready'; data: MealPlanEntry[]; error: null }
-  | { key: string; status: 'error'; data: null; error: Error }
+export const usePlanEntries = ({ from, to }: MealPlanRange, userId: number | null) =>
+  useKeptRequest(`${userId}/${from}/${to}`, () => foodly.mealPlan.list({ from, to }))
 
-const loading = (key: string): PlanState => ({ key, status: 'loading', data: null, error: null })
+export const useMealSlots = (userId: number | null) => useKeptRequest(`${userId}`, () => foodly.mealPlan.slots.list())
 
-export function usePlanEntries({ from, to }: MealPlanRange, userId: number | null) {
-  const key = `${userId}/${from}/${to}`
-  const [state, setState] = useState<PlanState>(() => loading(key))
-  const [nonce, setNonce] = useState(0)
-  const reload = useCallback(() => setNonce((n) => n + 1), [])
-
+// Someone else changed the slots: an entry names one that isn't among `slots`. Asks once per such slot.
+export function useUnknownSlots(entries: MealPlanEntry[] | null, slots: MealSlot[] | null, reload: () => void): void {
+  const asked = useRef(new Set<number>())
   useEffect(() => {
-    let active = true
-    const kept = (s: PlanState) => s.key === key && s.status === 'ready'
-    setState((s) => (kept(s) ? s : loading(key)))
-    foodly.mealPlan.list({ from, to }).then(
-      (data) => {
-        if (active) setState({ key, status: 'ready', data, error: null })
-      },
-      (error: unknown) => {
-        if (active) setState((s) => (kept(s) ? s : { key, status: 'error', data: null, error: toError(error) }))
-      },
+    if (!entries || !slots) return
+    const known = new Set(slots.map((s) => s.id))
+    const missing = entries.flatMap(({ slotId }) =>
+      slotId === null || known.has(slotId) || asked.current.has(slotId) ? [] : [slotId],
     )
-    return () => {
-      active = false
-    }
-  }, [key, from, to, nonce])
-
-  return { ...(state.key === key ? state : loading(key)), reload }
+    if (missing.length === 0) return
+    missing.forEach((id) => asked.current.add(id))
+    reload()
+  }, [entries, slots, reload])
 }
 
 // The app back in the foreground (native), the tab visible again, or the network back.

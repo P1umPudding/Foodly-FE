@@ -55,7 +55,7 @@ export function MonthGrid({
         </div>
       ))}
       {days.map((day) => {
-        const entries: MealPlanEntry[] = day.meals.flatMap((m) => m.entries)
+        const entries: MealPlanEntry[] = day.rows.flatMap((r) => r.entries)
         const isToday = day.iso === today
         const isSelected = day.iso === selected
         const outside = day.date.getMonth() !== month

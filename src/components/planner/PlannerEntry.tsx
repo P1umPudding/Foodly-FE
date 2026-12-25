@@ -10,7 +10,7 @@ import type { MealPlanEntry } from '../../api/protocol'
 import { useCategories, useTags } from '../../catalog/CatalogProvider'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
-import { MEAL_LABELS } from '../../planner/grouping'
+import type { SlotRow } from '../../planner/slots'
 import { RecipeImage } from '../recipe/RecipeImage'
 import { RecipeThumb } from '../recipe/RecipeThumb'
 import { TagText } from '../TagText'
@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { EntryDot, entryText } from './EntryDot'
 import { GroupMark } from './GroupMark'
+import { SlotLabel } from './SlotLabel'
 
 // The link's hit area is the whole entry (its positioned parent); the ring follows it, inset as the card clips.
 const STRETCHED =
@@ -26,6 +27,7 @@ const STRETCHED =
 export function PlannerEntry({
   entry,
   groupName,
+  row,
   variant,
   photo = true,
   className,
@@ -33,6 +35,7 @@ export function PlannerEntry({
 }: {
   entry: MealPlanEntry
   groupName: string | undefined
+  row: SlotRow
   variant: 'cell' | 'row'
   /** A card's photo; only a cell's first entry has one. */
   photo?: boolean
@@ -119,7 +122,7 @@ export function PlannerEntry({
     <>
       {readable && <RecipeThumb image={recipe.mainImage} size="sm" lazy />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-xs text-muted-foreground">{MEAL_LABELS[entry.meal]}</span>
+        <SlotLabel name={row.name} look={row.look} className="text-xs text-muted-foreground" />
         {linked('block truncate text-base font-medium')}
         {entry.groupId !== null && <GroupMark name={groupName} asText />}
       </span>

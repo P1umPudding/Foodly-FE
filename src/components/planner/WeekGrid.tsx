@@ -1,18 +1,19 @@
-// The desktop week: 7 days × 3 meals of cards, as in the design concept (#861). A cell shows two entries, the first with
+// The desktop week: 7 days × the plan's slots of cards, as in the design concept (#861). A cell shows two entries, the first with
 // its photo; from three on, „+n weitere“ opens the cell to all of them. An empty cell is one dashed „+“ (#667). In a
 // filled one the „+“ shows on hover or keyboard focus, always on touch; so does each entry's „⋯“ (#668).
 import { useEffect, useRef, useState } from 'react'
 import { Button, cn } from '@postxl/ui-components'
 import { Plus } from 'lucide-react'
-import type { Group, Meal, MealPlanEntry } from '../../api/protocol'
+import type { Group, MealPlanEntry } from '../../api/protocol'
 import { formatDayLabel } from '../../planner/dates'
-import { MEAL_LABELS, type PlanDay } from '../../planner/grouping'
-import { MEALS } from '../../api/mealPlan'
+import type { PlanDay } from '../../planner/grouping'
+import { LOOSE_ROW, type SlotRow } from '../../planner/slots'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { FOCUS_RING } from '../focusRing'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { TriggerButton } from '../TriggerButton'
 import { PlannerEntry } from './PlannerEntry'
+import { SlotLabel } from './SlotLabel'
 import { TodayBadge } from './TodayBadge'
 
 const VISIBLE = 2
@@ -27,7 +28,7 @@ export function WeekGrid({
   days: PlanDay[]
   today: string
   groups: Group[]
-  onAdd: (date: Date, meal: Meal) => void
+  onAdd: (date: Date, row: SlotRow) => void
   onEdit: (entry: MealPlanEntry) => void
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -58,12 +59,15 @@ export function WeekGrid({
           {day.iso === today && <TodayBadge />}
         </div>
       ))}
-      {MEALS.map((meal, row) => (
-        <div key={meal} className="contents">
-          <div className="pt-2 pr-1 text-xs font-semibold text-muted-foreground">{MEAL_LABELS[meal]}</div>
+      {(days[0]?.rows ?? []).map(({ row }, i) => (
+        <div key={row.key} className="contents">
+          {/* The longest slot name (30 characters) wraps instead of taking the days' width. */}
+          <div className="max-w-24 pt-2 pr-1 text-xs font-semibold text-muted-foreground">
+            <SlotLabel name={row.name} look={row.look} className="items-start" />
+          </div>
           {days.map((day) => {
-            const key = `${day.iso}-${meal}`
-            const entries = day.meals[row].entries
+            const key = `${day.iso}-${row.key}`
+            const entries = day.rows[i].entries
             const expanded = open.has(key)
             const shown = expanded ? entries : entries.slice(0, VISIBLE)
             const hidden = entries.length - shown.length
@@ -76,16 +80,17 @@ export function WeekGrid({
                 }}
                 role="group"
                 tabIndex={expanded ? -1 : undefined}
-                aria-label={`${formatDayLabel(day.date)}, ${MEAL_LABELS[meal]}`}
+                aria-label={`${formatDayLabel(day.date)}, ${row.name}`}
                 className={`group/cell relative flex min-h-30 min-w-0 flex-col gap-1 rounded-lg focus-visible:ring-ring/50 ${FOCUS_RING}`}
               >
-                {shown.map((e, i) => (
+                {shown.map((e, n) => (
                   <PlannerEntry
                     key={e.id}
                     entry={e}
                     groupName={groupName(e.groupId)}
+                    row={row}
                     variant="cell"
-                    photo={i === 0}
+                    photo={n === 0}
                     className={entries.length === 1 ? 'grow' : undefined}
                     onEdit={() => onEdit(e)}
                   />
@@ -104,11 +109,13 @@ export function WeekGrid({
                   </Button>
                 )}
                 {/* Always the cell's last child, however full it is: the focus stays on it after planning an entry. */}
-                <AddButton
-                  place={entries.length === 0 ? 'field' : coarse || hidden > 0 ? 'below' : 'foot'}
-                  label={`${formatDayLabel(day.date)}, ${MEAL_LABELS[meal]}: einplanen`}
-                  onClick={() => onAdd(day.date, meal)}
-                />
+                {row !== LOOSE_ROW && (
+                  <AddButton
+                    place={entries.length === 0 ? 'field' : coarse || hidden > 0 ? 'below' : 'foot'}
+                    label={`${formatDayLabel(day.date)}, ${row.name}: einplanen`}
+                    onClick={() => onAdd(day.date, row)}
+                  />
+                )}
               </div>
             )
           })}

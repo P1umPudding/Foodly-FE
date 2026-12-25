@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { slotField, slotsRequest } from '../test/mealSlots'
 import { setViewport } from '../test/viewport'
 import { lazyPageLoaded } from '../test/lazyRoutes'
 import { formatDayLabel } from '../planner/dates'
@@ -58,7 +59,7 @@ it('plans a free text at the end of a meal (#667)', { timeout: 10_000 }, async (
   const cell = `${formatDayLabel(new Date())}, Abend`
   const dialog = await planIn(cell)
   expect(dialog.getByRole('button', { name: `Tag: ${formatDayLabel(new Date())}` })).toBeTruthy()
-  expect(dialog.getByRole('radio', { name: 'Abend' }).getAttribute('aria-checked')).toBe('true')
+  await waitFor(() => expect(slotField().textContent).toBe('Abend'))
   fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
   fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
@@ -89,7 +90,8 @@ it('keeps the dialog open with the hint when the group can’t see the recipe (#
         <TooltipProvider>
           <PlanEntryDialog
             open
-            preset={{ date: new Date(), meal: 'lunch', plan: 1, recipe }}
+            preset={{ date: new Date(), slot: 'Mittag', plan: 1, recipe }}
+            slots={{ ...slotsRequest, data: await foodly.mealPlan.slots.list() }}
             groups={await foodly.listGroups()}
             onSaved={onSaved}
             onClose={() => {}}

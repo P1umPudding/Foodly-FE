@@ -3,7 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MealPlanEntry, UserCategory } from '../../api/protocol'
 import { monthGridRange } from '../../planner/dates'
-import { groupByDayAndMeal } from '../../planner/grouping'
+import { groupByDayAndSlot } from '../../planner/grouping'
+import { myRows, slotIdOf } from '../../test/mealSlots'
 import { setViewport } from '../../test/viewport'
 import { MonthGrid } from './MonthGrid'
 
@@ -28,8 +29,12 @@ const entry = (id: number, date: string, over: Partial<MealPlanEntry> = {}): Mea
 })
 
 const busy = [
-  entry(1, '2026-12-16', { meal: 'breakfast', text: null, recipe: { id: 3, name: 'Pfannkuchen', mainImage: null } }),
-  entry(2, '2026-12-16', { meal: 'lunch' }),
+  entry(1, '2026-12-16', {
+    slotId: slotIdOf('breakfast'),
+    text: null,
+    recipe: { id: 3, name: 'Pfannkuchen', mainImage: null },
+  }),
+  entry(2, '2026-12-16', { slotId: slotIdOf('lunch') }),
   entry(3, '2026-12-16'),
   entry(4, '2026-12-16'),
   entry(5, '2026-12-17'),
@@ -41,7 +46,7 @@ const { from, to } = monthGridRange(new Date(2026, 11, 16))
 function renderGrid(onSelect = vi.fn()) {
   render(
     <MonthGrid
-      days={groupByDayAndMeal(busy, from, to)}
+      days={groupByDayAndSlot(busy, myRows, from, to)}
       month={11}
       title="Dez. 2026"
       today="2026-12-16"

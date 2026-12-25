@@ -8,7 +8,7 @@ import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { MealPlanEntry, Recipe } from '../api/protocol'
-import { mealSlots } from '../test/mealSlots'
+import { mealSlots, slotField } from '../test/mealSlots'
 import { setCoarsePointer, setViewport } from '../test/viewport'
 
 // The category row has its own tests (RecipeDetail.categories); here it would only need more catalog mocks.
@@ -108,7 +108,7 @@ async function planAndSee(create: ReturnType<typeof vi.spyOn>) {
   expect(dialog.queryByRole('textbox', { name: 'Rezept suchen' })).toBeNull()
   expect(dialog.queryByRole('link', { name: 'Rezept öffnen' })).toBeNull()
   expect(foodly.searchRecipes).not.toHaveBeenCalled()
-  expect(dialog.getByRole('radio', { name: 'Abend' }).getAttribute('aria-checked')).toBe('true')
+  await waitFor(() => expect(slotField().textContent).toBe('Abend'))
   expect(dialog.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
   fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
 
