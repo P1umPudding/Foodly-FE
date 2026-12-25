@@ -2,7 +2,7 @@
 import { useRef } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../../api'
 import type { Group, MealSlot } from '../../api/protocol'
 import { useMealSlots } from '../../planner/usePlanEntries'
@@ -25,17 +25,29 @@ let server: MealSlot[]
 beforeEach(() => {
   setViewport(1200)
   network.offline = false
+  onEntriesChanged.mockClear()
   server = mealSlots
   vi.spyOn(api, 'list').mockImplementation(() => Promise.resolve(server))
 })
 afterEach(() => vi.restoreAllMocks())
 
 let reload = () => {}
+const onEntriesChanged = vi.fn(() => reload())
 function Harness({ plan }: { plan: PlanTarget }) {
   const slots = useMealSlots(1)
   reload = slots.reload
   const ref = useRef<HTMLButtonElement>(null)
-  return <SlotsDialog open slots={slots} groups={[wg]} plan={plan} returnFocusTo={ref} onClose={() => {}} />
+  return (
+    <SlotsDialog
+      open
+      slots={slots}
+      groups={[wg]}
+      plan={plan}
+      returnFocusTo={ref}
+      onEntriesChanged={onEntriesChanged}
+      onClose={() => {}}
+    />
+  )
 }
 async function open(plan: PlanTarget = 'me') {
   render(
@@ -232,4 +244,165 @@ it('is locked offline, with the hint', async () => {
   fireEvent.keyDown(screen.getByRole('button', { name: 'Aktionen für „Mittag“' }), { key: 'Enter' })
   for (const item of within(await screen.findByRole('menu')).getAllByRole('menuitem'))
     expect(item.getAttribute('aria-disabled')).toBe('true')
+})
+
+describe('Löschen (#849)', () => {
+  const remove = () =>
+    vi.spyOn(api, 'remove').mockImplementation((id) => {
+      server = server.filter((s) => s.id !== id)
+      return Promise.resolve()
+    })
+  const withEntries = (id: number, entryCount: number) =>
+    (server = server.map((s) => (s.id === id ? { ...s, entryCount } : s)))
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('an empty slot goes after a confirmation, focus to „Slot hinzufügen“', async () => {
+    const spy = remove()
+    await open()
+    await choose('Mittag', 'Löschen')
+    await screen.findByRole('dialog', { name: '„Mittag“ löschen?' })
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(spy).not.toHaveBeenCalled()
+    press('Löschen')
+    await waitFor(() => expect(names()).toEqual(['Frühstück', 'Abend']))
+    expect(spy).toHaveBeenCalledExactlyOnceWith(2, undefined)
+    expect(onEntriesChanged).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(document.activeElement).toBe(addButton()))
+  })
+
+  it('Abbrechen deletes nothing', async () => {
+    const spy = remove()
+    await open()
+    await choose('Mittag', 'Löschen')
+    await screen.findByRole('form', { name: 'Slot löschen' })
+    press('Abbrechen')
+    expect(names()).toEqual(['Frühstück', 'Mittag', 'Abend'])
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('moves the entries of a filled slot, by default into the one before it', async () => {
+    const spy = remove()
+    withEntries(3, 12)
+    await open()
+    await choose('Abend', 'Löschen')
+    await screen.findByText('In „Abend“ sind 12 Einträge (auch vergangene).')
+    expect(screen.getByRole('radio', { name: 'In anderen Slot verschieben' }).getAttribute('aria-checked')).toBe('true')
+    const target = screen.getByRole('combobox', { name: 'Verschieben nach' })
+    expect(target.textContent).toBe('Mittag')
+    fireEvent.keyDown(target, { key: 'Enter' })
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Frühstück', 'Mittag'])
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Frühstück' }), { key: 'Enter' })
+    expect(spy).not.toHaveBeenCalled()
+    press('Verschieben und löschen')
+    await waitFor(() => expect(spy).toHaveBeenCalledExactlyOnceWith(3, { moveTo: 1 }))
+  })
+
+  it('takes the entries out of the plan only when that was chosen', async () => {
+    const spy = remove()
+    withEntries(1, 1)
+    await open()
+    await choose('Frühstück', 'Löschen')
+    await screen.findByText('In „Frühstück“ ist 1 Eintrag (vergangene zählen mit).')
+    fireEvent.click(screen.getByRole('radio', { name: 'Einträge aus dem Plan entfernen' }))
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(spy).not.toHaveBeenCalled()
+    press('Entfernen und löschen')
+    await waitFor(() => expect(spy).toHaveBeenCalledExactlyOnceWith(1, { entries: 'delete' }))
+  })
+
+  it('the last slot stays, with the reason', async () => {
+    server = [mealSlots[0]]
+    await open()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Aktionen für „Frühstück“' }), { key: 'Enter' })
+    const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Löschen' })
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(item.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Ein Plan braucht mindestens einen Slot.',
+    )
+    fireEvent.click(item)
+    expect(screen.queryByRole('form')).toBeNull()
+  })
+
+  it('SLOT_NOT_EMPTY: loads the slots again and shows the choice', async () => {
+    const spy = vi.spyOn(api, 'remove').mockImplementationOnce(() => {
+      withEntries(2, 3)
+      return Promise.reject(conflict('SLOT_NOT_EMPTY'))
+    })
+    await open()
+    await choose('Mittag', 'Löschen')
+    await screen.findByRole('form', { name: 'Slot löschen' })
+    const loads = vi.mocked(api.list).mock.calls.length
+    press('Löschen')
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Inzwischen sind Einträge/)
+    await screen.findByText('In „Mittag“ sind 3 Einträge (auch vergangene).')
+    expect(vi.mocked(api.list).mock.calls.length).toBe(loads + 1)
+    expect(spy).toHaveBeenLastCalledWith(2, undefined)
+    spy.mockResolvedValue(undefined)
+    press('Verschieben und löschen')
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(2, { moveTo: 1 }))
+  })
+
+  it('SLOT_NOT_EMPTY shows the choice even before the slots are loaded again', async () => {
+    vi.spyOn(api, 'remove').mockRejectedValue(conflict('SLOT_NOT_EMPTY'))
+    await open()
+    vi.spyOn(api, 'list').mockReturnValue(new Promise(() => {}))
+    await choose('Mittag', 'Löschen')
+    await screen.findByRole('form', { name: 'Slot löschen' })
+    press('Löschen')
+    await screen.findByText('In „Mittag“ sind Einträge.')
+    screen.getByRole('radio', { name: 'In anderen Slot verschieben' })
+  })
+
+  it('a refresh doesn’t change what the button does', async () => {
+    const spy = remove()
+    withEntries(3, 2)
+    await open()
+    await choose('Abend', 'Löschen')
+    await screen.findByRole('form', { name: 'Slot löschen' })
+    server = [server[1], server[0], ...server.slice(2)]
+    await act(async () => reload())
+    expect(screen.getByRole('combobox').textContent).toBe('Mittag')
+    // The target goes: nothing else takes its place.
+    server = server.filter((s) => s.id !== 2)
+    await act(async () => reload())
+    expect(screen.getByRole('combobox').textContent).toBe('Slot wählen')
+    press('Verschieben und löschen')
+    expect((await screen.findByRole('alert')).textContent).toBe('Bitte wähle einen Slot für die Einträge.')
+    expect(spy).not.toHaveBeenCalled()
+    // The only one left.
+    server = server.filter((s) => s.id === 3 || s.groupId !== null)
+    await act(async () => reload())
+    screen.getByText('Ein Plan braucht mindestens einen Slot.')
+    expect(screen.queryByRole('radio')).toBeNull()
+    const button = screen.getByRole('button', { name: 'Verschieben und löschen' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it.each([
+    [new ApiError('nope', 422, 'SLOT_NOT_IN_PLAN', true), /^Den gewählten Slot gibt es nicht mehr/],
+    [conflict('LAST_SLOT'), /mindestens einen Slot/],
+  ])('explains why it failed and keeps the form', async (err, text) => {
+    withEntries(3, 2)
+    vi.spyOn(api, 'remove').mockRejectedValue(err)
+    await open()
+    await choose('Abend', 'Löschen')
+    await screen.findByRole('form', { name: 'Slot löschen' })
+    press('Verschieben und löschen')
+    expect((await screen.findByRole('alert')).textContent).toMatch(text)
+    screen.getByRole('form', { name: 'Slot löschen' })
+  })
+
+  it('a slot that is gone already: back to the list, which says so', async () => {
+    vi.spyOn(api, 'remove').mockImplementation(() => {
+      server = server.filter((s) => s.id !== 2)
+      return Promise.reject(new ApiError('not found', 404, 'NOT_FOUND', true))
+    })
+    await open()
+    await choose('Mittag', 'Löschen')
+    await screen.findByRole('form', { name: 'Slot löschen' })
+    press('Löschen')
+    expect((await screen.findByRole('alert')).textContent).toMatch(/gibt es nicht mehr/)
+    await waitFor(() => expect(names()).toEqual(['Frühstück', 'Abend']))
+    expect(document.activeElement).toBe(addButton())
+  })
 })

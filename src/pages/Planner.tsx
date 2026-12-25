@@ -343,6 +343,7 @@ export function Planner() {
             groups={groups.data ?? []}
             plan={presetPlan(plans)}
             returnFocusTo={weekMenuRef}
+            onEntriesChanged={reload}
             onClose={() => setManaging(false)}
           />
         )}

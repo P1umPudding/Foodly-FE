@@ -246,7 +246,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   „Slots verwalten“ (#848): oben der Plan, darunter die Slots mit Griff, Icon, Name und „⋯“ (Bearbeiten, Nach oben,
   Nach unten), dann „Slot hinzufügen“. Das Formular (Symbol, Name, Farbe) ersetzt im selben Dialog bzw. Sheet die Liste.
   Farben nur aus der Palette, für Screenreader mit Namen; kein „Kein Symbol“. Jede Änderung gilt sofort, ohne eigenes
-  Speichern der Liste; eine nicht gespeicherte Reihenfolge springt zurück und sagt es.
+  Speichern der Liste; eine nicht gespeicherte Reihenfolge springt zurück und sagt es. Löschen (#849) fragt an derselben
+  Stelle nach; bei Einträgen mit Wahl „In anderen Slot verschieben“ (vorausgewählt) oder „Einträge aus dem Plan
+  entfernen“ (`destructive`). Der letzte Slot bleibt, das Menü sagt warum.
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und
