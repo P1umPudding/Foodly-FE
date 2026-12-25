@@ -257,7 +257,7 @@ describe('retrying the tag and ingredient catalogs', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'tags' }))
     await screen.findByText(/tags:loading:/)
-    await act(async () => answer([{ id: 'Vegan', svg: null }]))
+    await act(async () => answer([{ id: 'Vegan' }]))
     await screen.findByText(/tags:ready:Vegan/)
     expect(mounts).toBe(1)
     expect(tagCalls).toHaveBeenCalledTimes(2)
@@ -523,10 +523,7 @@ describe('free tags (#568)', () => {
   }
 
   it('knows a created tag at once, after the server order, until the server lists it in any spelling', async () => {
-    let server = [
-      { id: 'Vegan', svg: 'vegan' },
-      { id: 'Suppe', svg: null },
-    ]
+    let server = [{ id: 'Vegan', icon: 'fluent:1f331' }, { id: 'Suppe' }]
     tags = () => Promise.resolve(server)
     render(
       <CatalogProvider>
@@ -541,7 +538,7 @@ describe('free tags (#568)', () => {
     expect(screen.getByText('known:yes')).toBeTruthy()
     expect(screen.getByText('local:true')).toBeTruthy()
 
-    server = [{ id: 'meal prep', svg: null }, ...server]
+    server = [{ id: 'meal prep' }, ...server]
     fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
     await screen.findByText('list:meal prep,Vegan,Suppe')
     expect(screen.getByText('local:false')).toBeTruthy()
@@ -555,7 +552,7 @@ describe('free tags (#568)', () => {
     tags = () => {
       if (first) {
         first = false
-        return Promise.resolve([{ id: 'Alt', svg: null }])
+        return Promise.resolve([{ id: 'Alt' }])
       }
       return new Promise((resolve) => answers.push(resolve))
     }
@@ -568,8 +565,8 @@ describe('free tags (#568)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
     fireEvent.click(screen.getByRole('button', { name: 'refresh' }))
-    await act(async () => answers[1]([{ id: 'Neu', svg: null }]))
-    await act(async () => answers[0]([{ id: 'Veraltet', svg: null }]))
+    await act(async () => answers[1]([{ id: 'Neu' }]))
+    await act(async () => answers[0]([{ id: 'Veraltet' }]))
     expect(screen.getByText('list:Neu')).toBeTruthy()
 
     tags = () => Promise.reject(new Error('offline'))

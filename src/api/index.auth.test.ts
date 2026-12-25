@@ -26,61 +26,45 @@ afterEach(() => {
 async function load(mode: 'rest' | 'mock') {
   vi.stubEnv('VITE_MOCK', mode === 'mock' ? '1' : '')
   vi.resetModules()
-  const [{ foodly, bootstrap }, stubs, assets] = await Promise.all([
-    import('./index'),
-    import('./stubs'),
-    import('./assets'),
-  ])
-  return { foodly, bootstrap, stubs, assets }
+  const [{ foodly, bootstrap }, stubs] = await Promise.all([import('./index'), import('./stubs')])
+  return { foodly, bootstrap, stubs }
 }
-
-const vegan = { id: 'vegan', svg: 'abc123' }
 
 describe('foodly.auth in REST mode', () => {
   async function signedInWithCaches() {
     seedSession({ userId: 4 })
     const loaded = await load('rest')
-    URL.createObjectURL = vi.fn(() => 'blob:icon')
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      blob: async () => new Blob(['<svg/>'], { type: 'image/svg+xml' }),
-    } as unknown as Response)
-    await loaded.assets.loadTagIcon(vegan)
+    vi.spyOn(globalThis, 'fetch')
     loaded.stubs.setStubUser(4)
-    expect(loaded.assets.peekTagIcon(vegan)).toBe('blob:icon')
     return loaded
   }
 
   it('signOut clears session and caches even when the logout request fails', async () => {
-    const { foodly, stubs, assets } = await signedInWithCaches()
+    const { foodly, stubs } = await signedInWithCaches()
     vi.mocked(globalThis.fetch).mockRejectedValue(new TypeError('Failed to fetch'))
 
     await expect(foodly.auth.signOut()).resolves.toBeUndefined()
     expect(storedSession()).toBeNull()
     expect(foodly.auth.session()).toBeNull()
     expect(stubs.stubUserId()).toBeNull()
-    expect(assets.peekTagIcon(vegan)).toBeUndefined()
   })
 
   it('signOut resets right away, while the logout request is still pending', async () => {
-    const { foodly, stubs, assets } = await signedInWithCaches()
+    const { foodly, stubs } = await signedInWithCaches()
     vi.mocked(globalThis.fetch).mockReturnValue(new Promise<Response>(() => {}))
 
     void foodly.auth.signOut()
     expect(storedSession()).toBeNull()
     expect(stubs.stubUserId()).toBeNull()
-    expect(assets.peekTagIcon(vegan)).toBeUndefined()
   })
 
   it('an expired session resets the caches too', async () => {
-    const { foodly, stubs, assets } = await signedInWithCaches()
+    const { foodly, stubs } = await signedInWithCaches()
     vi.mocked(globalThis.fetch).mockImplementation(async () => jsonResponse(401, {}))
 
     await expect(foodly.listTags()).rejects.toThrow()
     expect(foodly.auth.session()).toBeNull()
     expect(stubs.stubUserId()).toBeNull()
-    expect(assets.peekTagIcon(vegan)).toBeUndefined()
   })
 
   // #502: per-user keys go with a sign-out, device settings stay.
@@ -116,14 +100,13 @@ describe('foodly.auth in REST mode', () => {
   })
 
   it('switching straight to another user resets the caches', async () => {
-    const { foodly, stubs, assets } = await signedInWithCaches()
+    const { foodly, stubs } = await signedInWithCaches()
     vi.mocked(globalThis.fetch).mockResolvedValue(
       jsonResponse(200, { user: { id: 9, name: 'C', profilePicture: null }, accessToken: 'a', refreshToken: 'r' }),
     )
     await foodly.auth.signIn('user3@example.com', 'password123')
     expect(foodly.auth.session()).toEqual({ userId: 9 })
     expect(stubs.stubUserId()).toBeNull()
-    expect(assets.peekTagIcon(vegan)).toBeUndefined()
   })
 
   it('signIn stores the session and reports it', async () => {

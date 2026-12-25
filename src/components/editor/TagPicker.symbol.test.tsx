@@ -33,7 +33,7 @@ let layout: ReturnType<typeof stubLayout>
 beforeEach(() => {
   setViewport(1024)
   layout = stubLayout()
-  listTags.mockResolvedValue([{ id: 'Vegan', svg: null }])
+  listTags.mockResolvedValue([{ id: 'Vegan' }])
 })
 afterEach(() => layout.restore())
 

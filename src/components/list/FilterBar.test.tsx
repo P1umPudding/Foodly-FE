@@ -19,7 +19,7 @@ beforeEach(() => {
 const cats: UserCategory[] = [
   { id: 1, user: 1, name: 'Favoriten', recipes: [10], order: 0, color: '#e11d48', colorLight: null, colorDark: null },
 ]
-const tags = [{ id: 'vegan', svg: null } as Tag, { id: 'scharf', svg: null } as Tag]
+const tags = [{ id: 'vegan' } as Tag, { id: 'scharf' } as Tag]
 const mehl: Ingredient = ingredient(1, 'Mehl')
 
 type Props = Partial<{
@@ -335,7 +335,7 @@ describe('FilterBar panel reset focus', () => {
 
 describe('FilterBar tag labels (#766)', () => {
   const state = { ...DEFAULT_STATE, tags: ['Weg~lucide:leaf', 'Vegan~fluent:1f331'] }
-  const variants = [{ id: 'Vegan~fluent:1f331', svg: null } as Tag, ...tags]
+  const variants = [{ id: 'Vegan~fluent:1f331' } as Tag, ...tags]
 
   it('shows variants by their name and, after a successful load, no unknown id', () => {
     const { set } = renderBar(state, { tags: variants, tagsStatus: 'ready' })

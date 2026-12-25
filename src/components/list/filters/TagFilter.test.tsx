@@ -14,7 +14,7 @@ vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 afterEach(() => resetTagIconCache())
 afterAll(() => vi.unstubAllEnvs())
 
-const tags: Tag[] = ['schnell', 'günstig', 'vegan', 'vegetarisch', 'scharf'].map((id) => ({ id, svg: null }) as Tag)
+const tags: Tag[] = ['schnell', 'günstig', 'vegan', 'vegetarisch', 'scharf'].map((id) => ({ id }) as Tag)
 
 function Stateful({ set }: { set: (patch: Partial<ListState>) => void }) {
   const [selected, setSelected] = useState<string[]>([])
@@ -47,6 +47,14 @@ describe('TagFilter', () => {
     expect(checkboxLabels()).toEqual(['vegan', 'vegetarisch'])
   })
 
+  it('lists an old id (#973) by its name and filters by the id', () => {
+    const old = `Eigen~svg:${'a'.repeat(64)}`
+    const set = vi.fn()
+    render(<TagFilter tags={[{ id: old, name: 'Eigen', icon: `svg:${'a'.repeat(64)}` }]} selected={[]} set={set} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Eigen' }))
+    expect(set).toHaveBeenCalledWith({ tags: [old] })
+  })
+
   it('says so when nothing matches', () => {
     render(<TagFilter tags={tags} selected={[]} set={() => {}} />)
     fireEvent.change(screen.getByPlaceholderText('Tag suchen'), { target: { value: 'xyz' } })
@@ -68,7 +76,7 @@ describe('TagFilter, order and hint', () => {
   })
 
   it('shows at most 40 tags without a search', () => {
-    const many = Array.from({ length: 45 }, (_, i) => ({ id: `t${i}`, svg: null }) as Tag)
+    const many = Array.from({ length: 45 }, (_, i) => ({ id: `t${i}` }) as Tag)
     render(<TagFilter tags={many} selected={[]} set={() => {}} />)
     expect(checkboxLabels()).toHaveLength(40)
   })
@@ -76,10 +84,7 @@ describe('TagFilter, order and hint', () => {
 
 describe('TagFilter, icons', () => {
   it('shows the icon of a tag in its row, decorative next to the name', () => {
-    const withIcon = [
-      { id: 'vegan', svg: 'vegan' },
-      { id: 'scharf', svg: null },
-    ] as Tag[]
+    const withIcon = [{ id: 'vegan', icon: 'fluent:1f331' }, { id: 'scharf' }] as Tag[]
     render(<TagFilter tags={withIcon} selected={[]} set={() => {}} />)
 
     expect(checkboxLabels()).toEqual(['scharf', 'vegan'])
@@ -95,7 +100,7 @@ describe('TagFilter, icons', () => {
 describe('TagFilter with tag variants (#766)', () => {
   it('shows and searches a variant by its name, and selects it by its id', () => {
     const set = vi.fn()
-    render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331', svg: null }, ...tags]} selected={[]} set={set} />)
+    render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331' }, ...tags]} selected={[]} set={set} />)
     const search = screen.getByPlaceholderText('Tag suchen')
     fireEvent.change(search, { target: { value: 'veg' } })
     expect(checkboxLabels()).toEqual(['vegan', 'Vegan', 'vegetarisch'])
@@ -104,7 +109,7 @@ describe('TagFilter with tag variants (#766)', () => {
   })
 
   it('finds nothing for a symbol ref', () => {
-    render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331', svg: null }, ...tags]} selected={[]} set={vi.fn()} />)
+    render(<TagFilter tags={[{ id: 'Vegan~fluent:1f331' }, ...tags]} selected={[]} set={vi.fn()} />)
     for (const q of ['fluent', '1f331']) {
       fireEvent.change(screen.getByPlaceholderText('Tag suchen'), { target: { value: q } })
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
@@ -114,11 +119,11 @@ describe('TagFilter with tag variants (#766)', () => {
 
 describe('TagFilter lists every variant on its own (#774)', () => {
   const variants: Tag[] = [
-    { id: 'Vegan~lucide:leaf', svg: null },
-    { id: 'Scharf', svg: null },
-    { id: 'Vegan~fluent:1f331', svg: null },
-    { id: 'Vegan', svg: 'vegan' },
-    { id: 'Apfel', svg: null },
+    { id: 'Vegan~lucide:leaf' },
+    { id: 'Scharf' },
+    { id: 'Vegan~fluent:1f331' },
+    { id: 'Vegan', icon: 'fluent:1f331' },
+    { id: 'Apfel' },
   ]
   it('sorts by name, the variant without a symbol first, then by ref, each labelled with the name', () => {
     render(<TagFilter tags={variants} selected={[]} set={() => {}} />)

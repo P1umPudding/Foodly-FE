@@ -1,25 +1,36 @@
 import type { ReactElement } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ListTagChip } from './ListTagChip'
 import { resetTagIconCache } from '../../api/assets'
 
-// Mock mode: an `svg` icon's src is known at once.
-vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 afterEach(() => resetTagIconCache())
-afterAll(() => vi.unstubAllEnvs())
 
 const show = (ui: ReactElement) => render(<TooltipProvider delayDuration={0}>{ui}</TooltipProvider>)
 
 describe('ListTagChip with tag variants (#765)', () => {
   it('names a variant by its name, label and tooltip, never by its id', async () => {
-    const id = `Vegan~svg:${'ab'.repeat(32)}`
-    show(<ListTagChip id={id} tag={{ id, svg: 'vegan' }} />)
+    const id = 'Vegan~fluent:1f331'
+    show(<ListTagChip id={id} tag={{ id }} />)
     const symbol = screen.getByTestId('list-tag-symbol')
     expect(symbol.getAttribute('aria-label')).toBe('Vegan')
     fireEvent.focus(symbol)
     expect((await screen.findByRole('tooltip')).textContent).toContain('Vegan')
+  })
+
+  it('shows an old operator symbol as the name alone, with or without a catalog entry (#973)', () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    const hash = 'ab'.repeat(32)
+    const id = `Vegan~svg:${hash}`
+    const sent = { id, name: 'Vegan', icon: `svg:${hash}`, svg: hash }
+    for (const tag of [undefined, sent]) {
+      const { unmount } = show(<ListTagChip id={id} tag={tag} />)
+      expect(screen.getByTestId('list-tag-text').textContent).toBe('Vegan')
+      expect(screen.queryByTestId('list-tag-symbol')).toBeNull()
+      unmount()
+    }
+    expect(spy).not.toHaveBeenCalled()
   })
 
   it('shows a ref with a symbol file (#768) as the symbol, named by the name', () => {

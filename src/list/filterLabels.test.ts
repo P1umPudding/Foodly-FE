@@ -103,14 +103,18 @@ describe('access', () => {
 })
 
 describe('tag labels by name (#766)', () => {
-  const tags = [
-    { id: 'Vegan~fluent:1f331', svg: null },
-    { id: 'Scharf', svg: null },
-  ]
+  const tags = [{ id: 'Vegan~fluent:1f331' }, { id: 'Scharf' }]
   it('reads a variant by its name', () => {
     expect(
       filterLabels({ ...DEFAULT_STATE, tags: ['Vegan~fluent:1f331', 'Scharf'] }, { ...catalogs, tags }).tags,
     ).toEqual({ first: 'Vegan', more: 1 })
+  })
+
+  it('reads an old id (#973) by its name', () => {
+    const old = `Eigen~svg:${'a'.repeat(64)}`
+    expect(filterLabels({ ...DEFAULT_STATE, tags: [old] }, { ...catalogs, tags: [{ id: old }] }).tags?.first).toBe(
+      'Eigen',
+    )
   })
 
   it('after a successful load an unknown id shows no label but stays in the filter', () => {
@@ -132,7 +136,7 @@ it('finds a filter tag case-insensitively, like every tag id (#766)', () => {
   expect(
     filterLabels(
       { ...DEFAULT_STATE, tags: ['vegan~fluent:1f331'] },
-      { ...catalogs, tags: [{ id: 'Vegan~fluent:1f331', svg: null }] },
+      { ...catalogs, tags: [{ id: 'Vegan~fluent:1f331' }] },
     ).tags,
   ).toEqual({ first: 'Vegan', more: 0 })
 })

@@ -54,7 +54,7 @@ Kolja) · `später` (nicht blockierend).
 | B24 | Einheiten der eigenen Rezepte            | gelöst (#477/#478) | –                    | –        |
 | G1  | `createdAt` / `updatedAt` an Recipe     | FE-Arbeit   | –                       | –             |
 | G2  | `UserRating` DB-only                    | gelöst      | –                       | –             |
-| G3  | Tag-Icons (`GET /tags/{id}/icon`)       | gelöst      | –                       | –             |
+| G3  | Tag-Icons (`GET /tags/{id}/icon`)       | entfallen (#973) | –                       | –             |
 | G4  | Kategorien-Liste                        | gelöst      | –                       | –             |
 | G5  | Sortfeld-Namen                          | gelöst      | –                       | –             |
 
@@ -388,7 +388,7 @@ Backend-Umbau der Zugriffsabfrage.
   nicht blockiert). **Stand 2026-11-12:** Typen kommen mit D3 (zusammen mit `myAccessSince`).
 - **G2 `UserRating` DB-only:** Backend sagt explizit „never exposed". FE hat den Typ
   bereits auskommentiert — erledigt.
-- **G3 Tag-Icons:** `GET /tags/{id}/icon` existiert. **FE (gelöst, #38):** Die Route
+- **G3 Tag-Icons (entfallen seit #969/#973, die Route gibt es nicht mehr):** `GET /tags/{id}/icon` existiert. **FE (gelöst, #38):** Die Route
   liegt hinter der Bearer-Prüfung (`auth_middleware`) und antwortet ohne
   `Authorization` mit 401; `<img>` sendet keinen Header. Darum lädt `src/api/assets.ts`
   das Icon über `rest.getBlob` und zeigt eine gecachte Object-URL. Ohne Icon oder bei

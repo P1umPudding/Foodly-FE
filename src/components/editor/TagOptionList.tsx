@@ -41,7 +41,7 @@ export const TagOptionList = forwardRef<
       )}
     >
       {option.kind === 'tag' ? (
-        <TagRow tag={option.tag ?? byId[option.id] ?? findTag(list, option.id) ?? { id: option.id, svg: null }} />
+        <TagRow tag={option.tag ?? byId[option.id] ?? findTag(list, option.id) ?? { id: option.id }} />
       ) : option.kind === 'create' ? (
         <span className="min-w-0 truncate">„{option.name}“ hinzufügen</span>
       ) : (

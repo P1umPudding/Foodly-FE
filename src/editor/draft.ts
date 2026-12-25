@@ -227,18 +227,22 @@ export function appendIngredients(rows: DraftIngredient[], added: Omit<DraftIngr
 }
 
 // Another variant of a recipe tag (#773): on the recipe's tags and in every token of its texts, `{X}` stays `{X}` and
-// `{!X}` stays `{!X}`. A variant already on the recipe isn't added twice.
+// `{!X}` stays `{!X}`. The recipe gets it once, also when it's already there or `from` stands twice (`Vegan` and an old
+// `Vegan~svg:<hash>` are the same tag).
 export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
   const text = (value: string) =>
     value.replace(TAG_TOKEN, (full, bang: string, id: string) => (sameTag(id, from) ? `{${bang}${to}}` : full))
   const present = draft.tags.some((t) => !sameTag(t, from) && sameTag(t, to))
+  const tags = present
+    ? draft.tags.filter((t) => !sameTag(t, from))
+    : [...new Set(draft.tags.map((t) => (sameTag(t, from) ? to : t)))]
   return {
     ...draft,
     name: text(draft.name),
     source: text(draft.source),
     sizeText: text(draft.sizeText),
     sizeNote: text(draft.sizeNote),
-    tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
+    tags,
     notes: draft.notes.map((note) => ({ ...note, text: text(note.text) })),
     sections: draft.sections.map((section) => ({
       ...section,
