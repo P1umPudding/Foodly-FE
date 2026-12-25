@@ -32,7 +32,9 @@ const NOW = new Date(2026, 11, 24, 15, 30)
 
 function renderLinks(links: PublicLink[] = []) {
   vi.spyOn(foodly, 'listPublicLinks').mockResolvedValue(links)
-  return render(<PublicLinks recipeId={5} title="Suppe" onPendingChange={onPendingChange} />)
+  return render(
+    <PublicLinks target={{ kind: 'recipe', id: 5 }} title="Suppe" onPendingChange={onPendingChange} locked={false} />,
+  )
 }
 const onPendingChange = vi.fn()
 const createButton = () => screen.getByRole('button', { name: 'Link erzeugen' })

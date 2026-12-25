@@ -96,6 +96,22 @@ export type PublicRecipe = Pick<
   | 'updatedAt'
 > & { author: { displayName: string }; sizeNote: string | null }
 
+// What a link is made for. Categories follow with #879 and #882.
+export type ShareTarget = { kind: 'recipe'; id: RecipeId }
+
+// An active link that gives whoever accepts it a role (#874). Not a registration code (`AdminInvite`).
+export type ShareInvite = {
+  id: number
+  token: string
+  role: 'editor' | 'viewer'
+  createdAt: string
+  createdBy: UserId | null // null: that account no longer exists
+  expiresAt: string | null // null: never expires
+  maxUses: number | null // null: no limit
+  uses: number // people who got their role through it
+}
+export type ShareInviteInput = Pick<ShareInvite, 'role' | 'expiresAt' | 'maxUses'>
+
 // What an invite link (#873) shows before anyone accepts it, readable without an account.
 export type InvitePreview = {
   kind: 'recipe'

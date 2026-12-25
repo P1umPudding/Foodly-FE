@@ -1,7 +1,8 @@
 // „Rezept teilen“ (#480): who may edit or view the recipe, people and groups (#600). For every role: owner and editors
-// change everything, a viewer only adds viewers, only the owner hands the recipe on. Dialog on the desktop, bottom sheet on the phone, the same
-// shell as CategoryEditDialog (design note in #480). Nothing is saved before „Speichern“; the caller keys it per
-// opening, so every opening starts from the recipe's lists. „Zum Besitzer machen“ (#553) is saved at once after its own
+// change everything, a viewer only adds viewers, only the owner hands the recipe on. Owner and editors also choose
+// invite links and public links here (#874), which are saved at once. Dialog on the desktop, bottom sheet on the phone,
+// the same shell as CategoryEditDialog (design note in #480). People and groups are not saved before „Speichern“; the
+// caller keys it per opening, so every opening starts from the recipe's lists. „Zum Besitzer machen“ (#553) is saved at once after its own
 // confirmation; the dialog then closes, because the rights in it have changed.
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
@@ -27,7 +28,7 @@ import {
   toast,
 } from '@postxl/ui-components'
 import { foodly, ApiError } from '../../api'
-import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
+import type { Recipe, RecipeMembers, ShareTarget, UserId } from '../../api/protocol'
 import { membersOf, myRole } from '../../api/views'
 import { useRequest } from '../../hooks/useRequest'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
@@ -37,7 +38,10 @@ import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
 import { useCurrentUserId, useTags, useUserLookup } from '../../catalog/CatalogProvider'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
-import { PublicLinks } from './PublicLinks'
+import { Segment } from '../list/Segment'
+import { InviteLinks, isOpenInvite } from '../share/InviteLinks'
+import { PublicLinks } from '../share/PublicLinks'
+import { useLinks } from '../share/useLinks'
 import { PeoplePicker, type PickedGroup, type PickedPerson } from '../people/PeoplePicker'
 
 const TITLE = 'Rezept teilen'
@@ -48,6 +52,18 @@ export const SHARE_OFFLINE_HINT = 'Teilen geht nur online.'
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
 const NO_LONGER = 'Du kannst dieses Rezept nicht mehr teilen.'
 const TRANSFER_FAILED = 'Das hat nicht geklappt. Bitte versuch es noch einmal.'
+
+const OPEN_INVITES = 'Es gibt noch aktive Einladungslinks.'
+const INVITES_UNKNOWN = 'Ob es noch aktive Einladungslinks gibt, ließ sich nicht prüfen.'
+
+type Kind = 'people' | 'invite' | 'public'
+const KINDS: { value: Kind; label: string }[] = [
+  { value: 'people', label: 'Personen und Gruppen' },
+  { value: 'invite', label: 'Einladungslink' },
+  { value: 'public', label: 'Öffentlicher Link' },
+]
+
+const isDenied = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404)
 
 function initialPeople(recipe: Recipe): PickedPerson[] {
   return [
@@ -105,6 +121,18 @@ function applyChanges(now: RecipeMembers, base: RecipeMembers, wanted: RecipeMem
   return { ...people, editorGroups: groups.editors, viewerGroups: groups.viewers }
 }
 
+// The picker's entries for lists read again while it is open. Whoever was there keeps their place.
+function pickedAgain<T extends PickedPerson | PickedGroup>(picked: T[], wanted: Lists, server: Lists): T[] {
+  const ids = new Set([...picked.map((p) => p.id), ...wanted.editors, ...wanted.viewers])
+  return [...ids].flatMap((id) => {
+    const role = roleIn(wanted, id)
+    return role ? [{ id, role, initialRole: roleIn(server, id) } as T] : []
+  })
+}
+
+const allIds = (l: Lists) => [...l.editors, ...l.viewers]
+const lacksSomeone = (wanted: Lists, server: Lists) => allIds(server).some((id) => roleIn(wanted, id) === null)
+
 function onlyKnown(members: RecipeMembers, ...known: RecipeMembers[]): RecipeMembers {
   const people = new Set(known.flatMap((m) => [...m.editors, ...m.viewers]))
   const groups = new Set(known.flatMap((m) => [...m.editorGroups, ...m.viewerGroups]))
@@ -148,7 +176,12 @@ export function ShareRecipeDialog({
   const linkHintId = useId()
   const formId = useId()
   const [pending, setPending] = useState(false)
-  const [creatingLink, setCreatingLink] = useState(false)
+  const [creatingInvite, setCreatingInvite] = useState(false)
+  const [creatingPublic, setCreatingPublic] = useState(false)
+  const creatingLink = creatingInvite || creatingPublic
+  const [kind, setKind] = useState<Kind>('people')
+  // Public links are asked for once they are looked at. A section stays mounted then, so switching drops nothing.
+  const [publicSeen, setPublicSeen] = useState(false)
   // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
   const [error, setError] = useState<'failed' | 'gone' | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -158,6 +191,27 @@ export function ShareRecipeDialog({
   const [newOwner, setNewOwner] = useState<UserId | null>(null)
   const lists = listsOf(people, pickedGroups)
   const unsaved = !samePeople(lists, saved) || !sameGroups(lists, saved)
+  const target: ShareTarget = { kind: 'recipe', id: recipe.id }
+  const invites = useLinks(() => foodly.invites.list(target), [recipe.id], !addOnly)
+  const takesOut = lacksSomeone(lists, saved) || lacksSomeone(groupsOf(lists), groupsOf(saved))
+
+  // The recipe may be an older copy: someone may have accepted an invite since. Read again on opening, under the changes
+  // already made here; once a save has begun, that one reads the lists itself.
+  const fresh = useRequest(() => foodly.getRecipeShares(recipe.id), [recipe.id])
+  const saveBegun = useRef(false)
+  useEffect(() => {
+    const now = fresh.data
+    if (now === null || saveBegun.current) return
+    const next = applyChanges(now, saved, lists)
+    setPeople(pickedAgain(people, next, now))
+    setPickedGroups(pickedAgain(pickedGroups, groupsOf(next), groupsOf(now)))
+    setSaved(now)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per answer, on top of the choices as they are then
+  }, [fresh.data])
+  useEffect(() => {
+    // Any other failure: the lists as they were are good enough, „Speichern“ reads them again.
+    if (isDenied(fresh.error)) setError('gone')
+  }, [fresh.error])
 
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
@@ -198,6 +252,7 @@ export function ShareRecipeDialog({
       return
     }
     inFlight.current = true
+    saveBegun.current = true
     setPending(true)
     setError(null)
     try {
@@ -208,7 +263,7 @@ export function ShareRecipeDialog({
     } catch (err) {
       inFlight.current = false
       setPending(false)
-      setError(err instanceof ApiError && (err.status === 403 || err.status === 404) ? 'gone' : 'failed')
+      setError(isDenied(err) ? 'gone' : 'failed')
     }
   }
 
@@ -250,9 +305,9 @@ export function ShareRecipeDialog({
     />
   )
 
-  const publicLinks = !addOnly && error !== 'gone' && (
-    <PublicLinks recipeId={recipe.id} title={plainTagText(recipe.name, tags)} onPendingChange={setCreatingLink} />
-  )
+  const linksToo = !addOnly && error !== 'gone'
+  const shown = linksToo ? kind : 'people'
+  const plainName = plainTagText(recipe.name, tags)
 
   const description = addOnly ? VIEWER_DESCRIPTION : DESCRIPTION
   const hint = addOnly && <p className="text-sm text-muted-foreground">{VIEWER_HINT}</p>
@@ -277,7 +332,7 @@ export function ShareRecipeDialog({
         type="button"
         variant="ghost"
         aria-describedby={linkHintId}
-        onClick={() => void shareLink({ url: link, title: plainTagText(recipe.name, tags) })}
+        onClick={() => void shareLink({ url: link, title: plainName })}
         className="gap-1.5"
       >
         <Link2 aria-hidden className="size-4" />
@@ -289,11 +344,62 @@ export function ShareRecipeDialog({
     </div>
   )
 
+  const body = (
+    <>
+      {linksToo && (
+        <Segment
+          aria-label="Art des Teilens"
+          value={kind}
+          onChange={(next) => {
+            setKind(next)
+            if (next === 'public') setPublicSeen(true)
+          }}
+          options={KINDS}
+          withLabels
+          full
+          // Two lines on the phone, where three labels don't fit side by side.
+          itemClassName="h-auto min-h-8 min-w-0 self-stretch py-1 leading-tight sm:flex-auto phone:whitespace-normal touch:min-h-10 phone:text-xs"
+        />
+      )}
+      <div hidden={shown !== 'people'} className="flex flex-col gap-4">
+        {hint}
+        {content}
+        {recipeLinkRow}
+      </div>
+      {linksToo && (
+        <div hidden={shown !== 'invite'}>
+          <InviteLinks
+            target={target}
+            title={plainName}
+            links={invites}
+            onPendingChange={setCreatingInvite}
+            locked={pending}
+          />
+        </div>
+      )}
+      {linksToo && publicSeen && (
+        <div hidden={shown !== 'public'}>
+          <PublicLinks target={target} title={plainName} onPendingChange={setCreatingPublic} locked={pending} />
+        </div>
+      )}
+      {linksToo && takesOut && (invites.status === 'error' || invites.list.some(isOpenInvite)) && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {invites.status === 'error' ? INVITES_UNKNOWN : OPEN_INVITES}
+        </p>
+      )}
+    </>
+  )
+
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
   const footer = (Close: typeof DialogClose | typeof SheetClose): ReactNode =>
     error === 'gone' ? (
       <Button asChild variant="outline">
         <Close data-gone-close>Schließen</Close>
+      </Button>
+    ) : shown !== 'people' && !unsaved && !pending && error === null ? (
+      // Links are saved already.
+      <Button asChild variant="outline">
+        <Close>Schließen</Close>
       </Button>
     ) : (
       <>
@@ -351,10 +457,7 @@ export function ShareRecipeDialog({
               <DialogTitle>{TITLE}</DialogTitle>
               <DialogDescription className="sr-only">{description}</DialogDescription>
             </DialogHeader>
-            {hint}
-            {content}
-            {publicLinks}
-            {recipeLinkRow}
+            {body}
             {notices}
             <DialogFooter>{footer(DialogClose)}</DialogFooter>
           </form>
@@ -381,10 +484,7 @@ export function ShareRecipeDialog({
         }
       >
         <form id={formId} ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-          {hint}
-          {content}
-          {publicLinks}
-          {recipeLinkRow}
+          {body}
         </form>
         {makeOwnerDialog}
       </BottomSheet>
@@ -430,7 +530,7 @@ function MakeOwnerDialog({
     } catch (err) {
       inFlight.current = false
       setPending(false)
-      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) onGone()
+      if (isDenied(err)) onGone()
       else setError(TRANSFER_FAILED)
     }
   }

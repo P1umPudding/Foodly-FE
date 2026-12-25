@@ -96,7 +96,7 @@ werden hier nicht wiederholt.
   F3 (a) („nur der Besitzer teilt“) ab, Entscheidung vom 16.12.2026 (`docs/plan.md`, Abschnitt „Offene Punkte“,
   „Gruppen ↔ Rezepte“).
 - **Öffentliche Links** (#516, Backend #515): Besitzer und Bearbeiter verwalten sie im Teilen-Dialog
-  (`recipe/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
+  (`share/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),
   `foodly.publicRecipe` geht ohne Bearer, Refresh und Offline-Cache; statt der Kataloge steht ein
   `StaticCatalogProvider` bereit, der nur die im Rezept genannten Tags kennt. `noindex` kommt als Meta-Tag und als
@@ -105,6 +105,10 @@ werden hier nicht wiederholt.
   (`foodly.invites.preview`, ohne Bearer). Erst „Annehmen“ gibt die Rolle (`foodly.invites.accept`), auch nach dem
   Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der
   App erscheinen soll, geht über `toastOnArrival` (`src/lib/arrivalToast.ts`), denn außerhalb gibt es keinen Toaster.
+  Besitzer und Bearbeiter verwalten die Links im Teilen-Dialog (#874, `share/InviteLinks`). Beide Link-Arten bauen auf
+  `share/LinkSection` und bekommen das geteilte Ding als `ShareTarget`, damit Kategorien (#879, #882) sie mitnutzen.
+  Links gelten sofort, Personen und Gruppen erst mit „Speichern“. Beim Öffnen liest der Dialog die Freigaben neu, sonst
+  fehlte in der Liste, wer inzwischen eine Einladung angenommen hat.
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das
   Backend-Schema (Rezeptbilder: Lesen als `ImageRef`, Schreiben als IDs;
   angezeigt über das öffentliche `GET /images/{hash}`, FE #144). Tag-Icons braucht die REST-Route mit Bearer, darum lädt

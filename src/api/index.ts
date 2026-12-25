@@ -139,6 +139,9 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   RecognizedRecipe,
+  ShareInvite,
+  ShareInviteInput,
+  ShareTarget,
   ShoppingItem,
   ShoppingItemId,
   ShoppingItemInput,
@@ -837,8 +840,29 @@ async function uploadTicks(): Promise<boolean> {
   return queuedTicks().size === 0
 }
 
-// Invite links (#873). Not the registration codes, which are admin.invites.
+const invitesPath = ({ id }: ShareTarget) => `/recipes/${id}/invites`
+
+// Invite links (#873, #874). Not the registration codes, which are admin.invites.
 const invites = {
+  // Owner and editors manage them (403 otherwise), at most 20 active ones per recipe (409), like the public links.
+  list: async (target: ShareTarget): Promise<ShareInvite[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<ShareInvite[]>('invites.list', { target })
+      : rest.get<{ data: ShareInvite[] }>(invitesPath(target)).then((r) => r.data)
+  },
+  create: async (target: ShareTarget, input: ShareInviteInput): Promise<ShareInvite> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<ShareInvite>('invites.create', { target, input })
+      : rest.post<ShareInvite>(invitesPath(target), input)
+  },
+  revoke: async (target: ShareTarget, inviteId: number): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('invites.revoke', { target, inviteId })
+      : rest.del(`${invitesPath(target)}/${inviteId}`)
+  },
   // Works signed out, like publicRecipe.
   preview: async (token: string): Promise<InvitePreview> => {
     const invite = await (USE_MOCKS

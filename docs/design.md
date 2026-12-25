@@ -192,6 +192,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   `bg-destructive/10`) erst bei Hover. Einträge im ⋯ haben alle links ein Icon (`size-4`, `gap-2`), keine leere
   Einrückung; An/Aus-Einträge zeigen ihren Zustand rechts als kleinen Schalter, an wie aus sichtbar
   (`menuitemcheckbox` mit `aria-checked`, Menü bleibt nach dem Umschalten offen).
+- **Teilen-Dialog:** oben der Segment-Schalter „Personen und Gruppen“ · „Einladungslink“ · „Öffentlicher Link“ (#874),
+  Betrachter sehen ihn nicht. Links gelten sofort, darum steht unten nur „Schließen“, solange an Personen und Gruppen
+  nichts geändert ist. Ein Wechsel der Art verwirft nichts.
 
 ## 4. Seitentypen
 

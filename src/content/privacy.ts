@@ -56,7 +56,7 @@ export const privacy: {
         {
           list: [
             [
-              'Deine Rezepte sehen nur du und die Personen oder Gruppen, mit denen du sie teilst, bzw. wer einen öffentlichen Link hat.',
+              'Deine Rezepte sehen nur du und die Personen oder Gruppen, mit denen du sie teilst, bzw. wer einen öffentlichen Link oder einen Einladungslink hat.',
             ],
             [
               'Die Betreiber (Admins) können technisch auf alle Daten zugreifen, schauen sich private Inhalte aber nur an, wenn es für Fehlerbehebung nötig ist oder du darum bittest.',

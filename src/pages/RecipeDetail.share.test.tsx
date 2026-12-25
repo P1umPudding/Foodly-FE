@@ -5,6 +5,7 @@ import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import { setViewport } from '../test/viewport'
 import type { Recipe } from '../api/protocol'
+import { membersOf } from '../api/views'
 
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 vi.mock('react-router', () => ({
@@ -162,6 +163,7 @@ describe('RecipeDetail Teilen (#480)', () => {
 
   it('takes the recipe the handover returns; Teilen stays and gets the focus back (#553, #600)', async () => {
     const getRecipe = vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ editors: [2] }))
+    vi.spyOn(foodly, 'getRecipeShares').mockResolvedValue(membersOf(recipe({ editors: [2] })))
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
     const transfer = vi.spyOn(foodly, 'transferOwnership').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
     renderDetail()

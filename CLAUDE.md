@@ -217,7 +217,7 @@ There's no server code and no secrets in the repo.
   `data-vaul-no-drag`, #655; `hooks/useSlideOut` where the caller unmounts the dialog on close;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
   Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups; in Teilen a group is one entry with a role, #600), `photo/` („Foto zuschneiden“ for a single new photo,
-  `usePhotoCrop`, #867), `planner/`, `recipe/`, `shopping/`, `shell/`
+  `usePhotoCrop`, #867), `planner/`, `recipe/`, `share/` (the link sections of the share dialog, #874), `shopping/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
