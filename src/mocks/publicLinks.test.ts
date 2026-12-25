@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { mockData, mockRequest } from './index'
-import { MAX_PUBLIC_LINKS, MOCK_EXPIRED_TOKEN, MOCK_PUBLIC_TOKEN } from './publicLinks'
-import type { PaginatedRecipes, PublicLink, PublicRecipe, Recipe } from '../api/protocol'
+import {
+  MAX_PUBLIC_LINKS,
+  MOCK_EXPIRED_CATEGORY_TOKEN,
+  MOCK_EXPIRED_TOKEN,
+  MOCK_PUBLIC_CATEGORY_TOKEN,
+  MOCK_PUBLIC_TOKEN,
+} from './publicLinks'
+import type { PaginatedRecipes, PublicCategory, PublicLink, PublicRecipe, Recipe } from '../api/protocol'
 
 const create = (id: number, expiresAt: string | null = null) =>
   mockRequest('publicLinks.create', { id, expiresAt }) as Promise<PublicLink>
@@ -52,6 +58,32 @@ describe('mock public links (#516)', () => {
     await expect(mockRequest('recipes.copyFromPublicLink', { recipeToken: MOCK_EXPIRED_TOKEN })).rejects.toMatchObject({
       status: 410,
     })
+  })
+
+  it('reads a category (#881): only recipes whose adder may share them publicly, in order', async () => {
+    const readCategory = (token: string) =>
+      mockRequest('publicLinks.readCategory', { token }) as Promise<PublicCategory>
+    const readRecipe = (id: number) =>
+      mockRequest('publicLinks.readCategoryRecipe', { token: MOCK_PUBLIC_CATEGORY_TOKEN, id }) as Promise<PublicRecipe>
+    const stored = mockData.categories.find((c) => c.id === 1)!
+    const before = stored.recipes
+    // Recipe 15 belongs to user 2 and is not user 1's to share.
+    stored.recipes = [15, ...before]
+    try {
+      const category = await readCategory(MOCK_PUBLIC_CATEGORY_TOKEN)
+      expect(category.recipes.map((r) => r.id)).toEqual(before)
+      expect(category).not.toHaveProperty('id')
+      expect(category.recipes[0]).not.toHaveProperty('owner')
+      await expect(readRecipe(15)).rejects.toMatchObject({ status: 404 })
+    } finally {
+      stored.recipes = before
+    }
+    expect((await readRecipe(before[0])).name).toBe(mockData.recipes.find((r) => r.id === before[0])?.name)
+    await expect(readCategory(MOCK_EXPIRED_CATEGORY_TOKEN)).rejects.toMatchObject({ status: 410 })
+    await expect(readCategory('nope')).rejects.toMatchObject({ status: 404 })
+    const source = { categoryToken: MOCK_PUBLIC_CATEGORY_TOKEN, recipeId: before[0] }
+    const copy = (await mockRequest('recipes.copyFromPublicLink', source)) as Recipe
+    expect(copy).toMatchObject({ owner: 1, myRole: 'owner' })
   })
 
   it('stops at the limit and refuses viewers', async () => {

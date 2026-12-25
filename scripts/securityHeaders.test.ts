@@ -52,6 +52,7 @@ describe('security headers (#498)', () => {
       )
     }
     expect(rule('/r/*')).toEqual(['  X-Robots-Tag: noindex'])
+    expect(rule('/c/*')).toEqual(['  X-Robots-Tag: noindex'])
     expect(rule('/invite/*')).toEqual(['  X-Robots-Tag: noindex'])
     expect(rule('/app/foodly.apk')).toEqual(['  Content-Type: application/vnd.android.package-archive'])
     expect(rule('/app/version.json')).toEqual(['  Cache-Control: no-cache', '  Access-Control-Allow-Origin: *'])

@@ -130,7 +130,9 @@ import type {
   RecipeId,
   RecipePreview,
   PublicLink,
+  PublicCategory,
   PublicRecipe,
+  PublicRecipeSource,
   RecipeSyncState,
   RecipeMembers,
   GroupSharesInput,
@@ -1505,8 +1507,18 @@ export const foodly = {
       ? socket.request<PublicRecipe>('publicLinks.read', { token })
       : rest.getPublic<PublicRecipe>(`/public/recipes/${encodeURIComponent(token)}`),
 
-  // Saves what the link shows as the caller's own recipe (#876). 404/410 like publicRecipe.
-  copyFromPublicLink: async (source: { recipeToken: string }): Promise<Recipe> => {
+  // A public category link (#881). Of a recipe a 404 has two reasons: no such link, or the link no longer shows it.
+  publicCategory: (token: string): Promise<PublicCategory> =>
+    USE_MOCKS
+      ? socket.request<PublicCategory>('publicLinks.readCategory', { token })
+      : rest.getPublic<PublicCategory>(`/public/categories/${encodeURIComponent(token)}`),
+  publicCategoryRecipe: (token: string, id: RecipeId): Promise<PublicRecipe> =>
+    USE_MOCKS
+      ? socket.request<PublicRecipe>('publicLinks.readCategoryRecipe', { token, id })
+      : rest.getPublic<PublicRecipe>(`/public/categories/${encodeURIComponent(token)}/recipes/${id}`),
+
+  // Saves what the link shows as the caller's own recipe (#876). 404/410 like the public reads.
+  copyFromPublicLink: async (source: PublicRecipeSource): Promise<Recipe> => {
     requireOnline()
     return USE_MOCKS
       ? socket.request<Recipe>('recipes.copyFromPublicLink', source)

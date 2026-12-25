@@ -119,6 +119,20 @@ export type PublicRecipe = Pick<
   | 'updatedAt'
 > & { author: { displayName: string }; sizeNote: string | null }
 
+// What a public category link shows (Backend #872): all its recipes at once, in the category's order, but only those whose
+// adder may share them publicly.
+export type PublicCategoryRecipe = Pick<
+  Recipe,
+  'id' | 'name' | 'tags' | 'time' | 'workMinutes' | 'overallMinutes' | 'mainImage'
+>
+export type PublicCategory = Pick<UserCategory, 'name' | 'color' | 'colorLight' | 'colorDark'> & {
+  owner: { displayName: string }
+  recipes: PublicCategoryRecipe[]
+}
+
+// Body of POST /recipes/from-public-link.
+export type PublicRecipeSource = { recipeToken: string } | { categoryToken: string; recipeId: RecipeId }
+
 // What a link is made for. Categories follow with #879 and #882.
 export type ShareTarget = { kind: 'recipe'; id: RecipeId }
 

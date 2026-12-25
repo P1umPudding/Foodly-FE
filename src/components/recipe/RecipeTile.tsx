@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Clock } from 'lucide-react'
 import { TagText } from '../TagText'
@@ -16,31 +17,34 @@ import type { Recipe, UserCategory } from '../../api/protocol'
 export const TILE_TITLE_TEXT = 'text-[17px] leading-tight phone:text-lg'
 export const TILE_META_TEXT = 'text-sm phone:text-xs'
 
-// One recipe in the "Kacheln" view. Without a displayable photo the tile is a quiet
-// typographic one (the name in the media slot, no second title) — never a fake image,
-// and no category tint. `categories` are the ones to name (minus the surrounding group).
-export function RecipeTile({
+// The look of a tile, without anything that needs a session: the public category (#881) shows it as it is. Without a
+// displayable photo the tile is a quiet typographic one (the name in the media slot, no second title) — never a fake
+// image, and no category tint. `meta` follows the time, `lead` stands above the title, `badge` on the media slot.
+export function TileCard({
+  to,
+  state,
   recipe,
-  categories = [],
-  onlyMe = false,
+  meta,
+  lead,
+  badge,
 }: {
-  recipe: Recipe
-  categories?: UserCategory[]
-  onlyMe?: boolean
+  to: string
+  state?: unknown
+  recipe: Pick<Recipe, 'name' | 'mainImage' | 'overallMinutes'>
+  meta?: ReactNode
+  lead?: ReactNode
+  badge?: ReactNode
 }) {
-  const me = useCurrentUserId()
-  const owner = useUser(recipe.owner)
-  const rating = visibleRating(recipe, me)
   const src = useRecipeImageSrc(recipe.mainImage)
   // A photo that fails to load turns the tile into the typographic one.
   const { failed, onError } = useImageFailed(src)
   const photo = failed ? null : src
-  const ownerName = recipe.owner !== me ? owner?.name : undefined
   const time = formatMinutes(recipe.overallMinutes)
 
   return (
     <Link
-      to={`/recipes/${recipe.id}`}
+      to={to}
+      state={state}
       className="group relative flex min-w-0 flex-col gap-2 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <div className="aspect-[4/3] overflow-hidden rounded-lg bg-muted">
@@ -80,20 +84,46 @@ export function RecipeTile({
               {time}
             </span>
           )}
+          {meta}
+        </div>
+        {lead && <div className="order-first min-w-0">{lead}</div>}
+      </div>
+      {/* Last in the DOM, so the link reads name-first; placed on the media slot's top right, which is the tile's
+          own top right (the tile is relative). Outside the <img>, so the photo's hover zoom leaves it in place. */}
+      {badge}
+    </Link>
+  )
+}
+
+// One recipe in the "Kacheln" view. `categories` are the ones to name (minus the surrounding group).
+export function RecipeTile({
+  recipe,
+  categories = [],
+  onlyMe = false,
+}: {
+  recipe: Recipe
+  categories?: UserCategory[]
+  onlyMe?: boolean
+}) {
+  const me = useCurrentUserId()
+  const owner = useUser(recipe.owner)
+  const rating = visibleRating(recipe, me)
+  const ownerName = recipe.owner !== me ? owner?.name : undefined
+
+  return (
+    <TileCard
+      to={`/recipes/${recipe.id}`}
+      recipe={recipe}
+      meta={
+        <>
           {rating !== null && <RatingMeta value={rating} />}
           {ownerName && <span>von {ownerName}</span>}
           <RoleCollabIndicator recipe={recipe} />
           {onlyMe && <PrivateMark />}
-        </div>
-        {categories.length > 0 && (
-          <div className="order-first min-w-0">
-            <CategoryLine categories={categories} />
-          </div>
-        )}
-      </div>
-      {/* Last in the DOM, so the link reads name-first; placed on the media slot's top right, which is the tile's
-          own top right (the tile is relative). Outside the <img>, so the photo's hover zoom leaves it in place. */}
-      <TileTagBadge tags={recipe.tags} />
-    </Link>
+        </>
+      }
+      lead={categories.length > 0 && <CategoryLine categories={categories} />}
+      badge={<TileTagBadge tags={recipe.tags} />}
+    />
   )
 }
