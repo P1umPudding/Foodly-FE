@@ -101,6 +101,10 @@ werden hier nicht wiederholt.
   `foodly.publicRecipe` geht ohne Bearer, Refresh und Offline-Cache; statt der Kataloge steht ein
   `StaticCatalogProvider` bereit, der nur die im Rezept genannten Tags kennt. `noindex` kommt als Meta-Tag und als
   Header für `/r/*` (`src/securityHeaders.ts`).
+- **Einladungslinks** (#873, Backend #868): `/invite/:token` (`pages/Invite`) zeigt ohne Anmeldung, wer wozu einlädt
+  (`foodly.invites.preview`, ohne Bearer). Erst „Annehmen“ gibt die Rolle (`foodly.invites.accept`), auch nach dem
+  Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der
+  App erscheinen soll, geht über `toastOnArrival` (`src/lib/arrivalToast.ts`), denn außerhalb gibt es keinen Toaster.
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das
   Backend-Schema (Rezeptbilder: Lesen als `ImageRef`, Schreiben als IDs;
   angezeigt über das öffentliche `GET /images/{hash}`, FE #144). Tag-Icons braucht die REST-Route mit Bearer, darum lädt
@@ -216,7 +220,7 @@ werden hier nicht wiederholt.
   Schritt steht nicht in der URL; ✕/„Fertig“/Esc gehen mit Verlauf zurück, sonst zu `/recipes/:id` mit
   dem Größen-Parameter.
 - Anmeldung (#142): `/login` und `/register` liegen **außerhalb** von `AppShell` und
-  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` (öffentlicher Link, #516) steht außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
+  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` (öffentlicher Link, #516) und `/invite/:token` (Einladung, #873) stehen außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
   `RequireAuth` (`src/components/shell/RequireAuth.tsx`), der ohne Sitzung synchron mit
   `replace` auf `/login?next=<pfad+query+hash>` umleitet und `TimerProvider` und `CatalogProvider` mit
   `key={userId}` rendert (die Shell kommt erst darunter, siehe Koch-Modus). `next` nur app-intern (`src/lib/safeNext.ts`). Nach dem

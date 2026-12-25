@@ -221,7 +221,7 @@ There's no server code and no secrets in the repo.
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
-  `RequireAuth`, see `docs/architecture.md` §5), `PublicRecipe` (`/r/:token`, #516: a recipe behind a public link, no session or catalogs), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
+  `RequireAuth`, see `docs/architecture.md` §5), `PublicRecipe` (`/r/:token`, #516: a recipe behind a public link, no session or catalogs), `Invite` (`/invite/:token`, #873: an invite link, signed in or out; outside both guards too), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
   and out, not lazy so it reads offline; its text is `src/content/privacy.ts`).
 - `src/styles/theme.css` holds the design-token VALUES (direction "Ruhig":
   greyscale chrome, colour only from categories — rules in
