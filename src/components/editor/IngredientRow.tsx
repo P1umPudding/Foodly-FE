@@ -55,8 +55,9 @@ export function UnitInput({
 export function pickHandlers(line: DraftIngredient, onChange: (patch: Partial<DraftIngredient>) => void) {
   return {
     // Catalog swap keeps the Zusatz; a free-text name must not become the Zusatz of the picked ingredient.
-    onPick: (id: IngredientId) => onChange({ ingredient: id, text: line.ingredient !== null ? line.text : '' }),
-    onText: (text: string) => onChange({ ingredient: null, text }),
+    onPick: (id: IngredientId, displayName: string | null) =>
+      onChange({ ingredient: id, displayName, text: line.ingredient !== null ? line.text : '' }),
+    onText: (text: string) => onChange({ ingredient: null, displayName: null, text }),
   }
 }
 
@@ -95,7 +96,13 @@ export function IngredientRow({
         onChange={(e) => onChange({ amount: e.target.value })}
       />
       <UnitInput value={line.unit} onChange={(unit) => onChange({ unit })} />
-      <IngredientPicker value={line.ingredient} text={line.text} marker="tooltip" {...pickHandlers(line, onChange)} />
+      <IngredientPicker
+        value={line.ingredient}
+        displayName={line.displayName}
+        text={line.text}
+        marker="tooltip"
+        {...pickHandlers(line, onChange)}
+      />
       {/* Free text keeps its whole name in `text` (nothing is split), so there is no Zusatz to edit. */}
       <TagTextField
         aria-label="Zusatz"

@@ -55,6 +55,7 @@ export function toLocalRecipe(
         amount: line.amount,
         amountPrefix: line.amountPrefix,
         unit: line.unit,
+        displayName: line.displayName ?? null,
       })),
     })),
   }

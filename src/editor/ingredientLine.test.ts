@@ -25,19 +25,55 @@ const parse = (line: string) => parseIngredientLine(line, catalog)
 // For a catalog row `text` is the Zusatz; for a free-text row (`ingredient: null`) it is the name.
 describe('parseIngredientLine', () => {
   it('finds an entry by its plural and its aliases, case-insensitive', () => {
-    expect(parse('3 Zwiebeln')).toEqual({ amount: '3', unit: '', ingredient: 8, text: '' })
-    expect(parse('2 zwiebeln, gewürfelt')).toEqual({ amount: '2', unit: '', ingredient: 8, text: 'gewürfelt' })
-    expect(parse('1 Gemüsezwiebel')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '' })
-    expect(parse('1 ZWIEBEL')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '' })
+    expect(parse('3 Zwiebeln')).toEqual({ amount: '3', unit: '', ingredient: 8, text: '', displayName: null })
+    expect(parse('2 zwiebeln, gewürfelt')).toEqual({
+      amount: '2',
+      unit: '',
+      ingredient: 8,
+      text: 'gewürfelt',
+      displayName: null,
+    })
+    expect(parse('1 Gemüsezwiebel')).toEqual({
+      amount: '1',
+      unit: '',
+      ingredient: 8,
+      text: '',
+      displayName: 'Gemüsezwiebel',
+    })
+    expect(parse('1 ZWIEBEL')).toEqual({ amount: '1', unit: '', ingredient: 8, text: '', displayName: null })
     // The name wins over another entry's alias, whatever the catalog order.
-    expect(parse('300 g Hähnchenbrust')).toEqual({ amount: '300', unit: 'g', ingredient: 10, text: '' })
+    expect(parse('300 g Hähnchenbrust')).toEqual({
+      amount: '300',
+      unit: 'g',
+      ingredient: 10,
+      text: '',
+      displayName: null,
+    })
   })
 
   it('splits the issue examples', () => {
-    expect(parse('500 g Hackfleisch')).toEqual({ amount: '500', unit: 'g', ingredient: null, text: 'Hackfleisch' })
-    expect(parse('ca. 800 g Tomaten (gehackt)')).toEqual({ amount: 'ca. 800', unit: 'g', ingredient: 3, text: '' })
-    expect(parse('Salz nach Geschmack')).toEqual({ amount: '', unit: '', ingredient: 4, text: 'nach Geschmack' })
-    expect(parse('2 EL Olivenöl')).toEqual({ amount: '2', unit: 'EL', ingredient: 5, text: '' })
+    expect(parse('500 g Hackfleisch')).toEqual({
+      amount: '500',
+      unit: 'g',
+      ingredient: null,
+      text: 'Hackfleisch',
+      displayName: null,
+    })
+    expect(parse('ca. 800 g Tomaten (gehackt)')).toEqual({
+      amount: 'ca. 800',
+      unit: 'g',
+      ingredient: 3,
+      text: '',
+      displayName: null,
+    })
+    expect(parse('Salz nach Geschmack')).toEqual({
+      amount: '',
+      unit: '',
+      ingredient: 4,
+      text: 'nach Geschmack',
+      displayName: null,
+    })
+    expect(parse('2 EL Olivenöl')).toEqual({ amount: '2', unit: 'EL', ingredient: 5, text: '', displayName: null })
   })
 
   it.each([
@@ -63,37 +99,73 @@ describe('parseIngredientLine', () => {
     ['Ca. 200 g Zucker', 'Ca. 200', 'g'],
     ['~200 g Zucker', '~ 200', 'g'],
   ])('reads amount and unit of „%s“', (line, amount, unit) => {
-    expect(parse(line)).toEqual({ amount, unit, ingredient: 6, text: '' })
+    expect(parse(line)).toEqual({ amount, unit, ingredient: 6, text: '', displayName: null })
   })
 
   it('takes units from the list only, whole words', () => {
-    expect(parse('2 Stück Eier')).toEqual({ amount: '2', unit: 'Stück', ingredient: null, text: 'Eier' })
-    expect(parse('2 Prisen Salz')).toEqual({ amount: '2', unit: '', ingredient: null, text: 'Prisen Salz' })
-    expect(parse('2 Gläser Zucker')).toEqual({ amount: '2', unit: '', ingredient: null, text: 'Gläser Zucker' })
+    expect(parse('2 Stück Eier')).toEqual({
+      amount: '2',
+      unit: 'Stück',
+      ingredient: null,
+      text: 'Eier',
+      displayName: null,
+    })
+    expect(parse('2 Prisen Salz')).toEqual({
+      amount: '2',
+      unit: '',
+      ingredient: null,
+      text: 'Prisen Salz',
+      displayName: null,
+    })
+    expect(parse('2 Gläser Zucker')).toEqual({
+      amount: '2',
+      unit: '',
+      ingredient: null,
+      text: 'Gläser Zucker',
+      displayName: null,
+    })
   })
 
   it('keeps a capitalised word before a number as the name', () => {
-    expect(parse('Knoblauch 2 Zehen')).toEqual({ amount: '', unit: '', ingredient: null, text: 'Knoblauch 2 Zehen' })
-    expect(parse('Salz 1 Prise')).toEqual({ amount: '', unit: '', ingredient: 4, text: '1 Prise' })
+    expect(parse('Knoblauch 2 Zehen')).toEqual({
+      amount: '',
+      unit: '',
+      ingredient: null,
+      text: 'Knoblauch 2 Zehen',
+      displayName: null,
+    })
+    expect(parse('Salz 1 Prise')).toEqual({ amount: '', unit: '', ingredient: 4, text: '1 Prise', displayName: null })
   })
 
   it('links a catalog name the rest starts with, word by word', () => {
-    expect(parse('Salz, nach Geschmack')).toEqual({ amount: '', unit: '', ingredient: 4, text: 'nach Geschmack' })
+    expect(parse('Salz, nach Geschmack')).toEqual({
+      amount: '',
+      unit: '',
+      ingredient: 4,
+      text: 'nach Geschmack',
+      displayName: null,
+    })
     expect(parse('400 g Tomaten aus der Dose')).toMatchObject({ ingredient: 2, text: 'aus der Dose' })
     expect(parse('Salzbutter')).toMatchObject({ ingredient: null, text: 'Salzbutter' })
     expect(parse('Tomaten  (gehackt)')).toMatchObject({ ingredient: 3, text: '' })
     expect(parse('olivenöl')).toMatchObject({ ingredient: 5, text: '' })
     expect(parse('* Salz')).toMatchObject({ ingredient: 4, text: '' })
-    expect(parse('2 g, Salz')).toEqual({ amount: '2', unit: 'g', ingredient: 4, text: '' })
+    expect(parse('2 g, Salz')).toEqual({ amount: '2', unit: 'g', ingredient: 4, text: '', displayName: null })
   })
 
   it('reads numbering before a line without amount', () => {
-    expect(parse('1) Salz nach Geschmack')).toEqual({ amount: '', unit: '', ingredient: 4, text: 'nach Geschmack' })
-    expect(parse('2. Eier')).toEqual({ amount: '2', unit: '', ingredient: null, text: 'Eier' })
+    expect(parse('1) Salz nach Geschmack')).toEqual({
+      amount: '',
+      unit: '',
+      ingredient: 4,
+      text: 'nach Geschmack',
+      displayName: null,
+    })
+    expect(parse('2. Eier')).toEqual({ amount: '2', unit: '', ingredient: null, text: 'Eier', displayName: null })
   })
 
   it('keeps a line without a name as a nameless row', () => {
-    expect(parse('500 g')).toEqual({ amount: '500', unit: 'g', ingredient: null, text: '' })
+    expect(parse('500 g')).toEqual({ amount: '500', unit: 'g', ingredient: null, text: '', displayName: null })
   })
 })
 
@@ -123,17 +195,29 @@ describe('stripLeadingAmount', () => {
 
 describe('matchCatalog', () => {
   it('matches name, plural and alias exactly with an empty text', () => {
-    expect(matchCatalog('zwiebeln', catalog)).toEqual({ ingredient: 8, text: '' })
-    expect(matchCatalog('Hähnchenbrust', catalog)).toEqual({ ingredient: 10, text: '' })
+    expect(matchCatalog('zwiebeln', catalog)).toEqual({ ingredient: 8, text: '', displayName: null })
+    expect(matchCatalog('Hähnchenbrust', catalog)).toEqual({ ingredient: 10, text: '', displayName: null })
   })
 
   it('takes the longest prefix and keeps the rest as text', () => {
-    expect(matchCatalog('Tomaten (gehackt) aus der Dose', catalog)).toEqual({ ingredient: 3, text: 'aus der Dose' })
-    expect(matchCatalog('Zwiebel, rot', catalog)).toEqual({ ingredient: 8, text: 'rot' })
+    expect(matchCatalog('Tomaten (gehackt) aus der Dose', catalog)).toEqual({
+      ingredient: 3,
+      text: 'aus der Dose',
+      displayName: null,
+    })
+    expect(matchCatalog('Zwiebel, rot', catalog)).toEqual({ ingredient: 8, text: 'rot', displayName: null })
+  })
+
+  it('keeps the alias it was found by, in the catalog spelling (#608)', () => {
+    const flour = [{ id: 1, name: 'Weizenmehl Type 405', plural: null, aliases: ['Mehl', 'Weizenmehl'] }]
+    expect(matchCatalog('mehl', flour)).toEqual({ ingredient: 1, text: '', displayName: 'Mehl' })
+    expect(matchCatalog('Mehl, gesiebt', flour)).toEqual({ ingredient: 1, text: 'gesiebt', displayName: 'Mehl' })
+    expect(matchCatalog('Weizenmehl Type 405', flour).displayName).toBeNull()
+    expect(parseIngredientLine('200 g Mehl', flour)).toMatchObject({ amount: '200', unit: 'g', displayName: 'Mehl' })
   })
 
   it('leaves an unknown text as free text', () => {
-    expect(matchCatalog('Tahini', catalog)).toEqual({ ingredient: null, text: 'Tahini' })
+    expect(matchCatalog('Tahini', catalog)).toEqual({ ingredient: null, text: 'Tahini', displayName: null })
   })
 })
 

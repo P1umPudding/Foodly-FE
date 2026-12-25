@@ -19,6 +19,7 @@ const ingredient = (id: number, name: string, amount: string | null, unit: strin
   text: null,
   amount,
   amountPrefix: null,
+  displayName: null,
   unit,
 })
 
@@ -127,7 +128,15 @@ describe('NutritionSection', () => {
   })
 
   it('names every cause on its own line, the fixable ones highlighted, in order, without empty groups (#616)', async () => {
-    const free = { id: 9, ingredient: null, text: 'Gemüsebrühe', amount: '1', amountPrefix: null, unit: 'Würfel' }
+    const free = {
+      id: 9,
+      ingredient: null,
+      text: 'Gemüsebrühe',
+      amount: '1',
+      amountPrefix: null,
+      displayName: null,
+      unit: 'Würfel',
+    }
     render(
       <NutritionSection
         recipe={{

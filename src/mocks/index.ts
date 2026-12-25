@@ -4,6 +4,7 @@
 import type {
   CategoryInput,
   CreateRecipe,
+  CreateRecipeIngredient,
   Group,
   GroupId,
   GroupInput,
@@ -194,6 +195,17 @@ function ingredientRef(id: IngredientId | null): IngredientRef | null {
   return entry ? { id: entry.id, name: entry.name } : null
 }
 
+// As the backend (#607): an alias of the line's ingredient, kept in the catalog's spelling; its name or plural is null.
+function storedDisplayName({ ingredient, displayName }: CreateRecipeIngredient): string | null {
+  if (!displayName?.trim()) return null
+  const entry = mockData.ingredients.find((i) => i.id === ingredient)
+  const same = (form: string | null | undefined) => form?.toLowerCase() === displayName.trim().toLowerCase()
+  if (entry && (same(entry.name) || same(entry.plural))) return null
+  const alias = entry?.aliases?.find(same)
+  if (!alias) throw new ApiError('displayName is not an alias of the ingredient', 422, 'INVALID_DISPLAY_NAME', true)
+  return alias
+}
+
 function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps): Recipe {
   return {
     id,
@@ -226,6 +238,7 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
         amount: line.amount,
         amountPrefix: line.amountPrefix,
         unit: line.unit,
+        displayName: storedDisplayName(line),
       })),
     })),
   }

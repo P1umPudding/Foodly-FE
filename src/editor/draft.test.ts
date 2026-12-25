@@ -40,8 +40,24 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
         id: 10,
         name: 'Sugo',
         ingredients: [
-          { id: 100, ingredient: { id: 5, name: 'Zwiebel' }, text: null, amount: '1', amountPrefix: null, unit: null },
-          { id: 101, ingredient: null, text: 'Salz', amount: '1', amountPrefix: 'ca.', unit: 'Prise' },
+          {
+            id: 100,
+            ingredient: { id: 5, name: 'Zwiebel' },
+            text: null,
+            amount: '1',
+            amountPrefix: null,
+            displayName: null,
+            unit: null,
+          },
+          {
+            id: 101,
+            ingredient: null,
+            text: 'Salz',
+            amount: '1',
+            amountPrefix: 'ca.',
+            displayName: null,
+            unit: 'Prise',
+          },
         ],
         steps: ['Hacken.', 'Braten.'],
       },
@@ -108,8 +124,8 @@ describe('toCreateRecipe', () => {
         {
           name: 'Sugo',
           ingredients: [
-            { ingredient: 5, text: null, amount: '1', amountPrefix: null, unit: null },
-            { ingredient: null, text: 'Salz', amount: '1', amountPrefix: 'ca.', unit: 'Prise' },
+            { ingredient: 5, text: null, amount: '1', amountPrefix: null, displayName: null, unit: null },
+            { ingredient: null, text: 'Salz', amount: '1', amountPrefix: 'ca.', displayName: null, unit: 'Prise' },
           ],
           steps: ['Hacken.', 'Braten.'],
         },
@@ -122,17 +138,26 @@ describe('toCreateRecipe', () => {
     expect(draft.sections[0].ingredients[1].amount).toBe('ca. 1')
 
     draft.sections[0].ingredients[1].amount = 'etwa 200'
-    expect(toCreateRecipe(draft).sections[0].ingredients[1]).toMatchObject({ amountPrefix: 'etwa', amount: '200' })
+    expect(toCreateRecipe(draft).sections[0].ingredients[1]).toMatchObject({
+      amountPrefix: 'etwa',
+      displayName: null,
+      amount: '200',
+    })
   })
 
   // Accepted drift of the README §3.3 rule: a legacy prefix without any number becomes the amount.
   it('saves a legacy prefix without an amount as the amount', () => {
     const legacy = recipe()
-    legacy.sections[0].ingredients[1] = { ...legacy.sections[0].ingredients[1], amount: null, amountPrefix: 'ca.' }
+    legacy.sections[0].ingredients[1] = {
+      ...legacy.sections[0].ingredients[1],
+      amount: null,
+      amountPrefix: 'ca.',
+      displayName: null,
+    }
 
     const wire = toCreateRecipe(toDraft(legacy))
 
-    expect(wire.sections[0].ingredients[1]).toMatchObject({ amount: 'ca.', amountPrefix: null })
+    expect(wire.sections[0].ingredients[1]).toMatchObject({ amount: 'ca.', amountPrefix: null, displayName: null })
   })
 
   it('keeps the Zusatz of a catalog ingredient through draft and save', () => {
@@ -235,15 +260,15 @@ describe('addImage', () => {
 
 describe('appendIngredients', () => {
   const pasted = [
-    { ingredient: 4, text: 'nach Geschmack', amount: '', unit: '' },
-    { ingredient: null, text: 'Hackfleisch', amount: '500', unit: 'g' },
+    { ingredient: 4, text: 'nach Geschmack', amount: '', unit: '', displayName: null },
+    { ingredient: null, text: 'Hackfleisch', amount: '500', unit: 'g', displayName: null },
   ]
 
   it('replaces trailing empty rows and appends with fresh keys', () => {
     const filled = { ...newIngredient(), text: 'Zwiebel' }
     const rows = appendIngredients([filled, newIngredient(), { ...newIngredient(), text: ' ' }], pasted)
     expect(rows.map(({ key: _key, ...rest }) => rest)).toEqual([
-      { ingredient: null, text: 'Zwiebel', amount: '', unit: '' },
+      { ingredient: null, text: 'Zwiebel', amount: '', unit: '', displayName: null },
       ...pasted,
     ])
     expect(rows[0]).toBe(filled)
@@ -313,7 +338,15 @@ describe('replaceTag (#773)', () => {
           id: 10,
           name: `{${t}}`,
           ingredients: [
-            { id: 100, ingredient: null, text: `Salz {${t}}`, amount: `1 {${t}}`, amountPrefix: null, unit: `{!${t}}` },
+            {
+              id: 100,
+              ingredient: null,
+              text: `Salz {${t}}`,
+              amount: `1 {${t}}`,
+              amountPrefix: null,
+              displayName: null,
+              unit: `{!${t}}`,
+            },
           ],
           steps: [`{!${t}} und {${t}} kochen.`],
         },
@@ -336,5 +369,35 @@ describe('replaceTag (#773)', () => {
     const draft = replaceTag(toDraft(recipe({ tags: ['Vegan', 'Scharf', NEW], name: '{Vegan}' })), 'Vegan', NEW)
     expect(draft.tags).toEqual(['Scharf', NEW])
     expect(draft.name).toBe(`{${NEW}}`)
+  })
+})
+
+describe('displayName (#608)', () => {
+  const line = { id: 1, ingredient: { id: 7, name: 'Weizenmehl Type 405' }, text: null, amount: '200' }
+  const withAlias = recipe({
+    sections: [
+      {
+        id: 1,
+        name: null,
+        steps: [],
+        ingredients: [{ ...line, amountPrefix: null, unit: 'g', displayName: 'Mehl' }],
+      },
+    ],
+  })
+
+  it('survives the draft and its save, and so a copy', () => {
+    const draft = toDraft(withAlias)
+    expect(
+      draftLineParts(draft.sections[0].ingredients[0], {
+        7: { name: 'Weizenmehl Type 405', plural: null, weightPlural: false },
+      }).name,
+    ).toBe('Mehl')
+    expect(toCreateRecipe(draft).sections[0].ingredients[0].displayName).toBe('Mehl')
+  })
+
+  it('is null for a recipe cached before the field existed', () => {
+    const old = structuredClone(withAlias)
+    delete (old.sections[0].ingredients[0] as { displayName?: unknown }).displayName
+    expect(toCreateRecipe(toDraft(old)).sections[0].ingredients[0].displayName).toBeNull()
   })
 })

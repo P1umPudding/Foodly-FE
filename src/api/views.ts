@@ -2,7 +2,7 @@
 // protocol.ts. Pure functions turning DTOs into display-ready shapes; no React,
 // no I/O.
 
-import { catalogName, type Countable } from '../glossary/plural'
+import { shownName, type Countable } from '../glossary/plural'
 import type { Group, GroupId, Recipe, RecipeIngredient, RecipeMembers, UserId } from './protocol'
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
@@ -96,8 +96,8 @@ export function formatIngredient(line: RecipeIngredient, entry?: Countable): str
 // amount + unit) and name (ingredient name + suffix, or free text). Same pieces
 // as formatIngredient, kept separate for the two-column layout.
 // `amountText` and `unit` are the quantity's two halves, for a unit rendered on its own (the glossary tooltip).
-// `entry` is the line's catalog entry: a linked line always shows the catalog's name (singular or plural for its
-// amount, #532), never the wording it was entered with; `text` stays as its Zusatz. Without the entry (catalog not
+// `entry` is the line's catalog entry: a linked line shows the alias it was entered with (#608), else the catalog's
+// name (singular or plural for its amount, #532); `text` stays as its Zusatz. Without the entry (catalog not
 // loaded) the name inlined in the line is the fallback.
 export function ingredientParts(
   line: RecipeIngredient,
@@ -106,7 +106,7 @@ export function ingredientParts(
   quantity: string
   amountText: string
   unit: string
-  // Catalog name only; empty for a free-text line.
+  // Without the Zusatz; empty for a free-text line.
   ingredientName: string
   name: string
 } {
@@ -115,8 +115,8 @@ export function ingredientParts(
   const quantity = [amountText, unit].filter(Boolean).join(' ')
   const ingredientName = line.ingredient
     ? entry
-      ? catalogName(entry, amountUpper(line.amount), line.unit)
-      : line.ingredient.name
+      ? shownName(line.displayName, entry, amountUpper(line.amount), line.unit)
+      : line.displayName || line.ingredient.name
     : ''
   const name = line.ingredient ? [ingredientName, line.text].filter(Boolean).join(' ') : (line.text ?? '')
   return { quantity, amountText, unit, ingredientName, name }

@@ -64,6 +64,7 @@ describe('usedIngredients', () => {
                 text: null,
                 amount: null,
                 amountPrefix: null,
+                displayName: null,
                 unit: null,
               },
             ],
@@ -83,6 +84,7 @@ describe('byFrequency', () => {
     text: null,
     amount: null,
     amountPrefix: null,
+    displayName: null,
     unit: null,
   })
   const withIngs = (id: number, ids: (number | null)[]): Recipe => ({

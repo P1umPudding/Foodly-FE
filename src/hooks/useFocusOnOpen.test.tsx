@@ -76,7 +76,7 @@ const PLACES: [string, ReactElement, string][] = [
     <IngredientSheet
       open
       focusAmount
-      line={{ key: 1, ingredient: null, text: '', amount: '', unit: '' }}
+      line={{ key: 1, ingredient: null, text: '', displayName: null, amount: '', unit: '' }}
       canMoveUp={false}
       canMoveDown={false}
       onChange={noop}

@@ -47,6 +47,7 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
         amount: i.amount,
         amountPrefix: i.amountPrefix,
         unit: i.unit,
+        displayName: i.displayName ?? null,
       })),
       steps: s.steps,
     })),
@@ -91,6 +92,7 @@ const isIngredient = shape<RecipeIngredient>({
   amount: orNull(isString),
   amountPrefix: orNull(isString),
   unit: orNull(isString),
+  displayName: optional(orNull(isString)),
 })
 const isSection = shape<Section>({
   id: isNumber,

@@ -59,6 +59,14 @@ describe('CookNeed — quantity popover (#514)', () => {
   })
 })
 
+describe('CookNeed — alias (#608)', () => {
+  it('shows the ingredient as entered', () => {
+    const ingredient = { id: 7, name: 'Weizenmehl Type 405' }
+    const chip = renderChip({ ingredient, text: null, amount: '200', unit: 'g', displayName: 'Mehl' })
+    expect(chip.textContent).toBe('200 g Mehl')
+  })
+})
+
 describe('CookNeed — chip layout (#425)', () => {
   // jsdom has no layout: the wrapping itself is checked in a real browser (PR screenshots); these pin the classes
   // that do it.

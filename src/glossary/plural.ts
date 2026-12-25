@@ -24,9 +24,26 @@ export function catalogName(entry: Countable, amount: number | null, unit: strin
   return entry.weightPlural ? entry.plural : entry.name
 }
 
+// The name a linked line shows (#608): the alias it was entered with, as it is, else the catalog's name for its quantity.
+export function shownName(
+  displayName: string | null | undefined,
+  entry: Countable,
+  amount: number | null,
+  unit: string | null,
+): string {
+  return displayName || catalogName(entry, amount, unit)
+}
+
 export type Named = Pick<Ingredient, 'name'> & Partial<Pick<Ingredient, 'plural' | 'aliases'>>
 
 // Every spelling a catalog entry is found by: "Zwiebeln" and "Gemüsezwiebel" both mean "Zwiebel".
 export function catalogForms(entry: Named): string[] {
   return [entry.name, entry.plural ?? '', ...(entry.aliases ?? [])].filter((form) => form.trim() !== '')
+}
+
+// Whether `form` is one of the entry's aliases and not also its name or plural: only those are a `displayName` (#608).
+export function isAlias(entry: Named, form: string): boolean {
+  const key = form.trim().toLowerCase()
+  const same = (other: string | null | undefined) => other?.trim().toLowerCase() === key
+  return !same(entry.name) && !same(entry.plural) && (entry.aliases ?? []).some(same)
 }

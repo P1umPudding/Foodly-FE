@@ -21,6 +21,7 @@ const ing = (id: number, text: string): RecipeIngredient => ({
   id,
   ingredient: null,
   text,
+  displayName: null,
   amount: null,
   amountPrefix: null,
   unit: null,

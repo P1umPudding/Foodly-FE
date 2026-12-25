@@ -1,6 +1,6 @@
 // Recipes from a file (#647) as imports: our own export, schema.org from a recipe app, or a saved web page.
 // Ids in a file only hold on the server it came from, so ingredients and tags are found by name.
-import type { Ingredient, Tag, TagId, UserId } from '../api/protocol'
+import type { Ingredient, IngredientId, Tag, TagId, UserId } from '../api/protocol'
 import {
   canonicalTagName,
   findTag,
@@ -15,6 +15,7 @@ import {
 } from '../api/tags'
 import type { ExportedRecipe } from '../export/foodlyFormat'
 import type { ImportedRecipe } from '../import/jsonLd'
+import { isAlias } from '../glossary/plural'
 import { TAG_TOKEN } from '../lib/tagTokens'
 import { newNote, sizeNumberError, toDraft } from './draft'
 import { importedFromRecipe, type ImportedDraft } from './imported'
@@ -54,10 +55,22 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
         const text = line.text && retag(line.text)
         if (!line.ingredient) return { ...line, text }
         const { name } = line.ingredient
-        const match = matchCatalog(name, catalog.ingredients)
+        // Only an alias this catalog has too: the server refuses any other.
+        const alias = line.displayName ?? null
+        const byName = matchCatalog(name, catalog.ingredients)
+        // Named otherwise here, the entry may still know the spelling the line shows.
+        const match =
+          alias && (byName.ingredient === null || byName.text !== '')
+            ? matchCatalog(alias, catalog.ingredients)
+            : byName
         return match.ingredient !== null && match.text === ''
-          ? { ...line, text, ingredient: { id: match.ingredient, name } }
-          : { ...line, text: [name, text].filter(Boolean).join(' '), ingredient: null }
+          ? {
+              ...line,
+              text,
+              ingredient: { id: match.ingredient, name },
+              displayName: aliasHere(catalog.ingredients, match.ingredient, alias) ?? match.displayName,
+            }
+          : { ...line, text: [alias || name, text].filter(Boolean).join(' '), ingredient: null, displayName: null }
       }),
     })),
   }
@@ -70,6 +83,12 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
     info: { kind: 'file' },
     ...(rating !== undefined && { rating }),
   }
+}
+
+function aliasHere(catalog: readonly Ingredient[], id: IngredientId, alias: string | null): string | null {
+  const entry = catalog.find((i) => i.id === id)
+  if (!entry || alias === null || !isAlias(entry, alias)) return null
+  return entry.aliases?.find((a) => a.trim().toLowerCase() === alias.trim().toLowerCase()) ?? null
 }
 
 const rejectedNote = (words: string[]) => `Importiert. Weitere Stichworte: ${words.join(', ')}`

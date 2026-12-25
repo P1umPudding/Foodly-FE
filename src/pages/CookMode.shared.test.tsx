@@ -44,7 +44,9 @@ function recipe(id: number, name: string): Recipe {
         id: 1,
         name: null,
         steps: ['Rühren'],
-        ingredients: [{ id: 11, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, unit: 'g' }],
+        ingredients: [
+          { id: 11, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, displayName: null, unit: 'g' },
+        ],
       },
     ],
   }

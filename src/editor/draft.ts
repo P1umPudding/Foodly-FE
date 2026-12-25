@@ -8,7 +8,7 @@
 //  - text fields are '' rather than null, so inputs stay controlled.
 
 import { joinAmount, splitAmount } from './amount'
-import { catalogName, type Countable } from '../glossary/plural'
+import { shownName, type Countable } from '../glossary/plural'
 import { amountUpper } from '../api/views'
 import { sameTag } from '../api/tags'
 import { TAG_TOKEN } from '../lib/tagTokens'
@@ -20,6 +20,7 @@ export type DraftIngredient = {
   text: string // … or free text; at least one must be set to survive the save
   amount: string // prefix included ("ca. 800"), split again on save
   unit: string
+  displayName: string | null // the alias a catalog row was picked by (#608), null on free text
 }
 
 export type DraftStep = { key: number; text: string }
@@ -57,7 +58,7 @@ let counter = 0
 export const nextKey = () => ++counter
 
 export function newIngredient(): DraftIngredient {
-  return { key: nextKey(), ingredient: null, text: '', amount: '', unit: '' }
+  return { key: nextKey(), ingredient: null, text: '', amount: '', unit: '', displayName: null }
 }
 
 export function newStep(): DraftStep {
@@ -129,6 +130,7 @@ export function toDraft(recipe: RecipeContent): Draft {
         text: line.text ?? '',
         amount: joinAmount(line.amountPrefix ?? '', line.amount ?? ''),
         unit: line.unit ?? '',
+        displayName: line.displayName ?? null,
       })),
     })),
   }
@@ -171,6 +173,7 @@ export function toCreateRecipe(draft: Draft): CreateRecipe {
             amount: orNull(amount),
             amountPrefix: orNull(amountPrefix),
             unit: orNull(line.unit),
+            displayName: line.ingredient === null ? null : (line.displayName ?? null),
           }
         }),
     })),
@@ -201,7 +204,9 @@ export function draftLineParts(
     .join(' ')
   if (line.ingredient === null) return { quantity, name: line.text.trim(), extra: '' }
   const entry = byId[line.ingredient]
-  const name = entry ? catalogName(entry, amountUpper(splitAmount(line.amount).amount), line.unit) : ''
+  const name = entry
+    ? shownName(line.displayName, entry, amountUpper(splitAmount(line.amount).amount), line.unit)
+    : (line.displayName ?? '')
   return { quantity, name, extra: line.text.trim() }
 }
 

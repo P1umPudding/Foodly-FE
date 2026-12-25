@@ -124,6 +124,9 @@ export type RecipeIngredient = {
   amount: string | null
   amountPrefix: string | null
   unit: string | null
+  // The alias a linked line was entered with („Mehl“ for „Weizenmehl Type 405“, #608); null: shown by the catalog's name.
+  // Always null on free text. Copies cached and files exported before it lack the field.
+  displayName: string | null
 }
 
 export type IngredientId = number
@@ -336,6 +339,8 @@ export type CreateRecipeIngredient = {
   amount: string | null
   amountPrefix: string | null
   unit: string | null
+  // Only an alias of the line's ingredient, anything else is 422 INVALID_DISPLAY_NAME.
+  displayName: string | null
 }
 
 export type UploadedImage = ImageRef

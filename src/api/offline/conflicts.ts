@@ -100,7 +100,13 @@ export function recipeText(input: CreateRecipe, ctx: Pick<DescribeContext, 'ingr
   if (times.length) lines.push(`Zeit: ${times.join(', ')}`)
   for (const section of input.sections) {
     const ingredients = section.ingredients.map((i) =>
-      join(i.amountPrefix, i.amount, i.unit, i.ingredient !== null ? ctx.ingredientName(i.ingredient) : null, i.text),
+      join(
+        i.amountPrefix,
+        i.amount,
+        i.unit,
+        i.ingredient !== null ? i.displayName || ctx.ingredientName(i.ingredient) : null,
+        i.text,
+      ),
     )
     if (ingredients.length) lines.push('', 'Zutaten:', ...ingredients.map((i) => `- ${i}`))
     if (section.steps.length) lines.push('', 'Zubereitung:', ...section.steps.map((s, n) => `${n + 1}. ${s}`))

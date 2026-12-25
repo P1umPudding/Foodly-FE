@@ -127,6 +127,7 @@ export function IngredientSheet({
               field={{ id: `${id}-name`, describedBy: `${id}-name-hint`, className: 'h-10' }}
               keepListInView
               value={line.ingredient}
+              displayName={line.displayName}
               text={line.text}
               marker="plain"
               {...pickHandlers(line, onChange)}
