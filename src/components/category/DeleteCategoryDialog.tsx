@@ -16,6 +16,7 @@ import {
 } from '@postxl/ui-components'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
 import { useOffline } from '../../hooks/useOffline'
+import { hasAudience } from './CategoryAudience'
 import { errorMessage } from '../../lib/errorMessage'
 import type { UserCategory } from '../../api/protocol'
 
@@ -65,7 +66,11 @@ export function DeleteCategoryDialog({
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>„{category.name}“ löschen?</AlertDialogTitle>
-          <AlertDialogDescription>Die Rezepte bleiben erhalten, nur die Sammlung verschwindet.</AlertDialogDescription>
+          <AlertDialogDescription>
+            Die Rezepte bleiben erhalten, nur die Sammlung verschwindet.
+            {hasAudience(category) &&
+              ' Die Freigabe endet für alle. Wer Rezepte nur über diese Kategorie sieht, sieht sie danach nicht mehr.'}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         {offline && (
           <p id={offlineHintId} className="text-sm text-muted-foreground">

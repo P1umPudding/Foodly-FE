@@ -5,7 +5,7 @@ import { foodly } from '../api'
 import { ApiError } from '../api/http'
 import { applyCategoryOp } from '../api/offline/queue'
 import { useCategoryWriter } from './CatalogProvider'
-import type { CategoryInput, RecipeId, UserCategory, UserCategoryId } from '../api/protocol'
+import type { CategoryInput, RecipeId, UserCategory, UserCategoryId, UserId } from '../api/protocol'
 
 export function useCategoryActions() {
   const writer = useCategoryWriter()
@@ -70,7 +70,16 @@ export function useCategoryActions() {
           applyCategoryOp(list, { kind: 'categoryRecipe', categoryId: id, recipeId, add: false, categoryName: '' }),
         )
       },
+      // The caller stays in it as an editor.
+      transfer: async (id: UserCategoryId, to: UserId): Promise<UserCategory> => {
+        const mine = replace(await orOutdated(foodly.transferCategory(id, to)))
+        // Also for the copy kept on the device.
+        writer.refresh()
+        return mine
+      },
       reorder: writer.reorder,
+      // After a write that doesn't answer with the category (who it is shared with).
+      refresh: writer.refresh,
     }
   }, [writer])
 }

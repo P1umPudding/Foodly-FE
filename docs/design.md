@@ -241,6 +241,10 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Vor dem Hinzufügen steht an geteilten Kategorien „Sehen dann auch: Anna, Familie“. Wo nur andere entfernen dürfen,
   bleibt der Haken und ist gesperrt, mit dem Grund darunter. „Nur für dich sichtbar“ (`EyeOff`) markiert in der eigenen
   geteilten Kategorie Rezepte, die sich nicht weitergeben lassen; die Erklärung steht über der Liste (#885).
+  „Teilen“ gibt es nur für den Besitzer, auf der Kategorieseite und im ⋯-Menü unter „Kategorien“ (#879). Der Dialog hat
+  Rahmen und Personenliste des Rezept-Dialogs. Wird ein Bearbeiter entfernt, steht über „Speichern“, dass seine Rezepte
+  aus der Kategorie verschwinden. Scheitert ein Teil, nennt der Dialog, wer nicht gespeichert ist, und zeigt den Stand des
+  Servers.
 
 ## 5. Zustände
 
