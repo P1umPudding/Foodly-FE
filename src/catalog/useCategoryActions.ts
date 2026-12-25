@@ -2,6 +2,8 @@
 // groups follow without a reload. Errors are rethrown for the caller to show.
 import { useMemo } from 'react'
 import { foodly } from '../api'
+import { ApiError } from '../api/http'
+import { applyCategoryOp } from '../api/offline/queue'
 import { useCategoryWriter } from './CatalogProvider'
 import type { CategoryInput, RecipeId, UserCategory, UserCategoryId } from '../api/protocol'
 
@@ -29,6 +31,13 @@ export function useCategoryActions() {
       return category
     }
 
+    // The role changed or the category is gone: the list still shows it as it was.
+    const orOutdated = <T>(write: Promise<T>): Promise<T> =>
+      write.catch((e: unknown) => {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) writer.refresh()
+        throw e
+      })
+
     return {
       create: async (input: CategoryInput): Promise<UserCategory> => {
         const created = await foodly.createCategory(input)
@@ -53,10 +62,14 @@ export function useCategoryActions() {
         // Also when it is gone: the copy kept on the device still holds it.
         writer.refresh()
       },
-      setRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
-        replace(await foodly.setCategoryRecipes(id, recipeIds)),
-      addRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
-        replace(await foodly.addCategoryRecipes(id, recipeIds)),
+      addRecipe: async (id: UserCategoryId, recipeId: RecipeId): Promise<UserCategory> =>
+        replace(await orOutdated(foodly.addToCategory(id, recipeId))),
+      removeRecipe: async (id: UserCategoryId, recipeId: RecipeId): Promise<void> => {
+        await orOutdated(foodly.removeFromCategory(id, recipeId))
+        afterWrite((list) =>
+          applyCategoryOp(list, { kind: 'categoryRecipe', categoryId: id, recipeId, add: false, categoryName: '' }),
+        )
+      },
       reorder: writer.reorder,
     }
   }, [writer])

@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
 import type { CreateRecipe } from './protocol'
-import { clearOfflineStore } from './offline/db'
+import { clearOfflineStore, offlinePut } from './offline/db'
 
 const ME = 1
 
@@ -56,6 +56,7 @@ const serverComments: { id: number; user: number; text: string; createdAt: strin
 const serverTags = new Map<number, string[]>()
 // The user's categories on the server: id → recipe ids (#637).
 const serverCategories = new Map<number, number[]>()
+let refuse: { status: number; code: string } | null = null
 const categoryOf = (id: number) => ({
   id,
   user: ME,
@@ -77,6 +78,7 @@ beforeEach(async () => {
   serverComments.length = 0
   serverTags.clear()
   serverCategories.clear()
+  refuse = null
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
@@ -118,6 +120,14 @@ beforeEach(async () => {
       serverCategories.set(Number(categoryRecipes[1]), ids)
       writes[writes.length - 1] += ` [${ids.join(',')}]`
       return jsonResponse(200, categoryOf(Number(categoryRecipes[1])))
+    }
+    const categoryRecipe = url.match(/\/categories\/(\d+)\/recipes\/(\d+)$/)
+    if (categoryRecipe) {
+      const [id, recipeId] = [Number(categoryRecipe[1]), Number(categoryRecipe[2])]
+      if (refuse) return jsonResponse(refuse.status, { error: { code: refuse.code, message: 'refused' } })
+      const others = (serverCategories.get(id) ?? []).filter((r) => r !== recipeId)
+      serverCategories.set(id, method === 'PUT' ? [...others, recipeId] : others)
+      return method === 'PUT' ? jsonResponse(200, categoryOf(id)) : jsonResponse(204)
     }
     // Free tags (#567): a save creates them, GET /tags lists the ones on the user's recipes.
     if (url.endsWith('/tags?sort=usage'))
@@ -301,7 +311,7 @@ describe('offline editing (REST)', () => {
     const created = await foodly.createRecipe(body('neu'))
 
     // As the editor does after Anlegen: read the list, then one category after the other.
-    for (const c of await foodly.listCategories()) await foodly.setCategoryRecipes(c.id, [...c.recipes, created.id])
+    for (const c of await foodly.listCategories()) await foodly.addToCategory(c.id, created.id)
 
     // Both stored lists hold the temp id, so list and sidebar sort the recipe in while still offline.
     expect((await foodly.listCategories()).map((c) => c.recipes)).toEqual([[3, created.id], [created.id]])
@@ -309,31 +319,30 @@ describe('offline editing (REST)', () => {
 
     online = true
     await foodly.offline.sync()
-    expect(writes).toEqual(['POST /recipes neu', 'PUT /categories/7/recipes [3,42]', 'PUT /categories/8/recipes [42]'])
+    expect(writes).toEqual(['POST /recipes neu', 'PUT /categories/7/recipes/42', 'PUT /categories/8/recipes/42'])
   })
 
-  it('adds recipes to a category as it is on the server, and offline to what is already waiting (#899)', async () => {
-    serverCategories.set(7, [3])
+  it('two devices put different recipes into a category, one of them offline: both stay (#885)', async () => {
+    serverCategories.set(7, [3, 9])
     enableOffline()
     const foodly = await load()
     await foodly.listCategories()
-    // Another device added 4 meanwhile.
-    serverCategories.set(7, [3, 4])
-    expect((await foodly.addCategoryRecipes(7, [4, 5])).recipes).toEqual([3, 4, 5])
-    expect(writes).toEqual(['PUT /categories/7/recipes [3,4,5]'])
-
     online = false
-    await foodly.addCategoryRecipes(7, [6])
-    expect((await foodly.addCategoryRecipes(7, [8])).recipes).toEqual([3, 4, 5, 6, 8])
-    expect((await foodly.listCategories())[0].recipes).toEqual([3, 4, 5, 6, 8])
+    expect((await foodly.addToCategory(7, 5)).recipes).toEqual([3, 9, 5])
+    await foodly.removeFromCategory(7, 9)
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 5])
+    expect(writes).toEqual([])
+    // The other device meanwhile.
+    serverCategories.set(7, [3, 9, 4])
 
     online = true
     await foodly.offline.sync()
-    expect(serverCategories.get(7)).toEqual([3, 4, 5, 6, 8])
-    await expect(foodly.addCategoryRecipes(99, [1])).rejects.toThrow('Diese Kategorie gibt es nicht mehr.')
+    expect(writes).toEqual(['PUT /categories/7/recipes/5', 'DELETE /categories/7/recipes/9'])
+    expect(serverCategories.get(7)).toEqual([3, 4, 5])
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 4, 5])
   })
 
-  it('online with waiting changes, builds on them and not on the server that lacks them (#899)', async () => {
+  it('online with waiting changes, the lists show them although the server lacks them (#899)', async () => {
     serverCategories.set(7, [3])
     enableOffline('wifi')
     Object.defineProperty(navigator, 'connection', { value: { type: 'cellular' }, configurable: true })
@@ -343,9 +352,62 @@ describe('offline editing (REST)', () => {
     const foodly = await load()
     await foodly.listCategories()
     online = false
-    await foodly.addCategoryRecipes(7, [6])
+    await foodly.addToCategory(7, 6)
     online = true
-    expect((await foodly.addCategoryRecipes(7, [8])).recipes).toEqual([3, 6, 8])
+    // Another recipe goes straight to the server.
+    expect((await foodly.addToCategory(7, 8)).recipes).toEqual([3, 8, 6])
+    expect(writes).toEqual(['PUT /categories/7/recipes/8'])
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 8, 6])
+    // The same one waits its turn.
+    await foodly.removeFromCategory(7, 6)
+    expect(writes).toHaveLength(1)
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 8])
+    // Deleting the recipe takes its waiting change along instead of overtaking it.
+    await foodly.addToCategory(7, 5)
+    online = false
+    await foodly.addToCategory(7, 9)
+    online = true
+    await foodly.deleteRecipe(9)
+    expect(writes).toEqual(['PUT /categories/7/recipes/8', 'PUT /categories/7/recipes/5'])
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 8, 5])
+  })
+
+  it('a list still waiting from before the update is uploaded, a new change after it (#885)', async () => {
+    serverCategories.set(7, [3])
+    enableOffline('wifi')
+    let foodly = await load()
+    await foodly.listCategories()
+    await offlinePut('queue', String(ME), [{ seq: 1, kind: 'categoryRecipes', categoryId: 7, recipeIds: [3, 4] }])
+    foodly = await load()
+    online = false
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 4])
+    online = true
+    await foodly.addToCategory(7, 5)
+    await foodly.offline.upload()
+    expect(writes).toEqual(['PUT /categories/7/recipes [3,4]', 'PUT /categories/7/recipes/5'])
+    expect(foodly.offline.queueState()).toEqual({ pending: 0, failed: null })
+  })
+
+  it('a change the server refuses, e.g. after losing the role, becomes a conflict entry (#885)', async () => {
+    serverCategories.set(7, [3])
+    enableOffline()
+    const foodly = await load()
+    await foodly.listCategories()
+    await foodly.getRecipe(5)
+    online = false
+    await foodly.addToCategory(7, 5)
+    online = true
+    refuse = { status: 403, code: 'FORBIDDEN' }
+    await foodly.offline.upload()
+    expect(foodly.offline.conflicts()).toMatchObject([
+      {
+        name: 'R5',
+        action: 'Zu „K7“ hinzufügen',
+        message: 'Du darfst in dieser Kategorie nichts mehr hinzufügen.',
+        recipeId: null,
+      },
+    ])
+    expect((await foodly.listCategories())[0].recipes).toEqual([3])
   })
 
   it('online with the upload not allowed, a recipe keeps its local edits', async () => {

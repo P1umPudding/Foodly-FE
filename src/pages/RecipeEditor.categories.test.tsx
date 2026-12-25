@@ -80,7 +80,7 @@ const anlegen = () => {
 }
 const field = () => screen.getByRole('group', { name: 'Kategorien' })
 
-let setRecipes: ReturnType<typeof vi.spyOn>
+let addTo: ReturnType<typeof vi.spyOn>
 let maxInFlight = 0
 
 beforeEach(() => {
@@ -89,11 +89,12 @@ beforeEach(() => {
   vi.spyOn(foodly, 'listCategories').mockImplementation(async () => catalog.list)
   maxInFlight = 0
   let inFlight = 0
-  setRecipes = vi.spyOn(foodly, 'setCategoryRecipes').mockImplementation(async (id, recipeIds) => {
+  addTo = vi.spyOn(foodly, 'addToCategory').mockImplementation(async (id, recipeId) => {
     maxInFlight = Math.max(maxInFlight, ++inFlight)
     await new Promise((r) => setTimeout(r, 5))
     inFlight--
-    return { ...catalog.list.find((c) => c.id === id)!, recipes: recipeIds }
+    const found = catalog.list.find((c) => c.id === id)!
+    return { ...found, recipes: [...found.recipes, recipeId] }
   })
 })
 
@@ -111,16 +112,16 @@ describe('RecipeEditor · Kategorien beim Anlegen', () => {
     tick('Suppen')
     tick('Schnell')
     // Nothing is written before Anlegen.
-    expect(setRecipes).not.toHaveBeenCalled()
+    expect(addTo).not.toHaveBeenCalled()
     expect(within(field()).getByText('Suppen')).toBeTruthy()
     expect(within(field()).getByText('Schnell')).toBeTruthy()
 
     anlegen()
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/42', { replace: true }))
-    expect(setRecipes).toHaveBeenCalledTimes(2)
-    expect(setRecipes).toHaveBeenCalledWith(7, [3, 42])
-    expect(setRecipes).toHaveBeenCalledWith(8, [42])
+    expect(addTo).toHaveBeenCalledTimes(2)
+    expect(addTo).toHaveBeenCalledWith(7, 42)
+    expect(addTo).toHaveBeenCalledWith(8, 42)
     // Categories are not part of the recipe body.
     expect(foodly.createRecipe).toHaveBeenCalledWith(expect.not.objectContaining({ categories: expect.anything() }))
     expect(catalog.list.filter((c) => c.recipes.includes(42)).map((c) => c.id)).toEqual([7, 8])
@@ -129,7 +130,7 @@ describe('RecipeEditor · Kategorien beim Anlegen', () => {
   })
 
   it('offline: the assignment goes out with the temp id the create returned', async () => {
-    // Offline, createRecipe answers with the temp id and setCategoryRecipes queues; the queue swaps the id after the
+    // Offline, createRecipe answers with the temp id and addToCategory queues; the queue swaps the id after the
     // upload (queue.test.ts, „an offline-created recipe gets the real id everywhere“).
     vi.spyOn(foodly, 'createRecipe').mockResolvedValue(created(-1))
     view()
@@ -139,7 +140,7 @@ describe('RecipeEditor · Kategorien beim Anlegen', () => {
     anlegen()
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/-1', { replace: true }))
-    expect(setRecipes).toHaveBeenCalledExactlyOnceWith(9, [4, -1])
+    expect(addTo).toHaveBeenCalledExactlyOnceWith(9, -1)
   })
 
   it('a ✕ on a chip takes the category off the pick again', async () => {
@@ -155,7 +156,7 @@ describe('RecipeEditor · Kategorien beim Anlegen', () => {
     anlegen()
 
     await waitFor(() => expect(navigate).toHaveBeenCalled())
-    expect(setRecipes).toHaveBeenCalledExactlyOnceWith(8, [42])
+    expect(addTo).toHaveBeenCalledExactlyOnceWith(8, 42)
   })
 
   it('a discarded new recipe gets no assignment and sends no category request, except the one created by „+“', async () => {
@@ -170,7 +171,7 @@ describe('RecipeEditor · Kategorien beim Anlegen', () => {
     unmount()
 
     expect(foodly.listCategories).not.toHaveBeenCalled()
-    expect(setRecipes).not.toHaveBeenCalled()
+    expect(addTo).not.toHaveBeenCalled()
   })
 
   it('„+ Kategorie“ creates the category in the first free colour and picks it', async () => {
@@ -195,12 +196,12 @@ describe('RecipeEditor · Kategorien beim Anlegen', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     anlegen()
     await waitFor(() => expect(navigate).toHaveBeenCalled())
-    expect(setRecipes).toHaveBeenCalledExactlyOnceWith(10, [42])
+    expect(addTo).toHaveBeenCalledExactlyOnceWith(10, 42)
   })
 
   it('says so when the categories could not be assigned, and still opens the recipe', async () => {
     vi.spyOn(foodly, 'createRecipe').mockResolvedValue(created(42))
-    setRecipes.mockRejectedValue(new Error('down'))
+    addTo.mockRejectedValue(new Error('down'))
     const error = vi.spyOn(toast, 'error')
     view()
 

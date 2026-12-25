@@ -99,16 +99,16 @@ describe('RecipeDetail · Kategorie-Chips', () => {
   )
 
   it(
-    'ticking adds the recipe after the existing ids and shows the chip',
+    'ticking adds the recipe and shows the chip',
     async () => {
       await renderDetail(8)
-      const save = vi.spyOn(api.foodly, 'setCategoryRecipes')
+      const save = vi.spyOn(api.foodly, 'addToCategory')
       const panel = await openPanel()
       const box = await within(panel).findByRole('checkbox', { name: 'Backen & Süßes' }, WAIT)
       expect((box as HTMLInputElement).checked).toBe(false)
       fireEvent.click(box)
 
-      expect(save).toHaveBeenCalledWith(3, [2, 9, 13, 8])
+      expect(save).toHaveBeenCalledWith(3, 8)
       await waitFor(() => expect((box as HTMLInputElement).checked).toBe(true), WAIT)
       expect(screen.getByRole('link', { name: /Backen & Süßes/ })).toBeTruthy()
     },
@@ -116,16 +116,15 @@ describe('RecipeDetail · Kategorie-Chips', () => {
   )
 
   it(
-    'unticking removes only this recipe and keeps the order of the others',
+    'unticking removes only this recipe',
     async () => {
       await renderDetail(8)
-      const save = vi.spyOn(api.foodly, 'setCategoryRecipes')
+      const save = vi.spyOn(api.foodly, 'removeFromCategory')
       const panel = await openPanel()
       const box = await within(panel).findByRole('checkbox', { name: 'Favoriten' }, WAIT)
       fireEvent.click(box)
 
-      // 8 sits in the middle of [1, 6, 8, 13].
-      expect(save).toHaveBeenCalledWith(1, [1, 6, 13])
+      expect(save).toHaveBeenCalledWith(1, 8)
       await waitFor(() => expect(screen.queryByRole('link', { name: /Favoriten/ })).toBeNull(), WAIT)
       expect((box as HTMLInputElement).checked).toBe(false)
     },
@@ -138,7 +137,7 @@ describe('RecipeDetail · Kategorie-Chips', () => {
       await renderDetail(8)
       let fail!: (e: Error) => void
       const save = vi
-        .spyOn(api.foodly, 'setCategoryRecipes')
+        .spyOn(api.foodly, 'addToCategory')
         .mockReturnValueOnce(new Promise<UserCategory>((_, reject) => (fail = reject)))
       const panel = await openPanel()
       const box = await within(panel).findByRole('checkbox', { name: 'Backen & Süßes' }, WAIT)
@@ -163,7 +162,7 @@ describe('RecipeDetail · Kategorie-Chips', () => {
       await renderDetail(8)
       const before = await api.foodly.listCategories()
       const create = vi.spyOn(api.foodly, 'createCategory')
-      const save = vi.spyOn(api.foodly, 'setCategoryRecipes')
+      const save = vi.spyOn(api.foodly, 'addToCategory')
       const panel = await openPanel()
       const field = await within(panel).findByRole('textbox', { name: 'Neue Kategorie' }, WAIT)
       fireEvent.change(field, { target: { value: '  Suppen ' } })
@@ -182,7 +181,7 @@ describe('RecipeDetail · Kategorie-Chips', () => {
       expect(screen.getByRole('link', { name: /Suppen/ })).toBeTruthy()
       expect((field as HTMLInputElement).value).toBe('')
       const created = (await create.mock.results[0].value) as UserCategory
-      expect(save).toHaveBeenCalledWith(created.id, [8])
+      expect(save).toHaveBeenCalledWith(created.id, 8)
     },
     SLOW,
   )
@@ -223,7 +222,7 @@ describe('RecipeDetail · Kategorie-Chips', () => {
     async () => {
       await renderDetail(8)
       let fail!: (e: Error) => void
-      vi.spyOn(api.foodly, 'setCategoryRecipes').mockReturnValueOnce(
+      vi.spyOn(api.foodly, 'addToCategory').mockReturnValueOnce(
         new Promise<UserCategory>((_, reject) => (fail = reject)),
       )
       let panel = await openPanel()
@@ -245,7 +244,7 @@ describe('RecipeDetail · Kategorie-Chips', () => {
     'keeps a created category unticked with the message when assigning it fails',
     async () => {
       await renderDetail(8)
-      vi.spyOn(api.foodly, 'setCategoryRecipes').mockRejectedValueOnce(new Error('recipe 8 not found'))
+      vi.spyOn(api.foodly, 'addToCategory').mockRejectedValueOnce(new Error('recipe 8 not found'))
       const panel = await openPanel()
       const field = await within(panel).findByRole('textbox', { name: 'Neue Kategorie' }, WAIT)
       fireEvent.change(field, { target: { value: 'Suppen' } })
@@ -265,7 +264,7 @@ describe('RecipeDetail · Kategorie-Chips', () => {
     async () => {
       await renderDetail(8)
       vi.spyOn(api.foodly, 'createCategory').mockRejectedValueOnce(new Error('Name must not be empty'))
-      const save = vi.spyOn(api.foodly, 'setCategoryRecipes')
+      const save = vi.spyOn(api.foodly, 'addToCategory')
       const panel = await openPanel()
       const field = await within(panel).findByRole('textbox', { name: 'Neue Kategorie' }, WAIT)
       fireEvent.change(field, { target: { value: 'Suppen' } })
@@ -284,11 +283,11 @@ describe('RecipeDetail · Kategorie-Chips', () => {
       await renderDetail(3)
       expect(screen.queryByRole('link', { name: 'Bearbeiten' })).toBeNull()
       await waitFor(() => expect(chipNames()).toEqual(['Schnelle Küche']), WAIT)
-      const save = vi.spyOn(api.foodly, 'setCategoryRecipes')
+      const save = vi.spyOn(api.foodly, 'removeFromCategory')
       const panel = await openPanel()
       fireEvent.click(await within(panel).findByRole('checkbox', { name: 'Schnelle Küche' }, WAIT))
 
-      expect(save).toHaveBeenCalledWith(2, [5, 8, 12, 14])
+      expect(save).toHaveBeenCalledWith(2, 3)
       await waitFor(() => expect(screen.queryByRole('link', { name: /Schnelle Küche/ })).toBeNull(), WAIT)
     },
     SLOW,

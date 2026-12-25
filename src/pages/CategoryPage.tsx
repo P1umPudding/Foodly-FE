@@ -18,6 +18,8 @@ import { RecipeListView } from '../components/list/RecipeListView'
 import { ResultCount } from '../components/list/ResultCount'
 import { SearchInput } from '../components/list/SearchInput'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { PrivateMark } from '../components/recipe/PrivateMark'
+import { NOT_SHAREABLE_TEXT } from '../api/categoryErrors'
 import { PageTitle } from '../components/PageTitle'
 import { Page } from '../components/shell/Page'
 import { HeaderActions } from '../components/shell/PageHeader'
@@ -27,7 +29,7 @@ import { categoryColorVars } from '../lib/categoryColor'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useOffline } from '../hooks/useOffline'
 import { useRecipeSearch } from '../hooks/useRecipeSearch'
-import { canViewRecipe, isOwnCategory } from '../api/views'
+import { canAddTo, canViewRecipe, isOwnCategory } from '../api/views'
 import { buildSearchQuery } from '../list/query'
 import { hasDisplayableImages } from '../list/rowData'
 import { matchesSearch } from '../list/search'
@@ -129,8 +131,9 @@ function CategoryHead({
 }) {
   const isDesktop = useIsDesktop()
   const navigate = useNavigate()
-  // Nobody but the owner changes the category or what is in it; editors add recipes with #885.
+  // Nobody but the owner changes the category; editors put recipes into it, too.
   const own = isOwnCategory(category)
+  const canAdd = canAddTo(category)
   // Editing and leaving needs the server (docs/architecture.md §1).
   const offline = useOffline()
   const offlineHintId = useId()
@@ -165,7 +168,7 @@ function CategoryHead({
           </p>
         )}
       </div>
-      {own && isDesktop && (
+      {canAdd && isDesktop && (
         // Not blocked offline: the assignment waits for the upload, like the one on the recipe.
         <TriggerButton
           ref={addRef}
@@ -196,7 +199,7 @@ function CategoryHead({
       )}
       {(!isDesktop || !own) && (
         <HeaderActions>
-          {own && (
+          {canAdd && !isDesktop && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <TriggerButton
@@ -339,6 +342,9 @@ function CategoryRecipes({
   const visible = accessible.filter((r) => matchesSearch(r, state.search))
   const searching = state.search.trim() !== ''
   const showImages = hasDisplayableImages(accessible)
+  // In a category nobody else sees, saying so per recipe would only confuse.
+  const privateIds = new Set(category.shared || category.hasPublicLink ? category.privateRecipes : [])
+  const anyPrivate = visible.some((r) => privateIds.has(r.id))
 
   const ready = search.status === 'ready'
   const pending = ready && search.hasMore
@@ -382,6 +388,11 @@ function CategoryRecipes({
         <div className="mt-3 text-sm text-muted-foreground">
           <ResultCount count={ready ? visible.length : 0} more={!ready || search.hasMore} />
         </div>
+        {ready && anyPrivate && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            <PrivateMark className="align-[-2px] text-sm" />: {NOT_SHAREABLE_TEXT}
+          </p>
+        )}
       </div>
 
       <div className="pt-1">
@@ -408,7 +419,7 @@ function CategoryRecipes({
               icon={FolderOpen}
               title={`Noch nichts in „${category.name}“`}
               action={
-                isOwnCategory(category) && (
+                canAddTo(category) && (
                   <TriggerButton variant="outline" size="sm" onClick={(e) => onAdd(e.currentTarget)}>
                     Rezepte hinzufügen
                   </TriggerButton>
@@ -448,6 +459,7 @@ function CategoryRecipes({
             detail={state.detail}
             grouped={false}
             exceptCategoryId={category.id}
+            privateIds={privateIds}
           />
         )}
 

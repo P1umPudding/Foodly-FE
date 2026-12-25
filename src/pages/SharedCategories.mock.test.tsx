@@ -67,16 +67,21 @@ describe('the category’s page', () => {
     await main().findByText('2 Rezepte · geteilt mit 1 Person und 1 Gruppe', {}, WAIT)
   })
 
-  it.each([1200, 390])('offers only leaving in someone else’s category (%i px)', SLOW, async (width) => {
-    setViewport(width)
-    for (const id of [5, RUNNERS]) {
-      await renderAt(`/categories/${id}`)
-      await screen.findByRole('button', { name: 'Kategorie verlassen' }, WAIT)
-      expect(screen.queryByRole('button', { name: /bearbeiten/i })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Rezepte hinzufügen' })).toBeNull()
-      cleanup()
-    }
-  })
+  it.each([1200, 390])(
+    'offers leaving someone else’s category and adding only to its editors (%i px)',
+    SLOW,
+    async (width) => {
+      setViewport(width)
+      for (const id of [5, RUNNERS]) {
+        await renderAt(`/categories/${id}`)
+        await screen.findByRole('button', { name: 'Kategorie verlassen' }, WAIT)
+        expect(screen.queryByRole('button', { name: /bearbeiten/i })).toBeNull()
+        const add = screen.queryByRole('button', { name: 'Rezepte hinzufügen' })
+        expect(add === null).toBe(id === RUNNERS)
+        cleanup()
+      }
+    },
+  )
 
   it('leaves it and ends on „Kategorien“', SLOW, async () => {
     await renderAt(`/categories/${RUNNERS}`)
@@ -285,31 +290,13 @@ describe('everywhere else', () => {
     await screen.findByRole('checkbox', { name: /^Favoriten\s*von Jonas/ }, WAIT)
   })
 
-  it('shows on the recipe without a way to untick it', SLOW, async () => {
-    await renderAt('/recipes/12')
-    await main().findByRole('link', { name: /Familienrezepte, von Mara/ }, WAIT)
-    fireEvent.click(main().getByRole('button', { name: 'Kategorien' }))
-    const panel = within(await screen.findByRole('dialog', { name: 'Kategorien' }, WAIT))
-    panel.getByRole('checkbox', { name: 'Schnelle Küche' })
-    panel.getByRole('checkbox', { name: 'Für Gäste' })
-    expect(panel.queryByRole('checkbox', { name: /Familienrezepte|Läuferküche/ })).toBeNull()
-  })
-
-  it('shows in the editor without ✕', SLOW, async () => {
-    await renderAt('/recipes/12/edit')
-    const field = within(await screen.findByRole('group', { name: 'Kategorien' }, WAIT))
-    await field.findByText('Familienrezepte', {}, WAIT)
-    field.getByRole('button', { name: 'Schnelle Küche entfernen' })
-    expect(field.queryByRole('button', { name: /Familienrezepte/ })).toBeNull()
-  })
-
   it('a copy goes only into the own categories of its source', SLOW, async () => {
-    const setRecipes = vi.spyOn(api.foodly, 'setCategoryRecipes')
+    const addTo = vi.spyOn(api.foodly, 'addToCategory')
     await renderAt('/recipes/new?copyOf=12')
     fireEvent.click(await screen.findByRole('button', { name: 'Anlegen' }, WAIT))
-    await waitFor(() => expect(setRecipes).toHaveBeenCalled(), WAIT)
+    await waitFor(() => expect(addTo).toHaveBeenCalled(), WAIT)
     await screen.findByRole('button', { name: 'Kategorien' }, WAIT)
-    expect(setRecipes.mock.calls.map(([id]) => id)).toEqual([2])
+    expect(addTo.mock.calls.map(([id]) => id)).toEqual([2])
     expect(screen.queryByText(/konnten nicht/)).toBeNull()
   })
 })

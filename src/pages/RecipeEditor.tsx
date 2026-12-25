@@ -14,7 +14,7 @@ import { useHasAppHistory } from '../hooks/useHasAppHistory'
 import { useCategories, useCurrentUserId, useTags } from '../catalog/CatalogProvider'
 import { useCategoryActions } from '../catalog/useCategoryActions'
 import { canEdit } from '../editor/access'
-import { isOwnCategory } from '../api/views'
+import { canAddTo, isOwnCategory } from '../api/views'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
 import {
@@ -57,7 +57,7 @@ export function RecipeEditor() {
   const location = useLocation()
   const currentUserId = useCurrentUserId()
   const categories = useCategories()
-  const { setRecipes: setCategoryRecipes } = useCategoryActions()
+  const { addRecipe: addToCategory } = useCategoryActions()
   // A save carrying a tag created here (#568) has made it a server tag: the catalog reloads to take its counts.
   const { hasLocal: hasLocalTags, refresh: refreshTags } = useTags()
 
@@ -484,21 +484,24 @@ export function RecipeEditor() {
           toast.error('Rezept angelegt, deine Bewertung konnte nicht übernommen werden.')
         }
       }
-      // The own categories, set by the client (#541, #637), through the catalog so the list, sidebar and Start
-      // sort the recipe in at once. Read fresh: the PUT replaces a category's whole list. Offline the PUTs queue under
-      // the temp id, which the queue swaps for the real one after the upload; one after another, since each offline
-      // write rewrites the whole cached category list.
+      // Set by the client (#541, #637), through the catalog so the list, sidebar and Start sort the recipe in at once.
+      // Untouched, a copy goes into the own categories of its source only: sharing it is the user's choice (#885).
+      // Offline the writes queue under the temp id, which the queue swaps for the real one after the upload; one after
+      // another, since each offline write rewrites the whole cached category list.
       if (copySource || pickedCategories?.length) {
         try {
-          const fresh = (await foodly.listCategories()).filter(isOwnCategory)
-          const wanted = pickedCategories ?? fresh.filter((c) => c.recipes.includes(copySource!.id)).map((c) => c.id)
+          const fresh = (await foodly.listCategories()).filter(canAddTo)
+          const wanted =
+            pickedCategories ??
+            fresh.filter((c) => isOwnCategory(c) && c.recipes.includes(copySource!.id)).map((c) => c.id)
+          let failed = false
           for (const c of fresh) {
-            if (wanted.includes(c.id) && !c.recipes.includes(recipe.id)) {
-              await setCategoryRecipes(c.id, [...c.recipes, recipe.id])
-            }
+            // One refused (full, no longer an editor) must not keep the recipe out of the others.
+            if (wanted.includes(c.id) && !c.recipes.includes(recipe.id))
+              await addToCategory(c.id, recipe.id).catch(() => (failed = true))
           }
           // Gone meanwhile, or (offline) missing from the stored list.
-          if (wanted.some((id) => !fresh.some((c) => c.id === id))) throw new Error('unknown category')
+          if (failed || wanted.some((id) => !fresh.some((c) => c.id === id))) throw new Error('not in every category')
         } catch {
           toast.error(
             copySource

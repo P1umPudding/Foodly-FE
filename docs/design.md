@@ -238,6 +238,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Seitenleiste, Kacheln und Chips das Zeichen `Users`, in Filter und Gruppenköpfen „von Anna“ hinter dem Namen. In
   „Kategorien“ und auf der Kategorieseite kommt die Rolle dazu: „von Anna, du kannst bearbeiten“. Statt Bearbeiten und
   Löschen gibt es „Kategorie verlassen“.
+  Vor dem Hinzufügen steht an geteilten Kategorien „Sehen dann auch: Anna, Familie“. Wo nur andere entfernen dürfen,
+  bleibt der Haken und ist gesperrt, mit dem Grund darunter. „Nur für dich sichtbar“ (`EyeOff`) markiert in der eigenen
+  geteilten Kategorie Rezepte, die sich nicht weitergeben lassen; die Erklärung steht über der Liste (#885).
 
 ## 5. Zustände
 

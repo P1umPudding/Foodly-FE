@@ -12,9 +12,12 @@ vi.mock('../../catalog/CatalogProvider', () => ({
   useCategories: () => ({ ...catalog.value, retry: () => {} }),
   useCurrentUserId: () => 1,
 }))
-const setRecipes = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+const write = vi.hoisted(() => ({
+  addRecipe: vi.fn(() => Promise.resolve()),
+  removeRecipe: vi.fn(() => Promise.resolve()),
+}))
 vi.mock('../../catalog/useCategoryActions', () => ({
-  useCategoryActions: () => ({ create: vi.fn(), setRecipes }),
+  useCategoryActions: () => ({ create: vi.fn(), ...write }),
 }))
 vi.mock('../../hooks/useIsDesktop', () => ({ useIsDesktop: () => true }))
 
@@ -36,7 +39,8 @@ function renderChips() {
 }
 
 afterEach(() => {
-  setRecipes.mockClear()
+  write.addRecipe.mockClear()
+  write.removeRecipe.mockClear()
   catalog.value = { list: [], status: 'ready', error: null }
 })
 
@@ -80,7 +84,7 @@ describe('RecipeCategoryChips', () => {
     renderChips()
     fireEvent.click(screen.getByRole('button', { name: 'Zu Kategorie hinzufügen' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Kategorien' })).getByRole('checkbox', { name: 'Eins' }))
-    expect(setRecipes).toHaveBeenCalledWith(1, [6, 5])
+    expect(write.addRecipe).toHaveBeenCalledWith(1, 5)
   })
 
   it('removes from the pencil trigger', () => {
@@ -90,7 +94,7 @@ describe('RecipeCategoryChips', () => {
     const box = within(screen.getByRole('dialog', { name: 'Kategorien' })).getByRole('checkbox', { name: 'Eins' })
     expect((box as HTMLInputElement).checked).toBe(true)
     fireEvent.click(box)
-    expect(setRecipes).toHaveBeenCalledWith(1, [6])
+    expect(write.removeRecipe).toHaveBeenCalledWith(1, 5)
   })
 
   it('shows neither chips nor the add text while the categories load', () => {

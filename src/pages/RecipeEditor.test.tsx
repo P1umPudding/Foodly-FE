@@ -174,14 +174,14 @@ describe('RecipeEditor · edit', () => {
     ]
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
     const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
-    const assign = vi.spyOn(foodly, 'setCategoryRecipes').mockResolvedValue({ ...myCategories.list[0], recipes: [5] })
+    const assign = vi.spyOn(foodly, 'addToCategory').mockResolvedValue({ ...myCategories.list[0], recipes: [5] })
     view()
     await waitFor(() => expect(fieldText(screen.getByLabelText('Titel'))).toBe('Pasta'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Suppen' }))
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(7, [5]))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(7, 5))
     expect(update).not.toHaveBeenCalled()
 
     typeText(screen.getByLabelText('Titel'), 'Pasta bianca')

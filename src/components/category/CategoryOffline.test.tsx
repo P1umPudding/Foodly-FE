@@ -106,6 +106,8 @@ describe('category actions offline', () => {
       newName: 'Neu',
       setNewName: vi.fn(),
       createAndAssign: vi.fn().mockResolvedValue(true),
+      canToggle: () => true,
+      addsLater: () => true,
       toggle: vi.fn(),
     }
     render(
