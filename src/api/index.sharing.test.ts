@@ -142,3 +142,29 @@ it('copyFromPublicLink posts the token (#876)', async () => {
   await foodly.copyFromPublicLink({ categoryToken: 'c', recipeId: 7 })
   expect(callsOf(fetchSpy)[1].body).toEqual({ categoryToken: 'c', recipeId: 7 })
 })
+
+it('links of a category use its own routes (#882)', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((_url, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE' ? new Response(null, { status: 204 }) : jsonResponse(200, { data: [] }),
+      ),
+    )
+  const target = { kind: 'category' as const, id: 5 }
+  const input = { role: 'viewer' as const, expiresAt: null, maxUses: null }
+  await foodly.listCategoryPublicLinks(5)
+  await foodly.createCategoryPublicLink(5, null)
+  await foodly.deleteCategoryPublicLink(5, 7)
+  await foodly.invites.list(target)
+  await foodly.invites.create(target, input)
+  await foodly.invites.revoke(target, 7)
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/categories/5/public-links', method: 'GET', body: null },
+    { url: '/api/v1/categories/5/public-links', method: 'POST', body: { expiresAt: null } },
+    { url: '/api/v1/categories/5/public-links/7', method: 'DELETE', body: null },
+    { url: '/api/v1/categories/5/invites', method: 'GET', body: null },
+    { url: '/api/v1/categories/5/invites', method: 'POST', body: input },
+    { url: '/api/v1/categories/5/invites/7', method: 'DELETE', body: null },
+  ])
+})

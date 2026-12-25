@@ -1,4 +1,5 @@
-// „Einladungslink“ in the share dialog (#874), for owner and editors: whoever accepts it becomes an editor or viewer.
+// „Einladungslink“ in the share dialog (#874), for owner and editors, of a category (#882) for the owner
+// only: whoever accepts it becomes an editor or viewer.
 import { useId, useState } from 'react'
 import { Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@postxl/ui-components'
 import { foodly } from '../../api'

@@ -1,7 +1,8 @@
 // Who may do what with a mock recipe or category: ownership, direct and group shares (Backend #598/#599) and shared
 // categories (Backend #870). The app itself reads the answer from `myRole`; only the mock, standing in for the server,
 // has to work it out.
-import type { CategoryRole, Group, GroupId, Recipe, RecipeId, UserCategory, UserId } from '../api/protocol'
+import { ApiError } from '../api/http'
+import type { CategoryRole, Group, GroupId, Recipe, RecipeId, ShareTarget, UserCategory, UserId } from '../api/protocol'
 import { groupMemberIds, roleOf, sharedWithGroup, type Role } from '../api/views'
 
 // `recipes` and the shares as stored, for all people; `addedBy` holds only the recipes someone other than the owner
@@ -112,4 +113,16 @@ export function dropGroupShares(data: AccessData, group: GroupId): void {
     recipe.viewerGroups = recipe.viewerGroups?.filter((g) => g !== group)
   }
   for (const category of data.categories) category.groups = category.groups?.filter((g) => g.groupId !== group)
+}
+
+// Who manages the links of a recipe or category (Backend #868, #872), or why not.
+export function requireLinkManager(target: ShareTarget, data: AccessData, user: UserId): void {
+  const { kind, id } = target
+  const recipe = kind === 'recipe' ? data.recipes.find((r) => r.id === id) : undefined
+  const category = kind === 'category' ? data.categories.find((c) => c.id === id) : undefined
+  const role = recipe ? effectiveRole(recipe, data, user) : category && categoryRole(category, data.groups, user)
+  if (role === undefined || (category && role === 'other'))
+    throw new ApiError(`${kind} not found`, 404, 'NOT_FOUND', true)
+  if (role !== 'owner' && !(recipe && role === 'editor'))
+    throw new ApiError('not allowed to manage links', 403, 'FORBIDDEN', true)
 }

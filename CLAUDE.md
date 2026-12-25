@@ -224,7 +224,7 @@ There's no server code and no secrets in the repo.
   `FloatingButton`: the phone's round button above the tab bar, #859;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
   Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups; in Teilen a group is one entry with a role, #600), `photo/` („Foto zuschneiden“ for a single new photo,
-  `usePhotoCrop`, #867), `planner/`, `recipe/`, `public/` (frame and recipe view of the public links, #881), `share/` (the link sections of the share dialog, #874), `shopping/`, `shell/`
+  `usePhotoCrop`, #867), `planner/`, `recipe/`, `public/` (frame and recipe view of the public links, #881), `share/` (what the share dialogs of recipes and categories have in common, #874, #882), `shopping/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind

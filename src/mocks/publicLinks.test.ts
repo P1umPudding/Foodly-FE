@@ -7,7 +7,7 @@ import {
   MOCK_PUBLIC_CATEGORY_TOKEN,
   MOCK_PUBLIC_TOKEN,
 } from './publicLinks'
-import type { PaginatedRecipes, PublicCategory, PublicLink, PublicRecipe, Recipe } from '../api/protocol'
+import type { PaginatedRecipes, PublicCategory, PublicLink, PublicRecipe, Recipe, UserCategory } from '../api/protocol'
 
 const create = (id: number, expiresAt: string | null = null) =>
   mockRequest('publicLinks.create', { id, expiresAt }) as Promise<PublicLink>
@@ -65,9 +65,9 @@ describe('mock public links (#516)', () => {
       mockRequest('publicLinks.readCategory', { token }) as Promise<PublicCategory>
     const readRecipe = (id: number) =>
       mockRequest('publicLinks.readCategoryRecipe', { token: MOCK_PUBLIC_CATEGORY_TOKEN, id }) as Promise<PublicRecipe>
-    const stored = mockData.categories.find((c) => c.id === 1)!
+    const stored = mockData.categories.find((c) => c.id === 8)!
     const before = stored.recipes
-    // Recipe 15 belongs to user 2 and is not user 1's to share.
+    // Recipe 15 belongs to user 2 and is not user 3's to share.
     stored.recipes = [15, ...before]
     try {
       const category = await readCategory(MOCK_PUBLIC_CATEGORY_TOKEN)
@@ -84,6 +84,25 @@ describe('mock public links (#516)', () => {
     const source = { categoryToken: MOCK_PUBLIC_CATEGORY_TOKEN, recipeId: before[0] }
     const copy = (await mockRequest('recipes.copyFromPublicLink', source)) as Recipe
     expect(copy).toMatchObject({ owner: 1, myRole: 'owner' })
+  })
+
+  it('manages the links of an own category (#882) and marks it', async () => {
+    const link = (type: string, id: number, more = {}) =>
+      mockRequest(`publicLinks.${type}`, { kind: 'category', id, ...more })
+    const marked = async () =>
+      ((await mockRequest('categories.list', {})) as UserCategory[]).find((c) => c.id === 7)?.hasPublicLink
+    expect(await marked()).toBe(false)
+    const made = (await link('create', 7, { expiresAt: null })) as PublicLink
+    expect(await marked()).toBe(true)
+    expect(await link('list', 7)).toEqual([made])
+    // The recipe with the same id has none of it.
+    expect(((await mockRequest('publicLinks.list', { id: 1 })) as PublicLink[]).map((l) => l.id)).not.toContain(made.id)
+    await expect(read(made.token)).rejects.toMatchObject({ status: 404 })
+    await link('delete', 7, { linkId: made.id })
+    expect(await marked()).toBe(false)
+    // Editor of category 5, a stranger to category 8.
+    await expect(link('list', 5)).rejects.toMatchObject({ status: 403 })
+    await expect(link('list', 8)).rejects.toMatchObject({ status: 404 })
   })
 
   it('stops at the limit and refuses viewers', async () => {

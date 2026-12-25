@@ -36,7 +36,12 @@ function assertCategoryInput(input: CategoryInput): void {
   if (!input.color) throw new Error('Color must not be empty')
 }
 
-export function createCategoriesMock(data: AccessData & { users: User[] }, me: UserId, nextId: () => number) {
+export function createCategoriesMock(
+  data: AccessData & { users: User[] },
+  me: UserId,
+  nextId: () => number,
+  hasPublicLink: (id: UserCategoryId) => boolean,
+) {
   const roleOn = (category: MockCategory): Role => categoryRole(category, data.groups, me)
 
   function findCategory(id: UserCategoryId | undefined): MockCategory {
@@ -75,8 +80,7 @@ export function createCategoriesMock(data: AccessData & { users: User[] }, me: U
       shared: Boolean(category.members?.length || category.groups?.length),
       myRecipes: ids(rows.filter((row) => row.addedBy === me)),
       privateRecipes: ids(rows.filter((row) => row.role === null)),
-      // Public category links follow with #882.
-      hasPublicLink: false,
+      hasPublicLink: hasPublicLink(category.id),
     }
   }
 

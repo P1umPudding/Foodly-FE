@@ -1,5 +1,6 @@
-// „Kategorie teilen“ (#879), for the owner only: people and groups, in the frame and with the picker of the recipe's dialog.
-// Nothing is saved before „Speichern“, except „Zum Besitzer machen“, which closes the dialog. The caller keys it per opening.
+// „Kategorie teilen“ (#879), for the owner only: people and groups, invite links and public links (#882), in the frame and
+// with the parts of the recipe's dialog. People and groups are not saved before „Speichern“; links are saved at once, and
+// so is „Zum Besitzer machen“, which closes the dialog. The caller keys it per opening.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Alert, AlertDescription, Button } from '@postxl/ui-components'
 import { Loader2 } from 'lucide-react'
@@ -16,11 +17,13 @@ import { useRequest } from '../../hooks/useRequest'
 import { joinAnd } from '../../lib/joinAnd'
 import { PeoplePicker, type PickedGroup, type PickedPerson } from '../people/PeoplePicker'
 import { MakeOwnerDialog } from '../share/MakeOwnerDialog'
-import { groupsOf, listsOf, pickedFrom, roleIn, sameGroups, samePeople } from '../share/memberLists'
+import { groupsOf, lacksSomeone, listsOf, pickedFrom, roleIn, sameGroups, samePeople } from '../share/memberLists'
 import { isDenied, SHARE_OFFLINE_HINT } from '../share/shareErrors'
+import { ShareKinds, useShareKinds } from '../share/ShareKinds'
 import { ShareShell, type ShareClose } from '../share/ShareShell'
 import { Skeleton } from '../Skeleton'
 import { ErrorState } from '../StateCard'
+import { PublicCategoryNotice } from './PublicCategoryNotice'
 import { listsFrom, saveCategoryShares, type ShareChange } from './categoryShares'
 
 const DESCRIPTION = 'Lege fest, wer diese Kategorie sehen oder bearbeiten kann.'
@@ -92,6 +95,9 @@ export function ShareCategoryDialog({
     refresh()
   }, [loaded.error, refresh])
 
+  const kinds = useShareKinds({ kind: 'category', id: category.id })
+  const { creatingLink } = kinds
+
   const ready = saved !== null
   const gone = error?.kind === 'gone'
   const lists = listsOf(people, pickedGroups)
@@ -110,7 +116,7 @@ export function ShareCategoryDialog({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (inFlight.current || offline || gone || saved === null) return
+    if (inFlight.current || creatingLink || offline || gone || saved === null) return
     if (!unsaved) {
       onClose()
       return
@@ -206,6 +212,11 @@ export function ShareCategoryDialog({
       <Button asChild variant="outline">
         <Close data-gone-close>Schließen</Close>
       </Button>
+    ) : kinds.kind !== 'people' && !unsaved && !pending && error === null ? (
+      // Links are saved already.
+      <Button asChild variant="outline">
+        <Close>Schließen</Close>
+      </Button>
     ) : (
       <>
         <Button asChild variant="outline">
@@ -229,7 +240,7 @@ export function ShareCategoryDialog({
       open={open}
       onOpenChange={(next) => {
         // Closing mid-request would leave the save running behind a closed dialog.
-        if (!next && !pending) onClose()
+        if (!next && !pending && !creatingLink) onClose()
       }}
       isDesktop={isDesktop}
       title="Kategorie teilen"
@@ -268,41 +279,53 @@ export function ShareCategoryDialog({
         )
       }
     >
-      <p className="text-sm text-muted-foreground">{EXPLANATION}</p>
-      {saved !== null ? (
-        <PeoplePicker
-          owner={category.user}
-          people={people}
-          onChange={setPeople}
-          groups={{
-            picked: pickedGroups,
-            onChange: setPickedGroups,
-            mine: groups.data ?? [],
-            loading: groups.status === 'loading',
-            names: groupNames,
-          }}
-          roleHints={ROLE_HINTS}
-          disabled={pending || gone}
-          emptyText="Noch mit niemandem geteilt."
-          searchRef={searchRef}
-          listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
-          // Only to a direct editor on the server who is still one here: anyone else, the server refuses (422).
-          makeOwner={{
-            eligible: (p) => p.role === 'editor' && saved.editors.includes(p.id),
-            disabled: offline,
-            onPick: setNewOwner,
-          }}
-        />
-      ) : loaded.status === 'error' ? (
-        !gone && <ErrorState compact title="Beteiligte konnten nicht geladen werden" onRetry={loaded.reload} />
-      ) : (
-        <div className="space-y-2" aria-busy>
-          <span className="sr-only">Beteiligte werden geladen</span>
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-7 w-full" />
-          <Skeleton className="h-7 w-full" />
-        </div>
-      )}
+      <ShareKinds
+        kinds={kinds}
+        enabled={!gone}
+        title={category.name}
+        locked={pending}
+        takesOut={saved !== null && (lacksSomeone(lists, saved) || lacksSomeone(groupsOf(lists), groupsOf(saved)))}
+        publicNotice={(links) => <PublicCategoryNotice id={category.id} links={links} />}
+        // `hasPublicLink`.
+        onPublicChanged={refresh}
+      >
+        <p className="text-sm text-muted-foreground">{EXPLANATION}</p>
+        {saved !== null ? (
+          <PeoplePicker
+            owner={category.user}
+            people={people}
+            onChange={setPeople}
+            groups={{
+              picked: pickedGroups,
+              onChange: setPickedGroups,
+              mine: groups.data ?? [],
+              loading: groups.status === 'loading',
+              names: groupNames,
+            }}
+            roleHints={ROLE_HINTS}
+            disabled={pending || gone}
+            emptyText="Noch mit niemandem geteilt."
+            searchRef={searchRef}
+            listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
+            // Only to a direct editor on the server who is still one here: anyone else, the server refuses (422).
+            makeOwner={{
+              eligible: (p) => p.role === 'editor' && saved.editors.includes(p.id),
+              // The handover closes the dialog; a link that fails then would go unseen.
+              disabled: offline || creatingLink,
+              onPick: setNewOwner,
+            }}
+          />
+        ) : loaded.status === 'error' ? (
+          !gone && <ErrorState compact title="Beteiligte konnten nicht geladen werden" onRetry={loaded.reload} />
+        ) : (
+          <div className="space-y-2" aria-busy>
+            <span className="sr-only">Beteiligte werden geladen</span>
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-7 w-full" />
+            <Skeleton className="h-7 w-full" />
+          </div>
+        )}
+      </ShareKinds>
     </ShareShell>
   )
 }

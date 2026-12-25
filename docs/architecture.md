@@ -126,7 +126,10 @@ werden hier nicht wiederholt.
   Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der
   App erscheinen soll, geht über `toastOnArrival` (`src/lib/arrivalToast.ts`), denn außerhalb gibt es keinen Toaster.
   Besitzer und Bearbeiter verwalten die Links im Teilen-Dialog (#874, `share/InviteLinks`). Beide Link-Arten bauen auf
-  `share/LinkSection` und bekommen das geteilte Ding als `ShareTarget`, damit Kategorien (#879, #882) sie mitnutzen.
+  `share/LinkSection` und bekommen das geteilte Ding als `ShareTarget`. Rezept und Kategorie (#882, nur der Besitzer)
+  teilen sich den Umschalter samt Abschnitten (`share/ShareKinds`). Wie viele Rezepte ein öffentlicher Kategorie-Link
+  nicht zeigt, ergibt der Vergleich mit `foodly.publicCategory` (`category/PublicCategoryNotice`); scheitert er, fehlt
+  nur der Satz. Die Farbe in der Einladungs-Vorschau liefert erst das Backend mit #949, bis dahin ist das Zeichen grau.
   Links gelten sofort, Personen und Gruppen erst mit „Speichern“. Beim Öffnen liest der Dialog die Freigaben neu, sonst
   fehlte in der Liste, wer inzwischen eine Einladung angenommen hat.
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das

@@ -133,8 +133,8 @@ export type PublicCategory = Pick<UserCategory, 'name' | 'color' | 'colorLight' 
 // Body of POST /recipes/from-public-link.
 export type PublicRecipeSource = { recipeToken: string } | { categoryToken: string; recipeId: RecipeId }
 
-// What a link is made for. Categories follow with #879 and #882.
-export type ShareTarget = { kind: 'recipe'; id: RecipeId }
+// What a link is made for.
+export type ShareTarget = { kind: 'recipe'; id: RecipeId } | { kind: 'category'; id: UserCategoryId }
 
 // An active link that gives whoever accepts it a role (#874). Not a registration code (`AdminInvite`).
 export type ShareInvite = {
@@ -151,18 +151,20 @@ export type ShareInviteInput = Pick<ShareInvite, 'role' | 'expiresAt' | 'maxUses
 
 // What an invite link (#873) shows before anyone accepts it, readable without an account.
 export type InvitePreview = {
-  kind: 'recipe'
+  kind: ShareTarget['kind']
   title: string
-  image: ImageRef | null
+  image: ImageRef | null // null for a category
   recipeCount: number | null // null for a recipe
+  // Of a category; null for a recipe, missing until the backend sends them (#949).
+  color?: string | null
+  colorLight?: string | null
+  colorDark?: string | null
   role: 'editor' | 'viewer'
   inviter: { displayName: string }
   expiresAt: string | null
 }
 
-export type AcceptedInvite = {
-  kind: 'recipe'
-  id: RecipeId
+export type AcceptedInvite = ShareTarget & {
   role: 'owner' | 'editor' | 'viewer' // the caller's role now
   changed: boolean // false: they already had this role or a higher one
 }

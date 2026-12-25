@@ -1,6 +1,6 @@
 // The mock's public recipe links (#516, like Backend #515). `/r/<token>` opens these without creating one first:
 // MOCK_PUBLIC_TOKEN shows recipe 1, MOCK_EXPIRED_TOKEN has expired (410), anything else is unknown (404).
-// `/c/<token>` likewise (#881): MOCK_PUBLIC_CATEGORY_TOKEN shows category 1.
+// `/c/<token>` likewise (#881): MOCK_PUBLIC_CATEGORY_TOKEN shows category 8, which user 1 isn't in.
 import { ApiError } from '../api/http'
 import type {
   Ingredient,
@@ -10,10 +10,12 @@ import type {
   PublicRecipeSource,
   Recipe,
   RecipeId,
+  ShareTarget,
   User,
+  UserCategoryId,
   UserId,
 } from '../api/protocol'
-import { countingRows, effectiveRole, type MockCategory, type AccessData } from './access'
+import { countingRows, requireLinkManager, type MockCategory, type AccessData } from './access'
 
 export const MOCK_PUBLIC_TOKEN = 'mock-oeffentlich'
 export const MOCK_EXPIRED_TOKEN = 'mock-abgelaufen'
@@ -22,7 +24,7 @@ export const MOCK_EXPIRED_CATEGORY_TOKEN = 'mock-kategorie-abgelaufen'
 export const MAX_PUBLIC_LINKS = 20
 
 type Data = AccessData & { users: User[]; ingredients: Ingredient[] }
-type StoredLink = PublicLink & { recipeId: RecipeId; revoked: boolean }
+type StoredLink = PublicLink & { target: ShareTarget; revoked: boolean }
 
 const notFound = (what: string) => new ApiError(`${what} not found`, 404, 'NOT_FOUND', true)
 const gone = () => new ApiError('link expired or revoked', 410, 'LINK_GONE', true)
@@ -37,36 +39,41 @@ const toLink = ({ id, token, createdAt, createdBy, expiresAt }: StoredLink): Pub
 })
 
 export function createPublicLinksMock(data: Data, currentUser: UserId) {
-  let nextId = 3
+  let nextId = 5
+  const recipe1 = { kind: 'recipe', id: 1 } as const
+  const category8 = { kind: 'category', id: 8 } as const
   let links: StoredLink[] = [
-    { id: 1, token: MOCK_PUBLIC_TOKEN, recipeId: 1, createdBy: 2, expiresAt: null },
-    { id: 2, token: MOCK_EXPIRED_TOKEN, recipeId: 1, createdBy: 1, expiresAt: '2026-01-31T12:00:00Z' },
+    { id: 1, token: MOCK_PUBLIC_TOKEN, target: recipe1, createdBy: 2, expiresAt: null },
+    { id: 2, token: MOCK_EXPIRED_TOKEN, target: recipe1, createdBy: 1, expiresAt: '2026-01-31T12:00:00Z' },
+    { id: 3, token: MOCK_PUBLIC_CATEGORY_TOKEN, target: category8, createdBy: 3, expiresAt: null },
+    { id: 4, token: MOCK_EXPIRED_CATEGORY_TOKEN, target: category8, createdBy: 3, expiresAt: '2026-01-31T12:00:00Z' },
   ].map((link) => ({ ...link, createdAt: '2026-01-15T12:00:00Z', revoked: false }))
 
-  const managedRecipe = (id: RecipeId): Recipe => {
-    const recipe = data.recipes.find((r) => r.id === id)
-    if (!recipe) throw notFound('Recipe')
-    const role = effectiveRole(recipe, data, currentUser)
-    if (role !== 'owner' && role !== 'editor')
-      throw new ApiError('only owner and editors manage public links', 403, 'FORBIDDEN', true)
-    return recipe
+  const isFor = (link: StoredLink, { kind, id }: ShareTarget) => link.target.kind === kind && link.target.id === id
+  const activeOf = (target: ShareTarget) => links.filter((l) => isFor(l, target) && isActive(l))
+  const hasCategoryLink = (id: UserCategoryId) => activeOf({ kind: 'category', id }).length > 0
+
+  // 404 for a link of the other kind, too.
+  function opened(token: string, kind: ShareTarget['kind']): number {
+    const link = links.find((l) => l.token === token && l.target.kind === kind)
+    if (!link) throw notFound('Link')
+    if (!isActive(link)) throw gone()
+    return link.target.id
   }
-  const activeOf = (id: RecipeId) => links.filter((l) => l.recipeId === id && isActive(l))
 
   const nameOf = (id: UserId) => data.users.find((u) => u.id === id)?.name ?? ''
 
   function read(token: string): PublicRecipe {
-    const link = links.find((l) => l.token === token)
-    const recipe = link && data.recipes.find((r) => r.id === link.recipeId)
-    if (!link || !recipe) throw notFound('Link')
-    if (!isActive(link)) throw gone()
+    const id = opened(token, 'recipe')
+    const recipe = data.recipes.find((r) => r.id === id)
+    if (!recipe) throw notFound('Link')
     return content(recipe)
   }
 
   function publicCategory(token: string): MockCategory {
-    const category = data.categories.find((c) => c.id === 1)
-    if (token === MOCK_EXPIRED_CATEGORY_TOKEN) throw gone()
-    if (token !== MOCK_PUBLIC_CATEGORY_TOKEN || !category) throw notFound('Link')
+    const id = opened(token, 'category')
+    const category = data.categories.find((c) => c.id === id)
+    if (!category) throw notFound('Link')
     return category
   }
 
@@ -137,18 +144,17 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
     return recipe
   }
 
-  function create(id: RecipeId, expiresAt: string | null): PublicLink {
-    managedRecipe(id)
+  function create(target: ShareTarget, expiresAt: string | null): PublicLink {
     // Written so that an unparseable date (NaN) fails, too.
     if (expiresAt !== null && !(Date.parse(expiresAt) > Date.now()))
       throw new ApiError('expiresAt must be in the future', 400, 'BAD_REQUEST', true)
-    if (activeOf(id).length >= MAX_PUBLIC_LINKS)
-      throw new ApiError('the recipe already has 20 active links', 409, 'CONFLICT', true)
+    if (activeOf(target).length >= MAX_PUBLIC_LINKS)
+      throw new ApiError('there are already 20 active links', 409, 'CONFLICT', true)
     const linkId = nextId++
     const link: StoredLink = {
       id: linkId,
       token: `mock-link-${linkId}`,
-      recipeId: id,
+      target,
       createdAt: new Date().toISOString(),
       createdBy: currentUser,
       expiresAt,
@@ -159,16 +165,24 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
   }
 
   function handle(type: string, payload: unknown): unknown {
-    const p = payload as { id: RecipeId; linkId: number; token: string; expiresAt: string | null }
+    const p = payload as {
+      kind?: ShareTarget['kind']
+      id: number
+      linkId: number
+      token: string
+      expiresAt: string | null
+    }
+    const target: ShareTarget = { kind: p.kind ?? 'recipe', id: p.id }
     switch (type) {
       case 'publicLinks.list':
-        managedRecipe(p.id)
-        return activeOf(p.id).map(toLink)
+        requireLinkManager(target, data, currentUser)
+        return activeOf(target).map(toLink)
       case 'publicLinks.create':
-        return create(p.id, p.expiresAt)
+        requireLinkManager(target, data, currentUser)
+        return create(target, p.expiresAt)
       case 'publicLinks.delete': {
-        managedRecipe(p.id)
-        const link = links.find((l) => l.id === p.linkId && l.recipeId === p.id)
+        requireLinkManager(target, data, currentUser)
+        const link = links.find((l) => l.id === p.linkId && isFor(l, target))
         if (!link) throw notFound('Link')
         link.revoked = true
         return undefined
@@ -184,5 +198,5 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
     }
   }
 
-  return { handle, readSource }
+  return { handle, readSource, hasCategoryLink }
 }

@@ -35,5 +35,15 @@
       { "userId": 2, "role": "viewer", "addedAt": "2026-10-06T12:00:00+00:00" },
       { "userId": 3, "role": "editor", "addedAt": "2026-10-06T12:00:00+00:00" }
     ]
+  },
+  {
+    "id": 8,
+    "user": 3,
+    "name": "Sonntagsküche",
+    "recipes": [9, 14, 16],
+    "order": 1,
+    "color": "#0ea5e9",
+    "colorLight": null,
+    "colorDark": null
   }
 ]

@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Link2, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, Button } from '@postxl/ui-components'
 import { foodly } from '../../api'
-import type { Recipe, RecipeMembers, ShareTarget, UserId } from '../../api/protocol'
+import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
 import { membersOf, myRole } from '../../api/views'
 import { useRequest } from '../../hooks/useRequest'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
@@ -17,10 +17,7 @@ import { useOffline } from '../../hooks/useOffline'
 import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
 import { useCurrentUserId, useTags } from '../../catalog/CatalogProvider'
-import { Segment } from '../list/Segment'
-import { InviteLinks, isOpenInvite } from '../share/InviteLinks'
-import { PublicLinks } from '../share/PublicLinks'
-import { useLinks } from '../share/useLinks'
+import { ShareKinds, useShareKinds } from '../share/ShareKinds'
 import { MakeOwnerDialog } from '../share/MakeOwnerDialog'
 import { ViaCategories } from '../share/ViaCategories'
 import { ShareShell, type ShareClose } from '../share/ShareShell'
@@ -44,16 +41,6 @@ const VIEWER_DESCRIPTION = 'Sieh, wer Zugriff auf dieses Rezept hat, und lade we
 const VIEWER_HINT = 'Du kannst weitere Personen zum Ansehen einladen. Entfernen können Besitzer und Bearbeiter.'
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
 const NO_LONGER = 'Du kannst dieses Rezept nicht mehr teilen.'
-
-const OPEN_INVITES = 'Es gibt noch aktive Einladungslinks.'
-const INVITES_UNKNOWN = 'Ob es noch aktive Einladungslinks gibt, ließ sich nicht prüfen.'
-
-type Kind = 'people' | 'invite' | 'public'
-const KINDS: { value: Kind; label: string }[] = [
-  { value: 'people', label: 'Personen und Gruppen' },
-  { value: 'invite', label: 'Einladungslink' },
-  { value: 'public', label: 'Öffentlicher Link' },
-]
 
 export function ShareRecipeDialog({
   open,
@@ -90,12 +77,6 @@ export function ShareRecipeDialog({
   const linkHintId = useId()
   const formId = useId()
   const [pending, setPending] = useState(false)
-  const [creatingInvite, setCreatingInvite] = useState(false)
-  const [creatingPublic, setCreatingPublic] = useState(false)
-  const creatingLink = creatingInvite || creatingPublic
-  const [kind, setKind] = useState<Kind>('people')
-  // Public links are asked for once they are looked at. A section stays mounted then, so switching drops nothing.
-  const [publicSeen, setPublicSeen] = useState(false)
   // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
   const [error, setError] = useState<'failed' | 'gone' | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -105,8 +86,8 @@ export function ShareRecipeDialog({
   const [newOwner, setNewOwner] = useState<UserId | null>(null)
   const lists = listsOf(people, pickedGroups)
   const unsaved = !samePeople(lists, saved) || !sameGroups(lists, saved)
-  const target: ShareTarget = { kind: 'recipe', id: recipe.id }
-  const invites = useLinks(() => foodly.invites.list(target), [recipe.id], !addOnly)
+  const kinds = useShareKinds({ kind: 'recipe', id: recipe.id }, !addOnly)
+  const { creatingLink } = kinds
   const takesOut = lacksSomeone(lists, saved) || lacksSomeone(groupsOf(lists), groupsOf(saved))
 
   // The recipe may be an older copy: someone may have accepted an invite since. Read again on opening, under the changes
@@ -220,7 +201,7 @@ export function ShareRecipeDialog({
   )
 
   const linksToo = !addOnly && error !== 'gone'
-  const shown = linksToo ? kind : 'people'
+  const shown = linksToo ? kinds.kind : 'people'
   const plainName = plainTagText(recipe.name, tags)
 
   const description = addOnly ? VIEWER_DESCRIPTION : DESCRIPTION
@@ -259,50 +240,12 @@ export function ShareRecipeDialog({
   )
 
   const body = (
-    <>
-      {linksToo && (
-        <Segment
-          aria-label="Art des Teilens"
-          value={kind}
-          onChange={(next) => {
-            setKind(next)
-            if (next === 'public') setPublicSeen(true)
-          }}
-          options={KINDS}
-          withLabels
-          full
-          // Two lines on the phone, where three labels don't fit side by side.
-          itemClassName="h-auto min-h-8 min-w-0 self-stretch py-1 leading-tight sm:flex-auto phone:whitespace-normal touch:min-h-10 phone:text-xs"
-        />
-      )}
-      <div hidden={shown !== 'people'} className="flex flex-col gap-4">
-        {hint}
-        {content}
-        {linksToo && <ViaCategories recipeId={recipe.id} owner={recipe.owner} me={me} />}
-        {recipeLinkRow}
-      </div>
-      {linksToo && (
-        <div hidden={shown !== 'invite'}>
-          <InviteLinks
-            target={target}
-            title={plainName}
-            links={invites}
-            onPendingChange={setCreatingInvite}
-            locked={pending}
-          />
-        </div>
-      )}
-      {linksToo && publicSeen && (
-        <div hidden={shown !== 'public'}>
-          <PublicLinks target={target} title={plainName} onPendingChange={setCreatingPublic} locked={pending} />
-        </div>
-      )}
-      {linksToo && takesOut && (invites.status === 'error' || invites.list.some(isOpenInvite)) && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {invites.status === 'error' ? INVITES_UNKNOWN : OPEN_INVITES}
-        </p>
-      )}
-    </>
+    <ShareKinds kinds={kinds} enabled={linksToo} title={plainName} locked={pending} takesOut={takesOut}>
+      {hint}
+      {content}
+      {linksToo && <ViaCategories recipeId={recipe.id} owner={recipe.owner} me={me} />}
+      {recipeLinkRow}
+    </ShareKinds>
   )
 
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
