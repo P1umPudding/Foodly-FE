@@ -3,7 +3,9 @@
 
 import { ApiError } from './http'
 import { rest } from './rest'
+import { INGREDIENT_CATEGORIES } from '../catalog/ingredientCategories'
 import type {
+  IngredientCategory,
   ShoppingItemId,
   ShoppingItemInput,
   ShoppingItemPatch,
@@ -30,6 +32,9 @@ export const shoppingRest = {
   create: (input: ShoppingListInput): Promise<ShoppingList> => rest.post<ShoppingList>('/shopping-lists', input),
   rename: (id: ShoppingListId, name: string): Promise<ShoppingList> =>
     rest.put<ShoppingList>(`/shopping-lists/${id}`, { name }),
+  // null: back to the catalog's order.
+  setCategoryOrder: (id: ShoppingListId, order: IngredientCategory[] | null): Promise<ShoppingList> =>
+    rest.put<ShoppingList>(`/shopping-lists/${id}/category-order`, { order }),
   remove: (id: ShoppingListId): Promise<void> => rest.del(`/shopping-lists/${id}`),
   get: async (
     id: ShoppingListId,
@@ -63,6 +68,13 @@ export function checkedName(name: string, max: number): string {
   const length = [...trimmed].length
   if (length === 0 || length > max) throw shoppingUnprocessable(`name must have 1 to ${max} characters`)
   return trimmed
+}
+
+export function checkedCategoryOrder(order: IngredientCategory[] | null): IngredientCategory[] {
+  if (order === null) return [...INGREDIENT_CATEGORIES]
+  if (order.length !== INGREDIENT_CATEGORIES.length || !INGREDIENT_CATEGORIES.every((c) => order.includes(c)))
+    throw shoppingUnprocessable('order must hold every category exactly once')
+  return [...order]
 }
 
 // Blank counts as absent.

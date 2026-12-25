@@ -2,6 +2,7 @@
 import type {
   Group,
   Ingredient,
+  IngredientCategory,
   MealPlanEntryId,
   Recipe,
   RecipeId,
@@ -20,6 +21,7 @@ import {
   SHOPPING_LIST_ITEMS_MAX,
   SHOPPING_LIST_NAME_MAX,
   SHOPPING_UNCHANGED,
+  checkedCategoryOrder,
   checkedItemInput,
   checkedItemPatch,
   checkedName,
@@ -113,6 +115,7 @@ export function createShoppingMock(data: Data, me: UserId) {
     const items = structuredClone(list.items).sort((a, b) => a.position - b.position || a.id - b.id)
     return {
       ...list,
+      categoryOrder: list.categoryOrder ?? checkedCategoryOrder(null),
       items: items.map((item) => ({
         ...item,
         sources: item.sources
@@ -250,6 +253,15 @@ export function createShoppingMock(data: Data, me: UserId) {
           const name = checkedName(payload.name as string, SHOPPING_LIST_NAME_MAX)
           if (name !== list.name) {
             list.name = name
+            touch(list)
+          }
+          return toWire(list)
+        }
+        case 'shopping.setCategoryOrder': {
+          const list = findList(payload.id)
+          const order = checkedCategoryOrder(payload.order as IngredientCategory[] | null)
+          if (order.join() !== (list.categoryOrder ?? checkedCategoryOrder(null)).join()) {
+            list.categoryOrder = order
             touch(list)
           }
           return toWire(list)

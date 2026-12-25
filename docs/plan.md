@@ -418,6 +418,7 @@ per ETag/304 nach (WebSocket später) und hakt auch offline ab. Startet nach Pha
 
 - **Backend:** #659 (nach #658).
 - **Frontend:** #822 (API/Mocks) → #823 (Seite) → #824 (Artikel) → #825 (Polling) → #826 (Übernehmen) → #827 (offline lesen und abhaken).
+- **Kategorien pro Liste:** Backend #856; Frontend #857 (Reihenfolge) → #858 (Zutat in eine andere Kategorie).
 
 ## Zutaten-Analyse im Admin-Bereich (#529)  ✅ erledigt
 

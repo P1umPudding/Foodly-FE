@@ -407,6 +407,9 @@ export type ShoppingList = {
   version: number
   createdBy: UserId | null // null: that user was deleted (like checkedBy, createdBy below)
   updatedAt: string
+  // The order of the areas: every category once, the list's own order or the catalog's (#857). Missing only in copies kept
+  // on the device before; read it with `categoryOrder` (shopping/items.ts).
+  categoryOrder?: IngredientCategory[]
   items: ShoppingItem[]
 }
 export type ShoppingItem = {

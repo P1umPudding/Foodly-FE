@@ -114,6 +114,7 @@ import type {
   Hash,
   ImageRef,
   Ingredient,
+  IngredientCategory,
   PaginatedRecipes,
   MyNoteWire,
   PaginatedResponse,
@@ -856,6 +857,14 @@ const shopping = {
     requireOnline()
     return kept(
       USE_MOCKS ? socket.request<ShoppingList>('shopping.rename', { id, name }) : shoppingRest.rename(id, name),
+    )
+  },
+  setCategoryOrder: async (id: ShoppingListId, order: IngredientCategory[] | null): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS
+        ? socket.request<ShoppingList>('shopping.setCategoryOrder', { id, order })
+        : shoppingRest.setCategoryOrder(id, order),
     )
   },
   remove: async (id: ShoppingListId): Promise<void> => {

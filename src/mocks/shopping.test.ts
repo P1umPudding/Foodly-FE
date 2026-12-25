@@ -1,6 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mockData, mockRequest as delayedRequest } from './index'
-import type { ShoppingItemInput, ShoppingItemPatch, ShoppingList, ShoppingListSummary } from '../api/protocol'
+import { INGREDIENT_CATEGORIES } from '../catalog/ingredientCategories'
+import type {
+  IngredientCategory,
+  ShoppingItemInput,
+  ShoppingItemPatch,
+  ShoppingList,
+  ShoppingListSummary,
+} from '../api/protocol'
 
 const seed = structuredClone(mockData)
 afterEach(() => {
@@ -187,6 +194,30 @@ describe('lists', () => {
     await expect(create('x'.repeat(61))).rejects.toMatchObject({ status: 422 })
     await mockRequest('shopping.remove', { id: list.id })
     await expect(get(list.id)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('keeps an order of the categories per list, and refuses an incomplete one (#857)', async () => {
+    const sort = (id: number, order: IngredientCategory[] | null) =>
+      mockRequest('shopping.setCategoryOrder', { id, order }) as Promise<ShoppingList>
+    const before = await get(1)
+    expect(before.categoryOrder).toEqual(INGREDIENT_CATEGORIES)
+    const order = [...INGREDIENT_CATEGORIES].reverse()
+    expect(await sort(1, order)).toMatchObject({ categoryOrder: order, version: before.version + 1 })
+    expect((await sort(1, order)).version).toBe(before.version + 1)
+    expect((await get(2)).categoryOrder).toEqual(INGREDIENT_CATEGORIES)
+    for (const bad of [
+      order.slice(1),
+      [...order.slice(1), 'obst'],
+      [...order.slice(1), 'tiefkuehl'],
+      [...order, 'obst'],
+    ])
+      await expect(sort(1, bad as IngredientCategory[])).rejects.toMatchObject({ status: 422 })
+    await expect(sort(999, order)).rejects.toMatchObject({ status: 404 })
+    expect((await get(1)).categoryOrder).toEqual(order)
+    expect(await sort(1, null)).toMatchObject({
+      categoryOrder: INGREDIENT_CATEGORIES,
+      version: before.version + 2,
+    })
   })
 
   it('answers „unchanged“ only for the current version', async () => {

@@ -6,8 +6,8 @@
 // The hook sets each row's offset as `--drag-y`, straight on the element: the dragged one's changes with every frame.
 // `rowClass` turns it into a translate and, without `prefers-reduced-motion`, a transition.
 //
-// Near the top or bottom edge the page scrolls along (#380), every frame while the pointer stays there. Row and target
-// follow the scroll even without a pointer move.
+// Near the top or bottom edge the page scrolls along (#380), or the dialog's scroll region the list is in (#857), every
+// frame while the pointer stays there. Row and target follow the scroll even without a pointer move.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { autoScrollStep, visibleBand } from '../lib/autoScroll'
@@ -16,10 +16,19 @@ import { reducedMotion } from '../lib/reducedMotion'
 
 // The same as `duration-150` below.
 const GLIDE_MS = 150
+// How far the pointer has to go before the edge scrolls: merely holding a row that lies there must not move it.
+const SCROLL_AFTER = 5
 const GLIDE = 'transition-[translate] duration-150 ease-out'
 
 // `settling`: released, on its way into its place.
 type Drag<T> = { id: T; settling: boolean }
+
+// The scroll region around the list, if it isn't the page.
+function scrollRegion(list: HTMLElement): HTMLElement | null {
+  for (let el = list.parentElement; el && el !== document.body; el = el.parentElement)
+    if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el
+  return null
+}
 
 export function useGripReorder<T extends string | number>(ids: readonly T[], onDrop: (next: T[], moved: T) => void) {
   const [drag, setDrag] = useState<Drag<T> | null>(null)
@@ -77,11 +86,13 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     // Half a row past either end: any further would grow the page, and the auto-scroll with it, without end.
     const minOffset = boxes[0].top - own.top - own.height / 2
     const maxOffset = boxes[boxes.length - 1].bottom - own.bottom + own.height / 2
+    const region = scrollRegion(list)
     const initial = [...ids]
     const pointerId = e.pointerId
     const startY = e.clientY - listTop
     let to = from
     let lastY = e.clientY
+    let moved = false
     let stopped = false
     let frame = 0
     let timer = 0
@@ -102,10 +113,10 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     }
     const tick = () => {
       if (stopped) return
-      const band = visibleBand()
-      const dy = autoScrollStep(lastY, band.top, band.bottom)
+      const band = region?.getBoundingClientRect() ?? visibleBand()
+      const dy = moved ? autoScrollStep(lastY, band.top, band.bottom) : 0
       // 'instant': the page's `scroll-behavior: smooth` would queue a smooth scroll per frame.
-      if (dy !== 0) window.scrollBy({ top: dy, behavior: 'instant' })
+      if (dy !== 0) (region ?? window).scrollBy({ top: dy, behavior: 'instant' })
       // Every frame: the wheel or an alert above the list moves it, too.
       follow()
       frame = requestAnimationFrame(tick)
@@ -114,6 +125,7 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
       lastY = ev.clientY
+      moved ||= Math.abs(lastY - e.clientY) >= SCROLL_AFTER
       follow()
     }
     // Lets the row glide into its place, or back to where it came from.
@@ -207,6 +219,8 @@ export function useGripReorder<T extends string | number>(ids: readonly T[], onD
     draggingId: drag?.id ?? null,
     dropping,
     rowClass,
+    // A row still gliding into its place lands now, for a save right after the drop.
+    land: () => settleRef.current?.(),
     gripProps: (id: T) => ({ onPointerDown: (e: ReactPointerEvent<HTMLElement>) => start(id, e) }),
   }
 }

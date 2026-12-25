@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Button, toast } from '@postxl/ui-components'
-import { MoreHorizontal, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react'
+import { ArrowUpDown, MoreHorizontal, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { foodly } from '../api'
 import type { ShoppingList } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
@@ -11,6 +11,7 @@ import { PageTitle } from '../components/PageTitle'
 import { GroupMark } from '../components/planner/GroupMark'
 import { Page } from '../components/shell/Page'
 import { parseNumericId } from '../components/shell/nav'
+import { CategoryOrderDialog } from '../components/shopping/CategoryOrderDialog'
 import { DeleteShoppingListDialog } from '../components/shopping/DeleteShoppingListDialog'
 import { ListSwitcher } from '../components/shopping/ListSwitcher'
 import { ShoppingItems } from '../components/shopping/ShoppingItems'
@@ -31,7 +32,12 @@ import { useShoppingLists } from '../shopping/useShoppingLists'
 import { useOnReconnect, useShoppingOffline } from '../shopping/useShoppingOffline'
 
 // `list` outlives `open`, so a closing dialog keeps its list during the exit animation; `key` is new per opening.
-type DialogState = { kind: 'new' | 'rename' | 'delete'; list: ShoppingList | null; open: boolean; key: number }
+type DialogState = {
+  kind: 'new' | 'rename' | 'order' | 'delete'
+  list: ShoppingList | null
+  open: boolean
+  key: number
+}
 
 export function Shopping() {
   const { id: idParam } = useParams()
@@ -94,7 +100,7 @@ export function Shopping() {
     ;(ownButton ?? newButton.current ?? switcher.current ?? content.current)?.focus()
   }
 
-  // Browser Back under an open „Umbenennen“ or „Löschen“: the dialog is about the list just left.
+  // Browser Back under an open „Umbenennen“, „Kategorien sortieren“ or „Löschen“: the dialog is about the list just left.
   const shownId = useRef(id)
   useEffect(() => {
     shownId.current = id
@@ -147,6 +153,14 @@ export function Shopping() {
           disabled: offline,
           describedBy: offline ? offlineHintId : undefined,
           onSelect: () => openDialog('rename', list.data),
+          focus: 'self',
+        },
+        {
+          label: 'Kategorien sortieren',
+          icon: ArrowUpDown,
+          disabled: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: () => openDialog('order', list.data),
           focus: 'self',
         },
         {
@@ -323,6 +337,24 @@ export function Shopping() {
             putSummary(saved)
             if (dialog.kind === 'new') void navigate(`/shopping/${saved.id}`)
             else list.put(saved)
+          }}
+          onGone={() => {
+            closeDialog()
+            if (dialog.list) list.markGone(dialog.list.id)
+          }}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'order' && dialog.list && (
+        <CategoryOrderDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          list={dialog.list}
+          onSaved={(saved) => {
+            closeDialog()
+            putSummary(saved)
+            list.put(saved)
           }}
           onGone={() => {
             closeDialog()
