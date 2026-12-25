@@ -1,14 +1,14 @@
 // The mock's public recipe links (#516, like Backend #515). `/r/<token>` opens these without creating one first:
 // MOCK_PUBLIC_TOKEN shows recipe 1, MOCK_EXPIRED_TOKEN has expired (410), anything else is unknown (404).
 import { ApiError } from '../api/http'
-import type { Group, Ingredient, PublicLink, PublicRecipe, Recipe, RecipeId, User, UserId } from '../api/protocol'
-import { effectiveRole } from './access'
+import type { Ingredient, PublicLink, PublicRecipe, Recipe, RecipeId, User, UserId } from '../api/protocol'
+import { effectiveRole, type AccessData } from './access'
 
 export const MOCK_PUBLIC_TOKEN = 'mock-oeffentlich'
 export const MOCK_EXPIRED_TOKEN = 'mock-abgelaufen'
 export const MAX_PUBLIC_LINKS = 20
 
-type Data = { users: User[]; groups: Group[]; recipes: Recipe[]; ingredients: Ingredient[] }
+type Data = AccessData & { users: User[]; ingredients: Ingredient[] }
 type StoredLink = PublicLink & { recipeId: RecipeId; revoked: boolean }
 
 const notFound = (what: string) => new ApiError(`${what} not found`, 404, 'NOT_FOUND', true)
@@ -32,7 +32,7 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
   const managedRecipe = (id: RecipeId): Recipe => {
     const recipe = data.recipes.find((r) => r.id === id)
     if (!recipe) throw notFound('Recipe')
-    const role = effectiveRole(recipe, data.groups, currentUser)
+    const role = effectiveRole(recipe, data, currentUser)
     if (role !== 'owner' && role !== 'editor')
       throw new ApiError('only owner and editors manage public links', 403, 'FORBIDDEN', true)
     return recipe

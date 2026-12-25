@@ -107,6 +107,7 @@ export type RecipeContent = Omit<
   | 'viewers'
   | 'editorGroups'
   | 'viewerGroups'
+  | 'categoryShare'
   | 'myRole'
   | 'myAccessSince'
   | 'syncVersion'

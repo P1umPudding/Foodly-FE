@@ -2056,5 +2056,181 @@
         "rating": 4
       }
     ]
+  },
+  {
+    "id": 15,
+    "owner": 2,
+    "viewers": [],
+    "editors": [],
+    "createdAt": "2026-01-06T10:00:00+00:00",
+    "updatedAt": "2026-01-06T10:00:00+00:00",
+    "myAccessSince": "2026-01-07T09:00:00+00:00",
+    "name": "Omas Kartoffelsalat",
+    "tags": ["Salat"],
+    "source": null,
+    "time": null,
+    "workMinutes": 30,
+    "overallMinutes": 60,
+    "sizeNumber": 4,
+    "sizeText": "{Portionen}",
+    "notes": [],
+    "mainImage": null,
+    "images": [],
+    "sections": [
+      {
+        "id": 1501,
+        "name": null,
+        "ingredients": [
+          {
+            "id": 1501,
+            "ingredient": {
+              "id": 18,
+              "name": "Kartoffel"
+            },
+            "text": "festkochend",
+            "amount": "1",
+            "amountPrefix": null,
+            "unit": "kg",
+            "displayName": null
+          },
+          {
+            "id": 1502,
+            "ingredient": {
+              "id": 4,
+              "name": "Zwiebel"
+            },
+            "text": null,
+            "amount": "1",
+            "amountPrefix": null,
+            "unit": null,
+            "displayName": null
+          },
+          {
+            "id": 1503,
+            "ingredient": {
+              "id": 28,
+              "name": "Gemüsebrühe"
+            },
+            "text": null,
+            "amount": "200",
+            "amountPrefix": null,
+            "unit": "ml",
+            "displayName": null
+          },
+          {
+            "id": 1504,
+            "ingredient": {
+              "id": 42,
+              "name": "Senf"
+            },
+            "text": null,
+            "amount": "1",
+            "amountPrefix": null,
+            "unit": "EL",
+            "displayName": null
+          },
+          {
+            "id": 1505,
+            "ingredient": {
+              "id": 17,
+              "name": "Salz"
+            },
+            "text": "nach Geschmack",
+            "amount": null,
+            "amountPrefix": null,
+            "unit": null,
+            "displayName": null
+          }
+        ],
+        "steps": [
+          "Kartoffeln kochen, noch warm pellen und in Scheiben schneiden.",
+          "Zwiebel fein würfeln, in der heißen Brühe ziehen lassen und den Senf einrühren.",
+          "Alles mischen, salzen und eine halbe Stunde ziehen lassen."
+        ]
+      }
+    ],
+    "rating": []
+  },
+  {
+    "id": 16,
+    "owner": 3,
+    "viewers": [],
+    "editors": [],
+    "createdAt": "2026-01-04T17:00:00+00:00",
+    "updatedAt": "2026-01-04T17:00:00+00:00",
+    "myAccessSince": "2026-01-05T18:30:00+00:00",
+    "name": "Nudelpfanne für Langläufer",
+    "tags": ["Hauptgericht"],
+    "source": null,
+    "time": null,
+    "workMinutes": 20,
+    "overallMinutes": 25,
+    "sizeNumber": 2,
+    "sizeText": "{Portionen}",
+    "notes": [],
+    "mainImage": null,
+    "images": [],
+    "sections": [
+      {
+        "id": 1601,
+        "name": null,
+        "ingredients": [
+          {
+            "id": 1601,
+            "ingredient": {
+              "id": 1,
+              "name": "Spaghetti"
+            },
+            "text": null,
+            "amount": "250",
+            "amountPrefix": null,
+            "unit": "g",
+            "displayName": null
+          },
+          {
+            "id": 1602,
+            "ingredient": {
+              "id": 49,
+              "name": "Brokkoli"
+            },
+            "text": null,
+            "amount": "1",
+            "amountPrefix": null,
+            "unit": null,
+            "displayName": null
+          },
+          {
+            "id": 1603,
+            "ingredient": {
+              "id": 50,
+              "name": "Sojasauce"
+            },
+            "text": null,
+            "amount": "3",
+            "amountPrefix": null,
+            "unit": "EL",
+            "displayName": null
+          },
+          {
+            "id": 1604,
+            "ingredient": {
+              "id": 6,
+              "name": "Olivenöl"
+            },
+            "text": null,
+            "amount": "1",
+            "amountPrefix": null,
+            "unit": "EL",
+            "displayName": null
+          }
+        ],
+        "steps": [
+          "Nudeln kochen und abgießen.",
+          "Brokkoli in Röschen teilen und im Öl anbraten.",
+          "Nudeln und Sojasauce zugeben und kurz schwenken."
+        ]
+      }
+    ],
+    "rating": []
   }
 ]

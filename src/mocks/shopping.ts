@@ -1,10 +1,8 @@
 // The mock's shopping lists (#822): the backend's answers (Backend #659) over the in-memory lists of `mockData`.
 import type {
-  Group,
   Ingredient,
   IngredientCategory,
   MealPlanEntryId,
-  Recipe,
   RecipeId,
   ShoppingItem,
   ShoppingItemInput,
@@ -29,7 +27,7 @@ import {
   roundAmount,
   shoppingUnprocessable,
 } from '../api/shopping'
-import { effectiveRole } from './access'
+import { effectiveRole, type AccessData } from './access'
 
 // The recipe's name is looked up on every read, so a renamed or no longer visible recipe shows that.
 type MockSource = Omit<ShoppingItemSource, 'recipeName'>
@@ -40,9 +38,7 @@ export type MockShoppingList = Omit<ShoppingList, 'items'> & {
   chosen?: Record<string, IngredientCategory>
 }
 
-type Data = {
-  groups: Group[]
-  recipes: Recipe[]
+type Data = AccessData & {
   ingredients: Ingredient[]
   mealPlan: { id: MealPlanEntryId; groupId: number | null; recipeId: RecipeId | null }[]
   shoppingLists: MockShoppingList[]
@@ -134,7 +130,7 @@ export function createShoppingMock(data: Data, me: UserId) {
             const recipe = recipeOf(source.recipeId)
             return {
               ...source,
-              recipeName: recipe && effectiveRole(recipe, data.groups, me) !== 'other' ? recipe.name : null,
+              recipeName: recipe && effectiveRole(recipe, data, me) !== 'other' ? recipe.name : null,
             }
           })
           .sort((a, b) => a.recipeId - b.recipeId || (a.mealPlanEntryId ?? 0) - (b.mealPlanEntryId ?? 0)),
@@ -155,7 +151,7 @@ export function createShoppingMock(data: Data, me: UserId) {
   function checkSource({ recipeId, mealPlanEntryId }: ShoppingItemInput) {
     if (recipeId === undefined) return
     const recipe = recipeOf(recipeId)
-    if (!recipe || effectiveRole(recipe, data.groups, me) === 'other')
+    if (!recipe || effectiveRole(recipe, data, me) === 'other')
       throw shoppingUnprocessable('items.recipeId: you cannot see this recipe')
     if (mealPlanEntryId === undefined) return
     const entry = data.mealPlan.find((e) => e.id === mealPlanEntryId && e.recipeId === recipeId)

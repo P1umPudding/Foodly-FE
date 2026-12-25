@@ -105,6 +105,8 @@ import type {
   AdminUser,
   AdminUserPatch,
   CategoryInput,
+  CategoryMembers,
+  CategoryRole,
   CategoryOrderInput,
   CategoryRecipesInput,
   CreateRecipe,
@@ -122,6 +124,7 @@ import type {
   PaginatedResponse,
   RecipeCommentWire,
   Recipe,
+  RecipeCategoryAccess,
   RecipeId,
   RecipePreview,
   PublicLink,
@@ -1022,7 +1025,8 @@ export const foodly = {
       { recipeIds: ids, categoryId: id },
       async () => {
         const saved = await liveWrite.setCategoryRecipes(id, ids)
-        await storeCategoryRecipes(id, ids).catch(ignore)
+        // The answer, not what was sent: the server keeps recipes others added to a shared category.
+        await storeCategoryRecipes(id, saved.recipes).catch(ignore)
         return saved
       },
       async (userId) => {
@@ -1057,6 +1061,60 @@ export const foodly = {
     return USE_MOCKS
       ? socket.request<void>('categories.reorder', { categoryIds: ids })
       : rest.put('/categories/order', { categoryIds: ids } satisfies CategoryOrderInput).then(() => undefined)
+  },
+
+  // Sharing a category (#877). Everyone in it reads who is, only the owner changes it (403 otherwise), one person or group
+  // at a time. A recipe in it is visible to all of them, at most in the role its adder has on it.
+  getCategoryMembers: async (id: UserCategoryId): Promise<CategoryMembers> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<CategoryMembers>('categories.members', { id })
+      : rest.get<CategoryMembers>(`/categories/${id}/members`)
+  },
+  setCategoryMember: async (id: UserCategoryId, userId: UserId, role: CategoryRole): Promise<CategoryMembers> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<CategoryMembers>('categories.setMember', { id, userId, role })
+      : rest.put<CategoryMembers>(`/categories/${id}/members/${userId}`, { role })
+  },
+  setCategoryGroup: async (id: UserCategoryId, groupId: GroupId, role: CategoryRole): Promise<CategoryMembers> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<CategoryMembers>('categories.setGroup', { id, groupId, role })
+      : rest.put<CategoryMembers>(`/categories/${id}/groups/${groupId}`, { role })
+  },
+  removeCategoryMember: async (id: UserCategoryId, userId: UserId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('categories.removeMember', { id, userId })
+      : rest.del(`/categories/${id}/members/${userId}`)
+  },
+  removeCategoryGroup: async (id: UserCategoryId, groupId: GroupId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('categories.removeGroup', { id, groupId })
+      : rest.del(`/categories/${id}/groups/${groupId}`)
+  },
+  // 404 (already out) counts as success; 409 ACCESS_VIA_GROUP: the access comes from a group, which they leave instead.
+  leaveCategory: async (id: UserCategoryId): Promise<void> => {
+    requireOnline()
+    await (
+      USE_MOCKS ? socket.request<void>('categories.leave', { id }) : rest.del(`/categories/${id}/members/me`)
+    ).catch(alreadyLeft)
+  },
+  // To a direct editor only (422 otherwise). The answer is the category as the caller, now an editor, sees it.
+  transferCategory: async (id: UserCategoryId, userId: UserId): Promise<UserCategory> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<UserCategory>('categories.transferOwner', { id, userId })
+      : rest.put<UserCategory>(`/categories/${id}/owner`, { userId })
+  },
+  // The shared categories that pass a recipe on, for its owner and editors (403 otherwise).
+  recipeAccess: async (id: RecipeId): Promise<RecipeCategoryAccess[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<RecipeCategoryAccess[]>('recipes.access', { id })
+      : rest.get<{ categories: RecipeCategoryAccess[] }>(`/recipes/${id}/access`).then((r) => r.categories)
   },
 
   // Reads wait for an editor save still in flight (see pendingSaves.ts).

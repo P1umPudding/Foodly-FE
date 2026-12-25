@@ -7,7 +7,7 @@ import type { Group, GroupId, IngredientRef, Recipe, RecipeIngredient, RecipeMem
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
 
-// A person's role from the direct lists only. Someone with access through a group is 'other' here; for the current user
+// A person's role from the direct lists only. Someone with access through a group or a shared category is 'other' here; for the current user
 // use `myRole`.
 export function roleOf(recipe: Recipe, user: UserId): Role {
   return user === recipe.owner
@@ -19,13 +19,13 @@ export function roleOf(recipe: Recipe, user: UserId): Role {
         : 'other'
 }
 
-// The server's word, which counts group shares too (#600); old offline copies don't have it and fall back to the lists.
+// The server's word, which counts group shares (#600) and shared categories (#877) too; old offline copies don't have it and fall back to the lists.
 export function myRole(recipe: Recipe, currentUserId: UserId | null): Role {
   return currentUserId === null ? 'other' : (recipe.myRole ?? roleOf(recipe, currentUserId))
 }
 
 // Access control: a recipe is visible only to a user who owns it or is an
-// editor/viewer on it, directly or through a group. The backend should already scope this, but the list
+// editor/viewer on it, directly, through a group or a shared category. The backend should already scope this, but the list
 // guards too so another user's private (or only-shared-with-others) recipe is
 // never rendered. No current user → nothing is viewable.
 export function canViewRecipe(recipe: Recipe, currentUserId: UserId | null): boolean {
@@ -44,8 +44,9 @@ export function membersOf(recipe: Recipe): RecipeMembers {
 export type Collaboration = 'private' | 'shared' | 'collaborative'
 
 export function collaborationState(recipe: Recipe): Collaboration {
-  if (recipe.editors.length > 0 || recipe.editorGroups?.length) return 'collaborative'
-  if (recipe.viewers.length > 0 || recipe.viewerGroups?.length) return 'shared'
+  if (recipe.editors.length > 0 || recipe.editorGroups?.length || recipe.categoryShare === 'editor')
+    return 'collaborative'
+  if (recipe.viewers.length > 0 || recipe.viewerGroups?.length || recipe.categoryShare === 'viewer') return 'shared'
   return 'private'
 }
 
@@ -261,7 +262,7 @@ export type RatedRole = Role // back-compat alias for existing imports
 const ROLE_ORDER: Record<Role, number> = { owner: 0, editor: 1, viewer: 2, other: 3 }
 
 // A rater's role comes from the recipe itself, not from any user catalog — so this stays a pure DTO function. Others who
-// see the recipe only through a group count as 'other': the recipe doesn't say who is in it.
+// see the recipe only through a group or a shared category count as 'other': the recipe doesn't say who is in it.
 export function ratingsByRole(
   recipe: Recipe,
   currentUserId: UserId | null = null,

@@ -3,7 +3,6 @@
 import { ApiError } from '../api/http'
 import type {
   AcceptedInvite,
-  Group,
   InvitePreview,
   Recipe,
   RecipeId,
@@ -14,7 +13,7 @@ import type {
   UserId,
 } from '../api/protocol'
 import type { Role } from '../api/views'
-import { effectiveRole } from './access'
+import { effectiveRole, type AccessData } from './access'
 
 export const MOCK_INVITE = {
   open: 'mock-einladung',
@@ -24,7 +23,7 @@ export const MOCK_INVITE = {
   alreadyUsed: 'mock-einladung-genutzt',
 }
 
-type Data = { users: User[]; groups: Group[]; recipes: Recipe[] }
+type Data = AccessData & { users: User[] }
 type StoredInvite = {
   id: number
   token: string
@@ -87,7 +86,7 @@ export function createInvitesMock(data: Data, currentUser: UserId) {
   function requireManager({ id }: ShareTarget): void {
     const recipe = data.recipes.find((r) => r.id === id)
     if (!recipe) throw notFound()
-    if (RANK[effectiveRole(recipe, data.groups, currentUser)] < RANK.editor)
+    if (RANK[effectiveRole(recipe, data, currentUser)] < RANK.editor)
       throw new ApiError('only owner and editors manage invites', 403, 'FORBIDDEN', true)
   }
   const activeOf = (target: ShareTarget) => invites.filter((i) => i.recipeId === target.id && isActive(i))
@@ -146,7 +145,7 @@ export function createInvitesMock(data: Data, currentUser: UserId) {
 
   function accept(token: string): AcceptedInvite {
     const { invite, recipe } = open(token)
-    const before = effectiveRole(recipe, data.groups, currentUser)
+    const before = effectiveRole(recipe, data, currentUser)
     if (before !== 'other' && RANK[before] >= RANK[invite.role])
       return { kind: 'recipe', id: recipe.id, role: before, changed: false }
     if (invite.usedBy.includes(currentUser)) throw new ApiError('invite already used', 409, 'INVITE_ALREADY_USED', true)

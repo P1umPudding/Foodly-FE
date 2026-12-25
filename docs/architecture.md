@@ -95,6 +95,12 @@ werden hier nicht wiederholt.
   fügen nur Betrachter hinzu, den Besitz überträgt nur der Besitzer. Das löst F1 (a) („Gruppe nur als Vorauswahl“) und
   F3 (a) („nur der Besitzer teilt“) ab, Entscheidung vom 16.12.2026 (`docs/plan.md`, Abschnitt „Offene Punkte“,
   „Gruppen ↔ Rezepte“).
+- **Geteilte Kategorien** (#877, Backend #870/#871): Ein Rezept kann auch nur über eine Kategorie sichtbar sein, dann
+  steht der Nutzer in keiner Liste des Rezepts; `myRole` nennt trotzdem seine Rolle. `categoryShare` sagt, ob und wie
+  Kategorien das Rezept weitergeben, und zählt in `collaborationState` wie eine Freigabe. Die Felder sind optional, weil
+  alte Offline-Kopien sie nicht haben. Beteiligte einer Kategorie liest und ändert `foodly` einzeln
+  (`getCategoryMembers`, `setCategoryMember`, `setCategoryGroup`, …), nie als ganze Liste. Die Regeln rechnet nur der Mock
+  nach (`src/mocks/access.ts`, `categories.ts`). `listCategories` holt bis #878 nur eigene Kategorien.
 - **Öffentliche Links** (#516, Backend #515): Besitzer und Bearbeiter verwalten sie im Teilen-Dialog
   (`share/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),
