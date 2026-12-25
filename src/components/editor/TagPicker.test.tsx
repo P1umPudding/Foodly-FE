@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { setViewport } from '../../test/viewport'
 import { TagPicker } from './TagPicker'
 import { resetTagIconCache } from '../../api/assets'
 import type { Tag, TagId } from '../../api/protocol'
@@ -536,5 +537,111 @@ describe('TagPicker: new tag with a symbol (#772)', () => {
     expect(onChange).not.toHaveBeenCalled()
     expect(input().value).toBe('Vegan')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('TagPicker: finding the symbol of a new tag (#964)', () => {
+  const symbolLink = () => screen.queryByRole('button', { name: 'Symbol wählen' })
+  const type = (value: string) => fireEvent.change(input(), { target: { value } })
+  const enter = (value: string) => {
+    fireEvent.focus(input())
+    type(value)
+    fireEvent.keyDown(input(), { key: 'Enter' })
+  }
+
+  it('„mit Symbol …“ stands below the scrolling suggestions, still an option of the listbox', () => {
+    render(<Stateful />, { wrapper: TooltipProvider })
+    fireEvent.focus(input())
+    type('veg')
+    const listbox = screen.getByRole('listbox')
+    const options = within(listbox).getAllByRole('option')
+    const scroller = listbox.querySelector('.overflow-y-auto')!
+    expect(options.map((o) => [o.textContent, scroller.contains(o)])).toEqual([
+      ['Vegan', true],
+      ['Vegetarisch', true],
+      ['„Veg“ hinzufügen', true],
+      ['„Veg“ mit Symbol …', false],
+    ])
+  })
+
+  it('a new tag without a symbol says so and offers one; the list is out of the way', () => {
+    render(<Stateful />, { wrapper: TooltipProvider })
+    enter('Grillen')
+    const link = symbolLink()!
+    expect(link.closest('[role=status]')?.textContent).toBe('Neuer Tag „Grillen“.Symbol wählen')
+    expect(link.className).toContain('touch:min-h-10')
+    expect(screen.queryByRole('listbox')).toBeNull()
+
+    fireEvent.click(input())
+    expect(screen.getByRole('listbox', { name: 'Meistgenutzte Tags' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Grillen entfernen' }))
+    expect(symbolLink()).toBeNull()
+  })
+
+  it('beside „Meinst du …?“, which still swaps the tag', () => {
+    const onChange = vi.fn()
+    render(<Stateful onChange={onChange} />, { wrapper: TooltipProvider })
+    enter('Vegetarich')
+    expect(symbolLink()?.closest('[role=status]')?.textContent).toBe(
+      'Neuer Tag „Vegetarich“.Meinst du ‚Vegetarisch‘?Symbol wählen',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Meinst du ‚Vegetarisch‘?' }))
+    expect(onChange).toHaveBeenLastCalledWith(['Vegetarisch'])
+    expect(symbolLink()).toBeNull()
+  })
+
+  it('no hint for an existing tag, typed or picked, nor for a new one with a symbol', () => {
+    render(<Stateful />, { wrapper: TooltipProvider })
+    enter('Grillen')
+    enter('vegan')
+    expect(symbolLink()).toBeNull()
+    enter('Backen')
+    type('scharf')
+    fireEvent.click(screen.getByRole('option', { name: 'Scharf' }))
+    expect(symbolLink()).toBeNull()
+    enter('Picknick~fluent:1f331')
+    expect(chips()).toContain('Picknick entfernen')
+    expect(symbolLink()).toBeNull()
+  })
+
+  it('on the phone the page scrolls until the whole list is in sight, the field staying in view', () => {
+    setViewport(390)
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    let bottom = 900
+    let top = 600
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'listbox'
+        ? new DOMRect(0, bottom - 240, 300, 240)
+        : new DOMRect(0, top, 300, 40)
+    })
+    try {
+      render(<Stateful />, { wrapper: TooltipProvider })
+      fireEvent.focus(input())
+      expect(scrollBy).not.toHaveBeenCalled()
+      type('v')
+      expect(scrollBy).toHaveBeenLastCalledWith({ top: 108, behavior: 'instant' })
+      top = 50
+      type('ve')
+      expect(scrollBy).toHaveBeenLastCalledWith({ top: 50, behavior: 'instant' })
+      bottom = 700
+      scrollBy.mockClear()
+      type('veg')
+      expect(scrollBy).not.toHaveBeenCalled()
+      bottom = 900
+      act(() => setViewport(1024))
+      type('vega')
+      expect(scrollBy).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+      setViewport(1024)
+    }
+  })
+
+  it('pasted text after a comma keeps its suggestions open', () => {
+    render(<Stateful />, { wrapper: TooltipProvider })
+    fireEvent.focus(input())
+    type('Grillen, veg')
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: 'Vegan' })).toBeTruthy()
   })
 })

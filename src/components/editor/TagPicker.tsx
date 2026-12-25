@@ -20,6 +20,7 @@ import {
   tagName,
 } from '../../api/tags'
 import { tagOptions, type TagOption } from './tagOptions'
+import { useListInPageView } from './useListInPageView'
 import { useTagSearch } from './useTagSearch'
 import { TagOptionList } from './TagOptionList'
 import { VariantIconPicker } from './VariantIconPicker'
@@ -50,12 +51,13 @@ export function TagPicker({
   const listId = useId()
   const hintId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   // -1: nothing highlighted, so Enter takes the typed text.
   const [active, setActive] = useState(-1)
-  // The tag just created and an existing one close to it („Meinst du …?“).
-  const [hint, setHint] = useState<{ created: TagId; similar: TagId } | null>(null)
+  // The tag just created: an existing one close to it („Meinst du …?“), and „Symbol wählen“ if it has none (#964).
+  const [hint, setHint] = useState<{ created: TagId; similar: TagId | null } | null>(null)
   // Focus handed back after removing a chip shouldn't pop the suggestions open.
   const skipOpen = useRef(false)
   // The symbol picker is open: for a new tag „mit Symbol …“ (#772), or for the chip whose symbol changes (#773).
@@ -103,14 +105,23 @@ export function TagPicker({
       tag.id,
       list.map((t) => t.id).filter((id) => !current.some((v) => sameTag(v, id))),
     )
-    setHint(similar ? { created: tag.id, similar } : null)
+    setHint(similar || !tagIconRef(tag) ? { created: tag.id, similar } : null)
+    // The list would cover the hint; typing, an arrow key or a tap opens it again.
+    setOpen(false)
     return { ok: true, tags: [...current, tag.id] }
   }
 
   const commit = (tags: TagId[], rest: string) => {
     if (tags !== value) onChange(tags)
     setQuery(rest)
+    if (rest !== '') setOpen(true)
     setActive(-1)
+  }
+
+  // For a chip: „Symbol ändern …“ and the hint's „Symbol wählen“.
+  const changeSymbol = (id: TagId) => {
+    backTo.current = id
+    setSymbolFor({ name: tagName(tagOf(id)), chip: id })
   }
 
   const pick = (option: TagOption) => {
@@ -215,8 +226,13 @@ export function TagPicker({
   }
 
   const expanded = open && options.length > 0
+  // Only while typing: the most used tags on focus don't move the page.
+  useListInPageView(expanded && typed !== '', listRef, inputRef, typed, options.length)
   const noMatch = open && options.length === 0 && typed !== ''
-  const shownHint = hint && value.includes(hint.created) ? hint : null
+  // Taken before the server's hits were there, a „new“ tag may exist after all: then it is no news.
+  const onServer = useTagSearch(hint ? tagName({ id: hint.created }) : '')
+  const shownHint = hint && value.includes(hint.created) && !findTag(onServer, hint.created) ? hint : null
+  const similar = shownHint?.similar ?? null
 
   return (
     <>
@@ -261,10 +277,7 @@ export function TagPicker({
                     icon: Smile,
                     onSelect: () => {},
                     // The picker opens once the menu is gone: its focus going back to the chip would close the picker.
-                    focus: () => {
-                      backTo.current = id
-                      setSymbolFor({ name: tagName(tagOf(id)), chip: id })
-                    },
+                    focus: () => changeSymbol(id),
                   },
                 ]}
               />
@@ -303,6 +316,8 @@ export function TagPicker({
             onFocus={() => {
               if (!skipOpen.current) setOpen(true)
             }}
+            // Already focused, a tap brings the list back (closed for the hint, or with Escape).
+            onClick={() => setOpen(true)}
             onBlur={() => {
               setOpen(false)
               setActive(-1)
@@ -312,6 +327,7 @@ export function TagPicker({
         </div>
         {expanded && (
           <TagOptionList
+            ref={listRef}
             id={listId}
             label={typed === '' ? 'Meistgenutzte Tags' : 'Tag-Vorschläge'}
             options={options}
@@ -345,29 +361,43 @@ export function TagPicker({
         </p>
       </div>
       {/* Below the field, so chips already on the recipe can still be removed while the catalog is missing. A live
-          region, so the retry's loading and its outcome are announced, and so is „Meinst du …?“. */}
+          region, so the retry's loading and its outcome are announced, and so is the hint on a new tag. */}
       <div role="status">
-        {shownHint && (
-          <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
+        {/* Without the catalog nobody knows whether the tag is new. */}
+        {shownHint && (similar !== null || status === 'ready') && (
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
             <span>Neuer Tag „{parseTagId(shownHint.created).name}“.</span>
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className="h-auto px-0 touch:min-h-10"
-              onClick={() => {
-                onChange(
-                  chosen(shownHint.similar)
-                    ? value.filter((v) => v !== shownHint.created)
-                    : value.map((v) => (v === shownHint.created ? shownHint.similar : v)),
-                )
-                forget(shownHint.created)
-                setHint(null)
-                keepFocus()
-              }}
-            >
-              Meinst du ‚{tagName(tagOf(shownHint.similar))}‘?
-            </Button>
+            {similar !== null && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto px-0 touch:min-h-10"
+                onClick={() => {
+                  onChange(
+                    chosen(similar)
+                      ? value.filter((v) => v !== shownHint.created)
+                      : value.map((v) => (v === shownHint.created ? similar : v)),
+                  )
+                  forget(shownHint.created)
+                  setHint(null)
+                  keepFocus()
+                }}
+              >
+                Meinst du ‚{tagName(tagOf(similar))}‘?
+              </Button>
+            )}
+            {status === 'ready' && !tagIconRef(tagOf(shownHint.created)) && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto px-0 touch:min-h-10"
+                onClick={() => changeSymbol(shownHint.created)}
+              >
+                Symbol wählen
+              </Button>
+            )}
           </p>
         )}
         {status === 'error' && (
