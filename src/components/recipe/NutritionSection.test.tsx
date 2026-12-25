@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { NutritionSection } from './NutritionSection'
+import { NutrientTable } from './NutrientTable'
 import { NUTRIENT_PARENT } from '../../nutrition/compute'
 import type { Recipe } from '../../api/protocol'
 
@@ -23,9 +24,8 @@ const ingredient = (id: number, name: string, amount: string | null, unit: strin
   unit,
 })
 
-const recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'> = {
+const recipe: Pick<Recipe, 'sections' | 'sizeNumber'> = {
   sizeNumber: 2,
-  nutrition: null,
   sections: [
     {
       id: 1,
@@ -88,26 +88,19 @@ describe('NutritionSection', () => {
     }
   })
 
-  it('does not indent „davon Zucker“ when the source gives no carbs (#617)', async () => {
-    render(
-      <NutritionSection
-        recipe={{ ...recipe, nutrition: { kcal: 300, fat: 10, protein: 8, sugar: 5 } as Recipe['nutrition'] }}
-        factor={1}
-      />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
-    expect((await screen.findByRole('rowheader', { name: 'davon Zucker' })).className).not.toContain('pl-4')
+  it('does not indent „davon Zucker“ in a table without carbs (#617)', () => {
+    render(<NutrientTable keys={['kcal', 'sugar']} columns={[{ label: 'gesamt', values: { kcal: 300, sugar: 5 } }]} />)
+    expect(screen.getByRole('rowheader', { name: 'davon Zucker' }).className).not.toContain('pl-4')
   })
 
-  it('shows the source values with their hint', async () => {
-    render(
-      <NutritionSection recipe={{ ...recipe, nutrition: { kcal: 300, fat: 10, carbs: 40, protein: 8 } }} factor={2} />,
-    )
+  it('computes from the ingredients although an older copy still has values of its own (#972)', async () => {
+    const old = { ...recipe, nutrition: { kcal: 300, fat: 10, carbs: 40, protein: 8 } }
+    render(<NutritionSection recipe={old} factor={1} />)
     fireEvent.click(screen.getByRole('button', { name: 'Nährwerte' }))
 
-    expect(await screen.findByText('Angaben der Quelle.')).toBeTruthy()
-    expect(screen.getByText('300 kcal')).toBeTruthy()
-    expect(screen.getByText('1200 kcal')).toBeTruthy()
+    expect(await screen.findByText('348 kcal')).toBeTruthy()
+    expect(screen.queryByText('300 kcal')).toBeNull()
+    expect(screen.getByText('Geschätzt aus den Zutaten.')).toBeTruthy()
   })
 
   it('says when nothing can be computed', async () => {
@@ -186,9 +179,10 @@ describe('NutritionSection', () => {
     expect(retry).toHaveBeenCalled()
   })
 
-  it('renders nothing for a recipe without ingredients or source values', () => {
+  it('renders nothing for a recipe without ingredients, also when an older copy has values', () => {
+    const old = { ...recipe, nutrition: { kcal: 300, fat: 10, carbs: 40, protein: 8 } }
     const { container } = render(
-      <NutritionSection recipe={{ ...recipe, sections: [{ ...recipe.sections[0], ingredients: [] }] }} factor={1} />,
+      <NutritionSection recipe={{ ...old, sections: [{ ...recipe.sections[0], ingredients: [] }] }} factor={1} />,
     )
     expect(container.innerHTML).toBe('')
   })

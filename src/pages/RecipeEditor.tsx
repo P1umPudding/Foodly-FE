@@ -17,13 +17,7 @@ import { canEdit } from '../editor/access'
 import { canAddTo, isOwnCategory } from '../api/views'
 import { addImage, emptyDraft, move, newSection, sizeNumberError, toCreateRecipe, toDraft } from '../editor/draft'
 import type { Draft } from '../editor/draft'
-import {
-  draftFromImported,
-  importedNutrition,
-  readImported,
-  type ImageReader,
-  type ImportedDraft,
-} from '../editor/imported'
+import { draftFromImported, readImported, type ImageReader, type ImportedDraft } from '../editor/imported'
 import { patiently, refused } from '../import/uploads'
 import { useLeaveGuard } from '../editor/useLeaveGuard'
 import { handedPhoto, releasePhoto } from '../editor/photoHandoff'
@@ -454,15 +448,7 @@ export function RecipeEditor() {
         }
       }
       const body = toCreateRecipe(withPhoto)
-      const nutrition = imported ? importedNutrition(imported, body) : undefined
-      // A copy keeps the source's values while they keep their meaning: per portion with a count, else the whole recipe.
-      const copiedNutrition =
-        copySource?.nutrition && (body.sizeNumber !== null) === (copySource.sizeNumber !== null)
-          ? copySource.nutrition
-          : undefined
-      const recipe = copySource
-        ? await foodly.copyRecipe(copySource.id, { ...body, ...(copiedNutrition && { nutrition: copiedNutrition }) })
-        : await foodly.createRecipe({ ...body, ...(nutrition && { nutrition }) })
+      const recipe = copySource ? await foodly.copyRecipe(copySource.id, body) : await foodly.createRecipe(body)
       lastSaved.current = imageIdsOf(withPhoto)
       // Removed before Anlegen: no recipe holds them.
       uploads.release(lastSaved.current)

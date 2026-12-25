@@ -24,7 +24,6 @@ const RECIPE: PublicRecipe = {
   mainImage: null,
   images: [],
   sections: [],
-  nutrition: null,
   updatedAt: null,
 }
 const COPY = { id: 42 } as Recipe

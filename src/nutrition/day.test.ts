@@ -22,27 +22,40 @@ const planned = (id: RecipeId, name: string, servings: number | null) =>
   entry({ recipe: { id, name, mainImage: null }, servings })
 
 const recipe = (id: RecipeId, over: Partial<Recipe>) =>
-  ({ id, name: `R${id}`, sizeNumber: 4, sections: [], nutrition: null, ...over }) as Recipe
+  ({ id, name: `R${id}`, sizeNumber: 4, sections: [], ...over }) as Recipe
 
-// A: 500 kcal per portion (4 portions), B: 300 kcal per portion (2), C: no portion count, 2000 kcal for the whole cake.
-const A = recipe(1, { nutrition: { kcal: 500, fat: 10, carbs: 60, protein: 20 } })
-const B = recipe(2, { sizeNumber: 2, nutrition: { kcal: 300, fat: 5, carbs: 30, protein: 10, sugar: 4 } })
-const C = recipe(3, { sizeNumber: null, nutrition: { kcal: 2000, fat: 100, carbs: 220, protein: 30 } })
+const values = (kcal: number, fat: number, carbs: number, protein: number, sugar: number | null = null) => ({
+  nutritionPer100g: { kcal, fat, saturatedFat: null, carbs, sugar, protein, fiber: null, salt: null },
+})
 const catalog: CatalogById = {
-  7: ingredient(7, 'Mehl', {
-    nutritionPer100g: {
-      kcal: 350,
-      fat: 1,
-      saturatedFat: null,
-      carbs: 72,
-      sugar: null,
-      protein: 10,
-      fiber: null,
-      salt: null,
-    },
-  }),
+  7: ingredient(7, 'Mehl', values(350, 1, 72, 10)),
+  11: ingredient(11, 'Linse', values(500, 10, 60, 20)),
+  12: ingredient(12, 'Salat', values(300, 5, 30, 10, 4)),
+  13: ingredient(13, 'Teig', values(2000, 100, 220, 30)),
 }
-// Computed from the catalog: 200 g Mehl (700 kcal) for 2 portions, plus a free-text line without values.
+const only = (id: number, grams: string) => [
+  {
+    id: 1,
+    name: null,
+    steps: [],
+    ingredients: [
+      {
+        id: 1,
+        ingredient: { id, name: 'x' },
+        text: null,
+        amount: grams,
+        amountPrefix: null,
+        displayName: null,
+        unit: 'g',
+      },
+    ],
+  },
+]
+// A: 500 kcal per portion (4 portions), B: 300 kcal per portion (2), C: no portion count, 2000 kcal for the whole cake.
+const A = recipe(1, { sections: only(11, '400') })
+const B = recipe(2, { sizeNumber: 2, sections: only(12, '200') })
+const C = recipe(3, { sizeNumber: null, sections: only(13, '100') })
+// 200 g Mehl (700 kcal) for 2 portions, plus a free-text line without values.
 const D = recipe(4, {
   sizeNumber: 2,
   sections: [
@@ -88,7 +101,7 @@ const ready =
 
 describe('dayNutrition', () => {
   it('sums one portion per entry per person, and each entry’s servings in total', () => {
-    const sum = dayNutrition([planned(1, 'A', 2), planned(2, 'B', 4)], ready(A, B), {})
+    const sum = dayNutrition([planned(1, 'A', 2), planned(2, 'B', 4)], ready(A, B), catalog)
     expect(sum.perPerson).toMatchObject({ kcal: 800, fat: 15, carbs: 90, protein: 30, sugar: 4 })
     expect(sum.total).toMatchObject({ kcal: 2 * 500 + 4 * 300, fat: 2 * 10 + 4 * 5 })
     expect(sum.keys).toEqual(['kcal', 'fat', 'carbs', 'sugar', 'protein'])
@@ -96,17 +109,17 @@ describe('dayNutrition', () => {
   })
 
   it('counts the same recipe twice when it is planned twice', () => {
-    const sum = dayNutrition([planned(1, 'A', 1), planned(1, 'A', 3)], ready(A), {})
+    const sum = dayNutrition([planned(1, 'A', 1), planned(1, 'A', 3)], ready(A), catalog)
     expect(sum.perPerson?.kcal).toBe(1000)
     expect(sum.total.kcal).toBe(2000)
   })
 
   it('adds a recipe without a portion count to the total only, whole, and names it', () => {
-    const sum = dayNutrition([planned(1, 'A', 2), planned(3, 'Kuchen', null)], ready(A, C), {})
+    const sum = dayNutrition([planned(1, 'A', 2), planned(3, 'Kuchen', null)], ready(A, C), catalog)
     expect(sum.perPerson?.kcal).toBe(500)
     expect(sum.total.kcal).toBe(1000 + 2000)
     expect(sum.gaps).toEqual([{ name: 'Kuchen', reason: 'noPortions' }])
-    expect(dayNutrition([planned(3, 'Kuchen', null)], ready(C), {}).perPerson).toBeNull()
+    expect(dayNutrition([planned(3, 'Kuchen', null)], ready(C), catalog).perPerson).toBeNull()
   })
 
   it('leaves out free text, „Kein Zugriff“, unloaded recipes and recipes without values, naming each', () => {
@@ -125,24 +138,24 @@ describe('dayNutrition', () => {
     )
   })
 
-  it('uses the recipe’s own values before the estimate, and flags a partial estimate', () => {
+  it('flags a partial estimate, and ignores the values an older copy still has (#972)', () => {
     const sum = dayNutrition([planned(4, 'Brot', 2)], ready(D), catalog)
     expect(sum.perPerson?.kcal).toBe(350)
     expect(sum.total.kcal).toBe(700)
     expect(sum.partial).toBe(true)
-    // Own values win: the catalog is not asked.
-    const own = recipe(4, { ...D, nutrition: { kcal: 100, fat: 1, carbs: 1, protein: 1 } })
-    expect(dayNutrition([planned(4, 'Brot', 2)], ready(own), catalog)).toMatchObject({
-      perPerson: { kcal: 100 },
-      partial: false,
-    })
+    const old = { ...D, nutrition: { kcal: 100, fat: 1, carbs: 1, protein: 1 } }
+    expect(dayNutrition([planned(4, 'Brot', 2)], ready(old), catalog)).toEqual(sum)
   })
 
-  it('waits for loading recipes, and treats an estimate as not loaded when the catalog failed', () => {
+  it('waits for loading recipes, and treats every recipe as not loaded when the catalog failed', () => {
     expect(dayNutrition([planned(1, 'A', 2)], () => ({ status: 'loading' }), {}).pending).toBe(true)
-    const sum = dayNutrition([planned(4, 'Brot', 2), planned(1, 'A', 2)], ready(D, A), catalog, true)
-    expect(sum.total.kcal).toBe(1000)
-    expect(sum.gaps).toEqual([{ name: 'Brot', reason: 'notLoaded' }])
+    const old = { ...A, nutrition: { kcal: 100, fat: 1, carbs: 1, protein: 1 } }
+    const sum = dayNutrition([planned(4, 'Brot', 2), planned(1, 'A', 2)], ready(D, old), catalog, true)
+    expect(sum.counted).toBe(0)
+    expect(sum.gaps).toEqual([
+      { name: 'Brot', reason: 'notLoaded' },
+      { name: 'A', reason: 'notLoaded' },
+    ])
   })
 })
 

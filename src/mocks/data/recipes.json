@@ -770,17 +770,7 @@
         "user": 2,
         "rating": 5
       }
-    ],
-    "nutrition": {
-      "kcal": 310,
-      "fat": 22,
-      "saturatedFat": 6.6,
-      "carbs": 24,
-      "protein": 5,
-      "sugar": 9,
-      "fiber": 4,
-      "salt": 1.4
-    }
+    ]
   },
   {
     "id": 7,

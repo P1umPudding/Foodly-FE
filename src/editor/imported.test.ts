@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftFromImported, importedFromRecipe, readImported, sendableNutrition } from './imported'
+import { draftFromImported, importedFromRecipe, readImported } from './imported'
 import type { ImportedRecipe } from '../import/jsonLd'
 import type { Tag } from '../api/protocol'
 
@@ -21,14 +21,13 @@ const recipe: ImportedRecipe = {
   author: 'Kochfan42',
   keywords: ['hauptgericht', 'Nudeln', 'Schnell'],
   rating: { value: 4.6, count: 1234 },
-  nutrition: { kcal: 650, fat: 28, carbs: 70, protein: 27 },
 }
 
 const tags = ['Hauptgericht', 'Schnell', 'Vegan'].map((id) => ({ id, svg: null })) as Tag[]
 
 describe('importedFromRecipe', () => {
   it('maps the fields, matches known tags case-insensitively and notes the rest', () => {
-    const { draft, nutrition, info } = importedFromRecipe(recipe, 'https://eingegeben.example/x', {
+    const { draft, info } = importedFromRecipe(recipe, 'https://eingegeben.example/x', {
       tags,
       ingredients: [],
     })
@@ -44,7 +43,6 @@ describe('importedFromRecipe', () => {
     expect(draft.notes?.map((n) => n.text)).toEqual([
       'Importiert. Autor: Kochfan42 · Bewertung der Quelle: 4,6 (1234) · Bild: https://img.example.org/c.jpg · Weitere Stichworte: Nudeln',
     ])
-    expect(nutrition).toEqual(recipe.nutrition)
     expect(info).toEqual({ kind: 'url', source: 'https://eingegeben.example/x' })
   })
 
@@ -59,8 +57,6 @@ describe('importedFromRecipe', () => {
       sizeNumber: null,
       sizeText: '1 Kastenform',
     })
-    // Per-serving values would read as the whole recipe without a portion count.
-    expect(imported.nutrition).toBeNull()
   })
 })
 
@@ -105,21 +101,5 @@ describe('draftFromImported with a URL import', () => {
     expect(importedFromRecipe({ ...recipe, imageUrl: null }, null, { tags, ingredients: [] })).not.toHaveProperty(
       'imageUrl',
     )
-  })
-})
-
-describe('sendableNutrition', () => {
-  it('accepts finite values >= 0, with or without the optional ones', () => {
-    expect(sendableNutrition({ kcal: 100, fat: 0, carbs: 1.5, protein: 2 })).toBe(true)
-    expect(sendableNutrition({ kcal: 100, fat: 0, carbs: 1.5, protein: 2, salt: 0.4 })).toBe(true)
-  })
-
-  it('refuses what the server would reject', () => {
-    expect(sendableNutrition(null)).toBe(false)
-    expect(sendableNutrition({ kcal: NaN, fat: 0, carbs: 0, protein: 0 })).toBe(false)
-    expect(sendableNutrition({ kcal: -1, fat: 0, carbs: 0, protein: 0 })).toBe(false)
-    expect(sendableNutrition({ kcal: 1, fat: 0, carbs: 0, protein: 0, sugar: Infinity })).toBe(false)
-    expect(sendableNutrition({ kcal: 1, fat: 0, carbs: 0, protein: 0, saturatedFat: -1 })).toBe(false)
-    expect(sendableNutrition({ kcal: 1, fat: 1, carbs: 0, protein: 0, saturatedFat: 0.5 })).toBe(true)
   })
 })

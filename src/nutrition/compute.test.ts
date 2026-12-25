@@ -56,9 +56,8 @@ function line(id: number | null, amount: string | null, unit: string | null, tex
 }
 
 // 200 g Mehl + 2 Eier (55 g each) + 1 Prise Salz, plus two lines that can't be counted.
-const fixture: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'> = {
+const fixture: Pick<Recipe, 'sections' | 'sizeNumber'> = {
   sizeNumber: 2,
-  nutrition: null,
   sections: [
     {
       id: 1,
@@ -203,16 +202,9 @@ describe('nutritionView', () => {
     expect(view.total.kcal).toBeCloseTo((696 + 157.3) * 1.5, 5)
   })
 
-  it('prefers the values the recipe brings and scales them', () => {
-    const view = nutritionView(
-      { ...fixture, nutrition: { kcal: 500, fat: 20, carbs: 60, protein: 15, salt: 0 } },
-      2,
-      catalog,
-    )
-    expect(view.source).toBe('recipe')
-    expect(view.perPortion).toEqual({ kcal: 500, fat: 20, carbs: 60, protein: 15, salt: 0 })
-    expect(view.total.kcal).toBe(2000)
-    expect(view.keys).toEqual(['kcal', 'fat', 'carbs', 'protein', 'salt'])
+  it('ignores values an older copy of the recipe still has (#972)', () => {
+    const old = { ...fixture, nutrition: { kcal: 500, fat: 20, carbs: 60, protein: 15 } }
+    expect(nutritionView(old, 1, catalog)).toEqual(nutritionView(fixture, 1, catalog))
   })
 })
 
@@ -236,15 +228,10 @@ describe('table order (#617)', () => {
   })
 
   it('shows the optional rows in that order', () => {
-    const view = nutritionView(
-      {
-        ...fixture,
-        nutrition: { kcal: 1, fat: 1, saturatedFat: 1, carbs: 1, protein: 1, salt: 1, sugar: 1, fiber: 1 },
-      },
-      1,
-      catalog,
-    )
-    expect(view.keys).toEqual(NUTRIENT_ORDER)
+    const all = {
+      1: ingredient(1, 'Mehl', { nutritionPer100g: { ...nutrition(1, 1, 1, 1, 1, 1), sugar: 1, fiber: 1 } }),
+    }
+    expect(nutritionView(fixture, 1, all).keys).toEqual(NUTRIENT_ORDER)
   })
 })
 
@@ -281,9 +268,9 @@ describe('saturated fat (#619)', () => {
   it('sits right behind its fat, indented, and shows only with a value', () => {
     expect(NUTRIENT_PARENT.saturatedFat).toBe('fat')
     expect(NUTRIENT_ORDER.indexOf('saturatedFat')).toBe(NUTRIENT_ORDER.indexOf('fat') + 1)
-    const withIt = nutritionView({ ...lines([1, '100']), sizeNumber: 1, nutrition: null }, 1, cat)
+    const withIt = nutritionView({ ...lines([1, '100']), sizeNumber: 1 }, 1, cat)
     expect(withIt.keys).toContain('saturatedFat')
-    const without = nutritionView({ ...lines([2, '100']), sizeNumber: 1, nutrition: null }, 1, cat)
+    const without = nutritionView({ ...lines([2, '100']), sizeNumber: 1 }, 1, cat)
     expect(without.keys).not.toContain('saturatedFat')
   })
 })

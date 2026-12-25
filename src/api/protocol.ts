@@ -85,9 +85,6 @@ export type Recipe = {
   images: ImageRef[] // weitere Bilder (Galerie), ohne das Hauptbild
 
   sections: Section[]
-  // Per portion; without a portion count for the whole recipe at base size. Only imports bring it (#358). The backend
-  // sends it in the detail (null = none), never in previews, so it stays optional.
-  nutrition?: Nutrition | null
 }
 
 // A read-only link to one recipe (#516), for anyone who has it.
@@ -113,7 +110,6 @@ export type PublicRecipe = Pick<
   | 'mainImage'
   | 'images'
   | 'sections'
-  | 'nutrition'
   | 'updatedAt'
 > & { author: { displayName: string }; sizeNote: string | null }
 
@@ -162,18 +158,6 @@ export type InvitePreview = {
 export type AcceptedInvite = ShareTarget & {
   role: 'owner' | 'editor' | 'viewer' // the caller's role now
   changed: boolean // false: they already had this role or a higher one
-}
-
-// kcal and grams.
-export type Nutrition = {
-  kcal: number
-  fat: number
-  saturatedFat?: number
-  carbs: number
-  protein: number
-  sugar?: number
-  fiber?: number
-  salt?: number
 }
 
 export type SectionId = number
@@ -387,8 +371,6 @@ export type CreateRecipe = {
   mainImage: ImageId | null
   images: ImageId[]
   sections: CreateSection[]
-  // Only sent with an import's values on create. Absent on PUT = the server keeps its value, null clears it.
-  nutrition?: Nutrition | null
 }
 
 // PUT only (#557): the `updatedAt` the client last got for this recipe. A different one on the server is 409

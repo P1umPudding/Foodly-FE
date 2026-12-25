@@ -262,7 +262,6 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     sizeNote: input.sizeNote ?? null,
     notes: input.notes,
     ...withImageRefs(input),
-    ...(input.nutrition !== undefined && { nutrition: input.nutrition }),
     sections: input.sections.map((section) => ({
       id: nextId++,
       name: section.name,
@@ -725,8 +724,6 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       })
       Object.assign(updated, membersOf(existing))
       updated.rating = existing.rating
-      // Like the backend: an absent field keeps the value (the editor never sends it, #351), null clears it.
-      updated.nutrition = input.nutrition === undefined ? existing.nutrition : input.nutrition
       mockData.recipes[index] = updated
       return savedToWire(updated)
     }
