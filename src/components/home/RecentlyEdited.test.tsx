@@ -28,7 +28,6 @@ function recipe(id: RecipeId): Recipe {
     name: `Rezept ${id}`,
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

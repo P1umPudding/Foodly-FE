@@ -26,7 +26,6 @@ const RECIPE: Recipe = {
   tags: [],
   source: null,
   rating: [],
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 4,

@@ -7,7 +7,6 @@ const input: CreateRecipe = {
   name: 'Linsensuppe',
   tags: [],
   source: null,
-  time: null,
   workMinutes: 15,
   overallMinutes: 40,
   sizeNumber: 4,

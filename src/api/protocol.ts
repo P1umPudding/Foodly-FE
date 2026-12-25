@@ -70,7 +70,6 @@ export type Recipe = {
   tags: TagId[]
   source: string | null
   rating: { user: UserId; rating: number }[]
-  time: string | null
   workMinutes: number | null
   overallMinutes: number | null
   // Recipe size. sizeNumber non-null = an editable portion count the scaler
@@ -106,7 +105,6 @@ export type PublicRecipe = Pick<
   | 'name'
   | 'tags'
   | 'source'
-  | 'time'
   | 'workMinutes'
   | 'overallMinutes'
   | 'sizeNumber'
@@ -121,10 +119,7 @@ export type PublicRecipe = Pick<
 
 // What a public category link shows (Backend #872): all its recipes at once, in the category's order, but only those whose
 // adder may share them publicly.
-export type PublicCategoryRecipe = Pick<
-  Recipe,
-  'id' | 'name' | 'tags' | 'time' | 'workMinutes' | 'overallMinutes' | 'mainImage'
->
+export type PublicCategoryRecipe = Pick<Recipe, 'id' | 'name' | 'tags' | 'workMinutes' | 'overallMinutes' | 'mainImage'>
 export type PublicCategory = Pick<UserCategory, 'name' | 'color' | 'colorLight' | 'colorDark'> & {
   owner: { displayName: string }
   recipes: PublicCategoryRecipe[]
@@ -382,7 +377,6 @@ export type CreateRecipe = {
   name: string
   tags: TagId[]
   source: string | null
-  time: string | null
   workMinutes: number | null
   overallMinutes: number | null
   sizeNumber: number | null

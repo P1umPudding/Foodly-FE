@@ -29,7 +29,6 @@ function recipe(id: RecipeId, owner: UserId = 2, withPhoto = false): Recipe {
     name: `Rezept ${id}`,
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

@@ -27,7 +27,6 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
     tags: [],
     source: null,
     rating: [],
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

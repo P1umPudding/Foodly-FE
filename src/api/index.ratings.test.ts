@@ -18,7 +18,6 @@ function preview(id: number, rating: RecipePreview['rating'] = []): RecipePrevie
     tags: [],
     source: null,
     rating,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

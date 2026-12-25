@@ -14,7 +14,6 @@ const RECIPE: PublicRecipe = {
   author: { displayName: 'Anna' },
   tags: ['vegan'],
   source: 'https://example.com/ofen',
-  time: null,
   workMinutes: 15,
   overallMinutes: 45,
   sizeNumber: 2,

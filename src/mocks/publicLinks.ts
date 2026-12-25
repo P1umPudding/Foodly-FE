@@ -92,11 +92,10 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
       colorLight,
       colorDark,
       owner: { displayName: nameOf(category.user) },
-      recipes: publicRecipes(category).map(({ id, name, tags, time, workMinutes, overallMinutes, mainImage }) => ({
+      recipes: publicRecipes(category).map(({ id, name, tags, workMinutes, overallMinutes, mainImage }) => ({
         id,
         name,
         tags,
-        time,
         workMinutes,
         overallMinutes,
         mainImage,
@@ -119,7 +118,6 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
       author: { displayName: nameOf(recipe.owner) },
       tags: recipe.tags,
       source: recipe.source,
-      time: recipe.time,
       workMinutes: recipe.workMinutes,
       overallMinutes: recipe.overallMinutes,
       sizeNumber: recipe.sizeNumber,

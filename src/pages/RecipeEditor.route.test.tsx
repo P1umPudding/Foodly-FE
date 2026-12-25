@@ -46,7 +46,6 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
     name: 'Pasta 5',
     tags: [],
     source: null,
-    time: '20 min',
     workMinutes: 20,
     overallMinutes: 40,
     sizeNumber: 4,
