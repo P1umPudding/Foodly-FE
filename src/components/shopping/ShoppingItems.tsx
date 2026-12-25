@@ -1,13 +1,15 @@
 // The items of the open list (#824): the open ones by supermarket area, the ticked ones below under „Erledigt“, with
 // the dialogs to add, edit and clear them. The page keys it by list, so its dialogs go with the list.
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@postxl/ui-components'
-import { CalendarDays, Plus, ShoppingCart, type LucideIcon } from 'lucide-react'
+import { ShoppingCart } from 'lucide-react'
 import type { Group, ShoppingItem, ShoppingItemId, ShoppingList } from '../../api/protocol'
+import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { recipeCount, sectionItems } from '../../shopping/items'
 import type { useShoppingList } from '../../shopping/useShoppingList'
 import { EmptyState } from '../StateCard'
 import { TriggerButton } from '../TriggerButton'
+import { AddItemsMenu } from './AddItemsMenu'
 import { ClearCheckedDialog } from './ClearCheckedDialog'
 import { ShoppingItemDialog } from './ShoppingItemDialog'
 import { ShoppingItemRow } from './ShoppingItemRow'
@@ -44,12 +46,11 @@ export function ShoppingItems({
 }) {
   const { open, done } = sectionItems(list)
   const recipes = recipeCount(list.items)
+  const isDesktop = useIsDesktop()
 
   const root = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const clearButton = useRef<HTMLButtonElement>(null)
-  const recipeButton = useRef<HTMLButtonElement>(null)
-  const planButton = useRef<HTMLButtonElement>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const openings = useRef(0)
   const openDialog = (kind: DialogState['kind'], item: ShoppingItem | null) =>
@@ -58,16 +59,13 @@ export function ShoppingItems({
   const restoreFocus = (e: Event) => {
     e.preventDefault()
     const edited = dialog?.item && root.current?.querySelector<HTMLElement>(`[data-edit-item="${dialog.item.id}"]`)
-    const opener = { item: addButton, clear: clearButton, recipe: recipeButton, plan: planButton }[
-      dialog?.kind ?? 'item'
-    ]
-    const target = edited || opener.current || addButton.current
+    const target = edited || (dialog?.kind === 'clear' && clearButton.current) || addButton.current
     if (target) target.focus()
     else onFocusLost()
   }
 
   // A ticked row moves to another section, which drops its focus; the keyboard goes on with the row after it.
-  // Someone else's tick moves or removes a focused row too: focus follows it, or goes to „+ Artikel“.
+  // Someone else's tick moves or removes a focused row too: focus follows it, or goes to the plus.
   const nextFocus = useRef<ShoppingItemId | null>(null)
   const focused = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -100,6 +98,15 @@ export function ShoppingItems({
       />
     ))
 
+  const addMenu = (
+    <AddItemsMenu
+      ref={addButton}
+      offline={offline}
+      offlineHintId={tickHintId}
+      onAdd={(what) => openDialog(what, null)}
+    />
+  )
+
   return (
     <div
       ref={root}
@@ -114,33 +121,15 @@ export function ShoppingItems({
         focused.current = null
       }}
     >
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {recipes > 0 && `Erstellt aus ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepten'}`}
-        </p>
-        {/* aria-disabled offline, not disabled: focus returns here when a dialog closes. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <ToolbarButton triggerRef={addButton} icon={Plus} offline={offline} onClick={() => openDialog('item', null)}>
-            Artikel
-          </ToolbarButton>
-          <ToolbarButton
-            triggerRef={recipeButton}
-            icon={Plus}
-            offline={offline}
-            onClick={() => openDialog('recipe', null)}
-          >
-            Rezept
-          </ToolbarButton>
-          <ToolbarButton
-            triggerRef={planButton}
-            icon={CalendarDays}
-            offline={offline}
-            onClick={() => openDialog('plan', null)}
-          >
-            Aus dem Plan
-          </ToolbarButton>
+      {(isDesktop || recipes > 0) && (
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2 phone:min-h-0">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {recipes > 0 && `Erstellt aus ${recipes} ${recipes === 1 ? 'Rezept' : 'Rezepten'}`}
+          </p>
+          {isDesktop && addMenu}
         </div>
-      </div>
+      )}
+      {!isDesktop && addMenu}
 
       {list.items.length === 0 && (
         <EmptyState
@@ -221,36 +210,6 @@ export function ShoppingItems({
         />
       )}
     </div>
-  )
-}
-
-function ToolbarButton({
-  triggerRef,
-  icon: Icon,
-  offline,
-  onClick,
-  children,
-}: {
-  triggerRef: Ref<HTMLButtonElement>
-  icon: LucideIcon
-  offline: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <TriggerButton
-      ref={triggerRef}
-      size="sm"
-      variant="outline"
-      aria-disabled={offline || undefined}
-      className="shrink-0 gap-1.5 touch:h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      onClick={() => {
-        if (!offline) onClick()
-      }}
-    >
-      <Icon aria-hidden className="size-4" />
-      {children}
-    </TriggerButton>
   )
 }
 

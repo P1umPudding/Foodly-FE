@@ -5,7 +5,7 @@ Grundlage für die Broad Runs von Foodly QA (am 1. und 15. jedes Monats). Jede J
 ## App-Shell
 - Desktop: Seitenleiste mit Wortmarke (→ `/` → `/recipes`), „Neues Rezept“, „Rezepte“, Kategorien mit Punkt und Anzahl, Profil-Eintrag unten (→ `/profile`)
 - Seitenleiste ein- und ausklappen (Tooltips, Zustand bleibt nach Neuladen)
-- Handy: Tab-Leiste; „+“-FAB und Avatar nur auf `/recipes`; FAB verdeckt keinen Inhalt
+- Handy: Tab-Leiste; „+“-FAB „Neues Rezept“ auf Start, `/recipes` und Kategorieseiten, „Hinzufügen“ auf einer Einkaufsliste; FAB verdeckt keinen Inhalt
 - Unbekannte Route zeigt 404 mit „Zur Startseite“; Seitenleiste mit „Start“ und „Rezepte“, Tab-Leiste am Handy ebenso
 - `/profile`: Avatar (Handy) bzw. Profil-Eintrag unten → Profil; Handy-Titel „Profil“, dort kein Avatar und kein aktiver Tab; Design Hell/Dunkel/System; „Kategorien ›“ → `/categories` → Zurück → `/profile`; „Abmelden“ (rot, nur REST) → `/login`
 - Kopfzeilen-Titel je Route (Rezepte / Neues Rezept / Rezept bearbeiten / Rezept); genau ein h1 pro Seite

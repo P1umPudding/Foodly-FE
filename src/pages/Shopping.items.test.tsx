@@ -82,6 +82,11 @@ async function renderPage() {
   )
   await screen.findByRole('heading', { level: 1, name: /WG/ })
 }
+const plus = () => screen.getByRole('button', { name: 'Hinzufügen' })
+async function chooseAdd(entry: string) {
+  fireEvent.keyDown(plus(), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: entry }))
+}
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
 
 beforeEach(() => {
@@ -240,7 +245,7 @@ describe('adding', () => {
     )
   })
   const openAdd = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Artikel' }))
+    await chooseAdd('Neuer Artikel')
     return within(await screen.findByRole('dialog', { name: 'Artikel hinzufügen' }))
   }
 
@@ -267,7 +272,7 @@ describe('adding', () => {
     await dialog.findByText('„Klopapier“ hinzugefügt')
     expect(foodly.shopping.addItems).toHaveBeenLastCalledWith(4, [{ name: 'Klopapier', note: 'dreilagig' }])
     fireEvent.click(dialog.getByRole('button', { name: 'Fertig' }))
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel' })))
+    await waitFor(() => expect(document.activeElement).toBe(plus()))
   })
 
   it('links a catalog name typed in full, and drops the link when the name changes', async () => {
@@ -329,6 +334,70 @@ describe('adding', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Artikel hinzufügen' })
     await act(async () => {})
     expect(dialog.querySelector('input:focus')).toBeNull()
+  })
+})
+
+describe('the plus (#859)', () => {
+  const ENTRIES = ['Neuer Artikel', 'Aus Rezept', 'Aus dem Plan']
+  const DIALOGS = ['Artikel hinzufügen', 'Zutaten aus einem Rezept', 'Zutaten aus dem Plan']
+
+  it.each([1200, 390])('is the one way in, and has the focus again after each dialog (%i px)', async (width) => {
+    setViewport(width)
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    await renderPage()
+    for (const name of ['Artikel', 'Rezept', 'Aus dem Plan']) expect(screen.queryByRole('button', { name })).toBeNull()
+    for (const [i, entry] of ENTRIES.entries()) {
+      if (width > 760) fireEvent.keyDown(plus(), { key: 'Enter' })
+      else fireEvent.click(plus())
+      const menu = await screen.findByRole('menu', { name: 'Hinzufügen' })
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((m) => m.textContent),
+      ).toEqual(ENTRIES)
+      fireEvent.click(within(menu).getByRole('menuitem', { name: entry }))
+      const dialog = await screen.findByRole('dialog', { name: DIALOGS[i] })
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(document.activeElement).toBe(plus()))
+    }
+  })
+
+  it('floats outside the page on the phone, whose content may be moved by a transform', async () => {
+    setViewport(390)
+    await renderPage()
+    expect(screen.getByRole('heading', { level: 1 }).closest('body > div')!.contains(plus())).toBe(false)
+  })
+
+  it('leaves no empty line above the list on the phone', async () => {
+    setViewport(390)
+    withItems([seife])
+    await renderPage()
+    const section = screen.getByRole('region', { name: 'Sonstiges' })
+    expect(section.previousElementSibling).toBeNull()
+    // The page's bottom padding that keeps the last row clear of the plus (#74).
+    expect(section.closest('.phone\\:pb-24')).not.toBeNull()
+  })
+
+  it('is not there while the list loads, failed or is gone', async () => {
+    setViewport(390)
+    vi.mocked(foodly.shopping.get).mockRejectedValue(new Error('weg'))
+    render(
+      <MemoryRouter useTransitions={false} initialEntries={['/shopping/4']}>
+        <TooltipProvider>
+          <Routes>
+            <Route path="/shopping/:id" element={<Shopping />} />
+          </Routes>
+        </TooltipProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: 'Hinzufügen' })).toBeNull()
+    await screen.findByText('Liste konnte nicht geladen werden')
+    expect(screen.queryByRole('button', { name: 'Hinzufügen' })).toBeNull()
+    vi.mocked(foodly.shopping.get).mockRejectedValue(new ApiError('Not found', 404))
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    await screen.findByText('Diese Liste gibt es nicht mehr')
+    expect(screen.queryByRole('button', { name: 'Hinzufügen' })).toBeNull()
   })
 })
 
@@ -459,7 +528,7 @@ describe('editing', () => {
       await choose(dialog, 'Gemüse')
       await save(dialog)
       expect(foodly.shopping.updateItem).not.toHaveBeenCalled()
-      fireEvent.click(screen.getByRole('button', { name: 'Artikel' }))
+      await chooseAdd('Neuer Artikel')
       const add = within(await screen.findByRole('dialog', { name: 'Artikel hinzufügen' }))
       expect(add.queryByRole('combobox', { name: 'Kategorie' })).toBeNull()
     })
@@ -472,7 +541,7 @@ describe('editing', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Artikel löschen' }))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Seife', hidden: true })).toBeNull())
     expect(remove).toHaveBeenCalledWith(4, 2)
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel' })))
+    await waitFor(() => expect(document.activeElement).toBe(plus()))
   })
 
   it('closes and says so when the item is gone (404)', async () => {
@@ -568,7 +637,7 @@ describe('others’ changes (#825)', () => {
 
   it('shows them, keeping an open dialog and what is typed in it', async () => {
     await renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Artikel' }))
+    await chooseAdd('Neuer Artikel')
     const dialog = within(await screen.findByRole('dialog', { name: 'Artikel hinzufügen' }))
     type(dialog.getByRole('combobox', { name: 'Name' }), 'Bro')
     change((items) => items.map((i) => (i.id === 1 ? { ...i, checked: true, checkedBy: 2 } : i)))
@@ -626,7 +695,7 @@ describe('others’ changes (#825)', () => {
     expect(document.activeElement).toBe(box('Butter'))
     change((items) => items.filter((i) => i.id !== 1))
     await poll()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel' }))
+    expect(document.activeElement).toBe(plus())
   })
 
   it('says so when the ticked items are gone before „Entfernen“', async () => {
