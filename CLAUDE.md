@@ -144,7 +144,7 @@ There's no server code and no secrets in the repo.
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
   the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
-  the QR scan of the URL import and the profile picture;
+  the QR scan of the URL import and the profile picture, the camera alone for „Fotos hinzufügen“ in the editor on Android (#962, `isAndroid()`);
   `appInfo.ts`: the app's versionName for the profile (#561) and its versionCode for „Nach Updates suchen“ (#562);
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);

@@ -1,7 +1,7 @@
 // „Rezept aus Foto“ (#359): choose or take a photo, let the backend read it (a placeholder until Backend #28, see
 // foodly.recognizeRecipe), check the recognised fields next to the photo, then hand them to the editor as an unsaved
 // draft. In REST mode the stub recognises nothing, so the fields are a plain form for typing the recipe in by hand.
-import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
   Alert,
@@ -29,7 +29,7 @@ import { handedPhoto, handOverPhoto, releasePhoto } from '../editor/photoHandoff
 import { readSharedPhoto } from '../editor/sharedPhoto'
 import { draftFromFields, type RecognizedFields } from '../editor/recognized'
 import { errorMessage } from '../lib/errorMessage'
-import { isNative } from '../native/platform'
+import { isAndroid, isNative } from '../native/platform'
 
 type Phase = 'pick' | 'recognizing' | 'review' | 'error'
 
@@ -52,6 +52,7 @@ export function RecipeFromPhoto() {
   const source = useRef<HTMLDivElement>(null)
   // The control the photo came from. After „Übernehmen“ the recognition disables it; then its surroundings take the focus.
   const trigger = useRef<HTMLInputElement | HTMLButtonElement | null>(null)
+  const cameraInput = useRef<HTMLInputElement>(null)
   const {
     crop,
     cancel: cancelCrop,
@@ -111,12 +112,17 @@ export function RecipeFromPhoto() {
     const file = e.target.files?.[0]
     // Cleared, so choosing the same file again still fires a change.
     e.target.value = ''
-    trigger.current = e.target
+    // The camera's input (#962) is hidden: its button is the trigger.
+    if (!e.target.hasAttribute('capture')) trigger.current = e.target
     if (file) void cropAndRecognize(file)
   }
 
   const onCamera = async (e: MouseEvent<HTMLButtonElement>) => {
     trigger.current = e.currentTarget
+    if (!isNative()) {
+      cameraInput.current?.click()
+      return
+    }
     try {
       const { takeRecipePhoto } = await import('../native/camera')
       const image = await takeRecipePhoto()
@@ -159,6 +165,7 @@ export function RecipeFromPhoto() {
               <PhotoSource
                 hasPhoto={photo !== null}
                 disabled={phase === 'recognizing' || opening}
+                cameraInput={cameraInput}
                 onFile={onFile}
                 onCamera={(e) => void onCamera(e)}
               />
@@ -247,23 +254,41 @@ export function RecipeFromPhoto() {
 function PhotoSource({
   hasPhoto,
   disabled,
+  cameraInput,
   onFile,
   onCamera,
 }: {
   hasPhoto: boolean
   disabled: boolean
+  cameraInput: RefObject<HTMLInputElement>
   onFile: (e: ChangeEvent<HTMLInputElement>) => void
   onCamera: (e: MouseEvent<HTMLButtonElement>) => void
 }) {
+  // In a browser on Android the file chooser may leave out the camera (#962).
+  const androidWeb = isAndroid() && !isNative()
+  const camera = isNative() || androidWeb
   return (
     <div className="flex flex-wrap gap-2">
-      {isNative() && (
+      {camera && (
         <Button variant="outline" size="sm" disabled={disabled} onClick={onCamera}>
           <Camera aria-hidden />
           Foto aufnehmen
         </Button>
       )}
-      {/* No `capture`: phones would then open only the camera; without it they offer camera and gallery. */}
+      {androidWeb && (
+        // eslint-disable-next-line no-restricted-syntax -- native camera picker, @postxl/ui-components has no file input
+        <input
+          ref={cameraInput}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          aria-label="Foto aufnehmen"
+          className="hidden"
+          disabled={disabled}
+          onChange={onFile}
+        />
+      )}
+      {/* No `capture`: phones would then open only the camera. */}
       {/* eslint-disable-next-line no-restricted-syntax -- native file picker, @postxl/ui-components has no file input */}
       <input
         id="recipe-photo"
@@ -276,7 +301,7 @@ function PhotoSource({
       {/* The input is the focus and disabled target: the label shows both for it. */}
       <Button
         asChild
-        variant={isNative() ? 'ghost' : 'outline'}
+        variant={camera ? 'ghost' : 'outline'}
         size="sm"
         className="peer-focus-visible:border-ring peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50"
       >

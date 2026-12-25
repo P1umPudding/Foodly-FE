@@ -346,7 +346,8 @@ alles wie bisher.
 - `cacheFile.ts` (#646): schreibt eine im Browser erzeugte Datei in den Cache der App, `share.ts` teilt sie. Aufrufer
   nehmen `saveFile` (`src/lib/saveFile.ts`): im Web ein Download. Details: [`native.md`](native.md).
 - `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
-  (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
+  (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Direkt die Kamera für „Fotos hinzufügen“ im Editor auf Android
+  (`takeCameraPhoto`, #962). Im Web nie geladen. Details: [`native.md`](native.md).
 
 ### Tag-Symbole (Build, #767)
 
