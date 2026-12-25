@@ -37,6 +37,8 @@ const QUERIES: RecipeSearchQuery[] = [
   // „Für Gäste“: own, shared, with a recipe only its owner sees there.
   { sort: byName, filters: { categories: [7] } },
   { sort: byName, filters: { tags: ['Salat'] } },
+  // „Läuferküche“: someone else's (#878).
+  { sort: byName, filters: { categories: [6] } },
 ]
 const answers = async () => {
   const ids: number[][] = []
@@ -57,4 +59,5 @@ it('answers search and filters offline as online', { timeout: 20_000 }, async ()
   expect(live[2]).toContain(15)
   expect(live[3]).toContain(16)
   expect(live[7]).toEqual(expect.arrayContaining([10, 15]))
+  expect(live[9]).toEqual([16])
 })

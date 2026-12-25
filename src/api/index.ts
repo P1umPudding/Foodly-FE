@@ -284,7 +284,7 @@ const catalogRest: { [K in keyof Catalogs]: (etag?: string) => Promise<Tagged<Ca
   tags: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Tag>>('/tags?sort=usage', etag)),
   ingredients: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Ingredient>>('/ingredients', etag)),
   categories: async (etag) => {
-    const path = (page: number) => `/categories?page=${page}&limit=100`
+    const path = (page: number) => `/categories?page=${page}&limit=100&include=shared`
     const first = await rest.getTagged<PaginatedResponse<UserCategory>>(path(1), etag)
     if (first === null || !first.value.cursor) return listAnswer(Promise.resolve(first))
     // The ETag covers page 1 only, so it says nothing about a longer list.
@@ -997,6 +997,7 @@ export const foodly = {
     if (unique.length === 0) return Promise.resolve([])
     return USE_MOCKS ? socket.request<User[]>('users.get', { ids: unique }) : getUsersInChunks(unique)
   },
+  // The user's own and those shared with them (#878), in the order they gave them.
   listCategories: (): Promise<UserCategory[]> => taggedCatalogRead('categories'),
 
   createCategory: async (input: CategoryInput): Promise<UserCategory> => {

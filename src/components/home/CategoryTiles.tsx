@@ -8,6 +8,7 @@ import { Skeleton } from '../Skeleton'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { categoryColorVars } from '../../lib/categoryColor'
 import { CategoryMark } from '../category/CategoryMark'
+import { SharedCategoryIcon } from '../category/SharedCategoryIcon'
 import { categoryPageHref } from '../shell/nav'
 import { HomeSection } from './HomeSection'
 import type { SectionState } from './HomeSections'
@@ -82,7 +83,10 @@ export function CategoryTiles() {
                 size="md"
                 className="size-8 rounded-md bg-card text-base/none font-bold phone:size-7 dark:bg-[color-mix(in_oklch,var(--cat-soft)_60%,black)]"
               />
-              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="truncate">{c.name}</span>
+                <SharedCategoryIcon category={c} />
+              </span>
               {/* Faded as in the mockup only in dark mode: in light it would drop below AA for small text (design.md). */}
               <span aria-hidden className="shrink-0 text-sm font-medium tabular-nums dark:opacity-70">
                 {c.recipes.length}

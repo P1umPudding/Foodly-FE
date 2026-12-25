@@ -2,6 +2,7 @@ import type { ListState, RoleFilter, CollabFilter } from './state'
 import { UNCATEGORIZED_ID } from './filter'
 import type { Ingredient, Tag, UserCategory } from '../api/protocol'
 import { findTag, tagName } from '../api/tags'
+import { isOwnCategory } from '../api/views'
 
 // Same words as the Zugriff popover (components/list/filters/AccessFilter.tsx).
 const ROLE_LABELS: Record<Exclude<RoleFilter, 'any'>, string> = {
@@ -34,6 +35,14 @@ export type FilterLabels = {
 
 function firstPlus(names: string[]): FilterValue | null {
   return names.length === 0 ? null : { first: names[0], more: names.length - 1 }
+}
+
+// The category the button names, when it is someone else's and another one has the same name (#878): then the button
+// adds its owner's.
+export function ambiguousCategory(state: ListState, categories: UserCategory[]): UserCategory | null {
+  const first = categories.find((c) => c.id === state.categories[0])
+  if (!first || isOwnCategory(first)) return null
+  return categories.some((other) => other.id !== first.id && other.name === first.name) ? first : null
 }
 
 export function filterLabels(state: ListState, { categories, ingredients, tags }: FilterCatalogs): FilterLabels {

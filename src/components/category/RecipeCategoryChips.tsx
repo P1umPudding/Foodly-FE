@@ -1,6 +1,7 @@
 // The category row above a recipe's title: one tinted chip per category it sits in, then the trigger of the panel
 // that adds and removes them ("+" while there are none, a pencil once there are, so removing is findable).
-// Categories are personal, so this shows for every visible recipe, including foreign ones.
+// Shows for every visible recipe, including foreign ones. Someone else's category is only a chip: the panel ticks the
+// own ones (#878).
 import { Link } from 'react-router'
 import { Pencil, Plus } from 'lucide-react'
 import { cn } from '@postxl/ui-components'
@@ -12,7 +13,9 @@ import { ResponsivePanel } from '../ResponsivePanel'
 import { TriggerButton } from '../TriggerButton'
 import { FOCUS_RING } from '../focusRing'
 import { CategoryAssignPanel } from './CategoryAssignPanel'
+import { SharedCategoryIcon } from './SharedCategoryIcon'
 import { useCategoryAssign } from './useCategoryAssign'
+import { isOwnCategory } from '../../api/views'
 import type { Recipe } from '../../api/protocol'
 
 export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
@@ -20,8 +23,9 @@ export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
   const assign = useCategoryAssign({ kind: 'recipe', recipeId: recipe.id }, categories.list)
   const ready = categories.status === 'ready'
   const cats = ready ? recipeCategories(recipe, categories.list) : []
-  const triggerText = !ready ? null : cats.length === 0 ? 'Zu Kategorie hinzufügen' : 'Kategorien'
-  const TriggerIcon = cats.length === 0 ? Plus : Pencil
+  const hasOwn = cats.some(isOwnCategory)
+  const triggerText = !ready ? null : !hasOwn ? 'Zu Kategorie hinzufügen' : 'Kategorien'
+  const TriggerIcon = hasOwn ? Pencil : Plus
 
   // Always rendered, also while loading, so the title doesn't jump down once the categories arrive.
   return (
@@ -33,11 +37,12 @@ export function RecipeCategoryChips({ recipe }: { recipe: Recipe }) {
           {...categoryColorVars(c)}
           className={cn(
             FOCUS_RING,
-            'inline-flex h-5.5 items-center rounded-sm bg-cat-soft px-2 text-xs font-semibold whitespace-nowrap text-cat-ink focus-visible:ring-ring/50 phone:h-auto phone:min-h-10',
+            'inline-flex h-5.5 items-center gap-1 rounded-sm bg-cat-soft px-2 text-xs font-semibold whitespace-nowrap text-cat-ink focus-visible:ring-ring/50 phone:h-auto phone:min-h-10',
           )}
         >
           {/* Mockup: no symbol slot, the name alone, until categories can carry a symbol (B11). */}
           {c.name}
+          <SharedCategoryIcon category={c} className="size-3" />
         </Link>
       ))}
       <ResponsivePanel

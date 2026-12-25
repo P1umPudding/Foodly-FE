@@ -1,6 +1,7 @@
 import { Button, Collapse, CollapseContent, CollapseTrigger } from '@postxl/ui-components'
 import { Link } from 'react-router'
 import { ChevronDown } from 'lucide-react'
+import { CategoryOwnerText } from '../category/SharedCategoryIcon'
 import { RecipeRow } from '../recipe/RecipeRow'
 import { RecipeTile } from '../recipe/RecipeTile'
 import { categoryColorVars, type CategoryColorInput } from '../../lib/categoryColor'
@@ -96,6 +97,7 @@ function Rows({
 // `colors` null (uncategorised) → no data-cat, so the neutral --cat-* defaults apply.
 function CategoryGroup({
   categoryId,
+  category,
   name,
   colors,
   recipes,
@@ -104,6 +106,7 @@ function CategoryGroup({
   onOpenChange,
 }: {
   categoryId: UserCategoryId | null
+  category: UserCategory | null
   name: string
   colors: CategoryColorInput | null
   recipes: Recipe[]
@@ -136,6 +139,7 @@ function CategoryGroup({
             >
               {name}
             </span>
+            {category && <CategoryOwnerText category={category} />}
             <span className="tabular-nums font-normal text-muted-foreground">{recipes.length}</span>
           </CollapseTrigger>
         </Button>
@@ -216,6 +220,7 @@ export function RecipeListView({
         <CategoryGroup
           key={g.key}
           categoryId={g.categoryId}
+          category={g.category}
           name={g.name}
           colors={g.colors}
           recipes={g.recipes}

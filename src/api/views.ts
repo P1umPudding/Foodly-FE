@@ -3,7 +3,16 @@
 // no I/O.
 
 import { shownName, type Countable } from '../glossary/plural'
-import type { Group, GroupId, IngredientRef, Recipe, RecipeIngredient, RecipeMembers, UserId } from './protocol'
+import type {
+  Group,
+  GroupId,
+  IngredientRef,
+  Recipe,
+  RecipeIngredient,
+  RecipeMembers,
+  UserCategory,
+  UserId,
+} from './protocol'
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
 
@@ -30,6 +39,12 @@ export function myRole(recipe: Recipe, currentUserId: UserId | null): Role {
 // never rendered. No current user → nothing is viewable.
 export function canViewRecipe(recipe: Recipe, currentUserId: UserId | null): boolean {
   return myRole(recipe, currentUserId) !== 'other'
+}
+
+// Everything a category's owner may do that nobody else in it can: change, delete and fill it. A copy kept on the device
+// from before shared categories says no role and holds only own ones.
+export function isOwnCategory(category: UserCategory): boolean {
+  return (category.myRole ?? 'owner') === 'owner'
 }
 
 export function membersOf(recipe: Recipe): RecipeMembers {

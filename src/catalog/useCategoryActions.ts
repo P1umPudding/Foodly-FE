@@ -46,6 +46,13 @@ export function useCategoryActions() {
         await foodly.deleteCategory(id)
         afterWrite((list) => list.filter((c) => c.id !== id))
       },
+      // `stays`: the user is also in it through a group, so only the server knows what is left to them.
+      leave: async (id: UserCategoryId, { stays }: { stays: boolean }): Promise<void> => {
+        await foodly.leaveCategory(id)
+        if (!stays) afterWrite((list) => list.filter((c) => c.id !== id))
+        // Also when it is gone: the copy kept on the device still holds it.
+        writer.refresh()
+      },
       setRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
         replace(await foodly.setCategoryRecipes(id, recipeIds)),
       addRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
