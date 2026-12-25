@@ -83,7 +83,6 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
   const rating = recipe.rating.find(({ user }) => user === catalog.me)?.rating
   return {
     draft,
-    nutrition: sizeError ? null : (recipe.nutrition ?? null),
     info: { kind: 'file' },
     ...(rating !== undefined && { rating }),
   }

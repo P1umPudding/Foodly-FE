@@ -42,7 +42,6 @@ const RECIPE: PublicRecipe = {
   mainImage: null,
   images: [],
   sections: [],
-  nutrition: null,
   updatedAt: null,
 }
 const UNKNOWN = 'Diesen Link gibt es nicht.'

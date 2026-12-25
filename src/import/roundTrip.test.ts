@@ -59,22 +59,21 @@ async function importFile(file: Blob, count: number, catalog = SAME_SERVER) {
 }
 const roundTrip = async (recipe: Recipe, format: ExportFormat, catalog = SAME_SERVER): Promise<CreateRecipe> =>
   (await roundTrips([recipe], format, catalog)).bodies[0]
-const asCreated = (recipe: Recipe): CreateRecipe => ({
-  ...toCreateRecipe(toDraft(recipe)),
-  nutrition: recipe.nutrition,
-})
+const asCreated = (recipe: Recipe): CreateRecipe => toCreateRecipe(toDraft(recipe))
 
+// Files as written before #971 and #972, with the fields recipes had then.
 it.each([
-  ['a text', { time: 'über Nacht' }],
-  ['null', { time: null }],
-  ['none', {}],
-])('Foodly: ignores the free-text time of a file (#971): %s', async (_, old) => {
+  ['a text', { time: 'über Nacht', nutrition: { kcal: 650, fat: 28, carbs: 70, protein: 27 } }],
+  ['null', { time: null, nutrition: null }],
+  ['none, and a broken nutrition', { nutrition: { kcal: 'viel' } }],
+])('Foodly: ignores the old fields of a file, time %s', async (_, old) => {
   const recipe = fixture({ mainImage: null, images: [] })
   const recipes = [{ ...toExportedRecipe(recipe, 1), ...old }]
   const file = new Blob([JSON.stringify({ ...foodlyExport([], new Date()), recipes })])
   const [body] = (await importFile(file, 1)).bodies
   expect(body).toEqual(asCreated(recipe))
   expect(body).not.toHaveProperty('time')
+  expect(body).not.toHaveProperty('nutrition')
 })
 
 describe('round trip', () => {
@@ -104,7 +103,7 @@ describe('round trip', () => {
     expect((await roundTrips([fixture()], 'schema')).ratings).toEqual([])
   })
 
-  it('Foodly: a size in words keeps its nutrition, which is the whole recipe’s', async () => {
+  it('Foodly: a size in words stays', async () => {
     const recipe = fixture({ sizeNumber: null, sizeText: '26 cm Springform' })
     expect(await roundTrip(recipe, 'foodly')).toEqual(asCreated(recipe))
   })
@@ -175,7 +174,6 @@ describe('round trip', () => {
   it('Foodly: less than a quarter portion, which the editor refuses, becomes a size in words', async () => {
     const body = await roundTrip(fixture({ sizeNumber: 0.1, sizeText: 'Blech', sizeNote: '1 Form' }), 'foodly')
     expect(body).toMatchObject({ sizeNumber: null, sizeText: '0.1 Blech · 1 Form' })
-    expect(body).not.toHaveProperty('nutrition')
   })
 
   it('schema.org: the same up to the losses in docs/decisions/0010', async () => {
@@ -187,7 +185,6 @@ describe('round trip', () => {
       name: 'Linsen Vegan',
       sizeText: 'Vegan Teller',
       sizeNote: null,
-      nutrition: { ...recipe.nutrition, carbs: 40.13 },
       sections: [
         {
           name: null,

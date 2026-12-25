@@ -1,6 +1,6 @@
 // A planner day's nutrition (#777): the day's recipe entries summed „pro Person“ (one portion per entry) and „gesamt“
-// (each entry's servings). Built on the recipe page's rules (nutritionView): a recipe's own `nutrition` wins over the
-// catalog estimate, and a recipe with only some ingredient values still counts, with a hint.
+// (each entry's servings). Built on the recipe page's rules (nutritionView): a recipe with only some ingredient
+// values still counts, with a hint.
 import { hasPortions } from '../api/views'
 import { NUTRIENT_ORDER, missingCount, nutritionView, type CatalogById, type NutrientKey, type Totals } from './compute'
 import type { MealPlanEntry, Recipe, RecipeId } from '../api/protocol'
@@ -43,7 +43,7 @@ export function dayNutrition(
   entries: MealPlanEntry[],
   recipeOf: (id: RecipeId) => DayRecipe,
   catalog: CatalogById,
-  // The ingredient catalog failed to load: an estimate would read every line as unknown, so such a recipe is a gap.
+  // The ingredient catalog failed to load: every line would read as unknown, so each recipe is a gap.
   catalogFailed = false,
 ): DayNutrition {
   const perPerson: Partial<Totals> = {}
@@ -74,17 +74,17 @@ export function dayNutrition(
       gaps.push({ name, reason: 'notLoaded' })
       continue
     }
-    if (catalogFailed && !loaded.recipe.nutrition) {
+    if (catalogFailed) {
       gaps.push({ name, reason: 'notLoaded' })
       continue
     }
     const view = nutritionView(loaded.recipe, 1, catalog)
-    if (view.source === 'computed' && view.counted === 0) {
+    if (view.counted === 0) {
       gaps.push({ name, reason: 'noValues' })
       continue
     }
     counted++
-    if (view.source === 'computed' && missingCount(view.missing) > 0) partial = true
+    if (missingCount(view.missing) > 0) partial = true
     for (const key of view.keys) keys.add(key)
     if (view.perPortion && hasPortions(loaded.recipe.sizeNumber)) {
       perPersonCounted++

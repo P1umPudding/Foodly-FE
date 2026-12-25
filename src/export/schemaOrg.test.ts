@@ -28,15 +28,6 @@ describe('toSchemaRecipe', () => {
           itemListElement: [{ '@type': 'HowToStep', text: 'Hacken und streuen.' }],
         },
       ],
-      nutrition: {
-        '@type': 'NutritionInformation',
-        calories: '1250 kcal',
-        fatContent: '12.5 g',
-        carbohydrateContent: '40.13 g',
-        proteinContent: '21 g',
-        sodiumContent: '480 mg',
-        saltContent: '1.2 g',
-      },
       dateCreated: '2026-05-14T18:20:00Z',
       dateModified: '2026-06-01T09:00:00Z',
     })
@@ -53,7 +44,6 @@ describe('toSchemaRecipe', () => {
       sizeText: null,
       notes: [],
       sections: [],
-      nutrition: null,
       createdAt: null,
       updatedAt: null,
     })
@@ -64,11 +54,10 @@ describe('toSchemaRecipe', () => {
     })
   })
 
-  it('names a source that is no address, and skips nutrition without a portion count', () => {
+  it('names a source that is no address', () => {
     const r = toSchemaRecipe(recipe({ source: 'Omas Rezept', sizeNumber: null, sizeText: '28 cm Form' }), catalog, path)
     expect(r).toMatchObject({ creditText: 'Omas Rezept', recipeYield: '28 cm Form' })
     expect(r).not.toHaveProperty('url')
-    expect(r).not.toHaveProperty('nutrition')
   })
 
   it('is read back by our own parser', () => {
@@ -86,7 +75,6 @@ describe('toSchemaRecipe', () => {
         { name: 'Topping', steps: ['Hacken und streuen.'] },
       ],
       keywords: ['Vegan', 'Suppe'],
-      nutrition: { kcal: 1250, fat: 12.5, carbs: 40.13, protein: 21, salt: 1.2 },
     })
   })
 })

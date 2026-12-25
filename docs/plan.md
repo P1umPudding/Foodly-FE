@@ -37,7 +37,7 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 |---|---|---|
 | Namen von Owner/Editoren | Mock-Liste wie heute | #10 (B2) |
 | ~~Rating abgeben~~ | entfällt: REST über `PUT`/`DELETE /recipes/{id}/ratings/me` (#476) | Fork #475 (B3) |
-| ~~Nährwerte importierter Rezepte~~ | entfällt: `nutrition` im `POST`-Body, Detail liefert es (#476) | Fork #475 |
+| ~~Nährwerte importierter Rezepte~~ | entfällt: seit #972 immer aus den Zutaten berechnet | #968 |
 | ~~„Zuletzt bearbeitet“ nur Seite 1~~ | entfällt: Server sortiert nach `updatedAt` (#476, #369) | Fork #475 (B15) |
 | ~~Teilen (Editoren/Viewer)~~ | gegen REST seit #480 (Backend im Fork, #479) | #12 (B4) |
 | ~~Gruppen-Kachel + `/groups/:id` (#347)~~ | gegen REST seit #481 (Backend im Fork, #479); F1 (a) abgelöst: Freigabe an Gruppen seit #600 | #13 (B5) |
@@ -370,8 +370,8 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
     selbst im Modell + die **Aggregation pro Rezept** (Summe über Zutaten ×
     Menge — braucht verlässliche Mengen/Einheiten, vgl. Mengenverzeichnis).
   - Platzhalter (#351): einklappbarer Abschnitt „Nährwerte“ auf der Detailseite (lazy), pro Portion und gesamt, aus
-    der statischen Tabelle `src/nutrition/` (Mock und REST gleich); optionales Rezeptfeld `nutrition` (Import, #358)
-    geht vor. Echte Daten/Dichten: #389.
+    der statischen Tabelle `src/nutrition/` (Mock und REST gleich). Echte Daten/Dichten: #389. Seit #972 immer aus den
+    Zutaten berechnet, gespeicherte Werte eines Imports gibt es nicht mehr.
 - (weiteres nach Bedarf)
 
 ---
@@ -462,8 +462,8 @@ ein Import erzeugt einen Rezept-Entwurf, den man im Editier-Formular nachbessert
   Prüf-Ansicht im FE. Beides liefert nur einen Entwurf für den Editor. Backend-Issue
   [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28), Details: `backend-questions.md` (B17).
 - **Umgesetzt als Platzhalter (FE #358):** „Aus URL importieren“ im Editor für neue Rezepte; Abruf vom Gerät (nativ
-  `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen; umschaltbar, Hinweis bei Sperre, #403), Parser `src/import/jsonLd.ts`, Nährwerte als
-  Stub (ADR 0003). Das Rezeptbild wird mit übernommen, wo der Abruf klappt (nativ immer, im Web nur bei CORS-freiem
+  `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen; umschaltbar, Hinweis bei Sperre, #403), Parser `src/import/jsonLd.ts`,
+  ohne Nährwerte (#972). Das Rezeptbild wird mit übernommen, wo der Abruf klappt (nativ immer, im Web nur bei CORS-freiem
   Bild-Server; png/jpeg/webp bis 10 MB, Typ per Dateisignatur, auch bei octet-stream, #417, sonst Hinweis im Editor, #394). Die Adresse lässt sich per QR-Code scannen (im
   Web live mit der Kamera oder aus einem Bild, nativ per Foto; Dekodieren mit `BarcodeDetector` oder lazy jsQR, #405).
   Server-Import (#28) folgt.

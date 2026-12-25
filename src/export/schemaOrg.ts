@@ -1,6 +1,6 @@
 // A recipe as schema.org/Recipe (JSON-LD) for other apps (#646). The field table is in
 // docs/decisions/0010-recipe-file-format.md; src/import/jsonLd.ts reads the result back.
-import type { ImageRef, Ingredient, IngredientId, Nutrition, Recipe, Tag } from '../api/protocol'
+import type { ImageRef, Ingredient, IngredientId, Recipe, Tag } from '../api/protocol'
 import { parseTagId } from '../api/tags'
 import { formatIngredient } from '../api/views'
 import { plainTagText } from '../lib/tagTokens'
@@ -57,8 +57,6 @@ export function toSchemaRecipe(
       const name = plain(section.name)
       return name === '' || steps.length === 0 ? steps : [{ '@type': 'HowToSection', name, itemListElement: steps }]
     }),
-    // schema.org means one serving; without a portion count Foodly's values are the whole recipe's.
-    nutrition: recipe.nutrition && recipe.sizeNumber !== null ? nutritionInformation(recipe.nutrition) : undefined,
     dateCreated: recipe.createdAt,
     dateModified: recipe.updatedAt,
   })
@@ -80,25 +78,4 @@ export function isoDuration(minutes: number | null): string | undefined {
 function recipeYield(count: number | null, text: string): string | string[] {
   if (count === null) return text
   return [String(count), `${count} ${text || 'Portionen'}`]
-}
-
-// Two decimals at most: readers (ours included) take "1.234 g" for a thousands separator.
-const rounded = (value: number) => Math.round(value * 100) / 100
-
-function nutritionInformation(n: Nutrition): Record<string, string> {
-  const grams = (value: number | undefined) => (value === undefined ? undefined : `${rounded(value)} g`)
-  const fields = {
-    '@type': 'NutritionInformation',
-    calories: `${rounded(n.kcal)} kcal`,
-    fatContent: grams(n.fat),
-    saturatedFatContent: grams(n.saturatedFat),
-    carbohydrateContent: grams(n.carbs),
-    sugarContent: grams(n.sugar),
-    proteinContent: grams(n.protein),
-    fiberContent: grams(n.fiber),
-    // Salt is 2.5 × sodium; saltContent is no schema.org property but keeps our own value exact.
-    sodiumContent: n.salt === undefined ? undefined : `${Math.round(n.salt * 400)} mg`,
-    saltContent: grams(n.salt),
-  }
-  return Object.fromEntries(Object.entries(fields).filter((entry): entry is [string, string] => entry[1] !== undefined))
 }
