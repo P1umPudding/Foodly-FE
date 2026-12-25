@@ -8,15 +8,14 @@ export function NutritionPanel({
   recipe,
   factor,
 }: {
-  recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'>
+  recipe: Pick<Recipe, 'sections' | 'sizeNumber'>
   factor: number
 }) {
   const catalog = useIngredients()
   const view = nutritionView(recipe, factor, catalog.byId)
-  const computed = view.source === 'computed'
-  // Computed values need the catalog; without it every line would read as "nicht berechenbar".
-  if (computed && catalog.status === 'loading') return <p className="mt-3 text-sm text-muted-foreground">Lädt …</p>
-  if (computed && catalog.status === 'error')
+  // The values need the catalog; without it every line would read as "nicht berechenbar".
+  if (catalog.status === 'loading') return <p className="mt-3 text-sm text-muted-foreground">Lädt …</p>
+  if (catalog.status === 'error')
     return (
       <ErrorState
         compact
@@ -26,7 +25,7 @@ export function NutritionPanel({
         onRetry={catalog.retry}
       />
     )
-  const nothing = view.source === 'computed' && view.counted === 0
+  const nothing = view.counted === 0
   const { unconvertible, freeText, noAmount, noValues } = view.missing
   const total = missingCount(view.missing)
 
@@ -43,9 +42,7 @@ export function NutritionPanel({
           ]}
         />
       )}
-      <p className="mt-2 text-xs text-muted-foreground">
-        {view.source === 'recipe' ? 'Angaben der Quelle.' : 'Geschätzt aus den Zutaten.'}
-      </p>
+      <p className="mt-2 text-xs text-muted-foreground">Geschätzt aus den Zutaten.</p>
       {total > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
           <p className="text-xs text-muted-foreground">

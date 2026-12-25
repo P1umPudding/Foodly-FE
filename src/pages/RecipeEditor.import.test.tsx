@@ -1,5 +1,4 @@
-// "Aus URL importieren" (#358) in the new-recipe editor: the page's schema.org/Recipe fills the draft, and imported
-// nutrition goes out with the create (Anlegen). „Neues Rezept“ → „Aus Link“ opens it via `?import=url` (#644).
+// "Aus URL importieren" (#358) in the new-recipe editor: the page's schema.org/Recipe fills the draft. „Neues Rezept“ → „Aus Link“ opens it via `?import=url` (#644).
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -248,7 +247,7 @@ describe('RecipeEditor · Aus URL importieren', () => {
     expect(screen.queryByRole('link', { name: 'als Foto importieren' })).toBeNull()
   })
 
-  it('sends the imported nutrition with Anlegen', async () => {
+  it('creates the imported recipe with Anlegen, without the page’s nutrition (#972)', async () => {
     vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
     const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 42 } as Recipe)
     view()
@@ -265,23 +264,8 @@ describe('RecipeEditor · Aus URL importieren', () => {
         sizeNumber: 2,
         tags: ['Suppe'],
         source: 'https://www.example.org/linsen',
-        nutrition: { kcal: 380, fat: 4, carbs: 55, protein: 22, sugar: 6, fiber: 12, salt: 2 },
       }),
     )
-  })
-
-  it('drops the imported nutrition when the recipe has no portion count at Anlegen', async () => {
-    vi.spyOn(foodly, 'fetchRecipePage').mockResolvedValue(eatsmarter)
-    const create = vi.spyOn(foodly, 'createRecipe').mockResolvedValue({ id: 43 } as Recipe)
-    view()
-
-    typeUrl('https://www.example.org/linsen')
-    fireEvent.click(screen.getByRole('button', { name: 'Importieren' }))
-    await waitFor(() => expect(value('Titel')).toBe('Linsensuppe mit Möhren'))
-    fireEvent.change(screen.getByLabelText('Anzahl'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/recipes/43', { replace: true }))
     expect(create.mock.calls[0][0]).not.toHaveProperty('nutrition')
   })
 

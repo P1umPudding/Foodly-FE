@@ -49,7 +49,7 @@ export function DayNutrition({ entries: all }: { entries: MealPlanEntry[] }) {
   if (!hasRecipes) return null
 
   const sum = dayNutrition(entries, recipeOf, catalog.byId, catalog.status === 'error')
-  // Computed values need the catalog; a recipe with its own values doesn't, so only a pending catalog waits.
+  // The values need the catalog.
   const waiting = sum.pending || catalog.status === 'loading'
   const allFailed = !waiting && sum.counted === 0 && sum.gaps.some((g) => g.reason === 'notLoaded')
   // Nothing usable at all (only free text, „Kein Zugriff“, recipes without values): no row.
@@ -85,7 +85,7 @@ export function DayNutrition({ entries: all }: { entries: MealPlanEntry[] }) {
                 ]}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                Ca.-Werte aus den Rezepten{sum.partial ? ', teilweise geschätzt und unvollständig' : ''}.
+                Ca.-Werte aus den Rezepten{sum.partial ? ', teilweise unvollständig' : ''}.
               </p>
               {gapsHint(sum.gaps) && <p className="mt-1 text-xs text-foreground">{gapsHint(sum.gaps)}</p>}
             </div>

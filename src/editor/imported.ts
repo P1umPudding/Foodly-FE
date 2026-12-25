@@ -3,7 +3,7 @@
 // dialog hands it over directly); nothing is saved before „Anlegen“.
 import { SERVINGS_LIMITS } from '../cook/size'
 import type { ImportedRecipe } from '../import/jsonLd'
-import type { CreateRecipe, Ingredient, Nutrition, Tag } from '../api/protocol'
+import type { Ingredient, Tag } from '../api/protocol'
 import { emptyDraft, newIngredient, newNote, newSection, newStep, nextKey } from './draft'
 import type { Draft } from './draft'
 import { parseIngredientLine } from './ingredientLine'
@@ -16,9 +16,6 @@ export type ImageReader = () => Promise<Blob | null>
 export type ImportedDraft = {
   // Only what the import found; the rest comes from an empty draft.
   draft: Partial<Draft>
-  // URL and file imports may bring it, per portion when the draft has a portion count, else for the whole recipe; the
-  // editor has no field for it and sends it once with Anlegen (in the create body).
-  nutrition?: Nutrition | null
   info: ImportInfo
   // The source's recipe image (#394): the editor downloads and uploads it after the dialog closed. Only on the direct
   // hand-over from the URL dialog; readImported drops it, so a reload never fetches or uploads it again.
@@ -33,25 +30,6 @@ export type ImportedDraft = {
 }
 
 export const importedState = (imported: ImportedDraft) => ({ imported })
-
-// What the backend accepts: every value a finite number >= 0. Anything else would fail the whole create (422).
-export function sendableNutrition(nutrition: Nutrition | null | undefined): nutrition is Nutrition {
-  if (!nutrition) return false
-  const values = [nutrition.kcal, nutrition.fat, nutrition.carbs, nutrition.protein]
-  for (const key of ['saturatedFat', 'sugar', 'fiber', 'salt'] as const)
-    if (nutrition[key] !== undefined) values.push(nutrition[key])
-  return values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
-}
-
-// For the create body, while the values keep their meaning: per portion with a count, else the whole recipe (like
-// „Kopie erstellen“). Values the server would reject are left out rather than blocking the create.
-export function importedNutrition(
-  { draft, nutrition }: Pick<ImportedDraft, 'draft' | 'nutrition'>,
-  body: Pick<CreateRecipe, 'sizeNumber'>,
-): Nutrition | undefined {
-  const sameBasis = (body.sizeNumber !== null) === ((draft.sizeNumber ?? null) !== null)
-  return sameBasis && sendableNutrition(nutrition) ? nutrition : undefined
-}
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -160,8 +138,6 @@ export function importedFromRecipe(
       notes: note === null ? [] : [{ ...newNote(), text: note }],
       sections,
     },
-    // schema.org gives nutrition per serving; without a portion count Foodly would read it as the whole recipe.
-    nutrition: portions === null ? null : recipe.nutrition,
     info: { kind: 'url', ...(source === '' ? {} : { source }) },
     ...(recipe.imageUrl === null ? {} : { imageUrl: recipe.imageUrl }),
   }

@@ -32,8 +32,6 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCurrentUserId: () => 1,
 }))
 
-const NUTRITION = { kcal: 400, fat: 10, carbs: 50, protein: 20 }
-
 function source(over: Partial<Recipe> = {}): Recipe {
   return {
     id: 5,
@@ -73,7 +71,6 @@ function source(over: Partial<Recipe> = {}): Recipe {
         ],
       },
     ],
-    nutrition: NUTRITION,
     ...over,
   }
 }
@@ -140,7 +137,7 @@ describe('RecipeEditor · Kopie erstellen', () => {
     expect(writes.update).not.toHaveBeenCalled()
   })
 
-  it('creates the copy at Anlegen with the source images, nutrition and categories, then opens it', async () => {
+  it('creates the copy at Anlegen with the source images and categories, then opens it', async () => {
     vi.spyOn(foodly, 'listCategories').mockResolvedValue([category(7, [3, 5]), category(8, [3])])
     const addTo = vi.spyOn(foodly, 'addToCategory').mockResolvedValue(category(7, [3, 5, 99]))
     view()
@@ -161,7 +158,6 @@ describe('RecipeEditor · Kopie erstellen', () => {
         images: [32],
         sizeNumber: 4,
         sizeNote: '1 Topf',
-        nutrition: NUTRITION,
         notes: ['Schmeckt am nächsten Tag besser.'],
       }),
     )
@@ -170,12 +166,12 @@ describe('RecipeEditor · Kopie erstellen', () => {
     expect(addTo).toHaveBeenCalledWith(7, 99)
   })
 
-  it('drops the nutrition when the size turns into free text, since it would change meaning', async () => {
+  it('does not send the values an older copy of the source still has (#972)', async () => {
+    const old = { ...source(), nutrition: { kcal: 400, fat: 10, carbs: 50, protein: 20 } }
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(old)
     vi.spyOn(foodly, 'listCategories').mockResolvedValue([])
     view()
     await waitFor(() => expect(fieldText(title())).toBe('Linsensuppe'))
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Freitext' }))
     anlegen()
 
     await waitFor(() => expect(writes.copy).toHaveBeenCalled())

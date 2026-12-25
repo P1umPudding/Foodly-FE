@@ -127,7 +127,6 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
       mainImage: recipe.mainImage,
       images: recipe.images,
       sections: recipe.sections,
-      nutrition: recipe.nutrition ?? null,
       updatedAt: recipe.updatedAt,
     })
   }
