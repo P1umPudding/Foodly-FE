@@ -489,6 +489,7 @@ export type ShoppingItem = {
   checkedAt: string | null
   createdBy: UserId | null
   createdAt: string
+  manual?: boolean // something without a recipe went into it (Backend for #886); missing in copies kept before
   sources: ShoppingItemSource[]
 }
 // A recipe (and plan entry) the item was added for; `recipeName` null without access to the recipe.
@@ -496,6 +497,10 @@ export type ShoppingItemSource = {
   recipeId: RecipeId
   recipeName: string | null
   mealPlanEntryId: MealPlanEntryId | null
+  // The recipe's share of the item, up to three decimals. `amount` null: without one, or unknown (added before #886, or
+  // parts that don't add up). Missing in copies kept before.
+  amount?: number | null
+  unit?: string | null
 }
 // Without `groupId` the list is personal; that can't be changed later. `name` 1–60 characters.
 export type ShoppingListInput = { name: string; groupId?: GroupId }

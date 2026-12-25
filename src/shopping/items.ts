@@ -1,5 +1,6 @@
 // Pure helpers of one list's items: the sections by supermarket area, the recipes behind them, and the typed amount.
-import type { IngredientCategory, ShoppingItem, ShoppingList } from '../api/protocol'
+import type { IngredientCategory, RecipeId, ShoppingItem, ShoppingItemSource, ShoppingList } from '../api/protocol'
+import { remainingQuantity, totalQuantity, type Quantity } from '../api/shopping'
 import { amountValues } from '../api/views'
 import {
   INGREDIENT_CATEGORIES,
@@ -64,3 +65,64 @@ export function parseAmountInput(text: string): number | null | 'invalid' {
   const amount = Math.round(values[0] * 1000) / 1000
   return amount > 0 && amount < 1e9 ? amount : 'invalid'
 }
+
+// One line of the view by recipes (#887): what this recipe needs of the item, and the item's whole amount where that is
+// another one.
+export type ShareRow = { item: ShoppingItem; quantity: string; total: string | null }
+// `recipeId` null: the collecting sections at the end.
+export type RecipeSection = { key: string; recipeId: RecipeId | null; label: string; rows: ShareRow[] }
+
+const shareOf = ({ amount = null, unit = null }: Partial<Quantity>): Quantity => ({ amount, unit })
+
+function shareRow(item: ShoppingItem, share: Quantity | null, only: boolean): ShareRow {
+  const all = itemQuantity(item)
+  const quantity = share === null ? '' : itemQuantity(share)
+  // Also in another unit: 500 g of 0,5 kg.
+  const whole = quantity === all || (share !== null && remainingQuantity(item, share)?.amount === 0)
+  if (only && whole) return { item, quantity, total: null }
+  // „insgesamt“ needs a number: a unit alone („Prise“) is no total and stands for every recipe.
+  if (item.amount === null) return { item, quantity: quantity || all, total: null }
+  return { item, quantity: share?.amount == null ? '' : quantity, total: all }
+}
+
+// What went into the item by hand: the rest beside the recipes' shares, null if that can't be told.
+function manualRest(item: ShoppingItem): Quantity | null {
+  const rest = remainingQuantity(item, totalQuantity(item.sources.map(shareOf)))
+  return rest && rest.amount > 0 ? rest : null
+}
+
+// The open items by recipe, alphabetically; an item needed for two recipes stands in both. Then those of recipes the
+// user can't see, then what no recipe asked for. Within a section the areas' order.
+export function recipeSections(list: Pick<ShoppingList, 'categoryOrder' | 'items'>): RecipeSection[] {
+  const byRecipe = new Map<RecipeId, RecipeSection>()
+  const hidden: ShareRow[] = []
+  const other: ShareRow[] = []
+  for (const item of sectionItems(list).open.flatMap((s) => s.items)) {
+    const recipes = new Map<RecipeId, ShoppingItemSource[]>()
+    for (const source of item.sources) recipes.set(source.recipeId, [...(recipes.get(source.recipeId) ?? []), source])
+    const only = recipes.size === 1 && !item.manual
+    const row = (sources: ShoppingItemSource[]) => shareRow(item, totalQuantity(sources.map(shareOf)), only)
+    for (const [recipeId, sources] of recipes) {
+      const label = sources[0].recipeName
+      if (label === null) continue
+      const section = byRecipe.get(recipeId) ?? { key: `${recipeId}`, recipeId, label, rows: [] }
+      section.rows.push(row(sources))
+      byRecipe.set(recipeId, section)
+    }
+    const unseen = item.sources.filter((s) => s.recipeName === null)
+    if (unseen.length > 0) hidden.push(row(unseen))
+    if (recipes.size === 0) other.push(shareRow(item, item, true))
+    else if (item.manual) other.push(shareRow(item, manualRest(item), false))
+  }
+  // A tag in the name („{Vegan} Kuchen“) sorts like its text.
+  const plain = (section: RecipeSection) => section.label.replace(/[{}]/g, '')
+  return [
+    ...[...byRecipe.values()].sort(
+      (a, b) => plain(a).localeCompare(plain(b), 'de') || Number(a.recipeId) - Number(b.recipeId),
+    ),
+    ...(hidden.length > 0 ? [{ key: 'hidden', recipeId: null, label: 'Rezepte ohne Zugriff', rows: hidden }] : []),
+    ...(other.length > 0 ? [{ key: 'other', recipeId: null, label: 'Ohne Rezept', rows: other }] : []),
+  ]
+}
+
+export const hasRecipeItems = (items: ShoppingItem[]): boolean => items.some((i) => !i.checked && i.sources.length > 0)
