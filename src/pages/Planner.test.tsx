@@ -588,7 +588,7 @@ describe('Planner · Woche kopieren', () => {
     fireEvent.click(await openMenu())
     const dialog = within(await screen.findByRole('dialog', { name: 'Woche kopieren' }))
     // „Alle“ copies the own plan by default.
-    expect(dialog.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
+    expect(dialog.getAllByRole('radio', { name: 'Ich' })[0].getAttribute('aria-checked')).toBe('true')
     fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // Its menu entry is gone: focus goes back to ⋯.
@@ -638,7 +638,7 @@ describe('Planner · Woche kopieren', () => {
     renderPage('/planner?plan=4')
     fireEvent.click(await openMenu())
     const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.click(dialog.getByRole('radio', { name: 'Ich' }))
+    fireEvent.click(dialog.getAllByRole('radio', { name: 'Ich' })[0])
     fireEvent.click(dialog.getByRole('button', { name: 'Kopieren' }))
     await waitFor(() => expect(success).toHaveBeenCalled())
     const [, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]

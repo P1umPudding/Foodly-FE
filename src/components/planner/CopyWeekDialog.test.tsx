@@ -1,13 +1,14 @@
-// „Woche kopieren …“ (#670) against the API with foodly spied on: plan, target week, empty source, offline.
+// „Woche kopieren …“ (#670, #852) against the API with foodly spied on: plan, target plan and week, empty source, offline.
 import { createRef } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../../api'
-import type { Group, MealPlanEntry } from '../../api/protocol'
+import type { Group, MealPlanEntry, MealSlot } from '../../api/protocol'
+import { mealSlots } from '../../test/mealSlots'
 import { setViewport } from '../../test/viewport'
-import { ADDED_HINT, CopyWeekDialog, EMPTY_HINT } from './CopyWeekDialog'
+import { ADDED_HINT, CopyWeekDialog, EMPTY_HINT, SAME_WEEK_HINT } from './CopyWeekDialog'
 import type { PlanTarget } from '../../planner/urlState'
 
 const network = vi.hoisted(() => ({ offline: false }))
@@ -27,6 +28,11 @@ const entry = (id: number, groupId: number | null): MealPlanEntry => ({
   recipe: null,
 })
 
+// „Snack“ exists in both plans, written differently; „Brunch“ only in the personal one.
+const slot = (id: number, groupId: number | null, name: string): MealSlot => ({ ...mealSlots[0], id, groupId, name })
+const slots = [...mealSlots, slot(90, null, 'Snack'), slot(91, null, 'Brunch'), slot(92, 4, 'SNACK')]
+const inSlot = (id: number, slotId: number | null) => ({ ...entry(id, null), slotId })
+
 function renderDialog(entries: MealPlanEntry[], plan: PlanTarget = 'me') {
   const onCopied = vi.fn()
   render(
@@ -36,6 +42,7 @@ function renderDialog(entries: MealPlanEntry[], plan: PlanTarget = 'me') {
           open
           weekStart={new Date(2026, 11, 14)}
           entries={entries}
+          slots={slots}
           groups={[wg]}
           plan={plan}
           returnFocusTo={createRef()}
@@ -48,6 +55,11 @@ function renderDialog(entries: MealPlanEntry[], plan: PlanTarget = 'me') {
   return onCopied
 }
 
+const plans = (label: 'Plan' | 'Zielplan') => within(screen.getAllByRole('group', { name: label })[0])
+const pickPlan = (label: 'Plan' | 'Zielplan', name: string) =>
+  fireEvent.click(plans(label).getByRole('radio', { name }))
+const checked = (label: 'Plan' | 'Zielplan', name: string) =>
+  plans(label).getByRole('radio', { name }).getAttribute('aria-checked')
 const copyButton = () => screen.getByRole('button', { name: 'Kopieren' }) as HTMLButtonElement
 
 beforeEach(() => {
@@ -62,7 +74,8 @@ describe('CopyWeekDialog', () => {
     const copy = vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue(result)
     const onCopied = renderDialog([entry(1, null)])
     screen.getByText(ADDED_HINT)
-    expect(screen.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
+    expect(checked('Plan', 'Ich')).toBe('true')
+    expect(checked('Zielplan', 'Ich')).toBe('true')
     expect(screen.getByRole('radio', { name: 'Nächste Woche' }).getAttribute('aria-checked')).toBe('true')
     screen.getByText('Mo 21.12. – So 27.12.')
     fireEvent.click(copyButton())
@@ -92,7 +105,7 @@ describe('CopyWeekDialog', () => {
     expect(document.getElementById(copyButton().getAttribute('aria-describedby') ?? '')?.textContent).toBe(EMPTY_HINT)
     fireEvent.click(copyButton())
     expect(copy).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
+    pickPlan('Plan', 'WG')
     expect(copyButton().hasAttribute('aria-disabled')).toBe(false)
     expect(screen.queryByText(EMPTY_HINT)).toBeNull()
   })
@@ -114,5 +127,65 @@ describe('CopyWeekDialog', () => {
     await screen.findByRole('alert')
     expect(onCopied).not.toHaveBeenCalled()
     screen.getByRole('dialog', { name: 'Woche kopieren' })
+  })
+
+  it('copies into another plan’s slots of the same name and says what becomes an „Überlegung“', async () => {
+    const result = { data: [], skipped: 0 }
+    const copy = vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue(result)
+    // Mittag and Snack have a slot in the WG; the one without a slot stays without.
+    const onCopied = renderDialog([inSlot(1, 2), inSlot(2, 90), inSlot(3, 91), inSlot(4, 91), inSlot(5, null)])
+    expect(screen.queryByText(/ohne passenden Slot/)).toBeNull()
+    pickPlan('Zielplan', 'WG')
+    expect(checked('Plan', 'Ich')).toBe('true')
+    screen.getByText('2 Einträge ohne passenden Slot werden Überlegungen.')
+    fireEvent.click(copyButton())
+    await waitFor(() => expect(onCopied).toHaveBeenCalledWith(result, new Date(2026, 11, 21), 4))
+    expect(copy).toHaveBeenCalledWith({
+      from: '2026-12-14',
+      to: '2026-12-20',
+      targetFrom: '2026-12-21',
+      target: { groupId: 4 },
+    })
+  })
+
+  it('names the personal plan as target with null', async () => {
+    const copy = vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [], skipped: 0 })
+    renderDialog([{ ...entry(1, 4), slotId: 42 }], 4)
+    expect(checked('Zielplan', 'WG')).toBe('true')
+    pickPlan('Zielplan', 'Ich')
+    expect(screen.queryByText(/ohne passenden Slot/)).toBeNull()
+    fireEvent.click(copyButton())
+    await waitFor(() =>
+      expect(copy).toHaveBeenCalledWith(expect.objectContaining({ groupId: 4, target: { groupId: null } })),
+    )
+  })
+
+  it('follows the copied plan until another target is picked', () => {
+    renderDialog([entry(1, null), entry(2, 4)])
+    pickPlan('Plan', 'WG')
+    expect(checked('Zielplan', 'WG')).toBe('true')
+    pickPlan('Zielplan', 'Ich')
+    expect(checked('Plan', 'WG')).toBe('true')
+    expect(checked('Zielplan', 'Ich')).toBe('true')
+  })
+
+  it('allows the shown week in another plan, and says why not in the same one', async () => {
+    const copy = vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [], skipped: 0 })
+    renderDialog([entry(1, null)])
+    pickPlan('Zielplan', 'WG')
+    fireEvent.click(screen.getByRole('radio', { name: 'Andere Woche' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Mi 16\.12\./ }))
+    pickPlan('Zielplan', 'Ich')
+    expect(document.getElementById(copyButton().getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      SAME_WEEK_HINT,
+    )
+    fireEvent.click(copyButton())
+    expect(copy).not.toHaveBeenCalled()
+    pickPlan('Zielplan', 'WG')
+    expect(screen.queryByText(SAME_WEEK_HINT)).toBeNull()
+    fireEvent.click(copyButton())
+    await waitFor(() =>
+      expect(copy).toHaveBeenCalledWith(expect.objectContaining({ from: '2026-12-14', targetFrom: '2026-12-14' })),
+    )
   })
 })

@@ -13,6 +13,12 @@ export const slotsOfPlan = (slots: MealSlot[], plan: PlanTarget) => slots.filter
 
 export const slotNamed = (slots: MealSlot[], name: string) => slots.find((s) => nameKey(s.name) === nameKey(name))
 
+// Where a copy into `plan` puts `entry` by itself, like the backend: the slot of the same name, else none (#852).
+export function slotInPlan(entry: MealPlanEntry, slots: MealSlot[], plan: PlanTarget): MealSlot | null {
+  const own = slots.find((s) => s.id === entry.slotId)
+  return (own && slotNamed(slotsOfPlan(slots, plan), own.name)) ?? null
+}
+
 // `groupIds`: the groups in the user's order, for „Alle“.
 export function slotRows(slots: MealSlot[], plans: PlanSelection, groupIds: GroupId[]): SlotRow[] {
   const order = plans === 'all' ? [...new Set<PlanTarget>(['me', ...groupIds, ...slots.map(planOf)])] : plans

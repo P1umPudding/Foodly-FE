@@ -235,6 +235,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Einträge), Handy nur die Icons unter dem Datum („+n“ = weitere Slots).
   Kopf: Woche/Monat · „Heute“, rechts ‹ Zeitraum ›, „Einkaufsliste erstellen“ (#862; nur Icon am Handy und unter
   1024 px, in der Monatsansicht nicht) und „⋯“; am Handy steht der Zeitraum in einer zweiten Zeile.
+  Woche kopieren (#852): „Plan“ und „Zielplan“ (Standard derselbe). In einem anderen Plan landen Einträge im
+  gleichnamigen Slot; der Dialog nennt vorher, wie viele mangels Slot zu Überlegungen werden.
   Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,
   das offen bleibt, der Knopf zeigt „WG“ bzw. „2 Gruppen“. Dialoge wählen dagegen genau einen Plan (`PlanFilter`).
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
