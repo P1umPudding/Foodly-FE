@@ -3,7 +3,7 @@
 
 import { ApiError } from './http'
 import { rest } from './rest'
-import { INGREDIENT_CATEGORIES } from '../catalog/ingredientCategories'
+import { INGREDIENT_CATEGORIES, isIngredientCategory } from '../catalog/ingredientCategories'
 import type {
   IngredientCategory,
   ShoppingItemId,
@@ -135,8 +135,9 @@ export function checkedItemInput(input: ShoppingItemInput) {
   }
 }
 
-// The checked fields of a patch, without `checked` and `position`, which the caller applies itself.
+// The checked fields of a patch, without `checked`, `category` and `position`, which the caller applies itself.
 export function checkedItemPatch(patch: ShoppingItemPatch) {
+  if (patch.category && !isIngredientCategory(patch.category)) throw shoppingUnprocessable('category: unknown category')
   return {
     ...(patch.name !== undefined && { name: checkedName(patch.name, SHOPPING_ITEM_NAME_MAX) }),
     ...(patch.amount !== undefined && {

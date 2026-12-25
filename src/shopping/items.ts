@@ -16,13 +16,15 @@ export function categoryOrder(list: Pick<ShoppingList, 'categoryOrder'>): Ingred
   return [...new Set([...own, ...INGREDIENT_CATEGORIES])]
 }
 
+// A category added to the catalog later must not make its items vanish.
+export const areaOf = ({ category }: Pick<ShoppingItem, 'category'>): IngredientCategory =>
+  isIngredientCategory(category) ? category : 'sonstiges'
+
 // The open items by area in the list's order, without empty areas; the ticked ones apart.
 export function sectionItems({ items, ...list }: Pick<ShoppingList, 'categoryOrder' | 'items'>): {
   open: ItemSection[]
   done: ShoppingItem[]
 } {
-  // A category added to the catalog later must not make its items vanish.
-  const areaOf = (item: ShoppingItem) => (isIngredientCategory(item.category) ? item.category : 'sonstiges')
   const open = items.filter((i) => !i.checked)
   return {
     open: categoryOrder(list)

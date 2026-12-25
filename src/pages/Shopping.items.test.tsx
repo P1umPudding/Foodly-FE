@@ -358,6 +358,113 @@ describe('editing', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '„Margarine“ bearbeiten' }))
   })
 
+  describe('the category (#858)', () => {
+    const field = (dialog: ReturnType<typeof within>) => dialog.getByRole('combobox', { name: 'Kategorie' })
+    const describedBy = (el: HTMLElement) =>
+      el
+        .getAttribute('aria-describedby')!
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+    const choose = async (dialog: ReturnType<typeof within>, name: string) => {
+      fireEvent.keyDown(field(dialog), { key: 'Enter' })
+      fireEvent.keyDown(await screen.findByRole('option', { name }), { key: 'Enter' })
+      await waitFor(() => expect(screen.queryByRole('option')).toBeNull())
+    }
+    const save = async (dialog: ReturnType<typeof within>) => {
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    const zwiebeln = [
+      item(7, 'Zwiebel', { ingredientId: 4, category: 'gemuese', defaultCategory: 'gemuese' }),
+      item(8, 'Zwiebel', { ingredientId: 4, category: 'gemuese', defaultCategory: 'gemuese', unit: 'Bund' }),
+    ]
+    const HINT = 'Gilt in dieser Liste auch, wenn du die Zutat wieder hinzufügst.'
+
+    it('moves the ingredient’s items to the chosen area, and the focus with them', async () => {
+      withItems([...zwiebeln, seife])
+      server = { ...server, categoryOrder: ['fisch', 'gemuese'] }
+      vi.mocked(foodly.shopping.updateItem).mockImplementation(async (_, __, patch) =>
+        change((all) => all.map((i) => (i.ingredientId === 4 ? { ...i, category: patch.category! } : i))),
+      )
+      await renderPage()
+      const dialog = await openEdit('Seife')
+      expect(field(dialog).textContent).toBe('Sonstiges')
+      fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+      fireEvent.click(screen.getAllByRole('button', { name: '„Zwiebel“ bearbeiten' })[0])
+      const edit = within(await screen.findByRole('dialog', { name: 'Artikel bearbeiten' }))
+      expect(field(edit).textContent).toBe('Gemüse')
+      expect(describedBy(field(edit))).toEqual([`${HINT} Gilt für alle Mitglieder der Gruppe.`])
+      expect(edit.queryByText(/^Standard:/)).toBeNull()
+      fireEvent.keyDown(field(edit), { key: 'Enter' })
+      const options = (await screen.findAllByRole('option')).map((o) => o.textContent)
+      expect(options).toHaveLength(18)
+      expect(options.slice(0, 3)).toEqual(['Fisch', 'Gemüse', 'Obst'])
+      fireEvent.keyDown(screen.getByRole('option', { name: 'Obst' }), { key: 'Enter' })
+      await waitFor(() => expect(describedBy(field(edit))[0]).toBe('Standard: Gemüse'))
+      await save(edit)
+      expect(foodly.shopping.updateItem).toHaveBeenCalledExactlyOnceWith(4, 7, { category: 'obst' })
+      expect(names('Obst')).toEqual(['Zwiebel', 'Zwiebel'])
+      expect(screen.queryByRole('list', { name: 'Gemüse' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getAllByRole('button', { name: '„Zwiebel“ bearbeiten' })[0])
+      expect(document.activeElement?.closest('ul')).toBe(screen.getByRole('list', { name: 'Obst' }))
+    })
+
+    it('„Zurücksetzen“ sends null, keeping the focus in the dialog', async () => {
+      withItems([{ ...zwiebeln[0], category: 'obst' }])
+      server = { ...server, groupId: null }
+      await renderPage()
+      const dialog = await openEdit('Zwiebel')
+      expect(describedBy(field(dialog))).toEqual(['Standard: Gemüse', HINT])
+      fireEvent.click(dialog.getByRole('button', { name: 'Kategorie zurücksetzen' }))
+      expect(field(dialog).textContent).toBe('Gemüse')
+      expect(document.activeElement).toBe(field(dialog))
+      expect(dialog.queryByText(/^Standard:/)).toBeNull()
+      await save(dialog)
+      expect(foodly.shopping.updateItem).toHaveBeenCalledExactlyOnceWith(4, 7, { category: null })
+    })
+
+    it('sends name and category together, also for a copy without the default', async () => {
+      await renderPage()
+      const dialog = await openEdit('Seife')
+      type(dialog.getByRole('textbox', { name: 'Name' }), 'Kernseife')
+      await choose(dialog, 'Obst')
+      expect(dialog.queryByText(/^Standard:/)).toBeNull()
+      await save(dialog)
+      expect(foodly.shopping.updateItem).toHaveBeenCalledExactlyOnceWith(4, 2, { name: 'Kernseife', category: 'obst' })
+    })
+
+    it('leaves alone what another member chose while the dialog was open', async () => {
+      withItems([zwiebeln[0]])
+      let put: (list: ShoppingList) => void = () => {}
+      vi.spyOn(foodly.shopping, 'onListAnswer').mockImplementation((handler) => {
+        put = handler
+        return () => {}
+      })
+      await renderPage()
+      const dialog = await openEdit('Zwiebel')
+      act(() => put(change((all) => all.map((i) => ({ ...i, category: 'fisch' })))))
+      type(dialog.getByRole('textbox', { name: 'Notiz' }), 'rot')
+      await save(dialog)
+      expect(foodly.shopping.updateItem).toHaveBeenCalledExactlyOnceWith(4, 7, { note: 'rot' })
+      expect(names('Fisch')).toEqual(['Zwiebel'])
+    })
+
+    it('sends nothing for a category chosen and taken back, and offers none when adding', async () => {
+      withItems([zwiebeln[0]])
+      await renderPage()
+      const dialog = await openEdit('Zwiebel')
+      await choose(dialog, 'Obst')
+      await choose(dialog, 'Gemüse')
+      await save(dialog)
+      expect(foodly.shopping.updateItem).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Artikel' }))
+      const add = within(await screen.findByRole('dialog', { name: 'Artikel hinzufügen' }))
+      expect(add.queryByRole('combobox', { name: 'Kategorie' })).toBeNull()
+    })
+  })
+
   it('deletes an item', async () => {
     const remove = vi.spyOn(foodly.shopping, 'removeItem').mockResolvedValue(undefined)
     await renderPage()
