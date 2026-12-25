@@ -1,5 +1,5 @@
 // „Slots verwalten“ (#848): one plan's slots, sorted by grip or with „Nach oben“/„Nach unten“ like „Meine Kategorien“,
-// added and edited in a form that takes the list's place. Every change goes out at once. Dialog on the desktop, bottom
+// added, edited and deleted (#849) in a form that takes the list's place. Every change goes out at once. Dialog on the desktop, bottom
 // sheet on the phone; the caller mounts it per opening.
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import {
@@ -16,7 +16,7 @@ import {
   cn,
   toast,
 } from '@postxl/ui-components'
-import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Pencil, Plus } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ApiError } from '../../api'
 import { MEAL_SLOTS_MAX } from '../../api/mealPlan'
 import type { Group, MealSlot, MealSlotId } from '../../api/protocol'
@@ -37,6 +37,7 @@ import { ErrorState } from '../StateCard'
 import { TriggerButton } from '../TriggerButton'
 import { Field, type SlotsRequest } from './PlanEntryDialog'
 import { PlanFilter } from './PlanFilter'
+import { LAST_SLOT, SlotDelete } from './SlotDelete'
 import { SlotForm, TOO_MANY } from './SlotForm'
 import { SlotLabel } from './SlotLabel'
 
@@ -47,6 +48,7 @@ const GONE = 'Diesen Slot gibt es nicht mehr, die Liste wird neu geladen.'
 export function SlotsDialog({
   open,
   onClose,
+  onEntriesChanged,
   slots,
   groups,
   plan: initialPlan,
@@ -54,6 +56,8 @@ export function SlotsDialog({
 }: {
   open: boolean
   onClose: () => void
+  /** Entries went with a slot, or into another one: load both again. */
+  onEntriesChanged: () => void
   slots: SlotsRequest
   groups: Group[]
   plan: PlanTarget
@@ -64,9 +68,10 @@ export function SlotsDialog({
   const offline = useOffline()
   const offlineHintId = useId()
   const fullHintId = useId()
+  const lastHintId = useId()
   const [plan, setPlan] = useState(initialPlan)
   // null: the list. `slot` null: a new one.
-  const [form, setForm] = useState<{ slot: MealSlot | null } | null>(null)
+  const [form, setForm] = useState<{ slot: MealSlot | null; deleting?: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   // `plan`: the one it is about; another one may be shown by now.
   const [notice, setNotice] = useState<{ plan: PlanTarget; text: string } | null>(null)
@@ -109,12 +114,14 @@ export function SlotsDialog({
   const addButton = useRef<HTMLButtonElement>(null)
   const menuTriggers = useRef(new Map<MealSlotId, HTMLButtonElement>())
   const focusAfterForm = useRef<{ id: MealSlotId | undefined } | null>(null)
-  const openForm = (slot: MealSlot | null) => {
+  const openForm = (slot: MealSlot | null, deleting = false) => {
     setNotice(null)
-    setForm({ slot })
+    setForm({ slot, deleting })
+    // Its count of entries may be old.
+    if (deleting) slots.reload()
   }
-  const closeForm = () => {
-    focusAfterForm.current = { id: form?.slot?.id }
+  const closeForm = (gone = false) => {
+    focusAfterForm.current = { id: gone ? undefined : form?.slot?.id }
     setForm(null)
   }
   useEffect(() => {
@@ -133,10 +140,16 @@ export function SlotsDialog({
     announce(`${saved.name} gespeichert`)
     closeForm()
   }
+  const onDeleted = ({ id, name }: MealSlot) => {
+    slots.change((all) => all.filter((s) => s.id !== id))
+    onEntriesChanged()
+    announce(`${name} gelöscht`)
+    closeForm(true)
+  }
   const onGone = () => {
     slots.reload()
     setNotice({ plan, text: GONE })
-    closeForm()
+    closeForm(true)
   }
 
   const { leaving, leave } = useSlideOut()
@@ -271,7 +284,24 @@ export function SlotsDialog({
                           },
                         ]
                       : []),
+                    {
+                      label: 'Löschen',
+                      icon: Trash2,
+                      destructive: true,
+                      disabled: offline,
+                      blocked: planSlots.length === 1,
+                      describedBy: planSlots.length === 1 ? lastHintId : undefined,
+                      onSelect: () => openForm(slot, true),
+                      focus: 'self',
+                    },
                   ]}
+                  note={
+                    planSlots.length === 1 && (
+                      <p id={lastHintId} className="px-2 py-1.5 text-xs text-muted-foreground">
+                        {LAST_SLOT}
+                      </p>
+                    )
+                  }
                 />
               </li>
             ))}
@@ -301,10 +331,30 @@ export function SlotsDialog({
     </div>
   )
 
-  const title = !form ? 'Slots verwalten' : form.slot ? 'Slot bearbeiten' : 'Slot hinzufügen'
+  const deleting = form?.deleting ? form.slot : null
+  const title = !form
+    ? 'Slots verwalten'
+    : deleting
+      ? `„${deleting.name}“ löschen?`
+      : form.slot
+        ? 'Slot bearbeiten'
+        : 'Slot hinzufügen'
   const content = (
     <>
-      {form ? (
+      {deleting ? (
+        <SlotDelete
+          // As loaded last: its count may have changed since the menu was opened.
+          slot={planSlots.find((s) => s.id === deleting.id) ?? deleting}
+          planSlots={planSlots}
+          offline={offline}
+          send={slots.run}
+          onPendingChange={setSaving}
+          onDeleted={() => onDeleted(deleting)}
+          onStale={slots.reload}
+          onGone={onGone}
+          onCancel={() => closeForm()}
+        />
+      ) : form ? (
         <SlotForm
           slot={form.slot}
           plan={plan}
@@ -315,7 +365,7 @@ export function SlotsDialog({
           send={slots.run}
           onConflict={slots.reload}
           onGone={onGone}
-          onCancel={closeForm}
+          onCancel={() => closeForm()}
         />
       ) : (
         list
