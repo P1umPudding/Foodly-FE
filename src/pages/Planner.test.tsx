@@ -581,7 +581,11 @@ describe('Planner · Woche kopieren', () => {
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage('/planner?view=month&date=2026-12-16')
     await screen.findByTestId('month-grid')
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    const monthMenu = await screen.findByRole('menu')
+    expect(within(monthMenu).getAllByRole('menuitem')).toHaveLength(1)
+    within(monthMenu).getByRole('menuitem', { name: 'Slots verwalten …' })
+    fireEvent.keyDown(monthMenu, { key: 'Escape' })
 
     fireEvent.click(screen.getByRole('radio', { name: 'Woche' }))
     const menuTrigger = await screen.findByRole('button', { name: 'Weitere Aktionen' })
@@ -669,7 +673,7 @@ describe('Planner · Woche kopieren', () => {
     const item = await openMenu()
     expect(item.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'Kopieren ist offline nicht möglich.',
+      'Kopieren und Slots verwalten ist offline nicht möglich.',
     )
     fireEvent.click(item)
     expect(screen.queryByRole('dialog')).toBeNull()

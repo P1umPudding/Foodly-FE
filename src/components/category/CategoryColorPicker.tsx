@@ -27,6 +27,27 @@ const SWATCH = 'grid size-[30px] place-items-center rounded-full border-2 border
 const SWATCH_CORE = 'size-[22px] rounded-full bg-cat-dot'
 const SECTION_HEAD = cn(COL_HEAD, 'mb-2')
 
+// One suggested colour, inside a horizontal RadioGroup.
+export function ColorSwatch({ color, label }: { color: string; label: string }) {
+  return (
+    <RadioGroupItem
+      value={color}
+      aria-label={label}
+      {...categoryColorVars(colorOnly(color))}
+      // The item renders only its own indicator (hidden here), so the core is a pseudo-element.
+      // dark:bg-transparent beats the item's own dark:bg-input/30.
+      className={cn(
+        SWATCH,
+        'bg-transparent shadow-none dark:bg-transparent',
+        'before:size-[22px] before:rounded-full before:bg-cat-dot',
+        '[&_[data-slot=radio-group-indicator]]:hidden data-[state=checked]:border-foreground',
+        // Forced colours drop the box-shadow focus ring; an outline still shows there.
+        'forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid',
+      )}
+    />
+  )
+}
+
 export function CategoryColorPicker({
   value,
   onChange,
@@ -70,22 +91,7 @@ export function CategoryColorPicker({
         className="flex flex-wrap gap-2"
       >
         {SUGGESTED_COLORS.map((color, i) => (
-          <RadioGroupItem
-            key={color}
-            value={color}
-            aria-label={`Farbe ${i + 1}`}
-            {...categoryColorVars(colorOnly(color))}
-            // The item renders only its own indicator (hidden here), so the core is a pseudo-element.
-            // dark:bg-transparent beats the item's own dark:bg-input/30.
-            className={cn(
-              SWATCH,
-              'bg-transparent shadow-none dark:bg-transparent',
-              'before:size-[22px] before:rounded-full before:bg-cat-dot',
-              '[&_[data-slot=radio-group-indicator]]:hidden data-[state=checked]:border-foreground',
-              // Forced colours drop the box-shadow focus ring; an outline still shows there.
-              'forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid',
-            )}
-          />
+          <ColorSwatch key={color} color={color} label={`Farbe ${i + 1}`} />
         ))}
         {/* Mockup `.sw.custom`: the invisible native input covers the swatch, so its own picker opens right here. */}
         <span

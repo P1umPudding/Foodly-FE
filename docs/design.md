@@ -234,7 +234,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Icon (`Lightbulb`), kein Kategoriepunkt. Desktop je Slot eine Zeile mit dem ersten Eintrag („+n“ = nicht gezeigte
   Einträge), Handy nur die Icons unter dem Datum („+n“ = weitere Slots).
   Kopf: Woche/Monat · „Heute“, rechts ‹ Zeitraum ›, „Einkaufsliste erstellen“ (#862; nur Icon am Handy und unter
-  1024 px, in der Monatsansicht nicht) und „⋯“; am Handy steht der Zeitraum in einer zweiten Zeile.
+  1024 px, in der Monatsansicht nicht) und „⋯“ mit „Woche kopieren …“ (nur Woche) und „Slots verwalten …“; am Handy
+  steht der Zeitraum in einer zweiten Zeile.
   Woche kopieren (#852): „Plan“ und „Zielplan“ (Standard derselbe). In einem anderen Plan landen Einträge im
   gleichnamigen Slot; der Dialog nennt vorher, wie viele mangels Slot zu Überlegungen werden.
   Haben die Pläne andere Slots, führt „Weiter“ zu „Einträge zuordnen“ (#853, `CopyAssignment`): je Tag Quelle links und
@@ -242,6 +243,10 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Eintrag wählen, dann das Ziel; die Ziele sind dann gestrichelt, die Leiste oben sagt jeden Schritt an.
   Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,
   das offen bleibt, der Knopf zeigt „WG“ bzw. „2 Gruppen“. Dialoge wählen dagegen genau einen Plan (`PlanFilter`).
+  „Slots verwalten“ (#848): oben der Plan, darunter die Slots mit Griff, Icon, Name und „⋯“ (Bearbeiten, Nach oben,
+  Nach unten), dann „Slot hinzufügen“. Das Formular (Symbol, Name, Farbe) ersetzt im selben Dialog bzw. Sheet die Liste.
+  Farben nur aus der Palette, für Screenreader mit Namen; kein „Kein Symbol“. Jede Änderung gilt sofort, ohne eigenes
+  Speichern der Liste; eine nicht gespeicherte Reihenfolge springt zurück und sagt es.
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und

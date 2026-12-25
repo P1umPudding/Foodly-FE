@@ -91,7 +91,7 @@ describe('slots', () => {
   })
 
   it('refuses fields like the backend', async () => {
-    for (const bad of [
+    const bads = [
       { name: '  ' },
       { name: 'x'.repeat(31) },
       { icon: 'coffee' },
@@ -101,10 +101,15 @@ describe('slots', () => {
       { time: '24:00' },
       { time: '9:30' },
       { defaultServings: 0 },
-    ]) {
-      await expect(create(bad)).rejects.toMatchObject({ status: 422, code: 'UNPROCESSABLE' })
-      await expect(update(1, bad)).rejects.toMatchObject({ status: 422, code: 'UNPROCESSABLE' })
-    }
+    ]
+    const refused = { status: 422, code: 'UNPROCESSABLE' }
+    // All at once: one after the other, the mock's delays add up to nearly the time limit.
+    await Promise.all(
+      bads.flatMap((bad) => [
+        expect(create(bad)).rejects.toMatchObject(refused),
+        expect(update(1, bad)).rejects.toMatchObject(refused),
+      ]),
+    )
     expect(await names(null)).toHaveLength(3)
   })
 

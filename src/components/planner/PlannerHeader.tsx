@@ -1,8 +1,8 @@
 // The planner's head as in the design concept (#861): the Woche/Monat segment and „Heute“ on the left, ‹ period › and
-// the week's „⋯“ with „Woche kopieren …“ (#670) on the right; on the phone ‹ period › has a row of its own below.
+// „⋯“ with „Woche kopieren …“ (#670, week only) and „Slots verwalten …“ (#848) on the right; on the phone ‹ period › has a row of its own below.
 import { useId, type ReactNode, type RefObject } from 'react'
 import { Button, cn } from '@postxl/ui-components'
-import { ChevronLeft, ChevronRight, Copy, MoreHorizontal, ShoppingCart } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, MoreHorizontal, Rows3, ShoppingCart } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
@@ -18,6 +18,7 @@ export function PlannerHeader({
   onPrevious,
   onNext,
   weekMenu,
+  onManageSlots,
   shopping,
   offline,
   menuRef,
@@ -30,6 +31,7 @@ export function PlannerHeader({
   onNext: () => void
   /** The week view's ⋯ with „Woche kopieren …“, usable once the week has loaded (the copy needs its entries). */
   weekMenu?: { onCopyWeek: () => void; ready: boolean }
+  onManageSlots: () => void
   /** The week view's „Einkaufsliste erstellen“ (#862). */
   shopping?: { onOpen: () => void; ready: boolean; buttonRef: RefObject<HTMLButtonElement> }
   offline: boolean
@@ -37,7 +39,7 @@ export function PlannerHeader({
 }) {
   const desktop = useIsDesktop()
   const [previous, next] = view === 'month' ? ['Voriger Monat', 'Nächster Monat'] : ['Vorige Woche', 'Nächste Woche']
-  const menu = weekMenu && <WeekMenu {...weekMenu} offline={offline} menuRef={menuRef} />
+  const menu = <MoreMenu week={weekMenu} onManageSlots={onManageSlots} offline={offline} menuRef={menuRef} />
   const shoppingHintId = useId()
   const shoppingButton = shopping && (
     <ShoppingButton {...shopping} offlineHintId={offline ? shoppingHintId : undefined} />
@@ -162,14 +164,14 @@ function ShoppingButton({
   )
 }
 
-function WeekMenu({
-  onCopyWeek,
-  ready,
+function MoreMenu({
+  week,
+  onManageSlots,
   offline,
   menuRef,
 }: {
-  onCopyWeek: () => void
-  ready: boolean
+  week: { onCopyWeek: () => void; ready: boolean } | undefined
+  onManageSlots: () => void
   offline: boolean
   menuRef: RefObject<HTMLButtonElement>
 }) {
@@ -186,26 +188,38 @@ function WeekMenu({
           className="touch:size-10"
           aria-label="Weitere Aktionen"
           // Stays in place while a week loads, so stepping through weeks doesn't make it come and go.
-          disabled={!ready}
+          disabled={week && !week.ready}
         >
           <MoreHorizontal aria-hidden className="size-4" />
         </TriggerButton>
       }
       items={[
+        // The dialogs take the focus themselves and give it back to ⋯.
+        ...(week
+          ? [
+              {
+                label: 'Woche kopieren …',
+                icon: Copy,
+                blocked: offline,
+                describedBy: offline ? offlineHintId : undefined,
+                onSelect: week.onCopyWeek,
+                focus: 'self' as const,
+              },
+            ]
+          : []),
         {
-          label: 'Woche kopieren …',
-          icon: Copy,
+          label: 'Slots verwalten …',
+          icon: Rows3,
           blocked: offline,
           describedBy: offline ? offlineHintId : undefined,
-          onSelect: onCopyWeek,
-          // The dialog takes the focus itself and gives it back to ⋯.
+          onSelect: onManageSlots,
           focus: 'self',
         },
       ]}
       note={
         offline && (
           <p id={offlineHintId} className="px-2 py-1.5 text-xs text-muted-foreground">
-            Kopieren ist offline nicht möglich.
+            {week ? 'Kopieren und Slots verwalten' : 'Slots verwalten'} ist offline nicht möglich.
           </p>
         )
       }

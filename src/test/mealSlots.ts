@@ -15,7 +15,16 @@ export const slotIdOf = (meal: Meal, groupId: number | null = null) =>
 // The rows of the personal plan and of „Alle“, and the slots as a finished request.
 export const myRows = slotRows(mealSlots, ['me'], [])
 export const allRows = slotRows(mealSlots, 'all', [4, 5])
-export const slotsRequest = { key: '1', status: 'ready' as const, data: mealSlots, error: null, reload: () => {} }
+export const slotsRequest = {
+  key: '1',
+  status: 'ready' as const,
+  data: mealSlots,
+  error: null,
+  reload: () => {},
+  change: () => {},
+  run: <T>(send: () => Promise<T>) => send(),
+  reorder: () => Promise.resolve(),
+}
 
 // The dialog's „Mahlzeit“ field.
 export const slotField = () => screen.getByRole('combobox', { name: 'Mahlzeit' })
