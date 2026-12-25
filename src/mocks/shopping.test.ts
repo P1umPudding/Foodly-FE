@@ -244,6 +244,25 @@ describe('amounts per recipe (#886)', () => {
     expect(shares(await add(id, third))).toEqual([[9, 0.333, 'g']])
     expect(shares(await add(id, third))).toEqual([[9, 0.667, 'g']])
   })
+
+  it('takes a recipe off: its own items go, shared ones keep the rest, ticked ones too', async () => {
+    const { id } = await create()
+    const g = { ...butter, unit: 'g' }
+    let list = await add(id, { ...g, amount: 200, recipeId: 9 }, { ...g, amount: 300, recipeId: 2 })
+    list = await add(id, { name: 'Salz', recipeId: 9 }, { name: 'Seife' })
+    await patch(id, list.items[0].id, { checked: true })
+    const remove = async (recipeId: number) =>
+      (await mockRequest('shopping.removeRecipe', { id, recipeId })) as ShoppingList
+    const rest = await remove(9)
+    expect(rest.items.map((i) => [i.name, i.amount, i.checked])).toEqual([
+      ['Butter', 300, true],
+      ['Seife', null, false],
+    ])
+    expect(shares(rest)).toEqual([[2, 300, 'g']])
+    expect(rest.version).toBeGreaterThan(list.version)
+    await expect(remove(9)).rejects.toMatchObject({ status: 404 })
+    expect((await remove(2)).items.map((i) => i.name)).toEqual(['Seife'])
+  })
 })
 
 describe('changing items', () => {

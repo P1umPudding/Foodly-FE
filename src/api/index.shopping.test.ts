@@ -34,7 +34,7 @@ const ifNoneMatch = (init: RequestInit | undefined) =>
 describe('REST calls (Backend #659)', () => {
   it('sends path, method and body of every method as the contract says', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
-      if (init?.method === 'DELETE') return Promise.resolve(jsonResponse(204))
+      if (init?.method === 'DELETE' && !String(url).includes('/recipes/')) return Promise.resolve(jsonResponse(204))
       if (init?.method === 'GET' && String(url).endsWith('/shopping-lists'))
         return Promise.resolve(jsonResponse(200, { data: [summary] }))
       return Promise.resolve(jsonResponse(200, list))
@@ -53,6 +53,7 @@ describe('REST calls (Backend #659)', () => {
     await expect(foodly.shopping.updateItem(3, 41, { category: null })).resolves.toEqual(list)
     await expect(foodly.shopping.removeItem(3, 41)).resolves.toBeUndefined()
     await expect(foodly.shopping.clearChecked(3)).resolves.toEqual(list)
+    await expect(foodly.shopping.removeRecipe(3, 7)).resolves.toEqual(list)
 
     const calls = fetchSpy.mock.calls.map(([url, init]) => [
       init?.method,
@@ -72,6 +73,7 @@ describe('REST calls (Backend #659)', () => {
       ['PATCH', '/api/v1/shopping-lists/3/items/41', { category: null }],
       ['DELETE', '/api/v1/shopping-lists/3/items/41', null],
       ['POST', '/api/v1/shopping-lists/3/clear-checked', null],
+      ['DELETE', '/api/v1/shopping-lists/3/recipes/7', null],
     ])
     expect(fetchSpy.mock.calls.every(([, init]) => ifNoneMatch(init) === undefined)).toBe(true)
   })

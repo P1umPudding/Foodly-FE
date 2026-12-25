@@ -1008,6 +1008,15 @@ const shopping = {
       USE_MOCKS ? socket.request<ShoppingList>('shopping.clearChecked', { id }) : shoppingRest.clearChecked(id),
     )
   },
+  // Its share leaves every item, open or ticked; 404 if the recipe isn't on the list.
+  removeRecipe: async (id: ShoppingListId, recipeId: RecipeId): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS
+        ? socket.request<ShoppingList>('shopping.removeRecipe', { id, recipeId })
+        : shoppingRest.removeRecipe(id, recipeId),
+    )
+  },
 }
 
 // Reads and writes go over REST; with VITE_MOCK=1 (opt-in; Skaile preview default)

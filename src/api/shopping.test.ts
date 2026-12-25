@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { remainingQuantity, totalQuantity, type Quantity } from './shopping'
+import { remainingQuantity, totalQuantity, type Quantity, withoutShare } from './shopping'
 
 const q = (amount: number | null, unit: string | null = null): Quantity => ({ amount, unit })
 const UNKNOWN = q(null)
@@ -23,4 +23,22 @@ describe('amounts per recipe', () => {
     for (const part of [UNKNOWN, q(2, 'Stück'), q(2)]) expect(remainingQuantity(q(150, 'g'), part)).toBeNull()
     expect(remainingQuantity(UNKNOWN, q(2))).toBeNull()
   })
+})
+
+// The backend's cases (`removing_a_share`).
+it('leaves what is left of an item without one recipe', () => {
+  const g = (amount: number | null) => ({ amount, unit: 'g' })
+  const unknown = { amount: null, unit: null }
+  // Only this recipe, whatever the amount is by now.
+  expect(withoutShare(g(900), false, g(200), [])).toBeNull()
+  expect(withoutShare(g(500), false, g(200), [g(300)])).toEqual(g(300))
+  expect(withoutShare(g(500), true, { amount: 0.2, unit: 'kg' }, [])).toEqual(g(300))
+  // Unknown or not convertible: unchanged.
+  expect(withoutShare(g(500), false, unknown, [g(300)])).toEqual(g(500))
+  expect(withoutShare(g(500), false, { amount: 1, unit: 'Stück' }, [g(300)])).toEqual(g(500))
+  expect(withoutShare(unknown, true, g(200), [])).toEqual(unknown)
+  // Bought less than planned: what the others need, if known.
+  expect(withoutShare(g(100), true, g(200), [])).toBeNull()
+  expect(withoutShare(g(100), false, g(200), [g(300)])).toEqual(g(300))
+  expect(withoutShare(g(100), false, g(200), [unknown])).toEqual(g(100))
 })

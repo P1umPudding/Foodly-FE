@@ -83,6 +83,19 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     [dropItem, put, markGone],
   )
 
+  // The same for a recipe taken off (#888); settles once that is known.
+  const recipeGone = useCallback(
+    async (listId: ShoppingListId) => {
+      try {
+        put(await foodly.shopping.get(listId))
+      } catch (e) {
+        if (isNotFound(e)) return markGone(listId)
+      }
+      toast.error('Das Rezept steht nicht mehr auf der Liste')
+    },
+    [put, markGone],
+  )
+
   // The value each item is to get while a request for it runs: ticking again meanwhile sends the last value afterwards,
   // so two requests for one item can't overtake each other.
   const wanted = useRef(new Map<ShoppingItemId, boolean>())
@@ -149,6 +162,7 @@ export function useShoppingList(id: ShoppingListId | null, userId: number | null
     markGone,
     dropItem,
     itemGone,
+    recipeGone,
     setChecked,
     ticksSaved,
   }

@@ -126,3 +126,16 @@ export function recipeSections(list: Pick<ShoppingList, 'categoryOrder' | 'items
 }
 
 export const hasRecipeItems = (items: ShoppingItem[]): boolean => items.some((i) => !i.checked && i.sources.length > 0)
+
+// How many items keep their amount when the recipe goes (#888): shared ones whose share isn't known.
+export const unknownShares = (items: ShoppingItem[], recipeId: RecipeId): number =>
+  items.filter((item) => {
+    const own = item.sources.filter((s) => s.recipeId === recipeId)
+    const shared = item.manual || own.length < item.sources.length
+    return (
+      own.length > 0 &&
+      shared &&
+      item.amount !== null &&
+      remainingQuantity(item, totalQuantity(own.map(shareOf))) === null
+    )
+  }).length
