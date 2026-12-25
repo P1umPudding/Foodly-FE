@@ -327,32 +327,71 @@ describe('IconPicker: search, styles, „Kein Symbol“, states (#770)', () => {
     )
     open()
     await cell('Roter Apfel')
-    fireEvent.click(screen.getByRole('button', { name: 'Emoji' })) // only „Linie“ left: the food section has none
+    fireEvent.click(screen.getByRole('radio', { name: 'Linie' })) // the food section has none
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Essen & Trinken' })).toBeNull())
     expect(
       within(screen.getByRole('group', { name: 'Kategorien' })).queryByRole('button', { name: 'Essen & Trinken' }),
     ).toBeNull()
   })
 
-  it('filters by style; the last style on stays on (AC 2)', async () => {
+  const styles = () => within(screen.getByRole('group', { name: 'Stil' }))
+  const style = (name: string) => styles().getByRole('radio', { name })
+  const chosen = () =>
+    styles()
+      .getAllByRole('radio', { checked: true })
+      .map((el) => el.textContent)
+
+  it('starts with „Alle“; „Linie“ and „Emoji“ show only theirs, in the grid and the search (#963)', async () => {
     open()
     await cell('Roter Apfel')
-    const styles = screen.getByRole('group', { name: 'Stil' })
-    const line = within(styles).getByRole('button', { name: 'Linie' })
-    const emoji = within(styles).getByRole('button', { name: 'Emoji' })
-    expect(line.getAttribute('aria-pressed')).toBe('true')
-    expect(emoji.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(emoji)
-    expect(emoji.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Roter Apfel' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'food 0' })).toBeTruthy()
-    fireEvent.click(line)
-    expect(line.getAttribute('aria-pressed')).toBe('true')
+    const emoji = () => screen.queryByRole('button', { name: 'Roter Apfel' }) !== null
+    const line = () => screen.queryByRole('button', { name: 'food 0' }) !== null
+    expect(
+      styles()
+        .getAllByRole('radio')
+        .map((el) => el.textContent),
+    ).toEqual(['Alle', 'Linie', 'Emoji'])
+    expect([chosen(), emoji(), line()]).toEqual([['Alle'], true, true])
+    fireEvent.click(style('Linie'))
+    expect([chosen(), emoji(), line()]).toEqual([['Linie'], false, true])
+    fireEvent.click(style('Emoji'))
+    expect([chosen(), emoji(), line()]).toEqual([['Emoji'], true, false])
+    fireEvent.click(style('Alle'))
+    expect([chosen(), emoji(), line()]).toEqual([['Alle'], true, true])
+
     search('apple')
-    await waitFor(() => expect(hits()).toEqual(['lucide:apple']))
-    fireEvent.click(emoji)
-    fireEvent.click(line)
-    await waitFor(() => expect(hits()).toEqual(['fluent:1f34e']))
+    await waitFor(() => expect(hits()).toEqual(['lucide:apple', 'fluent:1f34e']))
+    fireEvent.click(style('Linie'))
+    expect(hits()).toEqual(['lucide:apple'])
+    fireEvent.click(style('Emoji'))
+    expect(hits()).toEqual(['fluent:1f34e'])
+    fireEvent.click(style('Alle'))
+    expect(hits()).toEqual(['lucide:apple', 'fluent:1f34e'])
+  })
+
+  it('tapping the chosen style changes nothing (#963)', async () => {
+    open()
+    await cell('Roter Apfel')
+    for (const name of ['Alle', 'Linie', 'Emoji']) {
+      fireEvent.click(style(name))
+      fireEvent.click(style(name))
+      expect(chosen()).toEqual([name])
+    }
+  })
+
+  it('the arrow keys move through the styles, and each opening starts with „Alle“ (#963)', async () => {
+    open()
+    await cell('Roter Apfel')
+    act(() => style('Alle').focus())
+    fireEvent.keyDown(style('Alle'), { key: 'ArrowRight' })
+    await waitFor(() => expect(document.activeElement).toBe(style('Linie')))
+    fireEvent.click(style('Linie'))
+    expect(chosen()).toEqual(['Linie'])
+    fireEvent.click(await cell('food 0'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Symbol' }))
+    await cell('Roter Apfel')
+    expect(chosen()).toEqual(['Alle'])
   })
 
   it('offers „Kein Symbol“ only with a current symbol, and it picks none (AC 3)', async () => {

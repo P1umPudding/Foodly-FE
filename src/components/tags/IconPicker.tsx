@@ -1,8 +1,8 @@
 // The symbol picker (#769, spec „Flow C“): every symbol of the icon build in one continuous, virtualised grid, sections
 // in picker order (D2), each loading its index only once it comes into view, with a bar of category icons to jump.
 // Popover at the trigger on desktop, sheet on the phone. A tap picks and closes; there is no save button. Above the
-// grid: the search over all sections (flat hits, no bar), the style chips „Linie“/„Emoji“, „Kein Symbol“ and, on the
-// phone, a line with the name of the symbol last focused or touched (#770).
+// grid: the search over all sections (flat hits, no bar), the style switch „Alle“/„Linie“/„Emoji“ (#963), „Kein Symbol“
+// and, on the phone, a line with the name of the symbol last focused or touched (#770).
 import {
   useCallback,
   useEffect,
@@ -41,6 +41,7 @@ import {
 } from '../../api/tagIcons'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { focusContainer } from '../../hooks/useFocusOnOpen'
+import { Segment } from '../list/Segment'
 import { ResponsivePanel, type PanelVariant } from '../ResponsivePanel'
 import { ErrorState } from '../StateCard'
 import { Skeleton } from '../Skeleton'
@@ -81,12 +82,14 @@ const FOOD_REST = 'Weitere Symbole'
 type Section = { status: 'loading' } | { status: 'error' } | { status: 'ready'; entries: IconEntry[] }
 
 // The two styles of the spec: Lucide/Tabler draw lines, Fluent is emoji.
-export type IconStyle = 'line' | 'emoji'
-const styleOf = (ref: string): IconStyle => (ref.startsWith('fluent:') ? 'emoji' : 'line')
-const STYLES: [IconStyle, string][] = [
-  ['line', 'Linie'],
-  ['emoji', 'Emoji'],
+type IconStyle = 'all' | 'line' | 'emoji'
+const STYLES: { value: IconStyle; label: string }[] = [
+  { value: 'all', label: 'Alle' },
+  { value: 'line', label: 'Linie' },
+  { value: 'emoji', label: 'Emoji' },
 ]
+const inStyle = (ref: string, style: IconStyle) =>
+  style === 'all' || style === (ref.startsWith('fluent:') ? 'emoji' : 'line')
 
 // The hits of a search are one flat section without a head.
 const SEARCH: IconCategory = { id: '', label: 'Suche', count: 0, index: '' }
@@ -152,13 +155,13 @@ function buildRows(
   categories: IconCategory[],
   sections: Map<string, Section>,
   columns: number,
-  styles: Set<IconStyle>,
+  style: IconStyle,
 ): Row[] {
   const rows: Row[] = []
   for (const category of categories) {
     const section = sections.get(category.id)
-    const entries = section?.status === 'ready' ? section.entries.filter((e) => styles.has(styleOf(e.ref))) : null
-    // A loaded section with nothing in the chosen styles goes (e.g. „Flaggen“ with only „Linie“).
+    const entries = section?.status === 'ready' ? section.entries.filter((e) => inStyle(e.ref, style)) : null
+    // A loaded section with nothing in the chosen style goes (e.g. „Flaggen“ with only „Linie“).
     if (entries?.length === 0) continue
     rows.push({ kind: 'head', category })
     if (section?.status === 'error') {
@@ -186,11 +189,11 @@ const searchStatus = (rows: Row[]) => {
 
 type SearchState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; index: IconSearchEntry[] }
 
-function searchRows(query: string, search: SearchState | null, columns: number, styles: Set<IconStyle>): Row[] {
+function searchRows(query: string, search: SearchState | null, columns: number, style: IconStyle): Row[] {
   if (!search || search.status === 'loading') return skeletonRows(SEARCH, columns * 2, columns)
   if (search.status === 'error') return [errorRow(SEARCH)]
   const hits = matchIcons(search.index, query)
-    .filter((hit) => styles.has(styleOf(hit.ref)))
+    .filter((hit) => inStyle(hit.ref, style))
     .map((hit): IconEntry => ({ ref: hit.ref, label: hit.l }))
   if (hits.length === 0) return [{ kind: 'note', category: SEARCH, text: `Kein Symbol für „${query.trim()}“.` }]
   return iconRows(SEARCH, hits, columns)
@@ -276,7 +279,7 @@ function IconPickerBody({
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [query, setQuery] = useState('')
-  const [styles, setStyles] = useState<Set<IconStyle>>(() => new Set(['line', 'emoji']))
+  const [style, setStyle] = useState<IconStyle>('all')
   // On the phone there are no tooltips: a line under the bar names the symbol last focused or touched.
   const [shown, setShown] = useState('')
 
@@ -300,18 +303,9 @@ function IconPickerBody({
     wasOnline.current = online
   }, [online, failed])
 
-  // The last style on can't be switched off: an empty grid would hide every symbol.
-  const toggle = (style: IconStyle) =>
-    setStyles((prev) => {
-      if (prev.has(style) && prev.size === 1) return prev
-      const next = new Set(prev)
-      if (!next.delete(style)) next.add(style)
-      return next
-    })
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Search and chips only once there is something to search and filter. */}
+      {/* Search and style only once there is something to search and filter. */}
       {categories && (
         <div className="flex shrink-0 flex-col gap-2 px-2 pt-2">
           <Input
@@ -323,27 +317,15 @@ function IconPickerBody({
             // Not on touch: the keyboard would cover half the panel before anything is chosen (#639).
             autoFocus={variant === 'popover' && !touch}
           />
-          <div role="group" aria-label="Stil" className="flex items-center gap-1.5">
-            {STYLES.map(([style, label]) => (
-              <Button
-                key={style}
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-pressed={styles.has(style)}
-                onClick={() => toggle(style)}
-                // As the duration presets: the fill alone is no 3:1 state cue, so a pressed chip also gets a stronger
-                // border and weight.
-                className={cn(
-                  'touch:h-10',
-                  styles.has(style) &&
-                    'border-foreground/40 bg-sidebar-accent font-semibold hover:bg-sidebar-accent dark:border-foreground/40 dark:bg-sidebar-accent dark:hover:bg-sidebar-accent',
-                )}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
+          <Segment
+            aria-label="Stil"
+            value={style}
+            onChange={setStyle}
+            options={STYLES}
+            withLabels
+            full
+            itemClassName="h-8 touch:h-10"
+          />
           {current && !required && (
             <Button
               type="button"
@@ -374,7 +356,7 @@ function IconPickerBody({
           current={current}
           onPick={onPick}
           query={query}
-          styles={styles}
+          style={style}
           onShow={variant === 'sheet' ? setShown : undefined}
           nameLine={variant === 'sheet' ? shown : null}
         />
@@ -401,7 +383,7 @@ function IconGrid({
   current,
   onPick,
   query,
-  styles,
+  style,
   onShow,
   nameLine,
 }: {
@@ -409,7 +391,7 @@ function IconGrid({
   current: string | null
   onPick: (ref: string) => void
   query: string
-  styles: Set<IconStyle>
+  style: IconStyle
   // The phone's name line; on the desktop there is none to fill.
   onShow?: (name: string) => void
   // The phone's name line under the bar (null: none, on the desktop).
@@ -491,10 +473,10 @@ function IconGrid({
   }, [online])
 
   const rows = useMemo(
-    () => (searching ? searchRows(query, search, columns, styles) : buildRows(categories, sections, columns, styles)),
+    () => (searching ? searchRows(query, search, columns, style) : buildRows(categories, sections, columns, style)),
     // `online`: offline, the rows say „nur online“ instead of offering a retry (errorRow reads it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searching, query, search, categories, sections, columns, styles, online],
+    [searching, query, search, categories, sections, columns, style, online],
   )
   // Keys by kind: a row that turns from placeholder into error (same count) must be measured anew.
   const getItemKey = useCallback((i: number) => `${rows[i].kind}:${rows[i].category.id}:${i}`, [rows])
