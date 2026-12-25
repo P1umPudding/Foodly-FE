@@ -39,7 +39,7 @@ export function PlannerSkeleton({
         {Array.from({ length: days }, (_, i) => (
           <div
             key={i}
-            className={desktop ? 'min-h-24 border-r border-b border-divider p-2' : 'flex h-12 justify-center'}
+            className={desktop ? 'min-h-28 border-r border-b border-divider p-2' : 'flex h-12 justify-center'}
           >
             <Skeleton className={desktop ? 'h-4 w-5' : 'mt-2 h-4 w-5'} />
           </div>

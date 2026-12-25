@@ -230,6 +230,9 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   eine Zeile aus `RecipeThumb` (36 px), Slot mit Icon in `text-xs`, Name und Kategoriepunkt; leer ein gestricheltes
   36-px-Quadrat mit Plus und „Abend planen“. Tage gedämpft, heute kräftig mit der Marke „Heute“ (`bg-foreground`,
   `rounded-sm`). Freitext und „Kein Zugriff“ ohne Foto. Fotos laden erst in Bildschirmnähe (`lazy`).
+  Monat (#851): je belegtem Slot sein Icon in Slotfarbe, höchstens 3, dann „+n“; Überlegungen zuletzt als neutrales
+  Icon (`Lightbulb`), kein Kategoriepunkt. Desktop je Slot eine Zeile mit dem ersten Eintrag („+n“ = nicht gezeigte
+  Einträge), Handy nur die Icons unter dem Datum („+n“ = weitere Slots).
   Kopf: Woche/Monat · „Heute“, rechts ‹ Zeitraum ›, „Einkaufsliste erstellen“ (#862; nur Icon am Handy und unter
   1024 px, in der Monatsansicht nicht) und „⋯“; am Handy steht der Zeitraum in einer zweiten Zeile.
   Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,

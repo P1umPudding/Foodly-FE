@@ -1,5 +1,5 @@
-// The month grid's short form of a plan entry: a dot in the recipe's category colour (neutral --cat-dot without a
-// category; a free text or a recipe out of reach neutral muted, issue #666) and the name.
+// The short forms of a plan entry: the dot of the week and day lists in the recipe's category colour (neutral --cat-dot
+// without a category; a free text or a recipe out of reach neutral muted, #666) and the month grid's name.
 import { cn } from '@postxl/ui-components'
 import type { MealPlanEntry, Tag, UserCategory } from '../../api/protocol'
 import { categoryColorVars, firstCategory } from '../../lib/categoryColor'
