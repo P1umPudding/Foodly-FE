@@ -9,7 +9,7 @@ import { useCurrentUserId } from '../../catalog/CatalogProvider'
 import { useRequest } from '../../hooks/useRequest'
 import { localISODate } from '../../planner/dates'
 import { groupByDayAndSlot } from '../../planner/grouping'
-import { slotRows, type SlotRow } from '../../planner/slots'
+import { LOOSE_ROW, slotRows, type SlotRow } from '../../planner/slots'
 import { useMealSlots, useOnReturn, usePlanEntries, useUnknownSlots } from '../../planner/usePlanEntries'
 import { GroupMark } from '../planner/GroupMark'
 import { SlotLabel } from '../planner/SlotLabel'
@@ -23,6 +23,9 @@ import { HomeSection } from './HomeSection'
 // Desktop: two big photo cards per row, the name over the photo (mockup `today-c`). Phone: the size of the „Zuletzt
 // bearbeitet“ tiles below, so nothing shouts (mockup `todaySmall`).
 const CARD_GRID = 'grid grid-cols-2 gap-5 phone:gap-x-3 phone:gap-y-5'
+
+// Entries without a slot come last, each labelled for itself (#846).
+const CONSIDERED: SlotRow = { ...LOOSE_ROW, name: 'Überlegung' }
 
 export function TodayPlanned() {
   const userId = useCurrentUserId()
@@ -59,7 +62,7 @@ export function TodayPlanned() {
     (groups.data ?? []).map((g) => g.id),
   )
   const items = groupByDayAndSlot(entries, rows, day, day)[0].rows.flatMap(({ row, entries: inRow }) =>
-    inRow.map((entry) => ({ row, entry })),
+    inRow.map((entry) => ({ row: entry.slotId === null ? CONSIDERED : row, entry })),
   )
   const groupName = (id: number) => groups.data?.find((g) => g.id === id)?.name
 
