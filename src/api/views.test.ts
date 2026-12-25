@@ -109,14 +109,48 @@ describe('ingredientParts', () => {
       text: 'gehackt',
       amount: '1',
       amountPrefix: null,
+      displayName: null,
       unit: null,
     }
     expect(ingredientParts(line).name).toBe('Zwiebel gehackt')
   })
 
   it('uses the text as the whole name for free text', () => {
-    const line = { id: 2, ingredient: null, text: 'Salz', amount: null, amountPrefix: null, unit: null }
+    const line = {
+      id: 2,
+      ingredient: null,
+      text: 'Salz',
+      amount: null,
+      amountPrefix: null,
+      displayName: null,
+      unit: null,
+    }
     expect(ingredientParts(line).name).toBe('Salz')
+  })
+})
+
+describe('ingredientParts with an alias (#608)', () => {
+  const line = {
+    id: 1,
+    ingredient: { id: 4, name: 'Zwiebel' },
+    text: 'gehackt',
+    amount: '3',
+    amountPrefix: null,
+    unit: null,
+    displayName: 'Gemüsezwiebel',
+  }
+  const entry = { name: 'Zwiebel', plural: 'Zwiebeln', weightPlural: true }
+
+  it('shows it as entered, never a plural, with and without the catalog', () => {
+    expect(ingredientParts(line, entry)).toMatchObject({
+      ingredientName: 'Gemüsezwiebel',
+      name: 'Gemüsezwiebel gehackt',
+    })
+    expect(ingredientParts(line).ingredientName).toBe('Gemüsezwiebel')
+  })
+
+  it('without one the catalog name and its plural', () => {
+    expect(ingredientParts({ ...line, displayName: null }, entry).ingredientName).toBe('Zwiebeln')
   })
 })
 
@@ -139,6 +173,11 @@ describe('scaleAmount', () => {
   it('accepts comma or dot as the decimal separator', () => {
     expect(scaleAmount('2.5', 2)).toBe('5')
     expect(scaleAmount('0,5', 2)).toBe('1')
+  })
+  it('scales by a typed factor like ×1,25', () => {
+    expect(scaleAmount('½', 1.25)).toBe('0,63')
+    expect(scaleAmount('2–3', 1.25)).toBe('2,5–3,75')
+    expect(scaleAmount('200', 1.25)).toBe('250')
   })
   it('rounds to at most two decimals', () => {
     expect(scaleAmount('1', 1 / 3)).toBe('0,33')

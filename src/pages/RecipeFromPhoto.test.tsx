@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import type { Draft } from '../editor/draft'
 import type { ImportedDraft } from '../editor/imported'
-import { handedPhoto } from '../editor/photoHandoff'
+import { handedPhoto, handOverPhoto } from '../editor/photoHandoff'
+import { sharedPhotoState } from '../editor/sharedPhoto'
+import { stubPhotos } from '../test/photoCrop'
 import { RecipeFromPhoto } from './RecipeFromPhoto'
 
 vi.mock('../catalog/CatalogProvider', () => ({
@@ -167,7 +169,93 @@ describe('RecipeFromPhoto · native', () => {
     takeRecipePhoto.mockResolvedValueOnce(new Blob(['x'], { type: 'image/jpeg' }))
     fireEvent.click(screen.getByRole('button', { name: 'Foto aufnehmen' }))
     expect(((await screen.findByLabelText('Titel')) as HTMLInputElement).value).toBe('Suppe')
+
+    // The camera's photo is cut too (#867).
+    stubPhotos({ width: 1000, height: 500 })
+    takeRecipePhoto.mockResolvedValueOnce(new Blob(['x'], { type: 'image/jpeg' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Foto aufnehmen' }))
+    fireEvent.keyDown(await screen.findByRole('group', { name: /^Ecke oben links/ }), { key: 'ArrowRight' })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Übernehmen' }))
+    await waitFor(() => expect(api.foodly.recognizeRecipe).toHaveBeenCalledTimes(2))
+    expect(await vi.mocked(api.foodly.recognizeRecipe).mock.calls[1][0].text()).toBe('cut')
+    vi.unstubAllGlobals()
     vi.doUnmock('../native/platform')
     vi.doUnmock('../native/camera')
+  })
+})
+
+describe('RecipeFromPhoto: cutting the photo first (#867)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const cut = () => {
+    fireEvent.keyDown(screen.getByRole('group', { name: /^Ecke oben links/ }), { key: 'ArrowRight' })
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+  }
+
+  it('the recognition gets the cut, and so does the recipe image', async () => {
+    stubPhotos({ width: 1000, height: 500 })
+    const recognize = vi
+      .spyOn(foodly, 'recognizeRecipe')
+      .mockResolvedValue({ name: 'Linsensuppe', ingredients: [], steps: [] })
+    renderPage()
+    choosePhoto()
+    expect(screen.getByText('Foto wird geöffnet …')).toBeTruthy()
+    await screen.findByRole('dialog', { name: 'Foto zuschneiden' })
+    expect(recognize).not.toHaveBeenCalled()
+    cut()
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Foto als Rezeptbild verwenden' }))
+    const recognized = recognize.mock.calls[0][0]
+    expect(await recognized.text()).toBe('cut')
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(await screen.findByText('Editor')).toBeTruthy()
+    expect(handedPhoto(handedImport!.photoId!)).toBe(recognized)
+  })
+
+  it('„Abbrechen“ leaves the page as it was, with the focus back on the choice', async () => {
+    stubPhotos({ width: 1000, height: 500 })
+    const recognize = vi.spyOn(foodly, 'recognizeRecipe')
+    renderPage()
+    choosePhoto()
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Foto auswählen')))
+    expect(recognize).not.toHaveBeenCalled()
+    expect(screen.queryByRole('img', { name: 'Rezeptfoto' })).toBeNull()
+  })
+
+  it('a photo the browser can’t open is recognised as it is', async () => {
+    stubPhotos(null)
+    const recognize = vi
+      .spyOn(foodly, 'recognizeRecipe')
+      .mockResolvedValue({ name: 'Linsensuppe', ingredients: [], steps: [] })
+    renderPage()
+    choosePhoto()
+    await waitFor(() => expect(recognize).toHaveBeenCalledTimes(1))
+    expect((recognize.mock.calls[0][0] as File).name).toBe('rezept.jpg')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a photo shared from another app replaces one still being cut, and is not cut itself', async () => {
+    stubPhotos({ width: 1000, height: 500 })
+    const recognize = vi
+      .spyOn(foodly, 'recognizeRecipe')
+      .mockResolvedValue({ name: 'Linsensuppe', ingredients: [], steps: [] })
+    const shared = new Blob(['shared'], { type: 'image/jpeg' })
+    let go!: ReturnType<typeof useNavigate>
+    function Shell() {
+      go = useNavigate()
+      return <RecipeFromPhoto />
+    }
+    render(
+      <MemoryRouter useTransitions={false}>
+        <Shell />
+      </MemoryRouter>,
+    )
+    choosePhoto()
+    await screen.findByRole('dialog')
+    act(() => void go('/', { state: sharedPhotoState(handOverPhoto(shared)) }))
+    await waitFor(() => expect(recognize).toHaveBeenCalledTimes(1))
+    expect(recognize.mock.calls[0][0]).toBe(shared)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

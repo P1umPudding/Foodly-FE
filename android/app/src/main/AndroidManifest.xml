@@ -41,6 +41,15 @@
 
         </activity>
 
+        <!-- Timer notifications (#656): their buttons and alarms (explicit intents), and the restart of the phone or an
+             app update, after which Android has forgotten both. -->
+        <receiver android:name=".TimerReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -57,10 +66,22 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Exact timer alarms where the user allows them (E4); not USE_EXACT_ALARM, which is reserved for alarm-clock apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Timer notifications (#656); local-notifications declares both, too. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Live QR scan in the WebView (getUserMedia, #419): Capacitor's BridgeWebChromeClient asks for it at runtime.
          Not required hardware, so devices without a camera can still install the app. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Google Play would otherwise derive autofocus as required from CAMERA. -->
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- „Artikel einsprechen“ (#837): asked for at the first tap on the microphone. Not required hardware either. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Android 11+ hides the speech recognizer from the app otherwise, and the button would never show. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 </manifest>

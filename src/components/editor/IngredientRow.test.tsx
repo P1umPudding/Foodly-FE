@@ -9,7 +9,13 @@ import { typeText, fieldText } from '../../test/tagField'
 
 vi.mock('../../catalog/CatalogProvider', () => ({
   useIngredients: () => ({
-    byId: { 1: { id: 1, name: 'Zwiebel' }, 2: { id: 2, name: 'Schalotte' }, 3: { id: 3, name: 'Rote Zwiebel' } },
+    byId: {
+      1: { id: 1, name: 'Zwiebel' },
+      2: { id: 2, name: 'Schalotte' },
+      3: { id: 3, name: 'Rote Zwiebel' },
+      4: { id: 4, name: 'Weizenmehl Type 405', plural: null, aliases: ['Mehl'] },
+      5: { id: 5, name: 'Kartoffel', plural: 'Kartoffeln', aliases: ['Erdapfel'] },
+    },
     status: 'ready',
   }),
   useTags: () => ({ byId: {}, list: [], add: (id: string) => ({ id, svg: null }) }),
@@ -59,6 +65,7 @@ const catalogLine = (over: Partial<DraftIngredient> = {}): DraftIngredient => ({
   text: '',
   amount: '',
   unit: '',
+  displayName: null,
   ...over,
 })
 
@@ -194,5 +201,44 @@ describe('IngredientRow · free-text marker (#606)', () => {
 
     expect(line()).toMatchObject({ ingredient: null, text: 'zwiebel' })
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+describe('IngredientRow · alias (#608)', () => {
+  const type = (text: string) => fireEvent.change(nameField(), { target: { value: text } })
+
+  it('picked by an alias, the row shows it and keeps the link; the list names the entry behind it', () => {
+    const { line } = setup(newIngredient())
+    type('mehl')
+    fireEvent.click(screen.getByRole('option', { name: 'Mehl · Weizenmehl Type 405' }))
+
+    expect(line()).toMatchObject({ ingredient: 4, displayName: 'Mehl' })
+    expect(nameField().value).toBe('Mehl')
+
+    // Visited without a change: still the same line.
+    type('Mehl')
+    fireEvent.blur(nameField())
+    expect(line()).toMatchObject({ ingredient: 4, displayName: 'Mehl' })
+  })
+
+  it('by name or plural there is none, and another entry or free text drops it', () => {
+    const { line } = setup(catalogLine({ ingredient: 4, displayName: 'Mehl' }))
+    type('Kartoffeln')
+    fireEvent.keyDown(nameField(), { key: 'Enter' })
+    expect(line()).toMatchObject({ ingredient: 5, displayName: null })
+
+    type('erdapfel')
+    fireEvent.blur(nameField())
+    expect(line()).toMatchObject({ ingredient: 5, displayName: 'Erdapfel' })
+
+    type('Kartoffel')
+    fireEvent.blur(nameField())
+    expect(line()).toMatchObject({ ingredient: 5, displayName: null })
+
+    type('erdapfel')
+    fireEvent.blur(nameField())
+    type('Kohlrabi')
+    fireEvent.blur(nameField())
+    expect(line()).toMatchObject({ ingredient: null, text: 'Kohlrabi', displayName: null })
   })
 })

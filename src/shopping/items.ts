@@ -1,5 +1,5 @@
 // Pure helpers of one list's items: the sections by supermarket area, the recipes behind them, and the typed amount.
-import type { IngredientCategory, ShoppingItem } from '../api/protocol'
+import type { IngredientCategory, ShoppingItem, ShoppingList } from '../api/protocol'
 import { amountValues } from '../api/views'
 import {
   INGREDIENT_CATEGORIES,
@@ -9,17 +9,31 @@ import {
 
 export type ItemSection = { category: IngredientCategory; label: string; items: ShoppingItem[] }
 
-// The open items by area in the catalog's order („Sonstiges“ is its last), without empty areas; the ticked ones apart.
-export function sectionItems(items: ShoppingItem[]): { open: ItemSection[]; done: ShoppingItem[] } {
-  // A category added to the catalog later must not make its items vanish.
-  const areaOf = (item: ShoppingItem) => (isIngredientCategory(item.category) ? item.category : 'sonstiges')
+// The list's order of the areas, every category exactly once: the catalog's for a copy without one, and categories the
+// stored order lacks come last.
+export function categoryOrder(list: Pick<ShoppingList, 'categoryOrder'>): IngredientCategory[] {
+  const own = (list.categoryOrder ?? []).filter(isIngredientCategory)
+  return [...new Set([...own, ...INGREDIENT_CATEGORIES])]
+}
+
+// A category added to the catalog later must not make its items vanish.
+export const areaOf = ({ category }: Pick<ShoppingItem, 'category'>): IngredientCategory =>
+  isIngredientCategory(category) ? category : 'sonstiges'
+
+// The open items by area in the list's order, without empty areas; the ticked ones apart.
+export function sectionItems({ items, ...list }: Pick<ShoppingList, 'categoryOrder' | 'items'>): {
+  open: ItemSection[]
+  done: ShoppingItem[]
+} {
   const open = items.filter((i) => !i.checked)
   return {
-    open: INGREDIENT_CATEGORIES.map((category) => ({
-      category,
-      label: INGREDIENT_CATEGORY_LABELS[category],
-      items: open.filter((i) => areaOf(i) === category),
-    })).filter((s) => s.items.length > 0),
+    open: categoryOrder(list)
+      .map((category) => ({
+        category,
+        label: INGREDIENT_CATEGORY_LABELS[category],
+        items: open.filter((i) => areaOf(i) === category),
+      }))
+      .filter((s) => s.items.length > 0),
     done: items.filter((i) => i.checked),
   }
 }

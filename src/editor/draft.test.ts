@@ -32,6 +32,7 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
     overallMinutes: 45,
     sizeNumber: 4,
     sizeText: '{Portionen}',
+    sizeNote: null,
     notes: ['Kalt besser.'],
     mainImage: ref(1),
     images: [ref(2), ref(3)],
@@ -40,8 +41,24 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
         id: 10,
         name: 'Sugo',
         ingredients: [
-          { id: 100, ingredient: { id: 5, name: 'Zwiebel' }, text: null, amount: '1', amountPrefix: null, unit: null },
-          { id: 101, ingredient: null, text: 'Salz', amount: '1', amountPrefix: 'ca.', unit: 'Prise' },
+          {
+            id: 100,
+            ingredient: { id: 5, name: 'Zwiebel' },
+            text: null,
+            amount: '1',
+            amountPrefix: null,
+            displayName: null,
+            unit: null,
+          },
+          {
+            id: 101,
+            ingredient: null,
+            text: 'Salz',
+            amount: '1',
+            amountPrefix: 'ca.',
+            displayName: null,
+            unit: 'Prise',
+          },
         ],
         steps: ['Hacken.', 'Braten.'],
       },
@@ -101,6 +118,7 @@ describe('toCreateRecipe', () => {
       overallMinutes: 45,
       sizeNumber: 4,
       sizeText: '{Portionen}',
+      sizeNote: null,
       notes: ['Kalt besser.'],
       mainImage: 1,
       images: [2, 3],
@@ -108,8 +126,8 @@ describe('toCreateRecipe', () => {
         {
           name: 'Sugo',
           ingredients: [
-            { ingredient: 5, text: null, amount: '1', amountPrefix: null, unit: null },
-            { ingredient: null, text: 'Salz', amount: '1', amountPrefix: 'ca.', unit: 'Prise' },
+            { ingredient: 5, text: null, amount: '1', amountPrefix: null, displayName: null, unit: null },
+            { ingredient: null, text: 'Salz', amount: '1', amountPrefix: 'ca.', displayName: null, unit: 'Prise' },
           ],
           steps: ['Hacken.', 'Braten.'],
         },
@@ -122,17 +140,26 @@ describe('toCreateRecipe', () => {
     expect(draft.sections[0].ingredients[1].amount).toBe('ca. 1')
 
     draft.sections[0].ingredients[1].amount = 'etwa 200'
-    expect(toCreateRecipe(draft).sections[0].ingredients[1]).toMatchObject({ amountPrefix: 'etwa', amount: '200' })
+    expect(toCreateRecipe(draft).sections[0].ingredients[1]).toMatchObject({
+      amountPrefix: 'etwa',
+      displayName: null,
+      amount: '200',
+    })
   })
 
   // Accepted drift of the README §3.3 rule: a legacy prefix without any number becomes the amount.
   it('saves a legacy prefix without an amount as the amount', () => {
     const legacy = recipe()
-    legacy.sections[0].ingredients[1] = { ...legacy.sections[0].ingredients[1], amount: null, amountPrefix: 'ca.' }
+    legacy.sections[0].ingredients[1] = {
+      ...legacy.sections[0].ingredients[1],
+      amount: null,
+      amountPrefix: 'ca.',
+      displayName: null,
+    }
 
     const wire = toCreateRecipe(toDraft(legacy))
 
-    expect(wire.sections[0].ingredients[1]).toMatchObject({ amount: 'ca.', amountPrefix: null })
+    expect(wire.sections[0].ingredients[1]).toMatchObject({ amount: 'ca.', amountPrefix: null, displayName: null })
   })
 
   it('keeps the Zusatz of a catalog ingredient through draft and save', () => {
@@ -201,14 +228,50 @@ describe('move', () => {
   })
 })
 
+describe('decimal size and its note (#635)', () => {
+  it('survive the way through the draft', () => {
+    const body = toCreateRecipe(toDraft(recipe({ sizeNumber: 2.5, sizeNote: '1 {Auflaufform}' })))
+    expect(body).toMatchObject({ sizeNumber: 2.5, sizeNote: '1 {Auflaufform}' })
+  })
+
+  it('an empty note, or a recipe from before it, is null', () => {
+    expect(toCreateRecipe({ ...toDraft(recipe()), sizeNote: '  ' }).sizeNote).toBeNull()
+    expect(toCreateRecipe(toDraft(recipe())).sizeNote).toBeNull()
+  })
+
+  it('a size in words drops the note', () => {
+    const draft = { ...toDraft(recipe({ sizeNote: '1 Blech' })), sizeMode: 'text' as const }
+    expect(toCreateRecipe(draft)).toMatchObject({ sizeNumber: null, sizeNote: null })
+  })
+})
+
 describe('sizeNumberError', () => {
-  it('needs at least one portion in portions mode', () => {
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: null })).toBeNull()
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: 1 })).toBeNull()
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: 1.5 })).toBeNull()
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: 0 })).toBe('Mindestens 1 Portion.')
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: -2 })).toBe('Mindestens 1 Portion.')
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: NaN })).toBe('Mindestens 1 Portion.')
+  const error = 'Bitte eine Zahl von 0,25 bis 999 eingeben.'
+  it.each([
+    [null, null],
+    [0.25, null],
+    [1.5, null],
+    [999, null],
+    [0.2, error],
+    [0, error],
+    [-2, error],
+    [999.5, error],
+    [NaN, error],
+  ])('checks %s in portions mode', (sizeNumber, expected) => {
+    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber })).toBe(expected)
+  })
+
+  it('keeps the own count of a recipe above the limit valid', () => {
+    const draft = toDraft(recipe({ sizeNumber: 1200 }))
+    expect(sizeNumberError(draft)).toBeNull()
+    expect(sizeNumberError({ ...draft, sizeNumber: 1201 })).toBe(error)
+  })
+
+  it('needs a count for a note', () => {
+    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: null, sizeNote: '1 Blech' })).toBe(
+      'Zur Form gehört eine Anzahl Portionen.',
+    )
+    expect(sizeNumberError({ sizeMode: 'text', sizeNumber: null, sizeNote: '1 Blech' })).toBeNull()
   })
 
   it('ignores the number in text mode', () => {
@@ -235,15 +298,15 @@ describe('addImage', () => {
 
 describe('appendIngredients', () => {
   const pasted = [
-    { ingredient: 4, text: 'nach Geschmack', amount: '', unit: '' },
-    { ingredient: null, text: 'Hackfleisch', amount: '500', unit: 'g' },
+    { ingredient: 4, text: 'nach Geschmack', amount: '', unit: '', displayName: null },
+    { ingredient: null, text: 'Hackfleisch', amount: '500', unit: 'g', displayName: null },
   ]
 
   it('replaces trailing empty rows and appends with fresh keys', () => {
     const filled = { ...newIngredient(), text: 'Zwiebel' }
     const rows = appendIngredients([filled, newIngredient(), { ...newIngredient(), text: ' ' }], pasted)
     expect(rows.map(({ key: _key, ...rest }) => rest)).toEqual([
-      { ingredient: null, text: 'Zwiebel', amount: '', unit: '' },
+      { ingredient: null, text: 'Zwiebel', amount: '', unit: '', displayName: null },
       ...pasted,
     ])
     expect(rows[0]).toBe(filled)
@@ -313,7 +376,15 @@ describe('replaceTag (#773)', () => {
           id: 10,
           name: `{${t}}`,
           ingredients: [
-            { id: 100, ingredient: null, text: `Salz {${t}}`, amount: `1 {${t}}`, amountPrefix: null, unit: `{!${t}}` },
+            {
+              id: 100,
+              ingredient: null,
+              text: `Salz {${t}}`,
+              amount: `1 {${t}}`,
+              amountPrefix: null,
+              displayName: null,
+              unit: `{!${t}}`,
+            },
           ],
           steps: [`{!${t}} und {${t}} kochen.`],
         },
@@ -336,5 +407,35 @@ describe('replaceTag (#773)', () => {
     const draft = replaceTag(toDraft(recipe({ tags: ['Vegan', 'Scharf', NEW], name: '{Vegan}' })), 'Vegan', NEW)
     expect(draft.tags).toEqual(['Scharf', NEW])
     expect(draft.name).toBe(`{${NEW}}`)
+  })
+})
+
+describe('displayName (#608)', () => {
+  const line = { id: 1, ingredient: { id: 7, name: 'Weizenmehl Type 405' }, text: null, amount: '200' }
+  const withAlias = recipe({
+    sections: [
+      {
+        id: 1,
+        name: null,
+        steps: [],
+        ingredients: [{ ...line, amountPrefix: null, unit: 'g', displayName: 'Mehl' }],
+      },
+    ],
+  })
+
+  it('survives the draft and its save, and so a copy', () => {
+    const draft = toDraft(withAlias)
+    expect(
+      draftLineParts(draft.sections[0].ingredients[0], {
+        7: { name: 'Weizenmehl Type 405', plural: null, weightPlural: false },
+      }).name,
+    ).toBe('Mehl')
+    expect(toCreateRecipe(draft).sections[0].ingredients[0].displayName).toBe('Mehl')
+  })
+
+  it('is null for a recipe cached before the field existed', () => {
+    const old = structuredClone(withAlias)
+    delete (old.sections[0].ingredients[0] as { displayName?: unknown }).displayName
+    expect(toCreateRecipe(toDraft(old)).sections[0].ingredients[0].displayName).toBeNull()
   })
 })

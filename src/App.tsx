@@ -17,11 +17,13 @@ import { PlannerSkeleton } from './components/planner/PlannerSkeleton'
 import { ShoppingSkeleton } from './components/shopping/ShoppingSkeleton'
 import { EditorSkeleton } from './components/editor/EditorSkeleton'
 import { SAFE_BOTTOM } from './components/editor/layout'
+import { RecipeSkeleton } from './components/recipe/RecipeParts'
 import { NotFound } from './pages/NotFound'
 import { Share } from './pages/Share'
 import { RootRoute } from './pages/RootRoute'
 import { RecipeList } from './pages/RecipeList'
 import { RecipeDetail } from './pages/RecipeDetail'
+import { useAuthSession } from './hooks/useAuthSession'
 import { AndroidBackButton } from './native/AndroidBackButton'
 
 // Start, list and detail are the usual first pages and stay in the entry chunk; the rarer pages load on demand
@@ -41,6 +43,9 @@ const Planner = lazy(() => import('./pages/Planner').then((m) => ({ default: m.P
 const Shopping = lazy(() => import('./pages/Shopping').then((m) => ({ default: m.Shopping })))
 const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })))
 const CookMode = lazy(() => import('./pages/CookMode').then((m) => ({ default: m.CookMode })))
+
+const PublicRecipe = lazy(() => import('./pages/PublicRecipe').then((m) => ({ default: m.PublicRecipe })))
+const Invite = lazy(() => import('./pages/Invite').then((m) => ({ default: m.Invite })))
 
 const HOME = { to: '/', label: 'Zur Startseite' }
 
@@ -130,6 +135,35 @@ function ShoppingRoute() {
   )
 }
 
+// Keyed like the editor: another link starts with its own size and pictures.
+function PublicRecipeRoute() {
+  const { token } = useParams()
+  return (
+    <LazyRoute
+      title="Rezept"
+      bare
+      fallback={
+        <Page className="pb-10">
+          <RecipeSkeleton />
+        </Page>
+      }
+    >
+      <PublicRecipe key={token} />
+    </LazyRoute>
+  )
+}
+
+// Another invite, or another person signed in (also from another tab), starts without the last one's answer.
+function InviteRoute() {
+  const { token } = useParams()
+  const userId = useAuthSession()?.userId
+  return (
+    <LazyRoute title="Einladung" bare fallback={<AuthCardSkeleton />}>
+      <Invite key={`${token}:${userId}`} />
+    </LazyRoute>
+  )
+}
+
 export default function App() {
   return (
     <TooltipProvider>
@@ -141,6 +175,10 @@ export default function App() {
         {/* Signed in and out alike, outside both guards; not lazy, so they read offline (#623, #775). */}
         <Route path="/datenschutz" element={<Privacy />} />
         <Route path="/lizenzen" element={<Licenses />} />
+        {/* Public links (#516): for anyone, so no session, no catalogs and no shell. */}
+        <Route path="/r/:token" element={<PublicRecipeRoute />} />
+        {/* Invites (#873): signed in or out, so outside both guards. */}
+        <Route path="/invite/:token" element={<InviteRoute />} />
         <Route element={<RedirectIfSignedIn />}>
           <Route
             path="/login"

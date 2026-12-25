@@ -76,6 +76,21 @@ describe('TagPicker: „Symbol ändern …“ (#773)', () => {
     await waitFor(() => expect(document.activeElement).toBe(chip()))
   })
 
+  it('works from the sheet on the phone, too (#597)', async () => {
+    setViewport(390)
+    await setup({ tags: ['Scharf', 'Vegan'] })
+
+    fireEvent.click(chip())
+    const sheet = await screen.findByRole('dialog', { name: 'Vegan' })
+    fireEvent.click(within(sheet).getByRole('menuitem', { name: 'Symbol ändern …' }))
+    await screen.findByRole('dialog', { name: 'Symbol wählen' })
+    expect(screen.queryByRole('dialog', { name: 'Vegan' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Keimling' }))
+
+    expect(draft.tags).toEqual(['Scharf', 'Vegan~fluent:1f331'])
+    await waitFor(() => expect(document.activeElement).toBe(chip()))
+  })
+
   it('a variant already on the recipe: only the old one goes, the focus moves to the one that stays', async () => {
     await setup({ name: '{Vegan}', tags: ['Vegan', 'Vegan~fluent:1f331'] })
 

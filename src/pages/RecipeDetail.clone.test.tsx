@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { Recipe } from '../api/protocol'
@@ -80,7 +81,7 @@ async function renderDetail(over: Partial<Recipe>, width = 1280) {
 
 // Radix opens the menu on keyDown, not on click.
 async function menuItem() {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+  void openResponsiveMenu(screen.getByRole('button', { name: 'Weitere Aktionen' }))
   return within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Kopie erstellen' })
 }
 

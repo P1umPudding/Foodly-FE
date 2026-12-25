@@ -348,6 +348,7 @@ describe('RecipeEditor · edit', () => {
               text: 'gehackt',
               amount: '1',
               amountPrefix: null,
+              displayName: null,
               unit: null,
             },
           ],
@@ -413,9 +414,42 @@ const pastDebounce = () => act(() => vi.advanceTimersByTimeAsync(800))
 const count = () => screen.getByLabelText('Anzahl') as HTMLInputElement
 const HINT = 'Nicht gespeichert – Portionen prüfen'
 
-describe('RecipeEditor · portion count below 1', () => {
+describe('RecipeEditor · portion count that is no size', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+
+  it('loads, saves and shows a decimal count and its note; removing the note sends null (#635)', async () => {
+    params = { id: '5' }
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ sizeNumber: 2.5, sizeNote: '1 Blech' }))
+    const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
+    view()
+    await waitFor(() => expect(count().value).toBe('2,5'))
+    const note = () => screen.getByLabelText('Form / Bezugsgröße')
+    expect(fieldText(note())).toBe('1 Blech')
+
+    fireEvent.change(count(), { target: { value: '1,25' } })
+    typeText(note(), '2 Bleche')
+    await pastDebounce()
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.lastCall![1]).toMatchObject({ sizeNumber: 1.25, sizeNote: '2 Bleche' })
+
+    typeText(note(), '')
+    await pastDebounce()
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2))
+    expect(update.mock.lastCall![1]).toMatchObject({ sizeNumber: 1.25, sizeNote: null })
+  })
+
+  it('a size in words saves without the note (#635)', async () => {
+    params = { id: '5' }
+    vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ sizeNote: '1 Blech' }))
+    const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
+    view()
+    await waitFor(() => expect(count().value).toBe('4'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Freitext' }))
+    await pastDebounce()
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.lastCall![1]).toMatchObject({ sizeNumber: null, sizeNote: null })
   })
 
   it('saves nothing while the count is invalid, then saves the fix with every edit made meanwhile', async () => {
@@ -479,7 +513,7 @@ describe('RecipeEditor · portion count below 1', () => {
     view()
     await waitFor(() => expect(count().value).toBe('0'))
 
-    expect(screen.getByText('Mindestens 1 Portion.')).toBeTruthy()
+    expect(screen.getByText('Bitte eine Zahl von 0,25 bis 999 eingeben.')).toBeTruthy()
     typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
     await pastDebounce()
     expect(update).not.toHaveBeenCalled()

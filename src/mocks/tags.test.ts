@@ -12,6 +12,7 @@ const input = (tags: string[]): CreateRecipe => ({
   overallMinutes: null,
   sizeNumber: null,
   sizeText: null,
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],

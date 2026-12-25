@@ -17,6 +17,7 @@ function recipe(units: Array<string | null>): Pick<Recipe, 'sections'> {
           text: 'x',
           amount: '1',
           amountPrefix: null,
+          displayName: null,
           unit,
         })),
       },

@@ -8,6 +8,7 @@ import { applyStagedBundle } from './native/liveUpdate'
 import { runLiveUpdate } from './api/liveUpdate'
 import { registerServiceWorker } from './serviceWorker'
 import { captureInstallPrompt } from './hooks/useInstallTarget'
+import { clearTimersWithoutSession } from './timers/timerSession'
 import App from './App'
 import './styles/styles.css'
 
@@ -44,6 +45,7 @@ captureInstallPrompt()
 void applyStagedBundle()
   .then(bootstrap)
   .catch((error: unknown) => console.error(error))
+  .then(clearTimersWithoutSession)
   .then(render)
   .then(runLiveUpdate)
   .catch((error: unknown) => console.error(error))

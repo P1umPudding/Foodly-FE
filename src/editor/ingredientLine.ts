@@ -2,7 +2,7 @@
 // the rest becoming a catalog ingredient (+ Zusatz) or free text. Rules agreed in the issue's Clarifications.
 import { joinAmount, splitAmount } from './amount'
 import { UNITS } from './units'
-import { catalogForms, type Named } from '../glossary/plural'
+import { catalogForms, isAlias, type Named } from '../glossary/plural'
 import type { DraftIngredient } from './draft'
 import type { Ingredient } from '../api/protocol'
 
@@ -72,9 +72,10 @@ export function parseIngredientLine(line: string, catalog: readonly CatalogEntry
 export function matchCatalog(
   rest: string,
   catalog: readonly CatalogEntry[],
-): Pick<DraftIngredient, 'ingredient' | 'text'> {
+): Pick<DraftIngredient, 'ingredient' | 'text' | 'displayName'> {
   const lower = rest.toLowerCase()
-  // Name, plural and aliases alike, case-insensitive (#532); the line keeps the id, so it shows the catalog name.
+  // Name, plural and aliases alike, case-insensitive (#532); the line keeps the id, and found by an alias
+  // that alias as its shown name (#608).
   // catalogForms lists the name first, then the plural, then aliases: a stable sort keeps "Hähnchenbrust" on its own
   // entry rather than the one that lists it as an alias.
   const entries = catalog
@@ -83,19 +84,25 @@ export function matchCatalog(
         id: entry.id,
         name: collapse(form).toLowerCase(),
         kind: Math.min(i, 2),
+        displayName: isAlias(entry, form) ? form : null,
       })),
     )
     .sort((a, b) => a.kind - b.kind)
   const exact = entries.find((entry) => entry.name === lower)
-  if (exact) return { ingredient: exact.id, text: '' }
+  if (exact) return { ingredient: exact.id, text: '', displayName: exact.displayName }
   // Longest first: "Tomaten (gehackt) …" must not link "Tomaten".
   const prefix = entries
     .filter(
       (entry) => entry.name !== '' && lower.startsWith(entry.name) && /^[\s,]/.test(lower.slice(entry.name.length)),
     )
     .sort((a, b) => b.name.length - a.name.length)[0]
-  if (prefix) return { ingredient: prefix.id, text: rest.slice(prefix.name.length).replace(/^[\s,]+/, '') }
-  return { ingredient: null, text: rest }
+  if (prefix)
+    return {
+      ingredient: prefix.id,
+      text: rest.slice(prefix.name.length).replace(/^[\s,]+/, ''),
+      displayName: prefix.displayName,
+    }
+  return { ingredient: null, text: rest, displayName: null }
 }
 
 export function parseIngredientList(text: string, catalog: readonly CatalogEntry[]): ParsedIngredient[] {

@@ -44,6 +44,7 @@ denselben `images/<hash>.<ext>`, ohne Bilder die reine `.json`. Tag-Token in Tex
 | `workMinutes` | `prepTime` | ISO 8601, `PT1H30M` |
 | `overallMinutes` | `totalTime` | |
 | `sizeNumber`, `sizeText` | `recipeYield` | `["4", "4 Portionen"]`; ohne Zahl nur der Text |
+| `sizeNote` | – | nur im Foodly-Format (#635) |
 | `sections[].ingredients` | `recipeIngredient` | eine Zeile je Zutat, die Aufteilung auf Abschnitte entfällt |
 | `sections[].steps` | `recipeInstructions` | `HowToStep`; ein Abschnitt mit Namen wird ein `HowToSection` |
 | `nutrition` | `nutrition` | `NutritionInformation` je Portion, nur mit Portionszahl; `sodiumContent` in mg, dazu `saltContent` |

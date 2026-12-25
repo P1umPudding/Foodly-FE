@@ -41,6 +41,7 @@ const body = (name: string): CreateRecipe => ({
   overallMinutes: null,
   sizeNumber: null,
   sizeText: null,
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],
@@ -180,6 +181,38 @@ describe('offline editing (REST)', () => {
     expect(foodly.offline.queueState().pending).toBe(0)
   })
 
+  it('an alias as the shown name is kept offline and uploaded (#608)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+
+    online = false
+    const line = { ingredient: 7, text: null, amount: '200', amountPrefix: null, unit: 'g', displayName: 'Mehl' }
+    await foodly.updateRecipe(5, { ...body('Brot'), sections: [{ name: null, steps: [], ingredients: [line] }] })
+    expect((await foodly.getRecipe(5)).sections[0].ingredients[0].displayName).toBe('Mehl')
+
+    online = true
+    await foodly.offline.upload()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body)).sections[0].ingredients[0].displayName).toBe('Mehl')
+  })
+
+  it('a decimal size and its note are kept offline and uploaded (#635)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+
+    online = false
+    const size = { sizeNumber: 2.5, sizeNote: '1 Auflaufform (30×20 cm)' }
+    await foodly.updateRecipe(5, { ...body('Auflauf'), ...size })
+    expect(await foodly.getRecipe(5)).toMatchObject(size)
+
+    online = true
+    await foodly.offline.upload()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject(size)
+  })
+
   it('a tag created offline stays in the tag catalog, also after a restart, and is on the recipe after the upload (#568)', async () => {
     enableOffline()
     let foodly = await load()
@@ -277,6 +310,42 @@ describe('offline editing (REST)', () => {
     online = true
     await foodly.offline.sync()
     expect(writes).toEqual(['POST /recipes neu', 'PUT /categories/7/recipes [3,42]', 'PUT /categories/8/recipes [42]'])
+  })
+
+  it('adds recipes to a category as it is on the server, and offline to what is already waiting (#899)', async () => {
+    serverCategories.set(7, [3])
+    enableOffline()
+    const foodly = await load()
+    await foodly.listCategories()
+    // Another device added 4 meanwhile.
+    serverCategories.set(7, [3, 4])
+    expect((await foodly.addCategoryRecipes(7, [4, 5])).recipes).toEqual([3, 4, 5])
+    expect(writes).toEqual(['PUT /categories/7/recipes [3,4,5]'])
+
+    online = false
+    await foodly.addCategoryRecipes(7, [6])
+    expect((await foodly.addCategoryRecipes(7, [8])).recipes).toEqual([3, 4, 5, 6, 8])
+    expect((await foodly.listCategories())[0].recipes).toEqual([3, 4, 5, 6, 8])
+
+    online = true
+    await foodly.offline.sync()
+    expect(serverCategories.get(7)).toEqual([3, 4, 5, 6, 8])
+    await expect(foodly.addCategoryRecipes(99, [1])).rejects.toThrow('Diese Kategorie gibt es nicht mehr.')
+  })
+
+  it('online with waiting changes, builds on them and not on the server that lacks them (#899)', async () => {
+    serverCategories.set(7, [3])
+    enableOffline('wifi')
+    Object.defineProperty(navigator, 'connection', { value: { type: 'cellular' }, configurable: true })
+    onTestFinished(() => {
+      Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true })
+    })
+    const foodly = await load()
+    await foodly.listCategories()
+    online = false
+    await foodly.addCategoryRecipes(7, [6])
+    online = true
+    expect((await foodly.addCategoryRecipes(7, [8])).recipes).toEqual([3, 6, 8])
   })
 
   it('online with the upload not allowed, a recipe keeps its local edits', async () => {

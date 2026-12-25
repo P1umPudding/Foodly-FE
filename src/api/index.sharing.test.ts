@@ -59,3 +59,73 @@ it('listGroups reads GET /groups', async () => {
   await expect(foodly.listGroups()).resolves.toEqual([group])
   expect(callsOf(fetchSpy)[0].url).toBe('/api/v1/groups')
 })
+
+it('the public link methods use their routes (#516)', async () => {
+  const link = { id: 7, token: 't', createdAt: '', createdBy: 1, expiresAt: null }
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((_url, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : jsonResponse(200, init?.method === 'POST' ? link : { data: [link], cursor: null }),
+      ),
+    )
+  await expect(foodly.listPublicLinks(5)).resolves.toEqual([link])
+  await expect(foodly.createPublicLink(5, null)).resolves.toEqual(link)
+  await foodly.deletePublicLink(5, 7)
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/5/public-links', method: 'GET', body: null },
+    { url: '/api/v1/recipes/5/public-links', method: 'POST', body: { expiresAt: null } },
+    { url: '/api/v1/recipes/5/public-links/7', method: 'DELETE', body: null },
+  ])
+})
+
+it('publicRecipe sends no bearer and never refreshes, whatever the answer (#516)', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(() => Promise.resolve(jsonResponse(401, { error: { code: 'UNAUTHORIZED', message: 'x' } })))
+  await expect(foodly.publicRecipe('a/b')).rejects.toMatchObject({ status: 401 })
+  expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/recipes/a%2Fb', {})
+})
+
+it('invites: the preview goes without a bearer, accepting with one (#873)', async () => {
+  const accepted = { kind: 'recipe', id: 5, role: 'viewer', changed: true }
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, accepted)))
+  await foodly.invites.preview('a/b')
+  expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/invites/a%2Fb', {})
+  fetchSpy.mockClear()
+  await expect(foodly.invites.accept('a/b')).resolves.toEqual(accepted)
+  expect(callsOf(fetchSpy)).toEqual([{ url: '/api/v1/invites/a%2Fb/accept', method: 'POST', body: null }])
+})
+
+it('the invites of a recipe use their routes (#874)', async () => {
+  const target = { kind: 'recipe' as const, id: 5 }
+  const input = { role: 'viewer' as const, expiresAt: null, maxUses: 3 }
+  const invite = { ...input, id: 7, token: 't', createdAt: '', createdBy: 1, uses: 0 }
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((_url, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : jsonResponse(200, init?.method === 'POST' ? invite : { data: [invite], cursor: null }),
+      ),
+    )
+  await expect(foodly.invites.list(target)).resolves.toEqual([invite])
+  await expect(foodly.invites.create(target, input)).resolves.toEqual(invite)
+  await foodly.invites.revoke(target, 7)
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/5/invites', method: 'GET', body: null },
+    { url: '/api/v1/recipes/5/invites', method: 'POST', body: input },
+    { url: '/api/v1/recipes/5/invites/7', method: 'DELETE', body: null },
+  ])
+})
+
+it('copyFromPublicLink posts the token (#876)', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(200, { id: 42 }))
+  await expect(foodly.copyFromPublicLink({ recipeToken: 't' })).resolves.toEqual({ id: 42 })
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/from-public-link', method: 'POST', body: { recipeToken: 't' } },
+  ])
+})

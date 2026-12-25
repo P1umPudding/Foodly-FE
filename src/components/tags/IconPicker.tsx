@@ -39,6 +39,8 @@ import {
   type IconEntry,
   type IconSearchEntry,
 } from '../../api/tagIcons'
+import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { focusContainer } from '../../hooks/useFocusOnOpen'
 import { ResponsivePanel, type PanelVariant } from '../ResponsivePanel'
 import { ErrorState } from '../StateCard'
 import { Skeleton } from '../Skeleton'
@@ -217,6 +219,7 @@ export function IconPicker({
 }) {
   const [own, setOwn] = useState(false)
   const open = controlled ?? own
+  const touch = useCoarsePointer()
   const setOpen = (next: boolean) => {
     setOwn(next)
     onOpenChange?.(next)
@@ -232,6 +235,7 @@ export function IconPicker({
       onOpenChange={setOpen}
       onCloseAutoFocus={onCloseAutoFocus}
       onInteractOutside={onInteractOutside}
+      onOpenAutoFocus={touch ? focusContainer : undefined}
       popover={{
         align: 'start',
         className: 'flex h-[min(420px,var(--radix-popover-content-available-height))] w-[344px] flex-col p-0',
@@ -244,7 +248,7 @@ export function IconPicker({
         className: 'h-[70dvh]',
       }}
     >
-      {(variant) => open && <IconPickerBody variant={variant} current={current} onPick={pick} />}
+      {(variant) => <IconPickerBody variant={variant} current={current} onPick={pick} />}
     </ResponsivePanel>
   )
 }
@@ -258,6 +262,7 @@ function IconPickerBody({
   current: string | null
   onPick: (ref: string | null) => void
 }) {
+  const touch = useCoarsePointer()
   const [categories, setCategories] = useState<IconCategory[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -306,8 +311,8 @@ function IconPickerBody({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Symbol suchen"
             aria-label="Symbol suchen"
-            // Desktop only: on the phone the keyboard would cover half the sheet before anything is chosen.
-            autoFocus={variant === 'popover'}
+            // Not on touch: the keyboard would cover half the panel before anything is chosen (#639).
+            autoFocus={variant === 'popover' && !touch}
           />
           <div role="group" aria-label="Stil" className="flex items-center gap-1.5">
             {STYLES.map(([style, label]) => (
@@ -641,6 +646,7 @@ function IconGrid({
         <div
           role="group"
           aria-label="Kategorien"
+          data-vaul-no-drag
           className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 py-1.5"
         >
           {categories

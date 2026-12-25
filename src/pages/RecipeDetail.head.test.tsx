@@ -10,7 +10,7 @@ import type { Recipe, User } from '../api/protocol'
 import { ref } from '../test/images'
 import { redTokens } from '../test/redTokens'
 
-// The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
+// The quantity is its own element (IngredientPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
 const quantityCell = (text: string) => (_: string, el: Element | null) =>
   el?.tagName === 'TD' && el.textContent?.trim() === text
 
@@ -54,7 +54,9 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
         id: 1,
         name: null,
         steps: ['Rühren'],
-        ingredients: [{ id: 11, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, unit: 'g' }],
+        ingredients: [
+          { id: 11, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, displayName: null, unit: 'g' },
+        ],
       },
     ],
     ...over,
@@ -302,6 +304,27 @@ describe('RecipeDetail size in the URL', () => {
     expect(screen.getByText(quantityCell('250 g'))).toBeTruthy()
   })
 
+  it('shows the note behind the unit and leaves it as it is when scaling (#635)', async () => {
+    renderDetail('/recipes/5?servings=2.5', { 5: recipe({ sizeNote: '1 Auflaufform (30×20 cm)' }) })
+    await heading()
+    expect((screen.getByLabelText('Portionen') as HTMLInputElement).value).toBe('2,5')
+    const note = screen.getByText('1 Auflaufform (30×20 cm)')
+    expect(note.textContent).toBe('· 1 Auflaufform (30×20 cm)')
+    expect(note.className.split(' ')).toEqual(expect.arrayContaining(['truncate', 'text-muted-foreground']))
+  })
+
+  it('a typed decimal lands in the URL and in the cook-mode link', async () => {
+    renderDetail('/recipes/5', { 5: recipe() })
+    await heading()
+
+    fireEvent.change(screen.getByLabelText('Portionen'), { target: { value: '2,5' } })
+    fireEvent.blur(screen.getByLabelText('Portionen'))
+
+    expect(location()).toBe('/recipes/5?servings=2.5 REPLACE')
+    expect(screen.getByText(quantityCell('125 g'))).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Kochen/ }).getAttribute('href')).toBe('/recipes/5/cook?servings=2.5')
+  })
+
   it('the stepper writes ?factor for a fixed-size recipe and drops it again at ×1', async () => {
     renderDetail('/recipes/5', { 5: recipe({ sizeNumber: null, sizeText: null }) })
     await heading()
@@ -321,7 +344,7 @@ describe('RecipeDetail size in the URL', () => {
     expect(screen.getByText(quantityCell('400 g'))).toBeTruthy()
   })
 
-  it.each(['servings=abc', 'servings=0', 'servings=-2', 'servings=2.5', 'factor=2'])(
+  it.each(['servings=abc', 'servings=0', 'servings=-2', 'servings=2,5', 'servings=1000', 'factor=2'])(
     'opening with an invalid %s shows the base amounts',
     async (query) => {
       renderDetail(`/recipes/5?${query}`, { 5: recipe() })

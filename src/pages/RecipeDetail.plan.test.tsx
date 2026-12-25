@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Toaster, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import type { MealPlanEntry, Recipe } from '../api/protocol'
@@ -94,7 +95,7 @@ async function renderDetail(over: Partial<Recipe> = {}, width = 1280) {
 
 // Radix opens the menu on keyDown, not on click.
 async function menuItem() {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+  void openResponsiveMenu(screen.getByRole('button', { name: 'Weitere Aktionen' }))
   return within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Einplanen' })
 }
 
@@ -170,7 +171,8 @@ describe('RecipeDetail · Einplanen', () => {
       'Einplanen ist offline nicht möglich.',
     )
     fireEvent.click(item)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    // Only the menu's own sheet, no „Einplanen“ dialog.
+    expect(screen.getAllByRole('dialog')).toEqual([item.closest('[role=dialog]')])
   })
 
   it('returns focus to the header button, or to ⋯ when opened from the menu', async () => {

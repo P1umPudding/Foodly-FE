@@ -454,6 +454,35 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   )
 }
 
+const noop = () => {}
+
+// For pages without a session (public view, #516): nothing is loaded, only the given tags are known.
+export function StaticCatalogProvider({ tags, children }: { tags: Tag[]; children: ReactNode }) {
+  const value = useMemo(
+    (): Catalog => ({
+      tags: {
+        byId: indexBy(tags, (t) => t.id),
+        list: tags,
+        status: 'ready',
+        retry: noop,
+        add: (tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag),
+        forget: noop,
+        refresh: noop,
+        hasLocal: () => false,
+      },
+      users: { byId: {}, missing: new Set(), request: noop },
+      me: null,
+      setMe: noop,
+      ingredients: { byId: {}, status: 'ready', retry: noop },
+      categories: { list: [], status: 'ready', error: null, retry: noop },
+      refreshCategories: noop,
+      categoryWriter: { patch: () => false, reorder: () => Promise.resolve(), refresh: noop },
+    }),
+    [tags],
+  )
+  return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>
+}
+
 function useCatalog(): Catalog {
   const ctx = useContext(CatalogContext)
   if (!ctx) throw new Error('useCatalog must be used within <CatalogProvider>')

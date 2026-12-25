@@ -14,18 +14,19 @@ import {
   DialogTitle,
   Input,
   Label,
-  Sheet,
   SheetClose,
   Spinner,
   Textarea,
 } from '@postxl/ui-components'
 import { QrCode, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { Segment } from '../list/Segment'
 import { foodly } from '../../api'
 import { useIngredients, useTags } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { extractRecipe, MAX_SOURCE_LENGTH, NoRecipeError } from '../../import/jsonLd'
 import { importedFromRecipe, type ImportedDraft } from '../../editor/imported'
 import type { ImportErrorKind } from '../../api/importPage'
@@ -164,6 +165,7 @@ export function ImportRecipeDialog({
 
   // A scanned link goes straight into the import; a site that refuses the browser leads to pasting, as when typed.
   const importScanned = (link: string) => {
+    if (!alive.current) return
     setScanning(false)
     setQrHint(null)
     setUrl(link)
@@ -249,22 +251,22 @@ export function ImportRecipeDialog({
     setQrHint(null)
   }
 
-  // Radix would focus the switcher, the first focusable; the address is what the user came to enter.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    ;(e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('#import-url')?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen('#import-url')
 
+  const { leaving, leave } = useSlideOut()
   const onOpenChange = (next: boolean) => {
     if (next) return
     abort.current?.abort()
-    onClose()
+    // The scanner runs until the sheet has slid out; what it still finds no longer counts.
+    alive.current = false
+    leave(onClose)
   }
 
-  // A stray click next to the dialog shouldn't throw away a pasted page or a scan; Abbrechen and Escape still close it
-  // (closing unmounts the scanner, which stops the camera).
+  // A stray click next to the dialog or a swipe over its content shouldn't throw away a pasted page or a scan;
+  // Abbrechen, Escape and the sheet's grip still close it (closing unmounts the scanner, which stops the camera).
+  const atStake = source.trim() !== '' || busy || qrActive
   const onInteractOutside = (e: Event) => {
-    if (source.trim() !== '' || busy || qrActive) e.preventDefault()
+    if (atStake) e.preventDefault()
   }
 
   const hint = mode === 'source' && blockedUrl !== null
@@ -441,7 +443,7 @@ export function ImportRecipeDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open && !leaving} onOpenChange={onOpenChange} handleOnly={atStake}>
       <BottomSheet
         title={TITLE}
         description={HINT}
@@ -460,6 +462,6 @@ export function ImportRecipeDialog({
           </div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

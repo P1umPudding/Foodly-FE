@@ -56,7 +56,7 @@ export const privacy: {
         {
           list: [
             [
-              'Deine Rezepte sehen nur du und die Personen oder Gruppen, mit denen du sie teilst, bzw. wer einen öffentlichen Link von dir hat.',
+              'Deine Rezepte sehen nur du und die Personen oder Gruppen, mit denen du sie teilst, bzw. wer einen öffentlichen Link oder einen Einladungslink hat.',
             ],
             [
               'Die Betreiber (Admins) können technisch auf alle Daten zugreifen, schauen sich private Inhalte aber nur an, wenn es für Fehlerbehebung nötig ist oder du darum bittest.',
@@ -84,6 +84,10 @@ export const privacy: {
             [
               { strong: 'Webseite und Verbindung:' },
               ' Cloudflare liefert die Webseite aus und leitet Anfragen weiter. Dabei verarbeitet Cloudflare technisch nötige Verbindungsdaten wie die IP-Adresse.',
+            ],
+            [
+              { strong: 'Spracheingabe:' },
+              ' Wenn du Artikel einsprichst, wandelt die Spracherkennung deines Geräts oder Browsers den Ton in Text um. Je nach Gerät geschieht das auf Servern des Anbieters, z. B. Google oder Apple. Foodly speichert keine Aufnahmen.',
             ],
             [
               { strong: 'Backups:' },

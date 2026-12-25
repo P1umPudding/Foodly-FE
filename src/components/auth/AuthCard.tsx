@@ -7,7 +7,7 @@ import { Skeleton } from '../Skeleton'
 import { Brand } from '../shell/BrandMark'
 
 // The skeleton renders as a div: while the page loads, the lazy route's fallback provides the main landmark.
-function AuthFrame({ as: Frame = 'main', children }: { as?: 'main' | 'div'; children: ReactNode }) {
+export function AuthFrame({ as: Frame = 'main', children }: { as?: 'main' | 'div'; children: ReactNode }) {
   return (
     <Frame className="min-h-screen bg-background pt-[12vh] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] pb-8 text-foreground">
       <div className="mx-auto w-full max-w-sm rounded-lg border bg-card p-6">{children}</div>

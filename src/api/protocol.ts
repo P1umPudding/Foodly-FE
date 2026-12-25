@@ -42,6 +42,9 @@ export type Recipe = {
   // When the requesting user got access: the owner's is createdAt, an editor's/viewer's the day they were added
   // (backend #22). Sorting by 'accessSince' orders by it.
   myAccessSince: string | null
+  // Grows with every change visible in the detail, ratings and shares included, unlike `updatedAt` (backend #624). Only
+  // ever compared for equality. Absent on a local copy with changes of its own (offline edit), see `localWrites.ts`.
+  syncVersion?: number
 
   name: string
   tags: TagId[]
@@ -55,6 +58,9 @@ export type Recipe = {
   // multiplier. sizeText is the TagText-formatted label.
   sizeNumber: number | null // 3                       null
   sizeText: string | null //   {Portionen}             28 cm {Springform}
+  // What the portions fit ("1 Auflaufform (30×20 cm)"), TagText, shown and never scaled (#635). Only with a sizeNumber.
+  // Missing in offline copies from before it.
+  sizeNote?: string | null
   notes: string[]
   mainImage: ImageRef | null // Hauptbild (Hero) für Liste-Thumbnail / Detail-Kopf; null = keins
   images: ImageRef[] // weitere Bilder (Galerie), ohne das Hauptbild
@@ -63,6 +69,68 @@ export type Recipe = {
   // Per portion; without a portion count for the whole recipe at base size. Only imports bring it (#358). The backend
   // sends it in the detail (null = none), never in previews, so it stays optional.
   nutrition?: Nutrition | null
+}
+
+// A read-only link to one recipe (#516), for anyone who has it.
+export type PublicLink = {
+  id: number
+  token: string
+  createdAt: string
+  createdBy: UserId | null // null: that account no longer exists
+  expiresAt: string | null // null: never expires
+}
+
+// What such a link shows: the recipe's content without ids of people, ratings or shares.
+export type PublicRecipe = Pick<
+  Recipe,
+  | 'name'
+  | 'tags'
+  | 'source'
+  | 'time'
+  | 'workMinutes'
+  | 'overallMinutes'
+  | 'sizeNumber'
+  | 'sizeText'
+  | 'notes'
+  | 'mainImage'
+  | 'images'
+  | 'sections'
+  | 'nutrition'
+  | 'updatedAt'
+> & { author: { displayName: string }; sizeNote: string | null }
+
+// What a link is made for. Categories follow with #879 and #882.
+export type ShareTarget = { kind: 'recipe'; id: RecipeId }
+
+// An active link that gives whoever accepts it a role (#874). Not a registration code (`AdminInvite`).
+export type ShareInvite = {
+  id: number
+  token: string
+  role: 'editor' | 'viewer'
+  createdAt: string
+  createdBy: UserId | null // null: that account no longer exists
+  expiresAt: string | null // null: never expires
+  maxUses: number | null // null: no limit
+  uses: number // people who got their role through it
+}
+export type ShareInviteInput = Pick<ShareInvite, 'role' | 'expiresAt' | 'maxUses'>
+
+// What an invite link (#873) shows before anyone accepts it, readable without an account.
+export type InvitePreview = {
+  kind: 'recipe'
+  title: string
+  image: ImageRef | null
+  recipeCount: number | null // null for a recipe
+  role: 'editor' | 'viewer'
+  inviter: { displayName: string }
+  expiresAt: string | null
+}
+
+export type AcceptedInvite = {
+  kind: 'recipe'
+  id: RecipeId
+  role: 'owner' | 'editor' | 'viewer' // the caller's role now
+  changed: boolean // false: they already had this role or a higher one
 }
 
 // kcal and grams.
@@ -93,6 +161,9 @@ export type RecipeIngredient = {
   amount: string | null
   amountPrefix: string | null
   unit: string | null
+  // The alias a linked line was entered with („Mehl“ for „Weizenmehl Type 405“, #608); null: shown by the catalog's name.
+  // Always null on free text. Copies cached and files exported before it lack the field.
+  displayName: string | null
 }
 
 export type IngredientId = number
@@ -151,6 +222,9 @@ export type NutritionPer100g = {
 export type IngredientRef = {
   id: IngredientId
   name: string
+  // As in the catalog; only a public link's recipe brings them (#896), and not from a backend before 0.7.0.
+  plural?: string | null
+  weightPlural?: boolean | null
 }
 
 export type TagId = string
@@ -225,6 +299,15 @@ export type GroupSharesInput = { editors: GroupId[]; viewers: GroupId[] }
 // sections/notes/images (see previewToRecipe, which fills them empty).
 export type RecipePreview = Omit<Recipe, 'sections' | 'notes' | 'images'>
 
+// GET /recipes/sync-state (backend #624): every recipe the caller can read, by id, not paginated. Role and access date
+// are per user, so they change without a new `syncVersion`.
+export type RecipeSyncState = {
+  id: RecipeId
+  syncVersion: number
+  myRole: RecipeAccessRight
+  myAccessSince: string
+}
+
 // Paginated envelope. `cursor` is the next page number as a string, or null. `total` (all matches across pages) only
 // comes with the recipe search.
 export type PaginatedResponse<T> = { data: T[]; cursor: string | null; total?: number }
@@ -268,6 +351,7 @@ export type CreateRecipe = {
   overallMinutes: number | null
   sizeNumber: number | null
   sizeText: string | null
+  sizeNote: string | null
   notes: string[]
   // Bare ids, unlike the expanded ImageRefs on reads.
   mainImage: ImageId | null
@@ -296,6 +380,8 @@ export type CreateRecipeIngredient = {
   amount: string | null
   amountPrefix: string | null
   unit: string | null
+  // Only an alias of the line's ingredient, anything else is 422 INVALID_DISPLAY_NAME.
+  displayName: string | null
 }
 
 export type UploadedImage = ImageRef
@@ -362,6 +448,9 @@ export type ShoppingList = {
   version: number
   createdBy: UserId | null // null: that user was deleted (like checkedBy, createdBy below)
   updatedAt: string
+  // The order of the areas: every category once, the list's own order or the catalog's (#857). Missing only in copies kept
+  // on the device before; read it with `categoryOrder` (shopping/items.ts).
+  categoryOrder?: IngredientCategory[]
   items: ShoppingItem[]
 }
 export type ShoppingItem = {
@@ -369,7 +458,9 @@ export type ShoppingItem = {
   position: number
   name: string
   ingredientId: IngredientId | null
-  category: IngredientCategory // the catalog entry's, `sonstiges` without one
+  category: IngredientCategory // the list's choice for the ingredient, else the default (#858)
+  // The catalog entry's, `sonstiges` without one. Missing only in copies kept on the device before #858.
+  defaultCategory?: IngredientCategory
   amount: number | null // up to three decimals
   unit: string | null
   note: string | null
@@ -400,13 +491,15 @@ export type ShoppingItemInput = {
   mealPlanEntryId?: MealPlanEntryId
 }
 // PATCH /shopping-lists/:id/items/:itemId: absent fields stay, null clears amount, unit and note. `checked` sets the
-// value, it never toggles. `position` is the item's new index in the list.
+// value, it never toggles. `position` is the item's new index in the list. `category` applies to the ingredient (free
+// text: the name) in this list: to all its items, and to those added later; null goes back to the default.
 export type ShoppingItemPatch = {
   checked?: boolean
   name?: string
   amount?: number | null
   unit?: string | null
   note?: string | null
+  category?: IngredientCategory | null
   position?: number
 }
 

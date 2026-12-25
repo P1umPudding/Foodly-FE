@@ -7,7 +7,6 @@ import {
   Alert,
   AlertDescription,
   Button,
-  Calendar,
   Dialog,
   DialogClose,
   DialogContent,
@@ -17,39 +16,28 @@ import {
   DialogTitle,
   Input,
   Label,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Sheet,
   SheetClose,
   Spinner,
 } from '@postxl/ui-components'
-import { CalendarDays, Minus, Plus } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, foodly } from '../../api'
 import { MEALS } from '../../api/mealPlan'
-import type {
-  Group,
-  GroupId,
-  Meal,
-  MealPlanEntry,
-  MealPlanEntryInput,
-  MealPlanEntryPatch,
-  Recipe,
-} from '../../api/protocol'
+import type { Group, Meal, MealPlanEntry, MealPlanEntryInput, MealPlanEntryPatch, Recipe } from '../../api/protocol'
 import { hasPortions } from '../../api/views'
 import { stepServings } from '../../cook/size'
-import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
-import { formatDayLabel, localISODate, parseISODate } from '../../planner/dates'
+import { localISODate, parseISODate } from '../../planner/dates'
 import { MEAL_LABELS } from '../../planner/grouping'
-import { BottomSheet } from '../BottomSheet'
+import type { PlanTarget } from '../../planner/urlState'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { Segment } from '../list/Segment'
-import { TriggerButton } from '../TriggerButton'
-import { calendarText } from './calendarText'
+import { DayField } from './DayField'
 import { DeleteEntryButton } from './DeleteEntryButton'
 import { PlanFilter } from './PlanFilter'
 import { RecipePicker } from './RecipePicker'
@@ -63,7 +51,6 @@ export const TEXT_MAX = 120
 export const NOT_VISIBLE_TO_GROUP = 'Nicht alle in der Gruppe sehen dieses Rezept. Teile es zuerst mit der Gruppe.'
 export const NOT_VISIBLE = 'Du siehst dieses Rezept nicht mehr.'
 
-export type PlanTarget = 'me' | GroupId
 export type PlanEntryPreset = { date: Date; meal: Meal; plan: PlanTarget; recipe?: Recipe }
 
 type Kind = 'recipe' | 'text'
@@ -222,25 +209,19 @@ export function PlanEntryDialog({
   onCloseAutoFocus?: (e: Event) => void
 } & PlanEntryTarget) {
   const isDesktop = useIsDesktop()
-  const coarse = useCoarsePointer()
   const firstFieldRef = useRef<HTMLInputElement>(null)
   const gone = onGone ?? onClose
   const draft = usePlanEntryDraft(target, onSaved, gone)
   const title = target.entry ? EDIT_TITLE : TITLE
   const description = target.entry ? EDIT_DESCRIPTION : DESCRIPTION
 
+  const { leaving, leave } = useSlideOut()
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the save running behind a closed dialog.
-    if (!next && !draft.pending) onClose()
+    if (!next && !draft.pending) leave(onClose)
   }
 
-  // A mouse goes straight into the search (editing a free text: into the text); touch focuses the container so the
-  // keyboard stays shut (#639).
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    if (!coarse && firstFieldRef.current) firstFieldRef.current.focus()
-    else (e.target as HTMLElement | null)?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(firstFieldRef)
 
   // Radix returns focus only to a DialogTrigger, and this dialog has none (it opens from many places): it goes back to
   // what had focus when it opened, unless the caller sends it elsewhere.
@@ -302,7 +283,7 @@ export function PlanEntryDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open && !leaving} onOpenChange={onOpenChange}>
       <BottomSheet
         title={title}
         description={description}
@@ -318,7 +299,7 @@ export function PlanEntryDialog({
           </div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 
@@ -428,12 +409,7 @@ function PlanEntryFields({
             {entry.groupId === null ? 'Ich' : (groups.find((g) => g.id === entry.groupId)?.name ?? 'Gruppe')}
           </span>
         ) : (
-          <PlanFilter
-            value={draft.plan}
-            groups={groups}
-            withAll={false}
-            onChange={(p) => draft.setPlan(p === 'all' ? 'me' : p)}
-          />
+          <PlanFilter value={draft.plan} groups={groups} onChange={draft.setPlan} />
         )}
       </Field>
 
@@ -471,50 +447,6 @@ function EntryRecipe({ recipe, link = true }: { recipe: { id: number; name: stri
         </Button>
       )}
     </div>
-  )
-}
-
-function DayField({ date, onChange, inline }: { date: Date; onChange: (d: Date) => void; inline: boolean }) {
-  const [open, setOpen] = useState(false)
-  const calendar = (
-    <Calendar
-      mode="single"
-      required
-      selected={date}
-      defaultMonth={date}
-      weekStartsOn={1}
-      onSelect={(d: Date | undefined) => {
-        if (!d) return
-        onChange(d)
-        setOpen(false)
-      }}
-      {...calendarText}
-    />
-  )
-  if (inline) {
-    return (
-      <div className="flex flex-col items-start gap-1">
-        <span className="text-sm font-medium tabular-nums">{formatDayLabel(date)}</span>
-        {calendar}
-      </div>
-    )
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <TriggerButton
-          variant="outline"
-          className="justify-start gap-2 self-start tabular-nums"
-          aria-label={`Tag: ${formatDayLabel(date)}`}
-        >
-          <CalendarDays aria-hidden className="size-4" />
-          {formatDayLabel(date)}
-        </TriggerButton>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
-        {calendar}
-      </PopoverContent>
-    </Popover>
   )
 }
 

@@ -8,13 +8,18 @@ import type { Section } from '../../api/protocol'
 
 // Tag rendering depends on the tag catalog; render the text verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
-vi.mock('../../catalog/CatalogProvider', () => ({ useIngredients: () => ({ byId: {}, status: 'ready' }) }))
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useIngredients: () => ({ byId: {}, status: 'ready' }),
+  useTags: () => ({ byId: {} }),
+}))
 
 function section(over: Partial<Section> = {}): Section {
   return {
     id: 1,
     name: 'Teig',
-    ingredients: [{ id: 11, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, unit: 'g' }],
+    ingredients: [
+      { id: 11, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, displayName: null, unit: 'g' },
+    ],
     steps: ['Mehl sieben', '10 Minuten köcheln'],
     ...over,
   }

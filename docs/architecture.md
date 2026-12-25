@@ -62,6 +62,15 @@ werden hier nicht wiederholt.
   (Warteschlange und `latestBase`). Fotos, Kopieren und Kategorien
   anlegen/ändern/sortieren/löschen sind offline gesperrt; die Bedienelemente sind
   dann deaktiviert mit Hinweis (`useOffline`).
+  Der Sync (#625, `offline/sync.ts`) lädt nur Geändertes: Er fragt einmal `GET /recipes/sync-state` und holt die
+  gecachten Rezepte, deren `syncVersion`, `myRole` oder `myAccessSince` abweicht (nur Gleichheit, nie Zeit oder
+  Reihenfolge); fehlt ein Rezept dort, wird es entfernt. Einmal am Tag und nach einem App-Update lädt er alle.
+  Invariante: Eine Kopie trägt `syncVersion` nur, wenn ihr Inhalt genau so vom Server kam. Lokale Änderungen
+  (`offline/localWrites.ts`) und Teiländerungen (`patchCachedRecipe`) lassen sie weg.
+  Neue Felder im Rezept-Detail müssen im Backend die Version erhöhen.
+  Kataloge (`me`, Tags, Zutaten, Kategorien, #626) fragt der Sync mit dem gespeicherten ETag an; bei 304 bleibt die
+  Kopie. Daten und ETag schreibt `writeCatalog` in einer Transaktion, lokale Änderungen ohne ETag (verwirft den alten).
+  Auch die normalen Katalog-Reads speichern den ETag. Mehrseitige Kategorien (> 100) haben keinen und laden immer.
   Einkaufslisten (#827, `offline/shoppingLists.ts`, Store `shopping`): jede Antwort zu einer geöffneten Liste wird
   gespeichert, sofern „Einkaufslisten speichern“ (Aus · Nur WLAN · Immer) es erlaubt; ohne Netz kommen Übersicht und
   Liste von dort. Offline geht nur das Abhaken. Bei gespeicherten Listen läuft **jeder** Haken durch die Warteschlange,
@@ -86,6 +95,21 @@ werden hier nicht wiederholt.
   fügen nur Betrachter hinzu, den Besitz überträgt nur der Besitzer. Das löst F1 (a) („Gruppe nur als Vorauswahl“) und
   F3 (a) („nur der Besitzer teilt“) ab, Entscheidung vom 16.12.2026 (`docs/plan.md`, Abschnitt „Offene Punkte“,
   „Gruppen ↔ Rezepte“).
+- **Öffentliche Links** (#516, Backend #515): Besitzer und Bearbeiter verwalten sie im Teilen-Dialog
+  (`share/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
+  die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),
+  `foodly.publicRecipe` geht ohne Bearer, Refresh und Offline-Cache; statt der Kataloge steht ein
+  `StaticCatalogProvider` bereit, der nur die im Rezept genannten Tags kennt. `noindex` kommt als Meta-Tag und als
+  Header für `/r/*` (`src/securityHeaders.ts`). „In mein Foodly übernehmen“ (#876, `foodly.copyFromPublicLink`) legt
+  Angemeldeten eine eigene Kopie an; abgemeldet führt der Knopf über `/login?next=…` zurück, kopiert wird erst dort.
+- **Einladungslinks** (#873, Backend #868): `/invite/:token` (`pages/Invite`) zeigt ohne Anmeldung, wer wozu einlädt
+  (`foodly.invites.preview`, ohne Bearer). Erst „Annehmen“ gibt die Rolle (`foodly.invites.accept`), auch nach dem
+  Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der
+  App erscheinen soll, geht über `toastOnArrival` (`src/lib/arrivalToast.ts`), denn außerhalb gibt es keinen Toaster.
+  Besitzer und Bearbeiter verwalten die Links im Teilen-Dialog (#874, `share/InviteLinks`). Beide Link-Arten bauen auf
+  `share/LinkSection` und bekommen das geteilte Ding als `ShareTarget`, damit Kategorien (#879, #882) sie mitnutzen.
+  Links gelten sofort, Personen und Gruppen erst mit „Speichern“. Beim Öffnen liest der Dialog die Freigaben neu, sonst
+  fehlte in der Liste, wer inzwischen eine Einladung angenommen hat.
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das
   Backend-Schema (Rezeptbilder: Lesen als `ImageRef`, Schreiben als IDs;
   angezeigt über das öffentliche `GET /images/{hash}`, FE #144). Tag-Icons braucht die REST-Route mit Bearer, darum lädt
@@ -201,7 +225,7 @@ werden hier nicht wiederholt.
   Schritt steht nicht in der URL; ✕/„Fertig“/Esc gehen mit Verlauf zurück, sonst zu `/recipes/:id` mit
   dem Größen-Parameter.
 - Anmeldung (#142): `/login` und `/register` liegen **außerhalb** von `AppShell` und
-  `CatalogProvider` (hinter `RedirectIfSignedIn`); alle anderen Routen inkl. 404 hängen an
+  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` (öffentlicher Link, #516) und `/invite/:token` (Einladung, #873) stehen außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
   `RequireAuth` (`src/components/shell/RequireAuth.tsx`), der ohne Sitzung synchron mit
   `replace` auf `/login?next=<pfad+query+hash>` umleitet und `TimerProvider` und `CatalogProvider` mit
   `key={userId}` rendert (die Shell kommt erst darunter, siehe Koch-Modus). `next` nur app-intern (`src/lib/safeNext.ts`). Nach dem
@@ -226,6 +250,15 @@ Verbindlich nach `CLAUDE.md`: nur `@postxl/ui-components` für Controls, Tooltip
 unkontrollierter Tooltip nie, #519), Tailwind first, keine Inline-Styles, Theme-Tokens nur in `theme.css` für
 Light/Dark-Werte. Wiederverwendetes Styling = React-Komponente. Komponenten nach
 Feature in `src/components/<feature>/`.
+
+**Panels und Menüs** (#597): `ResponsivePanel` ist am Desktop ein Popover, `ResponsiveMenu` ein Dropdown; am Handy sind beide
+ein Bottom-Sheet. Jedes Aktions- und Optionsmenü läuft über `ResponsiveMenu` (Einträge als `MenuItem[]`), nicht direkt über
+`DropdownMenu`. Ausnahme: `SortMenu`, das es nur am Desktop gibt (am Handy sortiert `MobileListOptions`).
+
+**Fokus beim Öffnen** (#639): Beim Öffnen auf Touch (`pointer: coarse`) bekommt kein Eingabefeld den Fokus, sonst springt
+die Tastatur auf; der Dialog bzw. das Sheet selbst bekommt ihn. Mit Maus geht er ins Feld. Dafür `useFocusOnOpen`
+(`onOpenAutoFocus`) und `useFocusOnMount` aus `src/hooks/useFocusOnOpen.ts` nutzen. Ausgenommen sind Felder, die man
+gerade zum Schreiben angetippt hat, sowie Anmelden und Registrieren.
 
 Kategorie-Farben (ADR [0002](decisions/0002-category-colors.md)): eine gespeicherte
 Farbe, Rollen `dot/soft/ink/line` pro Theme aus `src/lib/categoryColor.ts`.
@@ -269,11 +302,16 @@ alles wie bisher.
   (`[role=dialog|alertdialog|menu|listbox][data-state="open"]`, das zuletzt im DOM stehende) bekommt ein `Escape`, vom
   fokussierten Element darin aus. Sonst geht es per React Router zurück (ohne Verlauf nach `/`). Auf `/` und `/login`
   schließt die App, auf `/register` nur ohne Verlauf. Eigene Overlays ohne Radix brauchen `data-state="open"`, wie die Lightbox.
-- `timerNotifications.ts` (#328): Timer-Benachrichtigungen. Beim Wechsel in den Hintergrund bekommt jeder laufende
-  Timer eine lokale Benachrichtigung zu seiner Endzeit, bei der Rückkehr werden alle storniert; `TimerProvider` lässt
-  einen im Hintergrund abgelaufenen Timer ohne Alarm auf `expired` springen. Details: [`native.md`](native.md).
+- `timerNotifications.ts` (#328): Timer-Benachrichtigungen. Auf iOS bekommt jeder laufende Timer beim Wechsel in den
+  Hintergrund eine lokale Benachrichtigung zu seiner Endzeit, bei der Rückkehr werden alle storniert; `TimerProvider` lässt
+  einen im Hintergrund abgelaufenen Timer ohne Alarm auf `expired` springen. Auf Android übernimmt das eigene Plugin
+  hinter `androidTimers.ts` (#656, [ADR 0012](decisions/0012-native-timer-plugin.md)) und zeigt auch laufende Timer mit
+  Countdown, Pause und Stopp. Details: [`native.md`](native.md).
 - `keepAwake.ts` (#326): `keepAwake()`/`allowSleep()` über das Keep-Awake-Plugin, in einer Warteschlange. `useWakeLock`
   nutzt nativ nur diesen Adapter (`supported` immer `true`), im Web die Screen Wake Lock API.
+- `speech.ts` (#837): Spracherkennung für „Artikel einsprechen“. `speechEngine()` liefert `null`, wo es keine gibt
+  (Browser, Gerät oder ältere Hülle), dann fehlt der Knopf. Einziger Adapter mit eigenem Web-Weg (Web Speech API), damit
+  Pausen, Hintergrund und Fehler für beide an einer Stelle stehen. Details: [`native.md`](native.md).
 - `openExternal.ts` (#326): öffnet eine URL im In-App-Browser. Der Quelle-Link in `RecipeDetail` ruft ihn nativ per
   `onClick` (mit `preventDefault`) auf; im Web bleibt er ein Link mit `target="_blank"`.
 - `appShell.ts` (#324): Splash und Statusleiste. `main.tsx` ruft vor `bootstrap()` `startSplash()` (3-s-Fallback),

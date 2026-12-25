@@ -55,13 +55,15 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   return (await res.json()) as T
 }
 
+export type Tagged<T> = { value: T; etag: string | null }
+
 // Conditional GET: null when the server still has the version named by `etag` (304), which `request` would report as
-// an error.
-async function requestIfChanged<T>(path: string, etag: string, signal?: AbortSignal): Promise<T | null> {
-  const res = await send(path, { headers: { 'If-None-Match': etag }, signal })
-  if (res.status === 304) return null
+// an error. The validation is ours, not the HTTP cache's: that one isn't reliable for bearer requests in a WebView.
+async function requestTagged<T>(path: string, etag?: string, signal?: AbortSignal): Promise<Tagged<T> | null> {
+  const res = await send(path, { headers: etag === undefined ? {} : { 'If-None-Match': etag }, signal })
+  if (res.status === 304 && etag !== undefined) return null
   if (!res.ok) throw await apiError(res)
-  return (await res.json()) as T
+  return { value: (await res.json()) as T, etag: res.headers.get('ETag') }
 }
 
 // The backend reads POST /images and PUT /users/me/profile-picture as a raw binary body, not JSON — request()
@@ -80,9 +82,20 @@ async function requestBlob(path: string): Promise<Blob> {
   return res.blob()
 }
 
+// The public routes (#516): no bearer and no refresh, so a link reads the same signed in or out and a broken session
+// can't get in its way.
+async function requestPublic<T>(path: string): Promise<T> {
+  const res = await fetchOrNetworkError(apiUrl(path), {})
+  if (!res.ok) throw await apiError(res)
+  return (await res.json()) as T
+}
+
 export const rest = {
   get: <T>(path: string) => request<T>('GET', path),
-  getIfChanged: <T>(path: string, etag: string, signal?: AbortSignal) => requestIfChanged<T>(path, etag, signal),
+  getIfChanged: <T>(path: string, etag: string, signal?: AbortSignal) =>
+    requestTagged<T>(path, etag, signal).then((answer) => answer && answer.value),
+  // The body with its ETag; null on 304, which only a request with `etag` gets.
+  getTagged: <T>(path: string, etag?: string) => requestTagged<T>(path, etag),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: (path: string) => request<void>('DELETE', path),
@@ -90,6 +103,7 @@ export const rest = {
   postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
   putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),
   getBlob: (path: string) => requestBlob(path),
+  getPublic: <T>(path: string) => requestPublic<T>(path),
 }
 
 // Drain a cursor-paginated endpoint into a single list. The backend sets

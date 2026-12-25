@@ -7,6 +7,7 @@ import { foodly } from '../../api'
 import { ApiError } from '../../api/http'
 import type { AdminUser, UserId } from '../../api/protocol'
 import { useCurrentUserId } from '../../catalog/CatalogProvider'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useOffline } from '../../hooks/useOffline'
 import { usePagedList } from '../../hooks/usePagedList'
 import { errorMessage } from '../../lib/errorMessage'
@@ -212,6 +213,7 @@ function EditUserDialog({
   const nameErrorId = useId()
   const emailErrorId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
+  const onOpenAutoFocus = useFocusOnOpen(nameRef)
   const [name, setName] = useState(user.name)
   const [email, setEmail] = useState(user.email)
   const [nameError, setNameError] = useState<string | null>(null)
@@ -265,10 +267,7 @@ function EditUserDialog({
       pending={pending}
       error={error}
       onSubmit={() => void submit()}
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-        nameRef.current?.focus()
-      }}
+      onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <Field id={nameId} label="Name" error={nameError} errorId={nameErrorId}>

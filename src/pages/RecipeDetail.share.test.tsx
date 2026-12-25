@@ -5,6 +5,7 @@ import { RecipeDetail } from './RecipeDetail'
 import { foodly } from '../api'
 import { setViewport } from '../test/viewport'
 import type { Recipe } from '../api/protocol'
+import { membersOf } from '../api/views'
 
 vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChips: () => null }))
 vi.mock('react-router', () => ({
@@ -89,14 +90,14 @@ describe('RecipeDetail Teilen (#480)', () => {
     ['editor', recipe({ owner: 2, editors: [1] })],
     ['viewer', recipe({ owner: 2, viewers: [1] })],
     ['viewer through a group', recipe({ owner: 2, viewerGroups: [4], myRole: 'viewer' })],
-  ])('shows Teilen to the %s, with „Link teilen“ only in its dialog', async (_role, r) => {
+  ])('shows Teilen to the %s, with „Link zum Rezept“ only in its dialog', async (_role, r) => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(r)
     renderDetail()
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
     const share = await screen.findByRole('button', { name: 'Teilen' })
-    expect(screen.queryByRole('button', { name: 'Link teilen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Link zum Rezept' })).toBeNull()
     fireEvent.click(share)
-    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Link teilen' })
+    within(await screen.findByRole('dialog')).getByRole('button', { name: 'Link zum Rezept' })
   })
 
   it('reads the recipe again when an editor through a group took that group out', async () => {
@@ -162,6 +163,7 @@ describe('RecipeDetail Teilen (#480)', () => {
 
   it('takes the recipe the handover returns; Teilen stays and gets the focus back (#553, #600)', async () => {
     const getRecipe = vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe({ editors: [2] }))
+    vi.spyOn(foodly, 'getRecipeShares').mockResolvedValue(membersOf(recipe({ editors: [2] })))
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
     const transfer = vi.spyOn(foodly, 'transferOwnership').mockResolvedValue(recipe({ owner: 2, editors: [1] }))
     renderDetail()
@@ -200,7 +202,7 @@ describe('RecipeDetail Teilen (#480)', () => {
   })
 })
 
-describe('RecipeDetail Link teilen (#513)', () => {
+describe('RecipeDetail Link zum Rezept (#513)', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
@@ -216,7 +218,7 @@ describe('RecipeDetail Link teilen (#513)', () => {
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(r)
     renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Teilen' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Link teilen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Link zum Rezept' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://foodly.kolja-kempe.com/recipes/5'))
   })
 
@@ -224,25 +226,25 @@ describe('RecipeDetail Link teilen (#513)', () => {
     ['desktop', 1200],
     ['phone', 390],
   ])(
-    'has no Link teilen in the head for the owner on the %s (#653); it stays in the Teilen dialog',
+    'has no Link zum Rezept in the head for the owner on the %s (#653); it stays in the Teilen dialog',
     async (_layout, width) => {
       setViewport(width)
       vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
       renderDetail()
       const share = await screen.findByRole('button', { name: 'Teilen' })
-      expect(screen.queryByRole('button', { name: 'Link teilen' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Link zum Rezept' })).toBeNull()
       fireEvent.click(share)
       const dialog = await screen.findByRole('dialog')
-      expect(within(dialog).getByRole('button', { name: 'Link teilen' })).toBeTruthy()
+      expect(within(dialog).getByRole('button', { name: 'Link zum Rezept' })).toBeTruthy()
     },
   )
 
-  it('has no Link teilen in a native build without VITE_APP_URL', async () => {
+  it('has no Link zum Rezept in a native build without VITE_APP_URL', async () => {
     vi.stubEnv('VITE_APP_URL', '')
     vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' })
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
     renderDetail()
     await screen.findByRole('button', { name: 'Teilen' })
-    expect(screen.queryByRole('button', { name: 'Link teilen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Link zum Rezept' })).toBeNull()
   })
 })

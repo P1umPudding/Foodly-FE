@@ -14,7 +14,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
   useCategories: () => ({ list: [], status: 'ready', error: null, retry: () => {} }),
   useUsers: () => [],
   useUser: () => undefined,
-  useUserLookup: () => ({ user: undefined, unknown: false }),
+  useUserLookup: () => ({ user: undefined, unknown: true }),
   useUsersSettled: () => ({ users: [], settled: true }),
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),
 }))

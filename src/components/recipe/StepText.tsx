@@ -9,7 +9,8 @@ import type { DurationMatch } from '../../timers/parseDurations'
 import { useTimers } from '../../timers/TimerProvider'
 import { useTimerPanel } from '../../timers/TimerPanelContext'
 
-// `cook`: the chip scales with the large step text of cook mode (#209) instead of its fixed 24 px.
+// `cook`: the chip scales with the large step text of cook mode (#209) instead of its fixed 24 px, which stay
+// the least it gets in „Ganze Anleitung“ (#894).
 type ChipVariant = 'inline' | 'cook'
 
 export function StepText({
@@ -81,7 +82,7 @@ function TimerChip({ match, timerLabel, variant }: { match: DurationMatch; timer
         // 40 px tap area on touch (design.md §7) around the 24 px chip. It reaches into the line above and below; no
         // z-index, as a negative one would put it behind the step text.
         'touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-2',
-        variant === 'cook' ? 'h-[1.3em] align-[0.12em] text-[0.8em]' : 'h-6 align-[1px] text-sm',
+        variant === 'cook' ? 'h-[max(1.3em,1.5rem)] align-[0.12em] text-[max(0.8em,13px)]' : 'h-6 align-[1px] text-sm',
       )}
     >
       <TimerIcon className="size-3.5" />

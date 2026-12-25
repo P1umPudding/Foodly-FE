@@ -122,7 +122,7 @@ Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags
 - **Zutaten-Katalog:** Alias statt Katalogname anzeigen und Freitext beim Speichern verknüpfen (#607/#608), neue
   Aliase (#612), gesättigte Fettsäuren (#618/#619), Freitext markieren (#606), Popover am Namen (#615),
   Nährwert-Anzeige (#616, #617).
-- **Delta-Sync offline** (BE #624, FE #625/#626), **Portionen-Modell** (#633–#635), **Datenschutz-Seite** (#623).
+- **Delta-Sync offline** (BE #624, FE #625/#626, erledigt), **Portionen-Modell** (#633–#635), **Datenschutz-Seite** (#623).
 - **Anlegen, Import und Export** (Daniel): Menü „Neues Rezept“ #644, „Teilen an Foodly“ #645, Export #646, Import aus
   Datei #647.
 - Handy-Feinschliff: Menüs als Sheet #597, Überscrollen #628, Tab-Leiste und Kopfzeile #629, Start-Kategorien #631,
@@ -418,6 +418,7 @@ per ETag/304 nach (WebSocket später) und hakt auch offline ab. Startet nach Pha
 
 - **Backend:** #659 (nach #658).
 - **Frontend:** #822 (API/Mocks) → #823 (Seite) → #824 (Artikel) → #825 (Polling) → #826 (Übernehmen) → #827 (offline lesen und abhaken).
+- **Kategorien pro Liste:** Backend #856; Frontend #857 (Reihenfolge) → #858 (Zutat in eine andere Kategorie).
 
 ## Zutaten-Analyse im Admin-Bereich (#529)  ✅ erledigt
 
@@ -499,7 +500,7 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 - ~~Timestamps fehlen~~: erledigt (`createdAt`, `updatedAt`, `myAccessSince`).
 - ~~`Recipe.updatedAt`~~: erledigt, nur Inhaltsänderungen (Grundlage der Konflikterkennung #557). Für den Delta-Sync
-  kommt `syncVersion` dazu (#624).
+  gibt es `syncVersion` (#624, #625).
 - **`userCategory` Icon:** Kategorien könnten ein Icon bekommen (`icon?`, darf
   fehlen / `undefined`).
 - **Notification-/Activity-Feed nötig**, um zu erfahren, wenn man irgendwo

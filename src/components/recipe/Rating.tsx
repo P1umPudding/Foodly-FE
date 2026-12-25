@@ -154,6 +154,7 @@ function MyRatingInput({
       {/* px: room for the knob at both ends. Unrated: no thumb and no range; the keyboard focus rings the box. */}
       <div
         ref={sliderBoxRef}
+        data-vaul-no-drag
         // A drag back to where it started commits nothing; without a save in flight, follow the recipe again.
         // Runs after Radix' own pointer-up, so a real commit has already counted as pending.
         onPointerUp={dropIdleDraft}

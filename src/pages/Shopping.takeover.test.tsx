@@ -1,4 +1,4 @@
-// „+ Rezept“ and „Aus dem Plan“ on the shopping page (#826): source, preview, what is sent, and what can go wrong.
+// „Aus Rezept“ and „Aus dem Plan“ on the shopping page (#826): source, preview, what is sent, and what can go wrong.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Toaster, TooltipProvider } from '@postxl/ui-components'
@@ -49,7 +49,12 @@ const pizza = recipe(3, 'Pizza', [
   line(2, { amount: '2', unit: 'TL', ingredient: { id: 2, name: 'Oregano' } }),
 ])
 const suppe = recipe(5, 'Suppe', [line(1, { amount: '3', text: 'Möhren' })])
-const recipes: Record<number, Recipe> = { 3: pizza, 5: suppe }
+const kuchen: Recipe = {
+  ...recipe(6, 'Kuchen', [line(1, { amount: '200', unit: 'g', ingredient: { id: 1, name: 'Mehl' } })]),
+  sizeNumber: null,
+  sizeText: '1 Blech',
+}
+const recipes: Record<number, Recipe> = { 3: pizza, 5: suppe, 6: kuchen }
 
 const planned = (id: number, over: Partial<MealPlanEntry>): MealPlanEntry => ({
   id,
@@ -70,6 +75,11 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 const tick = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
 
+async function chooseAdd(entry: string) {
+  fireEvent.keyDown(button('Hinzufügen'), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: entry }))
+}
+
 async function renderPage() {
   render(
     <MemoryRouter useTransitions={false} initialEntries={['/shopping/4']}>
@@ -86,7 +96,7 @@ async function renderPage() {
 async function previewPlan(entries: MealPlanEntry[]) {
   vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(entries)
   await renderPage()
-  click('Aus dem Plan')
+  await chooseAdd('Aus dem Plan')
   click('Weiter')
 }
 
@@ -102,7 +112,7 @@ beforeEach(() => {
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 5, name: 'WG', owner: 1, members: [2] }])
   vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({
     // As the server lists them: without their ingredients.
-    items: [pizza, suppe].map((r) => ({ ...r, sections: [] })),
+    items: [pizza, suppe, kuchen].map((r) => ({ ...r, sections: [] })),
     cursor: null,
   })
   vi.spyOn(foodly, 'getRecipe').mockImplementation(async (id) => {
@@ -122,17 +132,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('„+ Rezept“', () => {
+describe('„Aus Rezept“', () => {
   const choosePizza = async () => {
     await renderPage()
-    click('Rezept')
+    await chooseAdd('Aus Rezept')
     fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }))
   }
 
   it('scales to the servings, leaves the pantry out and sends the recipe', async () => {
     await choosePizza()
-    click('Weniger Portionen')
-    click('Weniger Portionen')
+    click('Weniger')
+    click('Weniger')
     click('Weiter')
     const preview = await screen.findByRole('group', { name: 'Vorschau' })
     expect(document.activeElement).toBe(preview)
@@ -146,7 +156,85 @@ describe('„+ Rezept“', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(add()).toHaveBeenCalledWith(4, [{ name: 'Mehl', ingredientId: 1, amount: 250, unit: 'g', recipeId: 3 }])
     await screen.findByText('1 Artikel hinzugefügt')
-    await waitFor(() => expect(document.activeElement).toBe(button('Rezept')))
+    await waitFor(() => expect(document.activeElement).toBe(button('Hinzufügen')))
+  })
+
+  describe('a recipe without portions (#889)', () => {
+    const chooseKuchen = async () => {
+      await renderPage()
+      await chooseAdd('Aus Rezept')
+      fireEvent.click(await screen.findByRole('button', { name: 'Kuchen' }))
+    }
+    const field = () => screen.getByLabelText<HTMLInputElement>('Mengen-Faktor')
+    const type = (value: string) => {
+      fireEvent.change(field(), { target: { value } })
+      fireEvent.blur(field())
+    }
+
+    it('takes a multiplier into preview and request', async () => {
+      await chooseKuchen()
+      within(screen.getByRole('dialog')).getByText('Menge')
+      screen.getByText('1 Blech')
+      expect(field().value).toBe('1')
+      click('Mehr')
+      expect(field().value).toBe('1,5')
+      click('Weiter')
+      within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('300 g', { selector: '[aria-hidden]' })
+      click('1 Artikel hinzufügen')
+      await waitFor(() => expect(add()).toHaveBeenCalled())
+      expect(add().mock.calls[0][1]).toEqual([{ name: 'Mehl', ingredientId: 1, amount: 300, unit: 'g', recipeId: 6 }])
+    })
+
+    it('leaves the amounts alone at ×1', async () => {
+      await chooseKuchen()
+      click('Weiter')
+      within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('200 g', { selector: '[aria-hidden]' })
+    })
+
+    it('keeps the size when going back, also when the same recipe is chosen again, and drops it for another one', async () => {
+      await chooseKuchen()
+      type('2,25')
+      click('Weiter')
+      within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('450 g', { selector: '[aria-hidden]' })
+      click('Anderes Rezept')
+      expect(field().value).toBe('2,25')
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Pizza' }))
+      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' }).value).toBe('4')
+      fireEvent.click(await screen.findByRole('button', { name: 'Kuchen' }))
+      expect(field().value).toBe('1')
+    })
+
+    it('Enter in the field confirms the size and stays on the step', async () => {
+      await chooseKuchen()
+      fireEvent.change(field(), { target: { value: '3' } })
+      expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false)
+      expect(field().value).toBe('3')
+    })
+  })
+
+  it('counts a typed size also when „Weiter“ leaves the focus in the field, as on iOS', async () => {
+    await choosePizza()
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' })
+    field.focus()
+    fireEvent.change(field, { target: { value: '2,5' } })
+    click('Weiter')
+    const preview = await screen.findByRole('group', { name: 'Vorschau' })
+    within(preview).getByText('312,5 g', { selector: '[aria-hidden]' })
+    click('Anderes Rezept')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' }).value).toBe('2,5')
+  })
+
+  it('keeps the chosen servings when the recipe has another size by now', async () => {
+    vi.mocked(foodly.getRecipe).mockResolvedValue({ ...pizza, sizeNumber: 2 })
+    await choosePizza()
+    click('Mehr')
+    click('Mehr')
+    click('Weiter')
+    // 6 servings of a recipe that is for 2 now.
+    within(await screen.findByRole('group', { name: 'Vorschau' })).getByText('1.500 g', { selector: '[aria-hidden]' })
+    click('Anderes Rezept')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Portionen' }).value).toBe('6')
   })
 
   it('sends a pantry item once it is ticked', async () => {
@@ -210,7 +298,7 @@ describe('„Aus dem Plan“', () => {
 
   it('refuses a period that ends before it starts or is too long', async () => {
     await renderPage()
-    click('Aus dem Plan')
+    await chooseAdd('Aus dem Plan')
     const to = screen.getByLabelText('Bis')
     fireEvent.change(to, { target: { value: '2026-12-15' } })
     screen.getByText('„Bis“ liegt vor „Von“.')
@@ -247,6 +335,27 @@ describe('when sending fails', () => {
     expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 2, 2])
   })
 
+  it('asks after closing the dialog in between, as a part is on the list already (#912)', async () => {
+    vi.mocked(foodly.getRecipe).mockResolvedValue(many)
+    await previewPlan([planned(9, { recipe: { id: 3, name: 'Buffet', mainImage: null } })])
+    await screen.findByText('Zutat 201')
+    add().mockResolvedValueOnce(server).mockRejectedValueOnce(new NetworkError('weg'))
+    fireEvent.click(screen.getByText('202 Artikel hinzufügen'))
+    await screen.findByText(/200 von 202 Artikeln sind schon hinzugefügt\./)
+    fireEvent.click(screen.getByText('Abbrechen'))
+    await waitFor(() => expect(screen.queryByText('Zutat 201')).toBeNull())
+
+    await chooseAdd('Aus dem Plan')
+    fireEvent.click(await screen.findByText('Weiter'))
+    await screen.findByText('Zutat 201')
+    fireEvent.click(screen.getByText('202 Artikel hinzufügen'))
+    await screen.findByText(/Ein Teil der Artikel steht schon auf der Liste\./)
+    expect(add()).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByText('Trotzdem hinzufügen'))
+    await screen.findByText('202 Artikel hinzugefügt')
+    expect(add().mock.calls.map(([, items]) => items.length)).toEqual([200, 2, 200, 2])
+  })
+
   it('says when the list is full', async () => {
     await openSuppe()
     add().mockRejectedValueOnce(new ApiError('a list holds at most 500 items', 422, 'UNPROCESSABLE', true))
@@ -265,7 +374,7 @@ describe('when sending fails', () => {
 
     // It was stored after all.
     server = { ...server, version: server.version + 1, name: 'WG neu' }
-    click('Aus dem Plan')
+    await chooseAdd('Aus dem Plan')
     click('Weiter')
     await screen.findByRole('group', { name: 'Vorschau' })
     click('1 Artikel hinzufügen')
@@ -297,7 +406,11 @@ describe('when sending fails', () => {
 it('can’t be opened offline', async () => {
   network.offline = true
   await renderPage()
-  click('Aus dem Plan')
-  click('Rezept')
+  button('Hinzufügen').focus()
+  expect(document.activeElement).toBe(button('Hinzufügen'))
+  fireEvent.keyDown(button('Hinzufügen'), { key: 'Enter' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  setViewport(390)
+  click('Hinzufügen')
   expect(screen.queryByRole('dialog')).toBeNull()
 })

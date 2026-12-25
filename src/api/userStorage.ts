@@ -8,6 +8,8 @@ const KEEP = new Set([
   'foodly.offline.settings',
   'foodly.auth',
   'foodly.offline.owner',
+  'foodly.cook.view',
+  'foodly.cook.textSize',
 ])
 
 export function clearUserStorage(): void {

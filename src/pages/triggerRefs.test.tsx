@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
+import { openResponsiveMenu } from '../test/menu'
 import { setViewport } from '../test/viewport'
 
 let App: typeof import('../App').default
@@ -101,8 +102,7 @@ describe('the ⋯ behind a tooltip', () => {
     async (path) => {
       renderAt(path, PHONE)
       const trigger = await findTrigger('Weitere Aktionen')
-      fireEvent.keyDown(trigger, { key: 'Enter' })
-      fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' })
+      fireEvent.keyDown(await openResponsiveMenu(trigger), { key: 'Escape' })
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
       await waitFor(() => expect(document.activeElement).toBe(trigger))
     },

@@ -29,6 +29,7 @@ export function toLocalRecipe(
     // Only a stamp the server handed out: it is the base of the next save (#558). Without a copy there is none.
     updatedAt: base ? base.updatedAt : null,
     myAccessSince: base?.myAccessSince ?? now,
+    // No syncVersion: this content is not the server's, so the next sync must load the recipe (#625).
     rating: base?.rating ?? [],
     name: input.name,
     tags: input.tags,
@@ -38,6 +39,7 @@ export function toLocalRecipe(
     overallMinutes: input.overallMinutes,
     sizeNumber: input.sizeNumber,
     sizeText: input.sizeText,
+    sizeNote: input.sizeNote ?? null,
     notes: input.notes,
     ...(nutrition !== undefined && { nutrition }),
     mainImage: input.mainImage === null ? null : (images.get(input.mainImage) ?? null),
@@ -54,6 +56,7 @@ export function toLocalRecipe(
         amount: line.amount,
         amountPrefix: line.amountPrefix,
         unit: line.unit,
+        displayName: line.displayName ?? null,
       })),
     })),
   }

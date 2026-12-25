@@ -113,6 +113,27 @@ describe('round trip', () => {
     ])
   })
 
+  it('Foodly: the alias a line shows stays where the entry has it, else what this catalog calls it (#608)', async () => {
+    const recipe = fixture()
+    recipe.sections[0].ingredients[0].displayName = 'Berglinse'
+    const shown = async (ingredients: object[]) =>
+      (await roundTrip(recipe, 'foodly', { tags: [], ingredients: ingredients as Ingredient[], me: 1 })).sections[0]
+        .ingredients[0]
+
+    expect(await shown([{ id: 7, name: 'Linse', aliases: ['berglinse'] }])).toMatchObject({
+      ingredient: 7,
+      displayName: 'berglinse',
+    })
+    expect((await shown([{ id: 7, name: 'Linse' }])).displayName).toBeNull()
+    expect((await shown([{ id: 9, name: 'Hülsenfrucht', aliases: ['Linse'] }])).displayName).toBe('Linse')
+    expect(await shown([{ id: 9, name: 'Hülsenfrucht', aliases: ['Berglinse'] }])).toMatchObject({
+      ingredient: 9,
+      text: 'rot',
+      displayName: 'Berglinse',
+    })
+    expect(await shown([])).toMatchObject({ ingredient: null, text: 'Berglinse rot', displayName: null })
+  })
+
   it('Foodly: an unknown ingredient becomes text, a token without its tag plain words', async () => {
     const recipe = fixture({ tags: [], notes: ['{Vegan} und {Pilz~lucide:leaf}'] })
     const body = await roundTrip(recipe, 'foodly', { tags: [], ingredients: [], me: 1 })
@@ -125,9 +146,17 @@ describe('round trip', () => {
     expect(body.notes).toEqual(['Vegan und {Pilz~lucide:leaf}'])
   })
 
-  it('Foodly: less than one portion, which the server refuses, becomes a size in words', async () => {
-    const body = await roundTrip(fixture({ sizeNumber: 0.5, sizeText: 'Blech' }), 'foodly')
-    expect(body).toMatchObject({ sizeNumber: null, sizeText: '0.5 Blech' })
+  it('Foodly: a file from before the note (#635) comes without one', async () => {
+    expect((await roundTrip(fixture({ sizeNote: undefined }), 'foodly')).sizeNote).toBeNull()
+  })
+
+  it('Foodly: more portions than the editor takes stay', async () => {
+    expect(await roundTrip(fixture({ sizeNumber: 1200 }), 'foodly')).toMatchObject({ sizeNumber: 1200 })
+  })
+
+  it('Foodly: less than a quarter portion, which the editor refuses, becomes a size in words', async () => {
+    const body = await roundTrip(fixture({ sizeNumber: 0.1, sizeText: 'Blech', sizeNote: '1 Form' }), 'foodly')
+    expect(body).toMatchObject({ sizeNumber: null, sizeText: '0.1 Blech · 1 Form' })
     expect(body).not.toHaveProperty('nutrition')
   })
 
@@ -140,14 +169,15 @@ describe('round trip', () => {
       name: 'Linsen Vegan',
       time: null,
       sizeText: 'Vegan Teller',
+      sizeNote: null,
       nutrition: { ...recipe.nutrition, carbs: 40.13 },
       sections: [
         {
           name: null,
           ingredients: [
             same.sections[0].ingredients[0],
-            { ingredient: null, text: 'Vegan Brühe', amount: '1', amountPrefix: null, unit: 'l' },
-            { ingredient: null, text: 'Petersilie', amount: null, amountPrefix: null, unit: null },
+            { ingredient: null, text: 'Vegan Brühe', amount: '1', amountPrefix: null, unit: 'l', displayName: null },
+            { ingredient: null, text: 'Petersilie', amount: null, amountPrefix: null, unit: null, displayName: null },
           ],
           steps: ['Linsen Vegan waschen.', 'Kochen.'],
         },
@@ -163,7 +193,7 @@ describe('round trip', () => {
     )
     expect(body).toMatchObject({
       source: 'Omas Kochbuch',
-      sizeNumber: 1.125,
+      sizeNumber: 1.13,
       sizeText: null,
       tags: ['Schnell', 'Vegan'],
     })

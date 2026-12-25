@@ -1,10 +1,10 @@
 // The phone's title: the open list's name with ▾, which opens a sheet with every list and „Neue Liste“.
 import { useRef, useState, type Ref } from 'react'
-import { Button, Sheet, SheetTrigger } from '@postxl/ui-components'
+import { Button, SheetTrigger } from '@postxl/ui-components'
 import { ChevronDown, Plus } from 'lucide-react'
 import type { Group, ShoppingListId } from '../../api/protocol'
 import type { useShoppingLists } from '../../shopping/useShoppingLists'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { ErrorState } from '../StateCard'
 import { TriggerButton } from '../TriggerButton'
 import { ShoppingListRows } from './ShoppingListRows'
@@ -31,7 +31,7 @@ export function ListSwitcher({
   // „Neue Liste“ opens its own sheet once this one is gone; both at once would fight over the focus (ResponsiveMenu).
   const wantsNew = useRef(false)
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <BottomSheetRoot open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <TriggerButton
           ref={triggerRef}
@@ -44,6 +44,7 @@ export function ListSwitcher({
         </TriggerButton>
       </SheetTrigger>
       <BottomSheet
+        expandable
         title="Einkaufslisten"
         description="Liste wechseln oder eine neue anlegen"
         onCloseAutoFocus={(e) => {
@@ -76,6 +77,6 @@ export function ListSwitcher({
           {offline && <p className="text-sm text-muted-foreground">Listen anlegen ist offline nicht möglich.</p>}
         </div>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

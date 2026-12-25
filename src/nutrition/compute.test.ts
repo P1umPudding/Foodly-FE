@@ -50,6 +50,7 @@ function line(id: number | null, amount: string | null, unit: string | null, tex
     text,
     amount,
     amountPrefix: null,
+    displayName: null,
     unit,
   } satisfies RecipeIngredient
 }
@@ -171,6 +172,22 @@ describe('computeNutrition', () => {
   })
 })
 
+describe('an alias as the shown name (#608)', () => {
+  it('counts as its entry, and where a line is named the catalog name follows', () => {
+    const flour = { ...line(1, '100', 'g'), displayName: 'Mehl' }
+    const counted = computeNutrition({ sections: [{ id: 1, name: null, steps: [], ingredients: [flour] }] }, catalog)
+    expect(counted.base.kcal).toBe(348)
+
+    const bare = { ...line(1, null, null), displayName: 'Mehl' }
+    const { missing } = computeNutrition({ sections: [{ id: 1, name: null, steps: [], ingredients: [bare] }] }, catalog)
+    expect(missing.noAmount).toEqual(['Mehl · Mehl (Type 405)'])
+
+    const ingredients = [bare, line(1, null, null)]
+    const twice = computeNutrition({ sections: [{ id: 1, name: null, steps: [], ingredients }] }, catalog).missing
+    expect(missingCount(twice)).toBe(1)
+  })
+})
+
 describe('nutritionView', () => {
   it('doubles the totals but keeps per portion when the portions double (AC2)', () => {
     const one = nutritionView(fixture, 1, catalog)
@@ -248,6 +265,7 @@ describe('saturated fat (#619)', () => {
           text: null,
           amount,
           amountPrefix: null,
+          displayName: null,
           unit: 'g',
         })),
       },

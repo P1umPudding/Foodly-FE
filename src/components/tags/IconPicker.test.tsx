@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IconPicker } from './IconPicker'
 import { VariantIconPicker } from '../editor/VariantIconPicker'
 import { TriggerButton } from '../TriggerButton'
-import { setViewport } from '../../test/viewport'
+import { setCoarsePointer, setViewport } from '../../test/viewport'
 import { stubLayout } from '../../test/virtualLayout'
 import type { IconCategory, IconEntry, IconSearchEntry } from '../../api/tagIcons'
 
@@ -59,6 +59,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setCoarsePointer(false)
   layout.restore()
   vi.clearAllMocks()
 })
@@ -73,6 +74,18 @@ function open({ current, onPick = vi.fn() }: { current?: string; onPick?: (ref: 
 const cell = (name: string) => screen.findByRole('button', { name })
 
 describe('IconPicker', () => {
+  it('starts in the search with a mouse, but on the panel itself on a tablet (#639)', async () => {
+    open()
+    const search = await screen.findByLabelText('Symbol suchen')
+    expect(document.activeElement).toBe(search)
+    cleanup()
+
+    setCoarsePointer(true)
+    open()
+    await screen.findByLabelText('Symbol suchen')
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Symbol wählen' }))
+  })
+
   it('loads only „Essen & Trinken“ on open, grouped by its subsections, the line icons last (AC 1)', async () => {
     open()
     expect(await cell('Roter Apfel')).toBeTruthy()

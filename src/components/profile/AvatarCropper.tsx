@@ -110,7 +110,8 @@ export function AvatarCropper({
   } as CSSProperties
 
   return (
-    <div className="flex flex-col items-center gap-3">
+    // Moving the picture or the zoom must not drag the bottom sheet along.
+    <div data-vaul-no-drag className="flex flex-col items-center gap-3">
       <div
         ref={windowRef}
         role="group"

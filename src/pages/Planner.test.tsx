@@ -91,7 +91,7 @@ describe('Planner', () => {
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage()
     await screen.findByTestId('week-grid')
-    expect(todayMark()?.textContent).toBe('Mi 16.12.')
+    expect(todayMark()?.textContent).toBe('Mi 16.12.Heute')
     expect(list).toHaveBeenCalledWith({ from: '2026-12-14', to: '2026-12-20' })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('14.–20. Dez.')
     expect(within(cell('Mo 14.12., Abend')).getByRole('link', { name: 'Pfannkuchen' }).getAttribute('href')).toBe(
@@ -215,40 +215,104 @@ describe('Planner', () => {
     within(screen.getByRole('region', { name: 'Mo 14.12.' })).getByRole('button', { name: 'Pfannkuchen bearbeiten' })
   })
 
-  it('filters by plan in the FE and keeps the filter in the URL', async () => {
+  const toggle = (name: string) => screen.getByRole('button', { name })
+  const pressed = (name: string) => toggle(name).getAttribute('aria-pressed') === 'true'
+  const params = () => new URLSearchParams(search() ?? '')
+
+  it('filters by plans in the FE and keeps the filter in the URL', async () => {
     const list = vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage()
     await screen.findByRole('button', { name: 'Pfannkuchen bearbeiten' })
+    await screen.findByRole('button', { name: 'WG' })
+    expect(pressed('Alle')).toBe(true)
 
-    fireEvent.click(await screen.findByRole('radio', { name: 'Ich' }))
+    fireEvent.click(toggle('Ich'))
     expect(search()).toBe('?view=week&date=2026-12-16&plan=me')
+    expect([pressed('Alle'), pressed('Ich'), pressed('WG')]).toEqual([false, true, false])
     expect(screen.queryByText('Kein Zugriff')).toBeNull()
     screen.getByText('Reste')
 
-    fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
+    // The last plan switched off: „Alle“ again.
+    fireEvent.click(toggle('Ich'))
+    expect(search()).toBe('?view=week&date=2026-12-16')
+
+    fireEvent.click(toggle('WG'))
     expect(search()).toBe('?view=week&date=2026-12-16&plan=4')
     screen.getByText('Kein Zugriff')
     expect(screen.queryByText('Reste')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Pfannkuchen bearbeiten' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Alle' }))
+    // Back goes through the filters, „Alle“ resets them.
+    fireEvent.click(toggle('Browser zurück'))
     expect(search()).toBe('?view=week&date=2026-12-16')
+    fireEvent.click(toggle('WG'))
+    fireEvent.click(toggle('Alle'))
+    expect(search()).toBe('?view=week&date=2026-12-16')
+    expect(pressed('WG')).toBe(false)
+    fireEvent.click(toggle('WG'))
+
+    // Every plan chosen is „Alle“ too.
+    fireEvent.click(toggle('Ich'))
+    expect(search()).toBe('?view=week&date=2026-12-16')
+    expect([pressed('Alle'), pressed('Ich'), pressed('WG')]).toEqual([true, false, false])
     // One request for every filter.
     expect(list).toHaveBeenCalledTimes(1)
   })
 
-  it('moves the groups into a menu when there is more than one', async () => {
+  it('shows „Ich“ and two of three groups together, in the week and the month (#900)', async () => {
+    const friends: Group = { ...wg, id: 6, name: 'Freunde' }
+    const text = (id: number, groupId: number | null, name: string) => ({ ...week[1], id, groupId, text: name })
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([
+      text(11, null, 'Meins'),
+      { ...text(12, 4, 'Von WG'), meal: 'dinner' },
+      { ...text(13, 5, 'Von Familie'), meal: 'breakfast' },
+      { ...text(14, 6, 'Von Freunden'), date: '2026-12-15' },
+    ])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family, friends])
+    renderPage()
+    await screen.findByText('Von Freunden')
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Gruppe wählen' }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'WG' }))
+    expect(params().get('plan')).toBe('4')
+    // The menu stays open for the next group.
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Familie' }))
+    expect(screen.getByRole('menuitemcheckbox', { name: 'WG' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect((await screen.findByRole('button', { name: '2 Gruppen: WG, Familie' })).textContent).toBe('2 Gruppen')
+    expect(screen.queryByText('Meins')).toBeNull()
+
+    fireEvent.click(toggle('Ich'))
+    expect(params().get('plan')).toBe('me,4,5')
+    for (const name of ['Meins', 'Von WG', 'Von Familie']) screen.getByText(name)
+    expect(screen.queryByText('Von Freunden')).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Monat' }))
+    await screen.findByTestId('month-grid')
+    expect(params().get('plan')).toBe('me,4,5')
+    expect(screen.getAllByText('Meins').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Von Freunden')).toBeNull()
+  })
+
+  it('plans for the first chosen group when „Ich“ is not shown, and a group switches off again', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family])
+    renderPage('/planner?plan=5,4')
+    fireEvent.click(await screen.findByRole('button', { name: 'Rezept einplanen' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    dialog.getByRole('button', { name: 'Gruppe: WG' })
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.pointerDown(screen.getByRole('button', { name: '2 Gruppen: WG, Familie' }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'WG' }))
+    expect(params().get('plan')).toBe('5')
+  })
+
+  it('restores the selection from the URL, leaving out unknown groups', async () => {
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family])
-    renderPage('/planner?plan=5')
-    const trigger = await screen.findByRole('button', { name: 'Gruppe: Familie' })
-    expect(screen.queryByRole('radio', { name: 'WG' })).toBeNull()
+    renderPage('/planner?plan=77,5')
+    await screen.findByRole('button', { name: 'Gruppe: Familie' })
     expect(await screen.findByText('Noch nichts geplant')).toBeTruthy()
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'WG' }))
-    expect(search()).toBe('?view=week&date=2026-12-16&plan=4')
-    screen.getByText('Kein Zugriff')
   })
 
   it('shows every plan for a group the user isn’t in', async () => {
@@ -256,15 +320,19 @@ describe('Planner', () => {
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage('/planner?plan=77')
     await screen.findByRole('link', { name: 'Pfannkuchen' })
-    expect(screen.getByRole('radio', { name: 'Alle' }).getAttribute('aria-checked')).toBe('true')
+    expect(pressed('Alle')).toBe(true)
   })
 
   it('falls back to every plan when the groups fail to load', async () => {
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockRejectedValue(new Error('down'))
-    renderPage('/planner?plan=4')
+    renderPage('/planner?plan=me,4')
     await screen.findByRole('link', { name: 'Pfannkuchen' })
     screen.getByText('Reste')
+    screen.getByText('Kein Zugriff')
+    // The filter stays in the URL for when the groups load again.
+    fireEvent.click(screen.getByRole('button', { name: 'Nächste Woche' }))
+    expect(new URLSearchParams(search() ?? '').get('plan')).toBe('me,4')
   })
 
   it('„Heute“ on today’s week replaces', async () => {
@@ -357,7 +425,7 @@ describe('Planner', () => {
     screen.getByText('Reste')
     await screen.findByText('Suppe')
     expect(list).toHaveBeenCalledTimes(2)
-    await waitFor(() => expect(todayMark()?.textContent).toBe('Do 17.12.'))
+    await waitFor(() => expect(todayMark()?.textContent).toBe('Do 17.12.Heute'))
   })
 
   it('loads again when the network is back', async () => {
@@ -432,9 +500,25 @@ describe('Planner · Woche kopieren', () => {
     expect(search()).toBe('?view=week&date=2026-12-21&plan=4')
   })
 
-  it('„Ansehen“ shows the copied plan when the filter is on another one', async () => {
+  it('„Ansehen“ keeps what was chosen after copying', async () => {
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
-    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family])
+    vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [week[2]], skipped: 0 })
+    const success = vi.spyOn(toast, 'success')
+    renderPage('/planner?plan=4')
+    fireEvent.click(await openMenu())
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Kopieren' }))
+    await waitFor(() => expect(success).toHaveBeenCalled())
+    fireEvent.click(await screen.findByRole('button', { name: 'Ich' }))
+    const [, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
+    act(() => options.action.onClick())
+    const url = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
+    expect([url.get('date'), url.get('plan')]).toEqual(['2026-12-21', 'me,4'])
+  })
+
+  it('„Ansehen“ adds the copied plan to a filter that hides it', async () => {
+    vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
+    vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family])
     vi.spyOn(foodly.mealPlan, 'copy').mockResolvedValue({ data: [week[0]], skipped: 0 })
     const success = vi.spyOn(toast, 'success')
     renderPage('/planner?plan=4')
@@ -445,7 +529,8 @@ describe('Planner · Woche kopieren', () => {
     await waitFor(() => expect(success).toHaveBeenCalled())
     const [, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
     act(() => options.action.onClick())
-    expect(search()).toBe('?view=week&date=2026-12-21&plan=me')
+    const url = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
+    expect([url.get('date'), url.get('plan')]).toEqual(['2026-12-21', 'me,4'])
   })
 
   it('closes when the shown week changes underneath it (Back)', async () => {

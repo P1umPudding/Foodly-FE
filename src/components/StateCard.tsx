@@ -71,7 +71,8 @@ export function ErrorState({
       className={className}
       action={
         <>
-          <Button variant="outline" size="sm" onClick={onRetry}>
+          {/* type: it may stand in a form (the share dialog), which a retry must not submit. */}
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             <RotateCcw aria-hidden />
             Erneut versuchen
           </Button>

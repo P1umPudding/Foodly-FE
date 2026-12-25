@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
   Progress,
-  Sheet,
   toast,
 } from '@postxl/ui-components'
 import { foodly } from '../../api'
@@ -24,10 +23,11 @@ import { selectedIds, type ExportSelection } from '../../export/selection'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useDisconnected } from '../../hooks/useOffline'
 import { useRequest } from '../../hooks/useRequest'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage, userErrorText } from '../../lib/errorMessage'
 import { saveFile } from '../../lib/saveFile'
 import { matchesSearch } from '../../list/search'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { FilterCheckRow } from '../list/filters/FilterCheckRow'
 import { SearchInput } from '../list/SearchInput'
 import { Segment } from '../list/Segment'
@@ -147,11 +147,12 @@ export function ExportRecipesDialog({
     }
   }
 
+  const { leaving, leave } = useSlideOut()
   // Escape or a tap outside during the export stops it but keeps the form, so nothing is lost by accident.
   const onOpenChange = (next: boolean) => {
     if (next) return
     if (progress) cancel()
-    else onClose()
+    else leave(onClose)
   }
 
   const fields = progress ? (
@@ -221,7 +222,7 @@ export function ExportRecipesDialog({
 
   const buttons = (
     <>
-      <Button type="button" variant="outline" className="touch:h-10" onClick={progress ? cancel : onClose}>
+      <Button type="button" variant="outline" className="touch:h-10" onClick={progress ? cancel : () => leave(onClose)}>
         Abbrechen
       </Button>
       {!progress && (
@@ -256,14 +257,14 @@ export function ExportRecipesDialog({
     )
   }
   return (
-    <Sheet open onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={!leaving} onOpenChange={onOpenChange}>
       <BottomSheet title={TITLE} description={DESCRIPTION} onCloseAutoFocus={onCloseAutoFocus}>
         <form onSubmit={(e) => void start(e)} className="flex flex-col gap-4">
           {fields}
           <div className="flex justify-end gap-2">{buttons}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

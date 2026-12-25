@@ -419,6 +419,12 @@ describe('Rating on a phone', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
 
+  it('does not drag the sheet with the slider (#655)', async () => {
+    open(recipe())
+    const sheet = await screen.findByRole('dialog', { name: 'Bewertung' })
+    expect(within(sheet).getByRole('slider').closest('[data-vaul-no-drag]')).toBeTruthy()
+  })
+
   it('uses the sheet right below the desktop breakpoint', async () => {
     setViewport(760)
     open(recipe())

@@ -99,7 +99,7 @@ There's no server code and no secrets in the repo.
     (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
     `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
     `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
-    before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576).
+    before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576), `cropPhoto.ts` the free cut of a recipe photo (#867).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
     (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
@@ -124,8 +124,9 @@ There's no server code and no secrets in the repo.
     (`localStorage["foodly.offline.settings"]` on the web; natively in Preferences, loaded by `bootstrap()`). With
     offline mode on, `getRecipe`, `searchRecipes` and the catalog reads write through to it and fall back to it without network (`navigator.onLine === false` or a `NetworkError`
     from `rest.ts`, never on HTTP errors); `cache.ts` keeps the `maxRecipes` (setting, default 50, or all) most recently opened recipes plus pins within
-    the limit, `sync.ts` refreshes them and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
-    order before every download; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
+    the limit, `sync.ts` refreshes those whose `syncVersion`, `myRole` or `myAccessSince` differs from `GET /recipes/sync-state` (delta sync, #625;
+    all of them once a day and after an app update), the catalogs by ETag (`If-None-Match`, #626) and fills free places with not-yet-cached own, then shared recipes (#556); offline writes wait in `queue.ts` (temp ids for new recipes, uploaded in
+    order before every download; `localWrites.ts` writes the local copy, without `syncVersion`, so the next sync loads it; a 4xx rejection becomes a conflict entry, `conflicts.ts`, and the upload goes
     on). `shoppingLists.ts` keeps opened shopping lists; ticks (`shoppingCheck`) go through the
     queue in an upload run of their own, on any connection (`uploadTicks`, #827). Components use `foodly.offline.*` (`docs/architecture.md` §1).
   - `socket.ts` — `SocketClient` (connect, auto-reconnect, request/response
@@ -136,7 +137,8 @@ There's no server code and no secrets in the repo.
   (`isNative()`, `platform()`) reads the `window.Capacitor` the native shell
   injects, without importing `@capacitor/core`; plugin adapters are imported
   dynamically so Capacitor stays out of the web entry chunk
-  (`timerNotifications.ts`: timer notifications in the background; `keepAwake.ts`:
+  (`timerNotifications.ts`: timer notifications in the background; `androidTimers.ts`: running timers in Android's
+  notifications, our own plugin in `android/app/src/main/java`, ADR 0012, #656; `keepAwake.ts`:
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
   the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
@@ -145,9 +147,10 @@ There's no server code and no secrets in the repo.
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
   `share.ts`: the system share sheet for „Link teilen“ (`src/lib/shareLink.ts` picks it, `navigator.share` or the clipboard);
+  `speech.ts`: speech to text for „Artikel einsprechen“ on the shopping list (#837; in the browser the Web Speech API);
   `cacheFile.ts`: an exported file into the app's cache, for `shareNativeFile` (#646; `src/lib/saveFile.ts` picks it or a
   web download);
-  `appState.ts`: `onAppResume`, the app back in the foreground, for the category catalog (#636);
+  `appState.ts`: `onAppResume` and `onAppPause`, the app back in the foreground or leaving it (#636, #837);
   `shareTarget.ts`: „Teilen an Foodly“ (#645), what another app shared to the Android app, from the app's own
   `ShareTargetPlugin.java` (`NativeShareListener` sends text to `/share`, a photo to „Rezept aus Foto“; the web app
   reaches `/share` through `share_target` in `manifest.webmanifest`);
@@ -175,19 +178,21 @@ There's no server code and no secrets in the repo.
   `useUser(id)` reports unknown ids, batched into one `foodly.getUsers` call;
   `useUserLookup(id)` also says when a lookup settled without a user, `unknown`; the categories reload in the
   background on foreground, `online`, a finished offline sync and a list with recipes they don't know, #636).
-  `src/list/` — recipe-list state (filters, sort, search, URL, persistence).
+  `src/list/` — recipe-list state (filters, sort, search, URL, persistence); `useListResults.ts` turns a state into
+  hits and filter options, shared with „Rezepte hinzufügen“ on the category page (`components/category/AddRecipesDialog`,
+  #899), whose state (`useLocalListState.ts`) stays out of the URL and the stored settings.
   `src/editor/` — recipe-editor draft + autosave (`tagField.ts`: a tag created in a recipe text joins the recipe's
   tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —
   cooking timers per user.
   `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
-  `urlState.ts` (`?view&date&plan`, the plan filter in the FE), `grouping.ts` (days → meals), `usePlanEntries.ts`
+  `urlState.ts` (`?view&date&plan`, the plan filter in the FE, several plans at once, #900), `grouping.ts` (days → meals), `usePlanEntries.ts`
   (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
   localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
   `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
   amounts, #824),
   `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
-  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
+  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `quickEntry.ts` („Mehrere auf einmal“: a typed or dictated sentence → items, #838), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826), `createOnce.ts` (never the same list twice, #862; the list choice shared by recipe and planner is `components/shopping/useListTarget`). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
@@ -197,7 +202,8 @@ There's no server code and no secrets in the repo.
   `zipFile.ts` reads single ZIP entries from the file, `importRecipes.ts` creates several); mapping to a draft in
   `src/editor/importedFile.ts`; formats in `docs/decisions/0010-recipe-file-format.md`.
   `src/cook/` — state shared by recipe detail and cook mode: the size in the URL
-  (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`).
+  (`size.ts`) and ticked ingredients in memory (`checkedIngredients.ts`); cook mode's view and text size per device
+  (`settings.ts`) and the scroll place of „Ganze Anleitung“ (`useInstructionsPlace.ts`), #894.
 - `src/hooks/` — `useRequest` (run a request, track loading/ready/error),
   `useRecipeSearch` (cursor-paginated recipe search, infinite scroll), `usePagedList` (the same
   for any cursor-paged list, e.g. the admin lists),
@@ -208,12 +214,16 @@ There's no server code and no secrets in the repo.
   (not rendered in the shell today) shows connected whenever the mock responder
   is installed (mock mode only; it sets the socket to open) and does **not** reflect REST/backend health.
 - `src/components/` — shared UI (`ResponsivePanel`/`ResponsiveMenu`: desktop popover/dropdown, phone sheet;
+  `BottomSheet` + `BottomSheetRoot`: every phone sheet, on `vaul` directly, swiped away, own drag gestures inside need
+  `data-vaul-no-drag`, #655; `hooks/useSlideOut` where the caller unmounts the dialog on close;
+  `FloatingButton`: the phone's round button above the tab bar, #859;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
-  Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups; in Teilen a group is one entry with a role, #600), `planner/`, `recipe/`, `shopping/`, `shell/`
+  Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups; in Teilen a group is one entry with a role, #600), `photo/` („Foto zuschneiden“ for a single new photo,
+  `usePhotoCrop`, #867), `planner/`, `recipe/`, `share/` (the link sections of the share dialog, #874), `shopping/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
-  `RequireAuth`, see `docs/architecture.md` §5), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
+  `RequireAuth`, see `docs/architecture.md` §5), `PublicRecipe` (`/r/:token`, #516: a recipe behind a public link, no session or catalogs), `Invite` (`/invite/:token`, #873: an invite link, signed in or out; outside both guards too), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
   and out, not lazy so it reads offline; its text is `src/content/privacy.ts`).
 - `src/styles/theme.css` holds the design-token VALUES (direction "Ruhig":
   greyscale chrome, colour only from categories — rules in
@@ -378,12 +388,12 @@ restating its name and signature. Don't do that.
   category-colour helper sets `--cat-*` custom properties, see
   `docs/decisions/0002-category-colors.md`; and `useVisualViewportInset` sets the
   keyboard inset `--vv-inset` and `--vv-height` on `BottomSheet`, values that change while the
-  keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged; `ImageManager`'s tiles take dnd-kit's
+  keyboard animates; `AvatarCropper` sets the picture's place `--crop-*` while it is dragged, `PhotoCropper` its frame's (#867); `ImageManager`'s tiles take dnd-kit's
   per-frame `transform`/`transition` while they are sorted, and its drag card the size of the slot under the finger, #643; `useRubberBand` moves the shell's `<main>` by
   `transform` while a finger pulls past the page's end on touch, #628; the `Lightbox` moves its image track by `transform`
   while a finger drags it and while it slides to the next image, #613, and scales and moves the shown image while it is
   zoomed, #614; the symbol picker's virtual grid (`components/tags/IconPicker.tsx`, `@tanstack/react-virtual`) sets its
-  full height and each row's `transform`, #769.) Tailwind covers almost every
+  full height and each row's `transform`, #769; `useGripReorder` sets each row's offset `--drag-y` while one is dragged, #630.) Tailwind covers almost every
   case, *including one-off custom values* via arbitrary-value utilities:
   `w-[37.35px]`, `text-[13px]`, `gap-[3px]`, `bg-[#f59e0b]`, `grid-cols-[1fr_1.5fr]`,
   `translate-x-[2px]`, … — any property, any value. So **a custom number is never a

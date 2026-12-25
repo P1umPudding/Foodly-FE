@@ -5,7 +5,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { Link, useLocation, useNavigationType } from 'react-router'
 import { cn } from '@postxl/ui-components'
 import { NewRecipeMenu } from '../NewRecipeMenu'
-import { TriggerButton } from '../TriggerButton'
+import { FloatingButton, FloatingButtons } from '../FloatingButton'
 import { Plus } from 'lucide-react'
 import { TimerPanel } from '../../timers/TimerPanel'
 import { TimerPanelProvider } from '../../timers/TimerPanelContext'
@@ -159,20 +159,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             </main>
           </div>
           {tabBar && <TabBar />}
-          {/* Moving or resizing this button? The phone bottom padding of RecipeList's and CategoryPage's wrappers
-            and of Home must still clear its top edge (#74). It never shows in the editor, so it can assume the tab bar. */}
           {!isDesktop && (pathname === '/recipes' || pathname === '/' || isCategoryPage(pathname)) && (
-            <NewRecipeMenu
-              trigger={
-                <TriggerButton
-                  size="icon"
-                  aria-label="Neues Rezept"
-                  className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 size-13 rounded-full shadow-[0_6px_20px_rgb(0_0_0/0.22)]"
-                >
-                  <Plus className="size-6" />
-                </TriggerButton>
-              }
-            />
+            <FloatingButtons>
+              <NewRecipeMenu
+                trigger={
+                  <FloatingButton aria-label="Neues Rezept">
+                    <Plus className="size-6" />
+                  </FloatingButton>
+                }
+              />
+            </FloatingButtons>
           )}
         </div>
       </PageHeaderContext.Provider>

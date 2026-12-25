@@ -15,15 +15,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Sheet,
   SheetClose,
   toast,
 } from '@postxl/ui-components'
 import { ApiError, foodly } from '../../api'
 import { NetworkError } from '../../api/http'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { AuthField } from '../auth/AuthField'
 import { NewPasswordFields, newPasswordErrors } from '../auth/NewPasswordFields'
 import { EMPTY_PASSWORD, TOO_MANY_ATTEMPTS } from '../auth/texts'
@@ -100,11 +100,7 @@ export function ChangePasswordDialog({
     if (!next && !pending) onClose()
   }
 
-  // The sheet's first focusable is its ✕, so focus the first field explicitly in both variants.
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    refs.current.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(refs.current)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -230,7 +226,7 @@ export function ChangePasswordDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         scroll
         title={TITLE}
@@ -243,6 +239,6 @@ export function ChangePasswordDialog({
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

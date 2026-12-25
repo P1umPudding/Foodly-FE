@@ -14,7 +14,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Sheet,
   SheetClose,
   Spinner,
 } from '@postxl/ui-components'
@@ -22,13 +21,14 @@ import { foodly } from '../../api'
 import type { Group, MealPlanCopyResult, MealPlanEntry } from '../../api/protocol'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
+import { useSlideOut } from '../../hooks/useSlideOut'
 import { errorMessage } from '../../lib/errorMessage'
 import { addDays, formatDayLabel, localISODate, startOfWeek } from '../../planner/dates'
-import { filterEntries } from '../../planner/urlState'
-import { BottomSheet } from '../BottomSheet'
+import { filterEntries, type PlanTarget } from '../../planner/urlState'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { Segment } from '../list/Segment'
 import { calendarText } from './calendarText'
-import { Field, type PlanTarget } from './PlanEntryDialog'
+import { Field } from './PlanEntryDialog'
 import { PlanFilter } from './PlanFilter'
 
 const TITLE = 'Woche kopieren'
@@ -107,9 +107,10 @@ export function CopyWeekDialog({
     returnFocusTo.current?.focus()
   }
 
+  const { leaving, leave } = useSlideOut()
   const onOpenChange = (next: boolean) => {
     // Closing mid-request would leave the copy running behind a closed dialog.
-    if (!next && !pending) onClose()
+    if (!next && !pending) leave(onClose)
   }
 
   const fields = (
@@ -118,9 +119,8 @@ export function CopyWeekDialog({
         <PlanFilter
           value={plan}
           groups={groups}
-          withAll={false}
           onChange={(p) => {
-            setPlan(p === 'all' ? 'me' : p)
+            setPlan(p)
             setError(null)
           }}
         />
@@ -220,7 +220,7 @@ export function CopyWeekDialog({
     )
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open && !leaving} onOpenChange={onOpenChange}>
       <BottomSheet title={TITLE} description={DESCRIPTION} onCloseAutoFocus={onCloseAutoFocus}>
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
           {fields}
@@ -230,6 +230,6 @@ export function CopyWeekDialog({
           </div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

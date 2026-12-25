@@ -12,6 +12,7 @@ const input: CreateRecipe = {
   overallMinutes: 20,
   sizeNumber: 2,
   sizeText: '{Portionen}',
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],
@@ -104,8 +105,15 @@ describe('mock writes', () => {
           name: null,
           steps: [],
           ingredients: [
-            { ingredient: 1, text: null, amount: null, amountPrefix: null, unit: null },
-            { ingredient: null, text: 'etwas Freitext', amount: null, amountPrefix: null, unit: null },
+            { ingredient: 1, text: null, amount: null, amountPrefix: null, displayName: null, unit: null },
+            {
+              ingredient: null,
+              text: 'etwas Freitext',
+              amount: null,
+              amountPrefix: null,
+              displayName: null,
+              unit: null,
+            },
           ],
         },
       ],
@@ -117,6 +125,26 @@ describe('mock writes', () => {
     expect(resolved.ingredient).toEqual({ id: 1, name: 'Spaghetti' })
     expect(freeText.ingredient).toBeNull()
     expect(freeText.text).toBe('etwas Freitext')
+  })
+
+  it('keeps an alias as the shown name in the catalog spelling, refuses anything else (#608)', async () => {
+    const create = (displayName: string, ingredient: number) =>
+      mockRequest('recipes.create', {
+        input: {
+          ...input,
+          sections: [
+            {
+              name: null,
+              steps: [],
+              ingredients: [{ ingredient, text: null, amount: null, amountPrefix: null, unit: null, displayName }],
+            },
+          ],
+        },
+      }) as Promise<Recipe>
+    const flour = mockData.ingredients.find((i) => i.name === 'Mehl (Type 405)')!.id
+    expect((await create('mEHL', flour)).sections[0].ingredients[0].displayName).toBe('Mehl')
+    expect((await create('Mehl (Type 405)', flour)).sections[0].ingredients[0].displayName).toBeNull()
+    await expect(create('Zucker', flour)).rejects.toMatchObject({ status: 422, code: 'INVALID_DISPLAY_NAME' })
   })
 
   it('deletes a recipe and drops it from its categories', async () => {
@@ -201,6 +229,13 @@ describe('mock write timestamps', () => {
     ).rejects.toMatchObject({ status: 400 })
     // Without a base: last write wins.
     expect(((await mockRequest('recipes.update', { id: created.id, input })) as Recipe).name).toBe('Testrezept')
+  })
+
+  it('a copy keeps the decimal size and its note (#635)', async () => {
+    const size = { sizeNumber: 2.5, sizeNote: '1 Auflaufform (30×20 cm)' }
+    const original = { ...mockData.recipes[0], ...size }
+    const input = toCreateRecipe(toDraft(original))
+    expect(await mockRequest('recipes.copy', { id: original.id, input })).toMatchObject(size)
   })
 
   it('stamps a copy as new instead of inheriting the original timestamps', async () => {

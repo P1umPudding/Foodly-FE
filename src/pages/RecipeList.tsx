@@ -4,15 +4,11 @@ import { Button } from '@postxl/ui-components'
 import { NewRecipeMenu } from '../components/NewRecipeMenu'
 import { TriggerButton } from '../components/TriggerButton'
 import { Search, UtensilsCrossed } from 'lucide-react'
-import { useRecipeSearch } from '../hooks/useRecipeSearch'
-import { useCategories, useCurrentUserId, useTags, useIngredients } from '../catalog/CatalogProvider'
+import { useCurrentUserId } from '../catalog/CatalogProvider'
+import { useListResults } from '../list/useListResults'
 import { useListState } from '../list/useListState'
-import { groupingCategories, inSelectedCategory } from '../list/filter'
+import { groupingCategories } from '../list/filter'
 import { hasDisplayableImages } from '../list/rowData'
-import { buildSearchQuery } from '../list/query'
-import { matchesSearch } from '../list/search'
-import { byFrequency, recipeIngredientIds, usedIngredients } from '../list/counts'
-import { canViewRecipe } from '../api/views'
 import { isFacetActive, isFilterActive } from '../list/state'
 import { loadCollapsed, saveCollapsed } from '../list/persistence'
 import { FilterBar } from '../components/list/FilterBar'
@@ -23,6 +19,7 @@ import { ListSkeleton, LoadMoreSkeleton } from '../components/list/ListSkeleton'
 import { ResultCount } from '../components/list/ResultCount'
 import { SearchInput } from '../components/list/SearchInput'
 import { ResetLinkButton } from '../components/list/ResetLinkButton'
+import { useCoarsePointer } from '../hooks/useCoarsePointer'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { fromSearchParams, toSearchParams } from '../list/url'
 import { isShellNavState } from '../components/shell/nav'
@@ -56,48 +53,12 @@ export function RecipeList() {
   const { state, set, setSearch, clear } = useListState()
   const currentUserId = useCurrentUserId()
   const isDesktop = useIsDesktop()
-  const tags = useTags()
-  const ingredients = useIngredients()
-
-  // Server-side filter/sort/pagination. Query changes (by value) reset to page 1.
-  const search = useRecipeSearch(buildSearchQuery(state))
-  const categoriesCatalog = useCategories()
-
-  // Access guard is redundant (backend enforces it) but harmless.
-  const accessibleRecipes = search.recipes.filter((r) => canViewRecipe(r, currentUserId))
+  const { search, accessibleRecipes, visible, categoriesCatalog, categoriesFailed, awaitingCategories, ...results } =
+    useListResults(state)
+  const { categoryState, filterBar } = results
+  const touch = useCoarsePointer()
   const categories = categoriesCatalog.list
-
-  // Category selection and grouping need the categories. While they load, the list waits for them instead of
-  // briefly showing everything as "Ohne Kategorie" or "Keine Treffer" (and paging through every page looking
-  // for matches). When they failed, the list works without them: the selection is ignored (it stays in the
-  // URL and applies again after a successful retry) and the grouped view shows a flat list.
-  const categoriesFailed = categoriesCatalog.status === 'error'
-  const awaitingCategories = categoriesCatalog.status === 'loading' && (state.categories.length > 0 || state.grouped)
-  const categoryState = categoriesFailed ? { ...state, categories: [] } : state
   const grouped = state.grouped && !categoriesFailed
-  const tagList = tags.list
-
-  // Ingredient facet: prefer ingredients actually present on loaded recipes; when
-  // those carry no ingredient data (REST previews), fall back to the full catalog
-  // so the ingredient filter stays usable.
-  const usedIngredientList = usedIngredients(accessibleRecipes, ingredients.byId)
-  const ingredientCatalog = Object.values(ingredients.byId)
-  const ingredientFallback =
-    usedIngredientList.length > 0
-      ? usedIngredientList
-      : [...ingredientCatalog].sort((a, b) => a.name.localeCompare(b.name, 'de'))
-  // Most used on the loaded recipes first (mockup). REST previews carry no sections, so there the ingredients keep
-  // the alphabetical fallback. Tags sort themselves by name in the filter (variants side by side, #774).
-  const ingredientOptions = byFrequency(ingredientFallback, accessibleRecipes, recipeIngredientIds, (i) => i.id)
-
-  // The server (or the mock) applies tag/ingredient/duration/role/collab facets and
-  // sorting. The client narrows the loaded set by category selection and free-text
-  // search. Category stays client-side (driven by the mocked category catalog):
-  // selecting one must HIDE non-matching recipes, not dump them into the grouped
-  // view's "Ohne Kategorie" bucket.
-  const visible = accessibleRecipes.filter(
-    (r) => inSelectedCategory(r, categoryState.categories, categories) && matchesSearch(r, state.search),
-  )
 
   const listReady = search.status === 'ready' && !awaitingCategories
   const pending = listReady && search.hasMore
@@ -189,14 +150,14 @@ export function RecipeList() {
     window.scrollTo({ top: y, left: 0, behavior: 'instant' })
   }, [listReady, hasMore, loadingMore, loadMoreError, loadMore])
 
-  // Desktop: the search is ready to type into when the page opens. Not on phones, where focusing would pop the
-  // keyboard over the list. Only the first render's viewport counts, so resizing never steals focus.
+  // Desktop: the search is ready to type into when the page opens. Not on phones and tablets, where focusing would
+  // pop the keyboard over the list (#639). Only the first render's viewport counts, so resizing never steals focus.
   // preventScroll: the scroll restore above owns the position on this mount. A restore skips the focus: the search
   // scrolls away with the list, and keys typed into a field out of view would silently refilter it. Decided at mount
   // from the saved position alone: a restore that ends up clamped near the top (the list got shorter) leaves the
   // search unfocused, which is harmless.
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const focusSearchOnMount = useRef(isDesktop)
+  const focusSearchOnMount = useRef(isDesktop && !touch)
   useEffect(() => {
     if (!focusSearchOnMount.current) return
     if (!openedFromShellNav.current && savedScrollY(listRef.current) > 0) return
@@ -243,19 +204,7 @@ export function RecipeList() {
         </div>
 
         <div className="mt-3">
-          <FilterBar
-            state={categoryState}
-            set={set}
-            categories={categories}
-            categoriesStatus={categoriesCatalog.status}
-            tags={tagList}
-            tagsStatus={tags.status}
-            onRetryTags={tags.retry}
-            ingredients={ingredientOptions}
-            ingredientsStatus={ingredients.status}
-            onRetryIngredients={ingredients.retry}
-            labelIngredients={ingredientCatalog}
-          />
+          <FilterBar state={categoryState} set={set} {...filterBar} />
         </div>
 
         {/* min-h fits the 26 px reset link (mockup .link-btn) and ResultCount always renders (invisible while
@@ -271,8 +220,8 @@ export function RecipeList() {
               onClick={() => {
                 clear()
                 // The link unmounts with the filters; keep focus on the page rather than lose it to <body>.
-                // Not on phones, where focusing the search would pop the keyboard over the list.
-                if (isDesktop) searchInputRef.current?.focus({ preventScroll: true })
+                // Not on phones and tablets, where focusing the search would pop the keyboard over the list.
+                if (isDesktop && !touch) searchInputRef.current?.focus({ preventScroll: true })
               }}
               className="relative phone:after:absolute phone:after:-inset-y-[7px] phone:after:inset-x-0 touch:after:absolute touch:after:-inset-y-[7px] touch:after:inset-x-0"
             >

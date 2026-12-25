@@ -119,6 +119,7 @@ describe('RecipeDetail delete', () => {
       overallMinutes: null,
       sizeNumber: null,
       sizeText: null,
+      sizeNote: null,
       notes: [],
       mainImage: null,
       images: [],

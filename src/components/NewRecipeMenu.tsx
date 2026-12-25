@@ -23,10 +23,10 @@ export function NewRecipeMenu({ trigger, align }: { trigger: ReactElement; align
       title="Neues Rezept"
       align={align}
       items={[
-        { label: 'Leer anlegen', icon: FilePlus, onSelect: () => go('/recipes/new') },
-        { label: 'Aus Link', icon: Link, onSelect: () => go(NEW_RECIPE_IMPORT_URL) },
-        { label: 'Aus Foto', icon: Camera, onSelect: () => go('/recipes/new/photo') },
-        { label: 'Aus Datei', icon: FileUp, onSelect: () => go(NEW_RECIPE_IMPORT_FILE) },
+        { label: 'Leer anlegen', icon: FilePlus, onSelect: () => go('/recipes/new'), focus: 'self' },
+        { label: 'Aus Link', icon: Link, onSelect: () => go(NEW_RECIPE_IMPORT_URL), focus: 'self' },
+        { label: 'Aus Foto', icon: Camera, onSelect: () => go('/recipes/new/photo'), focus: 'self' },
+        { label: 'Aus Datei', icon: FileUp, onSelect: () => go(NEW_RECIPE_IMPORT_FILE), focus: 'self' },
       ]}
     />
   )

@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@postxl/ui-components'
 import { ShareRecipeDialog } from './ShareRecipeDialog'
 import { foodly, ApiError } from '../../api'
 import { membersOf } from '../../api/views'
-import { setViewport } from '../../test/viewport'
-import type { Group, Recipe, RecipeMembers, User } from '../../api/protocol'
+import { setCoarsePointer, setViewport } from '../../test/viewport'
+import type { Group, Recipe, RecipeMembers, ShareInvite, User } from '../../api/protocol'
 
 const USERS: User[] = [
   { id: 1, name: 'Kolja', profilePicture: null },
@@ -109,6 +109,8 @@ async function chooseRole(name: string, role: 'Bearbeiter' | 'Betrachter') {
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${role}`) }))
 }
 
+const chooseKind = (name: string) => fireEvent.click(screen.getByRole('radio', { name }))
+
 let setEditors: ReturnType<typeof vi.spyOn>
 let setViewers: ReturnType<typeof vi.spyOn>
 let setGroupShares: ReturnType<typeof vi.spyOn>
@@ -121,6 +123,8 @@ beforeEach(() => {
   me.id = 1
   catalog.knows = new Set(USERS.map((u) => u.id))
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
+  vi.spyOn(foodly, 'listPublicLinks').mockResolvedValue([])
+  vi.spyOn(foodly.invites, 'list').mockResolvedValue([])
   vi.spyOn(foodly, 'searchUsers').mockImplementation((q: string) =>
     Promise.resolve(USERS.filter((u) => u.id !== 1 && u.name.toLowerCase().includes(q.toLowerCase()))),
   )
@@ -190,7 +194,7 @@ describe('ShareRecipeDialog', () => {
     catalog.knows.delete(2)
     renderDialog(recipe({ viewers: [2] }))
     screen.getByText('Personen werden geladen')
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /^Rolle von/ })).toBeNull()
   })
 
   it('explains each role in the open select', async () => {
@@ -279,7 +283,11 @@ describe('ShareRecipeDialog', () => {
   // #513
   it('shares the recipe link without saving or closing', () => {
     const { onClose } = renderDialog()
-    fireEvent.click(screen.getByRole('button', { name: 'Link teilen' }))
+    const button = screen.getByRole('button', { name: 'Link zum Rezept' })
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Nur für Personen mit Zugriff',
+    )
+    fireEvent.click(button)
     expect(shareLink).toHaveBeenCalledWith({ url: `${window.location.origin}/recipes/5`, title: 'Suppe' })
     expect(setEditors).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
@@ -287,7 +295,7 @@ describe('ShareRecipeDialog', () => {
 
   it('shares with the tag name in the title, never a variant id (#766)', () => {
     renderDialog(recipe({ name: 'Suppe {Vegan~fluent:1f331}' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Link teilen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link zum Rezept' }))
     expect(shareLink).toHaveBeenCalledWith({ url: `${window.location.origin}/recipes/5`, title: 'Suppe Vegan' })
   })
 
@@ -407,13 +415,26 @@ describe('ShareRecipeDialog', () => {
   })
 
   // AC 6 (phone)
-  it('opens as a bottom sheet on the phone without focusing the search', async () => {
+  it('opens as a bottom sheet on the phone, on touch without focusing the search', async () => {
     setViewport(390)
+    setCoarsePointer(true)
+    onTestFinished(() => setCoarsePointer(false))
     renderDialog()
     const sheet = await screen.findByRole('dialog', { name: 'Rezept teilen' })
-    expect(sheet.querySelector('[aria-hidden].rounded-sm')).toBeTruthy() // the grip
+    expect(sheet.querySelector('[data-vaul-handle]')).toBeTruthy()
     expect(document.activeElement).not.toBe(searchField())
     screen.getByRole('button', { name: 'Abbrechen' })
+  })
+
+  it('on the phone a failed save shows beside the buttons, outside the scroll region (#655)', async () => {
+    setViewport(390)
+    setViewers.mockRejectedValueOnce(new Error('boom'))
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert.closest('form')).toBeNull()
+    expect(alert.parentElement?.contains(saveButton())).toBe(true)
   })
 })
 
@@ -743,5 +764,214 @@ describe('ShareRecipeDialog: by role', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       expect(setViewers).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('public links (#516)', () => {
+  it.each(['owner', 'editor'] as const)('are managed by an %s, without saving the dialog', async (myRole) => {
+    const create = vi
+      .spyOn(foodly, 'createPublicLink')
+      .mockResolvedValue({ id: 1, token: 'neu', createdAt: '', createdBy: 1, expiresAt: null })
+    const { onClose } = renderDialog(recipe({ owner: myRole === 'owner' ? 1 : 2, myRole }))
+    chooseKind('Öffentlicher Link')
+    fireEvent.click(await screen.findByRole('button', { name: 'Link erzeugen' }))
+    expect(await screen.findByText('läuft nicht ab')).toBeTruthy()
+    expect(create).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+  })
+
+  it('stay hidden from a viewer', async () => {
+    renderDialog(recipe({ owner: 2, viewers: [1], myRole: 'viewer' }))
+    await screen.findByText('Zugriff')
+    expect(screen.queryByText('Öffentlicher Link')).toBeNull()
+    expect(foodly.listPublicLinks).not.toHaveBeenCalled()
+  })
+})
+
+describe('kinds of sharing (#874)', () => {
+  const invite = (over: Partial<ShareInvite> = {}): ShareInvite => ({
+    id: 1,
+    token: 'abc',
+    role: 'viewer',
+    createdAt: '',
+    createdBy: 1,
+    expiresAt: null,
+    maxUses: null,
+    uses: 0,
+    ...over,
+  })
+  const HINT = 'Es gibt noch aktive Einladungslinks.'
+
+  it.each(['owner', 'editor'] as const)('%s: all three', (myRole) => {
+    renderDialog(recipe({ owner: myRole === 'owner' ? 1 : 2, myRole }))
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([
+      'Personen und Gruppen',
+      'Einladungslink',
+      'Öffentlicher Link',
+    ])
+    expect(screen.getByRole('radio', { name: 'Personen und Gruppen' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('viewer: people and groups only, without a choice', async () => {
+    renderDialog(recipe({ owner: 2, viewers: [1], myRole: 'viewer' }))
+    await screen.findByText('Zugriff')
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(foodly.invites.list).not.toHaveBeenCalled()
+  })
+
+  it('keeps changed people and link choices while switching, and saves them', async () => {
+    const { onClose } = renderDialog()
+    await addPerson('Mara', 'Mara')
+    chooseKind('Einladungslink')
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Rolle' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Bearbeiter' }))
+    chooseKind('Personen und Gruppen')
+    expect(within(accessList()).getByText('Mara')).toBeTruthy()
+    chooseKind('Einladungslink')
+    expect(screen.getByRole('combobox', { name: 'Rolle' }).textContent).toBe('Bearbeiter')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(setViewers).toHaveBeenCalledWith(5, [2])
+  })
+
+  it('has only „Schließen“ with a link kind and nothing to save', () => {
+    renderDialog()
+    chooseKind('Einladungslink')
+    expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Schließen' })).toBeTruthy()
+  })
+
+  it('reads the recipe again on opening: whoever accepted an invite meanwhile is in the list and stays', async () => {
+    vi.mocked(foodly.getRecipeShares).mockResolvedValue(members({ viewers: [2], editors: [3] }))
+    const { onClose } = renderDialog(recipe({ viewers: [2] }))
+    expect(foodly.getRecipeShares).toHaveBeenCalledExactlyOnceWith(5)
+    expect(await within(accessList()).findByText('Jonas')).toBeTruthy()
+    fireEvent.click(saveButton())
+    expect(onClose).toHaveBeenCalled()
+    expect(setEditors).not.toHaveBeenCalled()
+  })
+
+  it('puts the lists read again under a change already made', async () => {
+    let answer = (_: RecipeMembers) => {}
+    vi.mocked(foodly.getRecipeShares).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    await addPerson('Lena', 'Lena')
+    server = members({ viewers: [2, 3] })
+    await act(async () => answer(server))
+    expect(within(accessList()).queryByText('Mara')).toBeNull()
+    expect(within(accessList()).getByText('Jonas')).toBeTruthy()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(setViewers).toHaveBeenLastCalledWith(5, expect.arrayContaining([3, 4])))
+    expect(server.viewers.sort()).toEqual([3, 4])
+  })
+
+  it('leaves only „Schließen“ when the recipe turns out to be gone', async () => {
+    vi.mocked(foodly.getRecipeShares).mockRejectedValue(new ApiError('x', 404))
+    renderDialog()
+    expect((await screen.findByRole('alert')).textContent).toContain('nicht mehr teilen')
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  it('says that invites are still active once someone is taken out', async () => {
+    vi.mocked(foodly.invites.list).mockResolvedValue([invite()])
+    renderDialog(recipe({ viewers: [2, 3] }))
+    await waitFor(() => expect(foodly.invites.list).toHaveBeenCalled())
+    await act(async () => {})
+    await chooseRole('Jonas', 'Bearbeiter')
+    expect(screen.queryByText(HINT)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    expect(await screen.findByText(HINT)).toBeTruthy()
+  })
+
+  it('has no such hint without an invite someone could still accept', async () => {
+    vi.mocked(foodly.invites.list).mockResolvedValue([invite({ maxUses: 1, uses: 1 })])
+    renderDialog(recipe({ viewers: [2] }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    expect(screen.queryByText(HINT)).toBeNull()
+  })
+
+  it('says so when the invites could not be checked', async () => {
+    vi.mocked(foodly.invites.list).mockRejectedValue(new Error('x'))
+    renderDialog(recipe({ viewers: [2] }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    expect(await screen.findByText(/ließ sich nicht prüfen/)).toBeTruthy()
+  })
+
+  it('can be closed when the recipe turns out to be gone while a link is being created', async () => {
+    let refuse = (_: unknown) => {}
+    vi.mocked(foodly.getRecipeShares).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    vi.spyOn(foodly.invites, 'create').mockReturnValue(new Promise(() => {}))
+    const { onClose } = renderDialog()
+    chooseKind('Einladungslink')
+    fireEvent.click(screen.getByRole('button', { name: 'Link erstellen' }))
+    await act(async () => refuse(new ApiError('x', 403)))
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('creates no link while it saves, and keeps „Speichern“ until that is done', async () => {
+    const create = vi.spyOn(foodly.invites, 'create')
+    let answer = (_: RecipeMembers) => {}
+    renderDialog(recipe({ editors: [2] }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    setViewers.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    chooseKind('Einladungslink')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(setViewers).toHaveBeenCalled())
+    expect(saveButton().getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Link erstellen' }))
+    expect(create).not.toHaveBeenCalled()
+    await act(async () => answer(members()))
+  })
+
+  it('ignores the read of the opening once a save has begun', async () => {
+    let answer = (_: RecipeMembers) => {}
+    vi.mocked(foodly.getRecipeShares).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    setViewers.mockRejectedValueOnce(new Error('x'))
+    renderDialog(recipe({ viewers: [2] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mara entfernen' }))
+    fireEvent.click(saveButton())
+    await screen.findByText(/Speichern hat nicht geklappt/)
+    await act(async () => answer(members({ viewers: [2, 3] })))
+    expect(within(accessList()).queryByText('Jonas')).toBeNull()
+    expect(within(accessList()).queryByText('Mara')).toBeNull()
+  })
+
+  it('viewer: the lists read again go under their additions, and whoever is in them is locked', async () => {
+    let answer = (_: RecipeMembers) => {}
+    vi.mocked(foodly.getRecipeShares).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    renderDialog(recipe({ owner: 2, viewers: [1], myRole: 'viewer' }))
+    await addPerson('Jonas', 'Jonas')
+    await act(async () => answer(members({ viewers: [1, 4] })))
+    expect(within(accessList()).getByText('Lena')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Lena entfernen' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Jonas entfernen' })).toBeTruthy()
+  })
+
+  it('keeps the list up while the name of someone new in it loads', async () => {
+    catalog.knows.delete(3)
+    vi.mocked(foodly.getRecipeShares).mockResolvedValue(members({ viewers: [2, 3] }))
+    renderDialog(recipe({ viewers: [2] }))
+    await act(async () => {})
+    expect(within(accessList()).getByText('Mara')).toBeTruthy()
+    expect(screen.queryByText('Personen werden geladen')).toBeNull()
+  })
+
+  it('keeps an open QR code and the choices when the phone is turned (#875)', async () => {
+    setViewport(390)
+    vi.spyOn(foodly.invites, 'list').mockResolvedValue([
+      { id: 1, token: 'abc', role: 'viewer', createdAt: '', createdBy: 2, expiresAt: null, maxUses: null, uses: 0 },
+    ])
+    renderDialog()
+    chooseKind('Einladungslink')
+    fireEvent.click(await screen.findByRole('button', { name: 'QR-Code' }))
+    await screen.findByRole('img', { name: /^QR-Code zu/ })
+    setViewport(844)
+    expect(await screen.findByRole('img', { name: /^QR-Code zu/ })).toBeTruthy()
   })
 })

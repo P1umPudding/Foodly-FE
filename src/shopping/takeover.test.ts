@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Ingredient, RecipeIngredient, Tag } from '../api/protocol'
-import { isPantry, servingsFactor, takeoverGroups } from './takeover'
+import { chosenFactor, isPantry, servingsFactor, takeoverGroups } from './takeover'
 
 const entry = (id: number, name: string, category: Ingredient['category']) =>
   ({ id, name, plural: null, aliases: [], category }) as unknown as Ingredient
@@ -22,6 +22,19 @@ const take = (lines: RecipeIngredient[], factor = 1, id = 7) =>
     tags,
   ).flatMap((g) => g.rows)
 const input = (over: Partial<RecipeIngredient>, factor?: number) => take([line(over)], factor)[0].input
+
+describe('chosenFactor', () => {
+  it.each([
+    [1.5, 4, 4, 1.5],
+    [1.5, null, null, 1.5],
+    // 6 servings chosen, the recipe is for 2 by now.
+    [1.5, 4, 2, 3],
+    [1.5, null, 4, 1],
+    [1.5, 4, null, 1],
+  ])('×%s on %s, now %s, is ×%s', (factor, shown, now, expected) => {
+    expect(chosenFactor(factor, shown, now)).toBe(expected)
+  })
+})
 
 describe('servingsFactor', () => {
   it('is servings by recipe size, and 1 without either', () => {

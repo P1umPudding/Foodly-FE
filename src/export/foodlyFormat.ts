@@ -9,7 +9,7 @@ export const FOODLY_FILE = 'foodly-export.json'
 // The wire recipe without whose it is and who has access.
 export type ExportedRecipe = Omit<
   Recipe,
-  'owner' | 'editors' | 'viewers' | 'editorGroups' | 'viewerGroups' | 'myRole' | 'myAccessSince'
+  'owner' | 'editors' | 'viewers' | 'editorGroups' | 'viewerGroups' | 'myRole' | 'myAccessSince' | 'syncVersion'
 >
 export type FoodlyExport = {
   format: typeof FOODLY_FORMAT
@@ -34,6 +34,7 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
     overallMinutes: recipe.overallMinutes,
     sizeNumber: recipe.sizeNumber,
     sizeText: recipe.sizeText,
+    sizeNote: recipe.sizeNote ?? null,
     notes: recipe.notes,
     mainImage: recipe.mainImage && exportedImage(recipe.mainImage),
     images: recipe.images.map(exportedImage),
@@ -47,6 +48,7 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
         amount: i.amount,
         amountPrefix: i.amountPrefix,
         unit: i.unit,
+        displayName: i.displayName ?? null,
       })),
       steps: s.steps,
     })),
@@ -91,6 +93,7 @@ const isIngredient = shape<RecipeIngredient>({
   amount: orNull(isString),
   amountPrefix: orNull(isString),
   unit: orNull(isString),
+  displayName: optional(orNull(isString)),
 })
 const isSection = shape<Section>({
   id: isNumber,
@@ -121,6 +124,7 @@ const isRecipe = shape<Required<ExportedRecipe>>({
   overallMinutes: orNull(isNumber),
   sizeNumber: orNull(isNumber),
   sizeText: orNull(isString),
+  sizeNote: optional(orNull(isString)),
   notes: listOf(isString),
   mainImage: orNull(isImage),
   images: listOf(isImage),

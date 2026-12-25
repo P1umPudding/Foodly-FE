@@ -32,7 +32,8 @@
             "text": null,
             "amount": "500",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 102,
@@ -43,7 +44,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 103,
@@ -54,7 +56,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 104,
@@ -65,7 +68,8 @@
             "text": null,
             "amount": "800",
             "amountPrefix": "ca.",
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 105,
@@ -76,7 +80,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 106,
@@ -87,7 +92,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 107,
@@ -98,7 +104,8 @@
             "text": "nach {Vegan} Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -122,7 +129,8 @@
             "text": null,
             "amount": "500",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 109,
@@ -133,7 +141,8 @@
             "text": "zum Servieren",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -188,7 +197,8 @@
             "text": null,
             "amount": "200",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 202,
@@ -199,7 +209,8 @@
             "text": null,
             "amount": "200",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 203,
@@ -210,7 +221,8 @@
             "text": null,
             "amount": "4",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 204,
@@ -221,7 +233,8 @@
             "text": null,
             "amount": "250",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": "Mehl"
           },
           {
             "id": 205,
@@ -232,7 +245,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "TL"
+            "unit": "TL",
+            "displayName": null
           },
           {
             "id": 206,
@@ -243,7 +257,8 @@
             "text": null,
             "amount": "200",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 207,
@@ -254,7 +269,8 @@
             "text": null,
             "amount": "100",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           }
         ],
         "steps": [
@@ -307,7 +323,8 @@
             "text": null,
             "amount": "250",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 302,
@@ -318,7 +335,8 @@
             "text": null,
             "amount": "500",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 303,
@@ -329,7 +347,8 @@
             "text": null,
             "amount": "3",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 304,
@@ -340,7 +359,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "Prise"
+            "unit": "Prise",
+            "displayName": null
           },
           {
             "id": 305,
@@ -351,7 +371,8 @@
             "text": "zum Braten",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -384,6 +405,7 @@
     "overallMinutes": 40,
     "sizeNumber": 2,
     "sizeText": "{Portionen}",
+    "sizeNote": "1 Auflaufform (30×20 cm)",
     "notes": ["100 % pflanzlich {Vegan}"],
     "mainImage": null,
     "images": [],
@@ -401,7 +423,8 @@
             "text": null,
             "amount": "600",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 402,
@@ -412,7 +435,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 403,
@@ -423,7 +447,8 @@
             "text": "zum Beträufeln",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 404,
@@ -434,7 +459,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -479,7 +505,8 @@
             "text": null,
             "amount": "4",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 502,
@@ -490,7 +517,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 503,
@@ -501,7 +529,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 504,
@@ -512,7 +541,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 505,
@@ -523,7 +553,8 @@
             "text": null,
             "amount": "200",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 506,
@@ -534,7 +565,8 @@
             "text": null,
             "amount": "100",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 507,
@@ -545,7 +577,8 @@
             "text": null,
             "amount": "4",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 508,
@@ -556,7 +589,8 @@
             "text": "getrocknet",
             "amount": "1",
             "amountPrefix": null,
-            "unit": "TL"
+            "unit": "TL",
+            "displayName": null
           },
           {
             "id": 509,
@@ -567,7 +601,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -625,7 +660,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": "ca.",
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 602,
@@ -633,7 +669,8 @@
             "text": "Karotte",
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 603,
@@ -644,7 +681,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 604,
@@ -655,7 +693,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 605,
@@ -666,7 +705,8 @@
             "text": "geschält",
             "amount": "20",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 606,
@@ -677,7 +717,8 @@
             "text": null,
             "amount": "800",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 607,
@@ -688,7 +729,8 @@
             "text": null,
             "amount": "200",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 608,
@@ -699,7 +741,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 609,
@@ -710,7 +753,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -779,7 +823,8 @@
             "text": null,
             "amount": "600",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 702,
@@ -790,7 +835,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 703,
@@ -801,7 +847,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 704,
@@ -812,7 +859,8 @@
             "text": "geschält",
             "amount": "20",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 705,
@@ -823,7 +871,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 706,
@@ -834,7 +883,8 @@
             "text": null,
             "amount": "400",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 707,
@@ -845,7 +895,8 @@
             "text": null,
             "amount": "400",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 708,
@@ -856,7 +907,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 709,
@@ -867,7 +919,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -892,7 +945,8 @@
             "text": null,
             "amount": "300",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 711,
@@ -903,7 +957,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "TL"
+            "unit": "TL",
+            "displayName": null
           }
         ],
         "steps": ["Reis gründlich kalt waschen.", "In der doppelten Menge Salzwasser nach Packungsangabe garen."]
@@ -955,7 +1010,8 @@
             "text": "reif",
             "amount": "3",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 802,
@@ -966,7 +1022,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 803,
@@ -977,7 +1034,8 @@
             "text": "klein",
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 804,
@@ -988,7 +1046,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 805,
@@ -999,7 +1058,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 806,
@@ -1010,7 +1070,8 @@
             "text": "frisch, gehackt",
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 807,
@@ -1021,7 +1082,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -1072,7 +1134,8 @@
             "text": null,
             "amount": "250",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 902,
@@ -1083,7 +1146,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 903,
@@ -1094,7 +1158,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "Päckchen"
+            "unit": "Päckchen",
+            "displayName": null
           },
           {
             "id": 904,
@@ -1105,7 +1170,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "Prise"
+            "unit": "Prise",
+            "displayName": null
           },
           {
             "id": 905,
@@ -1116,7 +1182,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 906,
@@ -1127,7 +1194,8 @@
             "text": null,
             "amount": "300",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 907,
@@ -1138,7 +1206,8 @@
             "text": "geschmolzen",
             "amount": "30",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 908,
@@ -1149,7 +1218,8 @@
             "text": "zum Servieren",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -1205,7 +1275,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1002,
@@ -1216,7 +1287,8 @@
             "text": null,
             "amount": "300",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1003,
@@ -1227,7 +1299,8 @@
             "text": null,
             "amount": "50",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1004,
@@ -1238,7 +1311,8 @@
             "text": "gehobelt",
             "amount": "30",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           }
         ],
         "steps": [
@@ -1260,7 +1334,8 @@
             "text": null,
             "amount": "3",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1006,
@@ -1271,7 +1346,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1007,
@@ -1282,7 +1358,8 @@
             "text": "Saft einer halben Zitrone",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1008,
@@ -1293,7 +1370,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "TL"
+            "unit": "TL",
+            "displayName": null
           },
           {
             "id": 1009,
@@ -1304,7 +1382,8 @@
             "text": "gerieben",
             "amount": "20",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1010,
@@ -1315,7 +1394,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           }
         ],
         "steps": [
@@ -1368,7 +1448,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "kg"
+            "unit": "kg",
+            "displayName": null
           },
           {
             "id": 1102,
@@ -1379,7 +1460,8 @@
             "text": null,
             "amount": "4",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1103,
@@ -1390,7 +1472,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1104,
@@ -1401,7 +1484,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1105,
@@ -1412,7 +1496,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1106,
@@ -1423,7 +1508,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1107,
@@ -1434,7 +1520,8 @@
             "text": null,
             "amount": "500",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 1108,
@@ -1445,7 +1532,8 @@
             "text": null,
             "amount": "3",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1109,
@@ -1456,7 +1544,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -1514,7 +1603,8 @@
             "text": null,
             "amount": "800",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1202,
@@ -1525,7 +1615,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1203,
@@ -1536,7 +1627,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1204,
@@ -1547,7 +1639,8 @@
             "text": null,
             "amount": "400",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 1205,
@@ -1558,7 +1651,8 @@
             "text": null,
             "amount": "100",
             "amountPrefix": null,
-            "unit": "ml"
+            "unit": "ml",
+            "displayName": null
           },
           {
             "id": 1206,
@@ -1569,7 +1663,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1207,
@@ -1580,7 +1675,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1208,
@@ -1591,7 +1687,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "Prise"
+            "unit": "Prise",
+            "displayName": null
           },
           {
             "id": 1209,
@@ -1602,7 +1699,8 @@
             "text": "frisch",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1210,
@@ -1613,7 +1711,8 @@
             "text": "nach Geschmack",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -1669,7 +1768,8 @@
             "text": null,
             "amount": "300",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1302,
@@ -1680,7 +1780,8 @@
             "text": "kalt",
             "amount": "150",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1303,
@@ -1691,7 +1792,8 @@
             "text": null,
             "amount": "120",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1304,
@@ -1702,7 +1804,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1305,
@@ -1713,7 +1816,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "Prise"
+            "unit": "Prise",
+            "displayName": null
           }
         ],
         "steps": [
@@ -1736,7 +1840,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "kg"
+            "unit": "kg",
+            "displayName": null
           },
           {
             "id": 1307,
@@ -1747,7 +1852,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1308,
@@ -1758,7 +1864,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": "TL"
+            "unit": "TL",
+            "displayName": null
           },
           {
             "id": 1309,
@@ -1769,7 +1876,8 @@
             "text": "Saft einer halben Zitrone",
             "amount": null,
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           }
         ],
         "steps": [
@@ -1832,7 +1940,8 @@
             "text": null,
             "amount": "250",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1402,
@@ -1843,7 +1952,8 @@
             "text": "klein",
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1403,
@@ -1854,7 +1964,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1404,
@@ -1865,7 +1976,8 @@
             "text": null,
             "amount": "1",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1405,
@@ -1876,7 +1988,8 @@
             "text": null,
             "amount": "3",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1406,
@@ -1887,7 +2000,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": null
+            "unit": null,
+            "displayName": null
           },
           {
             "id": 1407,
@@ -1898,7 +2012,8 @@
             "text": "geschält",
             "amount": "20",
             "amountPrefix": null,
-            "unit": "g"
+            "unit": "g",
+            "displayName": null
           },
           {
             "id": 1408,
@@ -1909,7 +2024,8 @@
             "text": null,
             "amount": "4",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           },
           {
             "id": 1409,
@@ -1920,7 +2036,8 @@
             "text": null,
             "amount": "2",
             "amountPrefix": null,
-            "unit": "EL"
+            "unit": "EL",
+            "displayName": null
           }
         ],
         "steps": [

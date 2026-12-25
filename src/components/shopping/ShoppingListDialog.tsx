@@ -14,7 +14,6 @@ import {
   DialogTitle,
   Input,
   Label,
-  Sheet,
   SheetClose,
   Spinner,
   toast,
@@ -22,14 +21,14 @@ import {
 import { ApiError, foodly } from '../../api'
 import { SHOPPING_LIST_NAME_MAX } from '../../api/shopping'
 import type { Group, ShoppingList } from '../../api/protocol'
-import { useCoarsePointer } from '../../hooks/useCoarsePointer'
+import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { useStillOpen } from '../../hooks/useStillOpen'
 import type { RequestState } from '../../hooks/useRequest'
 import { errorMessage } from '../../lib/errorMessage'
 import { nameProblem, type NameProblem } from '../../shopping/lists'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { Field } from '../planner/PlanEntryDialog'
 import { PlanFilter } from '../planner/PlanFilter'
 
@@ -58,7 +57,6 @@ export function ShoppingListDialog({
   onCloseAutoFocus?: (e: Event) => void
 }) {
   const isDesktop = useIsDesktop()
-  const coarse = useCoarsePointer()
   const offline = useOffline()
   const nameId = useId()
   const nameErrorId = useId()
@@ -83,12 +81,7 @@ export function ShoppingListDialog({
     if (!next && !pending) onClose()
   }
 
-  // Touch focuses the container, so the keyboard stays shut (#639).
-  const onOpenAutoFocus = (e: Event) => {
-    e.preventDefault()
-    if (coarse) (e.target as HTMLElement | null)?.focus()
-    else nameRef.current?.focus()
-  }
+  const onOpenAutoFocus = useFocusOnOpen(nameRef)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -148,13 +141,7 @@ export function ShoppingListDialog({
       </div>
       {!list && groups.data && groups.data.length > 0 && (
         <Field label="Für">
-          <PlanFilter
-            label="Für"
-            value={owner}
-            groups={groups.data}
-            withAll={false}
-            onChange={(next) => setOwner(next === 'all' ? 'me' : next)}
-          />
+          <PlanFilter label="Für" value={owner} groups={groups.data} onChange={setOwner} />
         </Field>
       )}
       {!list && groups.status === 'loading' && (
@@ -224,7 +211,7 @@ export function ShoppingListDialog({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <BottomSheet
         title={title}
         description={description}
@@ -236,6 +223,6 @@ export function ShoppingListDialog({
           <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
         </form>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

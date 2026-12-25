@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import type { AcceptedInvite, InvitePreview, Recipe, ShareInvite, ShareInviteInput } from '../api/protocol'
+import { mockData, mockRequest } from './index'
+import { MAX_INVITES, MOCK_INVITE } from './invites'
+
+const preview = (token: string) => mockRequest('invites.preview', { token }) as Promise<InvitePreview>
+const accept = (token: string) => mockRequest('invites.accept', { token }) as Promise<AcceptedInvite>
+
+describe('mock invites (#873)', () => {
+  it('previews an invite without ids of people, and tells apart gone and unknown ones', async () => {
+    const invite = await preview(MOCK_INVITE.open)
+    expect(invite).toMatchObject({ kind: 'recipe', role: 'editor', recipeCount: null })
+    expect(invite.title).toBe(mockData.recipes.find((r) => r.id === 3)?.name)
+    expect(Object.keys(invite.inviter)).toEqual(['displayName'])
+    await expect(preview(MOCK_INVITE.expired)).rejects.toMatchObject({ status: 410, code: 'LINK_GONE' })
+    await expect(preview('nope')).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('gives the role once and changes nothing the second time', async () => {
+    await expect(accept(MOCK_INVITE.open)).resolves.toEqual({ kind: 'recipe', id: 3, role: 'editor', changed: true })
+    const recipe = (await mockRequest('recipes.get', { id: 3 })) as Recipe
+    expect(recipe).toMatchObject({ myRole: 'editor', editors: [1], viewers: [] })
+    await expect(accept(MOCK_INVITE.open)).resolves.toMatchObject({ role: 'editor', changed: false })
+  })
+
+  it('refuses like the backend and leaves someone with a role alone', async () => {
+    await expect(accept(MOCK_INVITE.alreadyIn)).resolves.toMatchObject({ role: 'viewer', changed: false })
+    await expect(accept(MOCK_INVITE.usedUp)).rejects.toMatchObject({ status: 410, code: 'INVITE_USED_UP' })
+    await expect(accept(MOCK_INVITE.alreadyUsed)).rejects.toMatchObject({ status: 409, code: 'INVITE_ALREADY_USED' })
+    await expect(accept(MOCK_INVITE.expired)).rejects.toMatchObject({ status: 410, code: 'LINK_GONE' })
+  })
+})
+
+describe('mock invites of a recipe (#874)', () => {
+  const target = (id: number) => ({ kind: 'recipe' as const, id })
+  const list = (id: number) => mockRequest('invites.list', { target: target(id) }) as Promise<ShareInvite[]>
+  const create = (id: number, input: Partial<ShareInviteInput> = {}) =>
+    mockRequest('invites.create', {
+      target: target(id),
+      input: { role: 'viewer', expiresAt: null, maxUses: null, ...input },
+    }) as Promise<ShareInvite>
+
+  it('creates, lists newest first and takes back', async () => {
+    const first = await create(4)
+    const second = await create(4, { role: 'editor', maxUses: 3 })
+    expect(await list(4)).toEqual([second, first])
+    expect(second).toMatchObject({ role: 'editor', maxUses: 3, uses: 0, createdBy: 1 })
+    await mockRequest('invites.revoke', { target: target(4), inviteId: first.id })
+    expect(await list(4)).toEqual([second])
+    await expect(preview(first.token)).rejects.toMatchObject({ status: 410, code: 'LINK_GONE' })
+    await expect(create(4, { maxUses: 101 })).rejects.toMatchObject({ status: 422 })
+    await expect(create(4, { expiresAt: '2020-01-01T00:00:00Z' })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('stops at the limit and refuses viewers', async () => {
+    for (let i = 0; i < MAX_INVITES; i++) await create(5)
+    await expect(create(5)).rejects.toMatchObject({ status: 409 })
+    await expect(list(7)).rejects.toMatchObject({ status: 403 })
+  }, 20_000)
+})

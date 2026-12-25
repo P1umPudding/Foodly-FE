@@ -8,7 +8,7 @@ import { TimerProvider } from '../timers/TimerProvider'
 import { setViewport } from '../test/viewport'
 import type { Recipe, RecipeIngredient, Section } from '../api/protocol'
 
-// The quantity is its own element (QuantityPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
+// The quantity is its own element (IngredientPopover), so a quantity like "300 g" spans two nodes: match the whole cell.
 const quantityCell = (text: string) => (_: string, el: Element | null) =>
   el?.tagName === 'TD' && el.textContent?.trim() === text
 
@@ -19,7 +19,7 @@ vi.mock('../catalog/CatalogProvider', () => ({
 }))
 
 function ing(id: number, text: string, amount: string | null, unit: string | null = null): RecipeIngredient {
-  return { id, ingredient: null, text, amount, amountPrefix: null, unit }
+  return { id, ingredient: null, text, amount, amountPrefix: null, displayName: null, unit }
 }
 
 function recipe(sections: Section[], over: Partial<Recipe> = {}): Recipe {
@@ -152,6 +152,19 @@ describe('CookMode ingredients', () => {
     expect(need()!.textContent).toBe('450 g Tomaten')
   })
 
+  it('shows what the portions fit below the stepper (#635)', async () => {
+    renderCook('/recipes/5/cook', [], recipe(SECTIONS, { sizeNote: '1 Blech' }))
+    await ready()
+    expect(within(column()).getByText('1 Blech')).toBeTruthy()
+  })
+
+  it('takes a decimal size over from the recipe', async () => {
+    renderCook('/recipes/5/cook?servings=2.5')
+    await ready()
+    expect((within(column()).getByLabelText('Portionen') as HTMLInputElement).value).toBe('2,5')
+    expect(within(column()).getByText(quantityCell('125 g'))).toBeTruthy()
+  })
+
   it('shows the section’s ingredients as „Dafür“ chips, ticked ones dimmed, none in a section without', async () => {
     renderCook()
     await ready()
@@ -191,7 +204,11 @@ describe('CookMode ingredients', () => {
     fireEvent.click(tomaten)
     expect(tomaten.checked).toBe(false)
     const keys = storage.flatMap((spy) => spy.mock.calls.map((call) => String(call[0])))
-    expect(keys.filter((key) => !key.startsWith('foodly.timers') && key !== 'foodly.auth')).toEqual([])
+    expect(
+      keys.filter(
+        (key) => !key.startsWith('foodly.timers') && !key.startsWith('foodly.cook.') && key !== 'foodly.auth',
+      ),
+    ).toEqual([])
   })
 
   it('scales a fixed-size recipe by ?factor, and the stepper writes ?factor', async () => {

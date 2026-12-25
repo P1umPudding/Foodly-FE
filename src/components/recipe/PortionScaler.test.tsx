@@ -7,6 +7,10 @@ import { PortionScaler } from './PortionScaler'
 // Tag rendering depends on the tag catalog; render the label verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
 
+vi.mock('../../catalog/CatalogProvider', () => ({
+  useTags: () => ({ byId: { Portionen: { id: 'Portionen', svg: 'p.svg' }, Portion: { id: 'Portion', svg: null } } }),
+}))
+
 function renderScaler(props: Partial<Parameters<typeof PortionScaler>[0]> = {}) {
   const onChange = vi.fn()
   render(
@@ -109,8 +113,8 @@ describe('PortionScaler — multiplier mode', () => {
 })
 
 describe('PortionScaler — floors', () => {
-  it('portions minus is disabled at the floor of 1', () => {
-    renderScaler({ sizeNumber: 4, sizeText: 'Portionen', factor: 0.25 })
+  it('portions minus is disabled at the floor of 0.25', () => {
+    renderScaler({ sizeNumber: 4, sizeText: 'Portionen', factor: 0.25 / 4 })
     expect((screen.getByLabelText('Weniger') as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -121,45 +125,74 @@ describe('PortionScaler — floors', () => {
 })
 
 describe('PortionScaler — ceilings', () => {
-  it('portions have no upper limit (e.g. 120 cookies)', () => {
-    const { onChange } = renderScaler({ sizeNumber: 120, sizeText: 'Plätzchen', factor: 1 })
-    fireEvent.click(screen.getByLabelText('Mehr'))
-    expect(onChange).toHaveBeenLastCalledWith(121 / 120)
-    fireEvent.click(screen.getByLabelText('Weniger'))
-    expect(onChange).toHaveBeenLastCalledWith(119 / 120)
+  it.each([
+    ['portions at 999', { sizeNumber: 4, factor: 999 / 4 }],
+    ['the own size of a recipe above 999', { sizeNumber: 1200, factor: 1 }],
+    ['multiplier at ×20', { sizeNumber: null, factor: 20 }],
+  ])('plus is disabled: %s', (_, props) => {
+    renderScaler(props)
+    expect((screen.getByLabelText('Mehr') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Weniger') as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('multiplier plus is disabled at ×2, the end of the series', () => {
-    renderScaler({ sizeNumber: null, factor: 2 })
-    expect((screen.getByLabelText('Mehr') as HTMLButtonElement).disabled).toBe(true)
+  it('multiplier goes on above ×2 in whole steps', () => {
+    renderStateful({ sizeNumber: null, factor: 2 })
+    fireEvent.click(screen.getByLabelText('Mehr'))
+    expect(box().value).toBe('3')
+    fireEvent.click(screen.getByLabelText('Weniger'))
+    expect(box().value).toBe('2')
   })
 })
 
-// Only values the URL accepts (src/cook/size.ts) may be committed, so a reload keeps them.
-describe('PortionScaler — typed values snap to allowed sizes', () => {
+// #633: any decimal within the limits, which are the ones the URL accepts (src/cook/size.ts), so a reload keeps it.
+describe('PortionScaler — typed values', () => {
   it.each([
-    ['portions: rounds to a whole count', { sizeNumber: 4 }, 1, '2.4', '2', 2 / 4],
-    ['portions: no cap', { sizeNumber: 4 }, 1, '150', '150', 150 / 4],
-    ['multiplier: nearest series value', { sizeNumber: null }, 1, '1.3', '1.5', 1.5],
-    ['multiplier: caps at ×2', { sizeNumber: null }, 1, '5', '2', 2],
-    ['multiplier: floors at ×¼', { sizeNumber: null }, 1, '0.1', '0.25', 0.25],
-  ])('%s', (_, props, factor, typed, shown, committed) => {
-    const { onChange } = renderStateful({ ...props, factor })
+    ['portions: comma', { sizeNumber: 4 }, '1,25', '1,25', 1.25 / 4],
+    ['portions: point', { sizeNumber: 4 }, '2.5', '2,5', 2.5 / 4],
+    ['portions: two places', { sizeNumber: 4 }, '1,239', '1,24', 1.24 / 4],
+    ['portions: floor', { sizeNumber: 4 }, '0,001', '0,25', 0.25 / 4],
+    ['portions: cap', { sizeNumber: 4 }, '1500', '999', 999 / 4],
+    ['multiplier: decimal', { sizeNumber: null }, '1,25', '1,25', 1.25],
+    ['multiplier: above ×2', { sizeNumber: null }, '3', '3', 3],
+    ['multiplier: floor', { sizeNumber: null }, '0,05', '0,1', 0.1],
+    ['multiplier: cap', { sizeNumber: null }, '50', '20', 20],
+  ])('%s', (_, props, typed, shown, committed) => {
+    const { onChange } = renderStateful(props)
     type(typed)
     expect(box().value).toBe(shown)
     expect(onChange).toHaveBeenLastCalledWith(committed)
   })
 
+  it('steps from a typed decimal to the next whole count', () => {
+    renderStateful({ sizeNumber: 4 })
+    type('1,25')
+    fireEvent.click(screen.getByLabelText('Mehr'))
+    expect(box().value).toBe('2')
+    type('1,25')
+    fireEvent.click(screen.getByLabelText('Weniger'))
+    expect(box().value).toBe('1')
+  })
+
   it('retyping a fractional count that is shown keeps it', () => {
     const { onChange } = renderStateful({ sizeNumber: 2.5, sizeText: 'Portionen', factor: 1 })
-    type('2.5')
+    type('2,5')
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('a value that snaps to the shown one commits nothing', () => {
+  it('a value that rounds to the shown one commits nothing', () => {
     const { onChange } = renderStateful({ sizeNumber: null, factor: 1.5 })
-    type('1.6')
+    type('1,501')
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('steps away from an old count with more than two places and back to exactly it', () => {
+    const { onChange } = renderStateful({ sizeNumber: 2.333, factor: 1 })
+    expect(box().value).toBe('2,33')
+    fireEvent.click(screen.getByLabelText('Mehr'))
+    expect(box().value).toBe('3')
+    fireEvent.click(screen.getByLabelText('Weniger'))
+    expect(box().value).toBe('2,33')
+    expect(onChange).toHaveBeenLastCalledWith(1)
   })
 
   it('steps a fractional old count to whole ones and back through it', () => {
@@ -167,17 +200,9 @@ describe('PortionScaler — typed values snap to allowed sizes', () => {
     fireEvent.click(screen.getByLabelText('Mehr'))
     expect(box().value).toBe('3')
     fireEvent.click(screen.getByLabelText('Weniger'))
-    expect(box().value).toBe('2.5')
+    expect(box().value).toBe('2,5')
     fireEvent.click(screen.getByLabelText('Weniger'))
     expect(box().value).toBe('2')
-  })
-})
-
-describe('PortionScaler — commit rules', () => {
-  it('clearing the field resets to the default (factor 1)', () => {
-    const { onChange } = renderScaler({ sizeNumber: 4, sizeText: 'Portionen', factor: 1.5 })
-    type('')
-    expect(onChange).toHaveBeenLastCalledWith(1)
   })
 })
 
@@ -187,19 +212,16 @@ describe('PortionScaler — field shows the applied value', () => {
   const multiplier = { sizeNumber: null }
 
   it.each([
-    ['portions, unscaled: cleared', portions, 1, '', '4', 1],
-    ['portions, unscaled: 0', portions, 1, '0', '4', 1],
-    ['portions, unscaled: negative', portions, 1, '-2', '4', null],
-    ['portions, scaled: negative', portions, 1.5, '-2', '6', null],
-    ['portions, scaled: cleared', portions, 1.5, '', '4', 1],
-    ['portions: rounds to 0', portions, 1, '0.001', '4', 1],
-    ['portions: exponent that rounds to 0', portions, 1, '1e-9', '4', 1],
-    ['portions: rounds to the shown value', portions, 1, '4.001', '4', null],
+    ['portions: cleared', portions, 1.5, '', '6', null],
+    ['portions: 0', portions, 1.5, '0', '6', null],
+    ['portions: negative', portions, 1.5, '-2', '6', null],
+    ['portions: text', portions, 1.5, 'abc', '6', null],
+    ['portions: rounds to the shown value', portions, 1, '4,001', '4', null],
     ['portions: valid value', portions, 1, '6', '6', 1.5],
-    ['multiplier, unscaled: cleared', multiplier, 1, '', '1', 1],
-    ['multiplier, unscaled: 0', multiplier, 1, '0', '1', 1],
-    ['multiplier, scaled: negative', multiplier, 1.5, '-2', '1.5', null],
-    ['multiplier, scaled: cleared', multiplier, 1.5, '', '1', 1],
+    ['multiplier: cleared', multiplier, 1.5, '', '1,5', null],
+    ['multiplier: 0', multiplier, 1.5, '0', '1,5', null],
+    ['multiplier: negative', multiplier, 1.5, '-2', '1,5', null],
+    ['multiplier: text', multiplier, 1.5, 'abc', '1,5', null],
   ])('%s', (_, props, factor, typed, shown, committed) => {
     const { onChange } = renderStateful({ ...props, factor })
     type(typed)
@@ -212,10 +234,10 @@ describe('PortionScaler — field shows the applied value', () => {
     const { onChange } = renderStateful({ ...portions, factor: 1 })
     const input = box()
     act(() => input.focus())
-    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.change(input, { target: { value: '1,25' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(box().value).toBe('4')
-    expect(onChange).toHaveBeenLastCalledWith(1)
+    expect(box().value).toBe('1,25')
+    expect(onChange).toHaveBeenLastCalledWith(1.25 / 4)
     // A remounting fix would drop focus here.
     expect(document.activeElement).toBe(input)
     // The blur that follows has nothing left to commit.
@@ -244,7 +266,7 @@ describe('PortionScaler — field shows the applied value', () => {
     type(typed)
     expect(box().value).toBe('1')
     fireEvent.click(screen.getByLabelText('Mehr'))
-    expect(box().value).toBe('1.5')
+    expect(box().value).toBe('1,5')
   })
 })
 
@@ -294,5 +316,57 @@ describe('PortionScaler — portion count 0 or negative', () => {
     expect(onChange).toHaveBeenLastCalledWith(1.5)
     fireEvent.click(screen.getByLabelText('Weniger'))
     expect(onChange).toHaveBeenLastCalledWith(0.75)
+  })
+})
+
+describe('PortionScaler — unit and note (#635)', () => {
+  const text = () => document.body.textContent
+  const NOTE = '1 Auflaufform (30×20 cm)'
+
+  it('shows the note behind the unit, not scaled', () => {
+    renderScaler({ sizeNumber: 4, sizeText: 'Portionen', sizeNote: NOTE, factor: 2 })
+    expect(box().value).toBe('8')
+    expect(text()).toBe(`Portionen· ${NOTE}`)
+  })
+
+  it.each([null, ''])('has no separator without a note (%j)', (sizeNote) => {
+    renderScaler({ sizeNumber: 4, sizeText: 'Portionen', sizeNote })
+    expect(text()).toBe('Portionen')
+  })
+
+  it('names the unit when only the note is given', () => {
+    renderScaler({ sizeNumber: 4, sizeNote: NOTE })
+    expect(text()).toBe(`Portionen· ${NOTE}`)
+  })
+
+  it('has no note for a size in words', () => {
+    renderScaler({ sizeText: '26 cm Springform', sizeNote: NOTE })
+    expect(text()).toBe('×26 cm Springform')
+  })
+
+  it.each([
+    [1, 'Portionen', 'Portion'],
+    [1, '{!Portionen}', 'Portion'],
+    [1, 'vegane Portionen', 'vegane Portion'],
+    [2, 'Portion', 'Portionen'],
+    [2.5, '{Portion}', 'Portionen'],
+    [0.5, 'Portionen', 'Portionen'],
+    [1, 'Portionen à 200 g', 'Portion à 200 g'],
+    [1, '{Vegan} {!Portionen}', '{Vegan} Portion'],
+    [1, 'Kinderportionen', 'Kinderportionen'],
+    [1, 'Blech für 4 Portionen', 'Blech für 4 Portionen'],
+    [12, 'Kekse (3 pro Portion)', 'Kekse (3 pro Portion)'],
+    [12, 'Kekse, drei pro Portion', 'Kekse, drei pro Portion'],
+    // A tag with a symbol shows as that.
+    [1, '{Portionen}', '{Portionen}'],
+  ])('%s %s reads „%s“', (sizeNumber, sizeText, shown) => {
+    renderScaler({ sizeNumber, sizeText })
+    expect(text()).toBe(shown)
+  })
+
+  it('follows the chosen count', () => {
+    renderStateful({ sizeNumber: 2, sizeText: 'Portionen' })
+    fireEvent.click(screen.getByLabelText('Weniger'))
+    expect(text()).toBe('Portion')
   })
 })

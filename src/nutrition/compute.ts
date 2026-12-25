@@ -91,6 +91,8 @@ export function computeNutrition(
   const base = zero()
   const missing = noneMissing()
   let counted = 0
+  // An entry shown by an alias on one line and by its name on another is still one ingredient (#608): the first label.
+  const labels = new Map<string, string>()
   for (const line of recipe.sections.flatMap((s) => s.ingredients)) {
     const entry = line.ingredient ? catalog[line.ingredient.id] : undefined
     const per100g = entry?.nutritionPer100g ?? null
@@ -101,8 +103,12 @@ export function computeNutrition(
       for (const key of NUTRIENT_KEYS) base[key] += ((per100g[key] ?? 0) * grams) / 100
       continue
     }
-    // The catalog name only ("Salz", not "Salz nach Geschmack"); free text with its tags as their names (#766).
-    const name = (entry?.name ?? line.ingredient?.name ?? line.text ?? '')
+    // Without the Zusatz ("Salz", not "Salz nach Geschmack"); an alias is followed by the catalog name (#608); free text
+    // with its tags as their names (#766).
+    const catalogName = entry?.name ?? line.ingredient?.name
+    const alias = line.ingredient && line.displayName ? `${line.displayName} · ` : ''
+    if (catalogName !== undefined && !labels.has(catalogName)) labels.set(catalogName, alias + catalogName)
+    const name = (catalogName === undefined ? (line.text ?? '') : (labels.get(catalogName) ?? catalogName))
       .replace(TAG_TOKEN, (_full, _bang: string, id: string) => parseTagId(id).name)
       .trim()
     if (!name) continue

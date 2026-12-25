@@ -1,6 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mockData, mockRequest as delayedRequest } from './index'
-import type { ShoppingItemInput, ShoppingItemPatch, ShoppingList, ShoppingListSummary } from '../api/protocol'
+import { INGREDIENT_CATEGORIES } from '../catalog/ingredientCategories'
+import type {
+  IngredientCategory,
+  ShoppingItemInput,
+  ShoppingItemPatch,
+  ShoppingList,
+  ShoppingListSummary,
+} from '../api/protocol'
 
 const seed = structuredClone(mockData)
 afterEach(() => {
@@ -52,6 +59,63 @@ describe('mock data', () => {
         expect(item.category).toBe(entry?.category ?? 'sonstiges')
       }
     }
+  })
+})
+
+describe('categories per list (#858)', () => {
+  const categories = (list: ShoppingList) => list.items.map((i) => [i.name, i.category, i.defaultCategory])
+
+  it('moves every item of the ingredient and remembers the choice in this list only', async () => {
+    const { id } = await create()
+    const added = await add(id, butter, { ...butter, unit: 'Stück', amount: 1 }, { name: 'Seife' })
+    const standard = added.items[0].category
+    await patch(id, added.items[1].id, { checked: true })
+    const changed = await patch(id, added.items[0].id, { category: 'fisch' })
+    expect(changed.version).toBe(added.version + 2)
+    expect(changed).not.toHaveProperty('chosen')
+    expect(categories(changed)).toEqual([
+      ['Butter', 'fisch', standard],
+      ['Butter', 'fisch', standard],
+      ['Seife', 'sonstiges', 'sonstiges'],
+    ])
+    for (const { id: itemId } of changed.items) await mockRequest('shopping.removeItem', { id, itemId })
+    expect(categories(await add(id, butter))).toEqual([['Butter', 'fisch', standard]])
+    const other = await create()
+    expect(categories(await add(other.id, butter))).toEqual([['Butter', standard, standard]])
+  })
+
+  it('remembers free text by its name, whatever the case, and forgets it on null or the default', async () => {
+    const { id } = await create()
+    const { items } = await add(id, { name: 'Seife' })
+    await patch(id, items[0].id, { category: 'obst' })
+    expect(categories(await add(id, { name: 'SEIFE' }))[1]).toEqual(['SEIFE', 'obst', 'sonstiges'])
+    for (const back of [null, 'sonstiges'] as const) {
+      await patch(id, items[0].id, { category: 'obst' })
+      const reset = await patch(id, items[0].id, { category: back })
+      expect(reset.items.every((i) => i.category === 'sonstiges')).toBe(true)
+      expect(categories(await add(id, { name: 'Seife' })).pop()?.[1]).toBe('sonstiges')
+    }
+  })
+
+  it('keeps the category when only the name changes, and remembers a choice for the new name', async () => {
+    const { id } = await create()
+    const { items } = await add(id, { name: 'Seife' })
+    await patch(id, items[0].id, { category: 'obst' })
+    expect(categories(await patch(id, items[0].id, { name: 'Shampoo' }))[0][1]).toBe('obst')
+    await patch(id, items[0].id, { name: 'Duschgel', category: 'fisch' })
+    expect(categories(await add(id, { name: 'Duschgel' }, { name: 'Shampoo' })).map((c) => c[1])).toEqual([
+      'fisch',
+      'fisch',
+      'sonstiges',
+    ])
+  })
+
+  it('refuses an unknown category and keeps the item', async () => {
+    const { id } = await create()
+    const { items } = await add(id, { name: 'Seife' })
+    const unknown = { name: 'X', category: 'tiefkuehl' as IngredientCategory }
+    await expect(patch(id, items[0].id, unknown)).rejects.toMatchObject({ status: 422 })
+    expect((await get(id)).items[0]).toMatchObject({ name: 'Seife', category: 'sonstiges' })
   })
 })
 
@@ -187,6 +251,30 @@ describe('lists', () => {
     await expect(create('x'.repeat(61))).rejects.toMatchObject({ status: 422 })
     await mockRequest('shopping.remove', { id: list.id })
     await expect(get(list.id)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('keeps an order of the categories per list, and refuses an incomplete one (#857)', async () => {
+    const sort = (id: number, order: IngredientCategory[] | null) =>
+      mockRequest('shopping.setCategoryOrder', { id, order }) as Promise<ShoppingList>
+    const before = await get(1)
+    expect(before.categoryOrder).toEqual(INGREDIENT_CATEGORIES)
+    const order = [...INGREDIENT_CATEGORIES].reverse()
+    expect(await sort(1, order)).toMatchObject({ categoryOrder: order, version: before.version + 1 })
+    expect((await sort(1, order)).version).toBe(before.version + 1)
+    expect((await get(2)).categoryOrder).toEqual(INGREDIENT_CATEGORIES)
+    for (const bad of [
+      order.slice(1),
+      [...order.slice(1), 'obst'],
+      [...order.slice(1), 'tiefkuehl'],
+      [...order, 'obst'],
+    ])
+      await expect(sort(1, bad as IngredientCategory[])).rejects.toMatchObject({ status: 422 })
+    await expect(sort(999, order)).rejects.toMatchObject({ status: 404 })
+    expect((await get(1)).categoryOrder).toEqual(order)
+    expect(await sort(1, null)).toMatchObject({
+      categoryOrder: INGREDIENT_CATEGORIES,
+      version: before.version + 2,
+    })
   })
 
   it('answers „unchanged“ only for the current version', async () => {

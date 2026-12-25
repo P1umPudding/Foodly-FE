@@ -28,6 +28,10 @@ gilt: nichts Neues im alten Stil bauen.
     Contrast). Linien-Symbole (Lucide, Tabler) haben keine eigene Farbe, sie zeichnen in der Textfarbe
     (`<svg><use href="…"/></svg>` auf ein Symbol im Sprite). Im dunklen Modus nehmen wir in Kauf, dass fast schwarze Emoji (z. B. 🍳, 🎱)
     schwach zu sehen sind; sie bekommen keine Aufhellung und keinen Hintergrund.
+  - **Ausnahme Logo (#839, Daniel):** Die Kochmütze ist hellgrün (`#a6f01e`) auf dunkler Fläche (`#161616`, dunkler Modus
+    `#2a2a2a`), im `BrandMark`, im Favicon, in den App-Icons und im Splash gleich. Die Tokens `--brand-mark` und
+    `--brand-glyph` gelten nur dort: kein Grün für Knöpfe, Links oder andere Elemente. Der Schriftzug „Foodly“ bleibt
+    Textfarbe.
 - **Ohne Bilder vollständig.** Jede Ansicht muss ohne Rezeptfotos fertig aussehen (heute der Normalfall, B1). Fotos
   sind ein Bonus, nie Träger von Struktur.
 - **Handy und Desktop, Hell und Dunkel sind gleichwertig.** Jeder UI-PR wird in allen vier Kombinationen geprüft.
@@ -106,7 +110,7 @@ dem Shell-/Detail-Issue (Override von `--text-base` unter 761 px), weil die heut
 | `text-2xl font-display` | 26 / 650 | Seitentitel (genau einer pro Seite) |
 
 Zahlen, die sich vergleichen lassen (Zeiten, Mengen, Zähler), mit `tabular-nums`. Keine weiteren Größen; Ausnahmen sind
-der Koch-Modus (großer Schritttext, siehe Redesign-README) und die Kacheln (`RecipeTile`): Titel 17 px / 700
+der Koch-Modus (großer Schritttext, siehe Redesign-README, in fünf Stufen je Ansicht, #894: `CookStepText`) und die Kacheln (`RecipeTile`): Titel 17 px / 700
 (Handy `text-lg`), Name der Typo-Kachel 22 px / 750 (Handy 17 px), beide nur dort. Ebenso das „+N“ auf der letzten
 Galerie-Kachel im Rezept-Detail (`RecipeImages`): 20 px / 600, nur dort. Sheet- und Popover-Titel (`PanelHead`,
 Mockup `.sheet-h`): 16 px / 650, nur dort. Die Tab-Leiste (`TabBar`, Mockup `.tabbar a`): Label 11 px / 500, Icon 22 px;
@@ -174,6 +178,8 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   oder verwerfen“) und öffnet den Passwort-Dialog bzw. das Bottom-Sheet (#579). Wake-Lock bleibt auf der Rezeptseite (Daniel, 15.11.2026).
   `/profile` ist eine Hauptseite (kein Zurück-Pfeil, Handy-Titel „Profil“);
   Elternseite von `/categories` und `/glossary` ist das Profil. „Neues Rezept“ ist der runde FAB unten rechts über der Tab-Leiste.
+  Auf einer geöffneten Einkaufsliste steht dort das Plus „Hinzufügen“ (#859): „Neuer Artikel“, „Aus Rezept“, „Aus dem Plan“; ab 761 px
+  ist es ein Outline-Button „+ Hinzufügen“ in der Leiste über der Liste. Weitere runde Knöpfe stapeln sich darüber (`FloatingButtons`).
 - **Nur echte Ziele zeigen** (Kolja/Lead, 29.10.2026): heute Start (`/`), Rezepte (`/recipes`), Planer (`/planner`,
   #672), Einkauf (`/shopping`, #823; aktiv auch auf einer Liste) und Gruppen (`/groups`, #495; aktiv auch auf einer Gruppenseite, am Handy nur über das Profil), auf dem Handy
   dazu Profil (#537). Keine Platzhalter-Einträge.
@@ -188,6 +194,10 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   `bg-destructive/10`) erst bei Hover. Einträge im ⋯ haben alle links ein Icon (`size-4`, `gap-2`), keine leere
   Einrückung; An/Aus-Einträge zeigen ihren Zustand rechts als kleinen Schalter, an wie aus sichtbar
   (`menuitemcheckbox` mit `aria-checked`, Menü bleibt nach dem Umschalten offen).
+- **Teilen-Dialog:** oben der Segment-Schalter „Personen und Gruppen“ · „Einladungslink“ · „Öffentlicher Link“ (#874),
+  Betrachter sehen ihn nicht. Links gelten sofort, darum steht unten nur „Schließen“, solange an Personen und Gruppen
+  nichts geändert ist. Ein Wechsel der Art verwirft nichts. „QR-Code“ je Link zeigt einen auf dem Gerät erzeugten Code, in
+  jedem Design dunkel auf hell, am Handy so breit wie das Sheet (#875).
 
 ## 4. Seitentypen
 
@@ -206,6 +216,19 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   nach oben, kein leerer Rahmen. Zeitangaben in Schritten werden Timer-Chips.
 - **Editor:** eine Spalte Inhalt, rechts Bilder, Notizen, Quelle. Zutatenzeile Desktop: Menge · Einheit · Zutat ·
   Zusatz · `⋮`; Handy: lesbare Zeilen, Bearbeiten im Sheet.
+- **Planer, Woche** (Konzept `#/planner`, #861): Desktop 7 Tagesspalten ohne Linienraster, links schmal die Mahlzeiten.
+  Ein Eintrag ist eine Karte (`rounded-lg border bg-card`, kein Schatten): Foto 16:10 randlos, Name `text-sm` 500 mit
+  höchstens 3 Zeilen, unten der Kategoriepunkt. Die ganze Karte ist der Link, „⋯“ (Hover, Fokus, auf Touch immer)
+  bearbeitet. Ohne Foto entfällt der Bildteil; lädt es nicht, bleibt er als grauer Platzhalter stehen, damit nichts
+  springt. Mehrere Einträge stehen untereinander, nur der erste mit Foto, ab 3 „+n weitere“. Eine leere Mahlzeit ist ein
+  gestricheltes Feld mit Plus, ganz klickbar. Handy (und Tagesliste unter dem Monat): klebender Tageskopf, je Eintrag
+  eine Zeile aus `RecipeThumb` (36 px), Mahlzeit in `text-xs`, Name und Kategoriepunkt; leer ein gestricheltes
+  36-px-Quadrat mit Plus und „Abend planen“. Tage gedämpft, heute kräftig mit der Marke „Heute“ (`bg-foreground`,
+  `rounded-sm`). Freitext und „Kein Zugriff“ ohne Foto. Fotos laden erst in Bildschirmnähe (`lazy`).
+  Kopf: Woche/Monat · „Heute“, rechts ‹ Zeitraum ›, „Einkaufsliste erstellen“ (#862; nur Icon am Handy und unter
+  1024 px, in der Monatsansicht nicht) und „⋯“; am Handy steht der Zeitraum in einer zweiten Zeile.
+  Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,
+  das offen bleibt, der Knopf zeigt „WG“ bzw. „2 Gruppen“. Dialoge wählen dagegen genau einen Plan (`PlanFilter`).
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und
@@ -251,13 +274,24 @@ Jede Ansicht hat alle vier; ein PR ohne sie ist nicht fertig.
 - Feste Leisten unten (Tab-Leiste, FAB, Sheets) halten `env(safe-area-inset-bottom)` frei; Sheets in
   `dvh`, ihre Aktionen bleiben über der Bildschirmtastatur.
 - Unterseiten mit eigener Abschluss-Aktion (Editor „Fertig“, Koch-Modus) zeigen auf dem Handy keine Tab-Leiste.
-- Popover mit Inhalt (Filter, Timer, Formulare) werden auf dem Handy zu Bottom-Sheets mit Griff, Titel linksbündig
-  und ✕ rechts in einer Zeile (`PanelHead`; Ghost-Button 30 px, auf Touch 40 px); Popover mit Kopf im Mockup (Timer)
-  zeigen denselben Kopf;
-  Filter-Sheets haben unten „Zurücksetzen“ und „Anzeigen“ wie im Mockup (Daniel, 2026-11-13). Menüs werden auf dem Handy ein Bottom-Sheet, am Desktop
-  bleiben sie ein Dropdown (`ResponsiveMenu`, Daniel, 16.12.2026, #597). Zuerst umgestellt: „Neues Rezept“ (#644);
-  bis #597 alle übrigen Menüs nachzieht, bleiben kurze Aktionsmenüs (z. B. das ⋯-Menü einer Kategorie) noch ein
-  `DropdownMenu`.
+- Koch-Modus (#894): Neben der Zutatenspalte (ab 1024 px) stehen Ansicht/Schriftgröße und Fußleiste nur beim
+  Anleitungsbereich, die Spalte reicht bis unten. Zurück/Weiter sind reine Chevrons mit Label und Tooltip. „Ganze
+  Anleitung“ zeigt alle Schritte ohne Fußleiste, Fortschritt und Blättern.
+- Popover mit Inhalt (Filter, Timer, Formulare) werden auf dem Handy zu Bottom-Sheets mit Griff und Titel linksbündig
+  (`BottomSheet` auf `vaul`, `PanelHead`). Geschlossen wird durch Wischen nach unten (am Griff oder am Inhalt, wenn der
+  ganz oben steht) oder einen Tipp daneben; ein ✕ ist nicht zu sehen, „Schließen“ gibt es nur für Screenreader und
+  Tastatur (Kolja, 16.12.2026, #655). Ausnahme Timer: Die Seite daneben bleibt bedienbar, ein Tipp dort schließt nicht,
+  deshalb behält er das ✕ rechts (Ghost-Button 30 px, auf Touch 40 px), wie das Timer-Popover am Desktop.
+  Listen- und Menü-Sheets (`expandable`) öffnen höchstens halb hoch und lassen sich auf 80 % ziehen; Formulare sind so
+  hoch wie ihr Inhalt. Was im Sheet selbst gezogen wird (Regler, Räder, Bildausschnitt, Reihen zum seitlichen Scrollen),
+  bekommt `data-vaul-no-drag`; wo der Inhalt fast nur daraus besteht oder eine Eingabe verloren ginge (eingefügter
+  Text, angehakte Rezepte), zieht nur der Griff (`handleOnly`).
+  Filter-Sheets haben unten „Zurücksetzen“ und „Anzeigen“ wie im Mockup (Daniel, 2026-11-13).
+- Menüs: Desktop Dropdown, Handy Bottom-Sheet (`ResponsiveMenu`, Daniel, 16.12.2026, #597). Sheet-Zeilen über die volle
+  Breite, mindestens 48 px hoch, Icon links, Löschen in der Fehlerfarbe, die getroffene Wahl mit ✓ rechts; Umschalter
+  behalten den Schalter aus §3, der auch „aus“ zeigt. Eine Auswahl schließt das Sheet und läuft erst danach. Umschalter
+  und Mehrfachauswahl lassen es offen. Einzige Ausnahme ist das Sortiermenü der Liste: Es gibt es nur am Desktop, am
+  Handy steht dafür „Sortieren & Ansicht“.
 - Horizontal scrollen nur für die Filterleiste und Chip-Reihen, nie für Inhalt.
 - Kein Hover-only: alles, was ein Tooltip erklärt, braucht ein Label oder ist selbsterklärend.
 - Auf Touch keine Tooltips, keine Hover- und keine Fokus-Hervorhebung (Kolja, 2026-12-15, #519). Tooltips laufen über

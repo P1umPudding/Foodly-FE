@@ -9,10 +9,14 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // „Teilen an Foodly“ (#645). Before super.onCreate: the bridge loads its plugins there. A share in the launch
-        // intent of an activity rebuilt after the process died was handled before; Android only hands it over again.
+        // „Teilen an Foodly“ (#645) and timer notifications (#656). Before super.onCreate: the bridge loads its plugins
+        // there. A share or a notification tap in the launch intent of an activity rebuilt after the process died was
+        // handled before; Android only hands it over again.
         registerPlugin(ShareTargetPlugin.class);
-        if (savedInstanceState != null && Intent.ACTION_SEND.equals(getIntent().getAction())) {
+        registerPlugin(TimerNotificationsPlugin.class);
+        registerPlugin(OnDeviceSpeechPlugin.class);
+        String action = getIntent().getAction();
+        if (savedInstanceState != null && (Intent.ACTION_SEND.equals(action) || TimerNotifications.ACTION_OPEN.equals(action))) {
             setIntent(new Intent(Intent.ACTION_MAIN));
         }
         super.onCreate(savedInstanceState);

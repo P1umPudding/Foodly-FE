@@ -35,6 +35,7 @@ const withIng = (ids: number[]): Recipe['sections'] => [
       text: null,
       amount: null,
       amountPrefix: null,
+      displayName: null,
       unit: null,
     })),
   },

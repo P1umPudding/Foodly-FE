@@ -1,5 +1,5 @@
 import { SocketClient } from './socket'
-import { rest, collectPages } from './rest'
+import { rest, collectPages, type Tagged } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
@@ -28,8 +28,11 @@ import {
   loadOfflineSettings,
   markReachable,
   offlineEnabled,
+  patchCachedRecipe,
+  pinCachedRecipe,
   readCachedRecipe,
   readCatalog,
+  remeasureCachedRecipe,
   removeCachedRecipe,
   saveOfflineSettings,
   serial,
@@ -75,6 +78,7 @@ import {
   onQueueEvent,
   onTempIdResolved,
   pendingRecipeIds,
+  queuedCategoryRecipes,
   queuedTagNames,
   queueConflicts,
   queuedTicks,
@@ -87,12 +91,12 @@ import {
   subscribeQueue,
   subscribeTicks,
   tempIdFor,
-  type NewOp,
   type UploadDeps,
 } from './offline/queue'
-import { toLocalRecipe } from './offline/localRecipe'
+import { queueRating, queueRecipeWrite } from './offline/localWrites'
 import { errorStatus, isConflictError, isGoneError, isRemovedError, isStaleError } from './offline/conflicts'
 import type {
+  AcceptedInvite,
   AdminGroup,
   AdminIngredientText,
   AdminIngredientUsage,
@@ -111,6 +115,8 @@ import type {
   Hash,
   ImageRef,
   Ingredient,
+  InvitePreview,
+  IngredientCategory,
   PaginatedRecipes,
   MyNoteWire,
   PaginatedResponse,
@@ -118,6 +124,9 @@ import type {
   Recipe,
   RecipeId,
   RecipePreview,
+  PublicLink,
+  PublicRecipe,
+  RecipeSyncState,
   RecipeMembers,
   GroupSharesInput,
   RecipeSearchQuery,
@@ -130,6 +139,9 @@ import type {
   MealPlanEntryPatch,
   MealPlanRange,
   RecognizedRecipe,
+  ShareInvite,
+  ShareInviteInput,
+  ShareTarget,
   ShoppingItem,
   ShoppingItemId,
   ShoppingItemInput,
@@ -255,23 +267,44 @@ const auth = {
   },
 }
 
+// The catalogs the offline store keeps, by their name there. With `etag`: null when the server's answer is still that
+// one. Every read keeps the ETag beside the data, so the sync after an app start finds it (#626).
+type Catalogs = { me: User; tags: Tag[]; ingredients: Ingredient[]; categories: UserCategory[] }
+
+function loadCatalog<K extends keyof Catalogs>(name: K, etag?: string): Promise<Tagged<Catalogs[K]> | null> {
+  if (USE_MOCKS) return socket.request<Tagged<Catalogs[K]> | null>('catalog.load', { name, etag })
+  return catalogRest[name](etag) as Promise<Tagged<Catalogs[K]> | null>
+}
+
+const catalogRest: { [K in keyof Catalogs]: (etag?: string) => Promise<Tagged<Catalogs[K]> | null> } = {
+  me: (etag) => rest.getTagged<User>('/users/me', etag),
+  tags: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Tag>>('/tags?sort=usage', etag)),
+  ingredients: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Ingredient>>('/ingredients', etag)),
+  categories: async (etag) => {
+    const path = (page: number) => `/categories?page=${page}&limit=100`
+    const first = await rest.getTagged<PaginatedResponse<UserCategory>>(path(1), etag)
+    if (first === null || !first.value.cursor) return listAnswer(Promise.resolve(first))
+    // The ETag covers page 1 only, so it says nothing about a longer list.
+    const all = await collectPages((page) =>
+      page === 1 ? Promise.resolve(first.value) : rest.get<PaginatedResponse<UserCategory>>(path(page)),
+    )
+    return { value: all, etag: null }
+  },
+}
+
+async function listAnswer<T>(answer: Promise<Tagged<PaginatedResponse<T>> | null>): Promise<Tagged<T[]> | null> {
+  const tagged = await answer
+  return tagged && { value: tagged.value.data, etag: tagged.etag }
+}
+
 // The plain fetchers without the offline cache; the sync uses them directly.
 const live = {
-  me: (): Promise<User> => (USE_MOCKS ? socket.request<User>('me') : rest.get<User>('/users/me')),
-  listTags: (): Promise<Tag[]> =>
-    USE_MOCKS
-      ? socket.request<Tag[]>('tags.list', { sort: 'usage' })
-      : rest.get<PaginatedResponse<Tag>>('/tags?sort=usage').then((r) => r.data),
-  listIngredients: (): Promise<Ingredient[]> =>
-    USE_MOCKS
-      ? socket.request<Ingredient[]>('ingredients.list')
-      : rest.get<PaginatedResponse<Ingredient>>('/ingredients').then((r) => r.data),
-  listCategories: (): Promise<UserCategory[]> =>
-    USE_MOCKS
-      ? socket.request<UserCategory[]>('categories.list')
-      : collectPages((page) => rest.get<PaginatedResponse<UserCategory>>(`/categories?page=${page}&limit=100`)),
   getRecipe: (id: RecipeId): Promise<Recipe> =>
     USE_MOCKS ? socket.request<Recipe>('recipes.get', { id }) : rest.get<Recipe>(`/recipes/${id}`),
+  getSyncState: (): Promise<RecipeSyncState[]> =>
+    USE_MOCKS
+      ? socket.request<RecipeSyncState[]>('recipes.syncState')
+      : rest.get<{ data: RecipeSyncState[] }>('/recipes/sync-state').then((r) => r.data),
   searchRecipes: (query: RecipeSearchQuery, page: number): Promise<PaginatedRecipes> =>
     USE_MOCKS
       ? socket.request<PaginatedRecipes>('recipes.search', { query, page })
@@ -384,6 +417,17 @@ const catalogRead = <T>(name: string, read: () => Promise<T>) =>
     (userId, value) => writeCatalog(userId, name, value),
   )
 
+// Asked without an ETag, so there is always an answer.
+const taggedCatalogRead = <K extends keyof Catalogs>(name: K): Promise<Catalogs[K]> =>
+  offlineRead<Tagged<Catalogs[K]>>(
+    () => loadCatalog(name) as Promise<Tagged<Catalogs[K]>>,
+    async (userId) => {
+      const value = await readCatalog<Catalogs[K]>(userId, name)
+      return value === undefined ? undefined : { value, etag: null }
+    },
+    (userId, { value, etag }) => writeCatalog(userId, name, value, etag),
+  ).then((answer) => answer.value)
+
 function sendRating(id: RecipeId, rating: number | null): Promise<unknown> {
   if (USE_MOCKS)
     return rating === null ? socket.request('ratings.clear', { id }) : socket.request('ratings.set', { id, rating })
@@ -401,7 +445,7 @@ async function cacheOpenedRecipe(userId: number, recipe: Recipe): Promise<void> 
 
 function storeImagesOf(userId: number, recipe: Recipe): Promise<void> {
   return cacheRecipeImages(recipe)
-    .then(() => cacheRecipe(userId, recipe, { onlyIfCached: true }))
+    .then(() => remeasureCachedRecipe(userId, recipe.id))
     .then(() => enforceOfflineLimits(limitBytes()))
     .catch(ignore)
 }
@@ -475,38 +519,18 @@ async function writeOrQueue<T>(
   return value
 }
 
-async function queueRecipeWrite(
-  userId: number,
-  id: RecipeId,
-  input: CreateRecipe,
-  op: NewOp,
-  signal?: AbortSignal,
-): Promise<Recipe> {
-  const [base, ingredients] = await Promise.all([
-    readCachedRecipe(userId, id),
-    readCatalog<Ingredient[]>(userId, 'ingredients'),
-  ])
-  // The op may land under the real id if the recipe's create finished uploading meanwhile; the copy follows it.
-  const queuedAs = (await enqueue(userId, op, signal)) ?? id
-  const recipe = toLocalRecipe(
-    queuedAs,
-    input,
-    base ?? (await readCachedRecipe(userId, queuedAs)),
-    ingredients ?? [],
+// After a write that reached the server: the stored list is the base of the next offline change, which would drop what
+// was just saved (#899).
+async function storeCategoryRecipes(id: UserCategoryId, recipes: RecipeId[]): Promise<void> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return
+  const categories = await readCatalog<UserCategory[]>(userId, 'categories')
+  if (!categories) return
+  await writeCatalog(
     userId,
+    'categories',
+    categories.map((c) => (c.id === id ? { ...c, recipes } : c)),
   )
-  await cacheRecipe(userId, recipe)
-  return recipe
-}
-
-async function queueRating(userId: number, id: RecipeId, rating: number | null): Promise<Recipe> {
-  const base = await readCachedRecipe(userId, id)
-  if (!base) throw new Error('Offline nicht verfügbar')
-  const others = base.rating.filter((r) => r.user !== userId)
-  const recipe = { ...base, rating: rating === null ? others : [...others, { user: userId, rating }] }
-  await enqueue(userId, { kind: 'rating', id, rating })
-  await cacheRecipe(userId, recipe)
-  return recipe
 }
 
 // An editor save registered under the temp id must still hold back a read of the real id, and the other way round.
@@ -566,7 +590,7 @@ const offline = {
   setPinned: async (recipe: Recipe, pinned: boolean): Promise<void> => {
     const userId = currentUserId()
     if (userId === null) return
-    await cacheRecipe(userId, recipe, { pinned })
+    await pinCachedRecipe(userId, recipe, pinned)
     await enforceOfflineLimits(limitBytes())
     if (pinned) inBackground(storeImagesOf(userId, recipe))
   },
@@ -636,13 +660,16 @@ const offline = {
     const pass = syncOffline(userId, {
       upload,
       getRecipe: live.getRecipe,
+      getSyncState: live.getSyncState,
       searchRecipes: live.searchRecipes,
+      appVersion: __FOODLY_VERSION__,
+      isCurrent: () => currentUserId() === userId,
       isRemoved: USE_MOCKS ? (e) => isRemovedError(e) || isMockNotFound(e) : isRemovedError,
       catalogs: {
-        me: live.me,
-        tags: live.listTags,
-        ingredients: live.listIngredients,
-        categories: live.listCategories,
+        me: (etag) => loadCatalog('me', etag),
+        tags: (etag) => loadCatalog('tags', etag),
+        ingredients: (etag) => loadCatalog('ingredients', etag),
+        categories: (etag) => loadCatalog('categories', etag),
       },
     })
     // Two callers joining one running pass get the same promise; the guard keeps that to one notice per pass.
@@ -813,6 +840,46 @@ async function uploadTicks(): Promise<boolean> {
   return queuedTicks().size === 0
 }
 
+const invitesPath = ({ id }: ShareTarget) => `/recipes/${id}/invites`
+
+// Invite links (#873, #874). Not the registration codes, which are admin.invites.
+const invites = {
+  // Owner and editors manage them (403 otherwise), at most 20 active ones per recipe (409), like the public links.
+  list: async (target: ShareTarget): Promise<ShareInvite[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<ShareInvite[]>('invites.list', { target })
+      : rest.get<{ data: ShareInvite[] }>(invitesPath(target)).then((r) => r.data)
+  },
+  create: async (target: ShareTarget, input: ShareInviteInput): Promise<ShareInvite> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<ShareInvite>('invites.create', { target, input })
+      : rest.post<ShareInvite>(invitesPath(target), input)
+  },
+  revoke: async (target: ShareTarget, inviteId: number): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('invites.revoke', { target, inviteId })
+      : rest.del(`${invitesPath(target)}/${inviteId}`)
+  },
+  // Works signed out, like publicRecipe.
+  preview: async (token: string): Promise<InvitePreview> => {
+    const invite = await (USE_MOCKS
+      ? socket.request<InvitePreview>('invites.preview', { token })
+      : rest.getPublic<InvitePreview>(`/public/invites/${encodeURIComponent(token)}`))
+    // Nothing else on that page notices that the network is back, and „Annehmen“ stays locked until then.
+    markReachable(true)
+    return invite
+  },
+  accept: async (token: string): Promise<AcceptedInvite> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<AcceptedInvite>('invites.accept', { token })
+      : rest.post<AcceptedInvite>(`/invites/${encodeURIComponent(token)}/accept`)
+  },
+}
+
 const shopping = {
   lists: (): Promise<ShoppingListSummary[]> => {
     const live = () => (USE_MOCKS ? socket.request<ShoppingListSummary[]>('shopping.lists') : shoppingRest.lists())
@@ -835,6 +902,14 @@ const shopping = {
     requireOnline()
     return kept(
       USE_MOCKS ? socket.request<ShoppingList>('shopping.rename', { id, name }) : shoppingRest.rename(id, name),
+    )
+  },
+  setCategoryOrder: async (id: ShoppingListId, order: IngredientCategory[] | null): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS
+        ? socket.request<ShoppingList>('shopping.setCategoryOrder', { id, order })
+        : shoppingRest.setCategoryOrder(id, order),
     )
   },
   remove: async (id: ShoppingListId): Promise<void> => {
@@ -902,8 +977,8 @@ export const foodly = {
   // An offline `me` still sets the stub user, so the note and comment stubs know whose data they hold.
   me: (): Promise<User> =>
     USE_MOCKS
-      ? catalogRead('me', live.me)
-      : catalogRead('me', live.me).then(
+      ? taggedCatalogRead('me')
+      : taggedCatalogRead('me').then(
           (user) => {
             setStubUser(user?.id ?? null)
             return user
@@ -919,7 +994,7 @@ export const foodly = {
     if (unique.length === 0) return Promise.resolve([])
     return USE_MOCKS ? socket.request<User[]>('users.get', { ids: unique }) : getUsersInChunks(unique)
   },
-  listCategories: (): Promise<UserCategory[]> => catalogRead('categories', live.listCategories),
+  listCategories: (): Promise<UserCategory[]> => taggedCatalogRead('categories'),
 
   createCategory: async (input: CategoryInput): Promise<UserCategory> => {
     requireOnline()
@@ -945,7 +1020,11 @@ export const foodly = {
     const ids = recipeIds.map(resolveRecipeId)
     return writeOrQueue(
       { recipeIds: ids, categoryId: id },
-      () => liveWrite.setCategoryRecipes(id, ids),
+      async () => {
+        const saved = await liveWrite.setCategoryRecipes(id, ids)
+        await storeCategoryRecipes(id, ids).catch(ignore)
+        return saved
+      },
       async (userId) => {
         const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
         const current = categories.find((c) => c.id === id)
@@ -960,6 +1039,16 @@ export const foodly = {
         return updated
       },
     )
+  },
+
+  // Appends to the category as it is now, not as the caller last saw it (#899). Changes still waiting for the upload
+  // come first: the server doesn't know them yet, and the new list replaces theirs.
+  addCategoryRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> => {
+    const userId = currentUserId()
+    if (userId !== null && offlineEnabled()) await ensureQueueLoaded(userId)
+    const current = queuedCategoryRecipes(id) ?? (await foodly.listCategories()).find((c) => c.id === id)?.recipes
+    if (!current) throw new Error('Diese Kategorie gibt es nicht mehr.')
+    return foodly.setCategoryRecipes(id, [...new Set([...current, ...recipeIds].map(resolveRecipeId))])
   },
 
   // The backend answers the new orders ({ data: [{ id, order }] }); the caller already knows them.
@@ -983,6 +1072,8 @@ export const foodly = {
 
   getRecipe: (id: RecipeId, options?: { opened?: boolean }): Promise<Recipe> =>
     afterSave(pendingSaveForEither(id), () => readRecipe(id, options)),
+  // The server's recipe versions for the offline sync (#625).
+  getSyncState: (): Promise<RecipeSyncState[]> => live.getSyncState(),
   // For the export (#646): straight from the server, so a dropped connection fails instead of quietly answering with an
   // old or partial cache. Not a visit either: a long export must not push the opened recipes out of the cache.
   getRecipeForExport: (id: RecipeId): Promise<Recipe> =>
@@ -1170,7 +1261,7 @@ export const foodly = {
   },
 
   // Most used first (own use, then all, #568): the order the tag picker suggests in.
-  listTags: (): Promise<Tag[]> => catalogRead('tags', live.listTags).then(withQueuedTags),
+  listTags: (): Promise<Tag[]> => taggedCatalogRead('tags').then(withQueuedTags),
 
   // A search over all tags of all users (#694/#700), for the tag picker's suggestions. Without network it asks
   // nothing and finds nothing: the picker has its local list. The answer is filtered and capped here too, so a backend
@@ -1184,7 +1275,7 @@ export const foodly = {
     return found.filter((t) => tagKey(tagName(t)).includes(key)).slice(0, limit)
   },
 
-  listIngredients: (): Promise<Ingredient[]> => catalogRead('ingredients', live.listIngredients),
+  listIngredients: (): Promise<Ingredient[]> => taggedCatalogRead('ingredients'),
 
   // Offline: a temp id (negative) until the upload; the upload's idChanged event and resolveId carry the real one.
   createRecipe: (input: CreateRecipe): Promise<Recipe> =>
@@ -1260,6 +1351,39 @@ export const foodly = {
       () => socket.request<RecipeMembers>('recipes.shareGroups', { id, input }),
       () => rest.put<RecipeMembers>(`/recipes/${id}/groups`, input),
     ),
+
+  // Public links (#516): owner and editors manage them (403 otherwise), at most 20 active ones per recipe (409).
+  listPublicLinks: async (id: RecipeId): Promise<PublicLink[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink[]>('publicLinks.list', { id })
+      : rest.get<{ data: PublicLink[] }>(`/recipes/${id}/public-links`).then((r) => r.data)
+  },
+  createPublicLink: async (id: RecipeId, expiresAt: string | null): Promise<PublicLink> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink>('publicLinks.create', { id, expiresAt })
+      : rest.post<PublicLink>(`/recipes/${id}/public-links`, { expiresAt })
+  },
+  deletePublicLink: async (id: RecipeId, linkId: number): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('publicLinks.delete', { id, linkId })
+      : rest.del(`/recipes/${id}/public-links/${linkId}`)
+  },
+  // Works signed out and never touches the offline copies.
+  publicRecipe: (token: string): Promise<PublicRecipe> =>
+    USE_MOCKS
+      ? socket.request<PublicRecipe>('publicLinks.read', { token })
+      : rest.getPublic<PublicRecipe>(`/public/recipes/${encodeURIComponent(token)}`),
+
+  // Saves what the link shows as the caller's own recipe (#876). 404/410 like publicRecipe.
+  copyFromPublicLink: async (source: { recipeToken: string }): Promise<Recipe> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<Recipe>('recipes.copyFromPublicLink', source)
+      : rest.post<Recipe>('/recipes/from-public-link', source)
+  },
 
   // The owner hands the recipe to one of its editors (#553) and becomes an editor; the answer is the recipe as GET now
   // returns it to them.
@@ -1413,6 +1537,8 @@ export const foodly = {
   // The planer (#663, Backend #658). Writes need the network like every other form.
   mealPlan,
 
+  invites,
+
   // Shopping lists (#822, Backend #659).
   shopping,
 
@@ -1449,12 +1575,7 @@ async function shareRecipe(
   requireOnline()
   const members = await (USE_MOCKS ? mock() : put())
   const userId = currentUserId()
-  if (userId !== null && offlineEnabled())
-    inBackground(
-      readCachedRecipe(userId, id)
-        .then((cached) => cached && cacheRecipe(userId, { ...cached, ...members }, { onlyIfCached: true }))
-        .catch(ignore),
-    )
+  if (userId !== null && offlineEnabled()) inBackground(patchCachedRecipe(userId, id, members).catch(ignore))
   return members
 }
 

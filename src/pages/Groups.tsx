@@ -2,8 +2,6 @@
 // group's page like on the start page; the owner edits or deletes a group from its row's ⋯ menu, members only see it.
 import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@postxl/ui-components'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { foodly } from '../api'
 import type { Group, GroupId } from '../api/protocol'
@@ -14,6 +12,7 @@ import { GroupRow, GroupRows, GroupRowsSkeleton, byGroupName } from '../componen
 import { Page } from '../components/shell/Page'
 import { SectionHeader } from '../components/SectionHeader'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { ResponsiveMenu } from '../components/ResponsiveMenu'
 import { TriggerButton } from '../components/TriggerButton'
 import { useOffline } from '../hooks/useOffline'
 import { useRequest } from '../hooks/useRequest'
@@ -45,8 +44,6 @@ export function Groups() {
   const openings = useRef(0)
   const newButton = useRef<HTMLButtonElement>(null)
   const menuTriggers = useRef(new Map<GroupId, HTMLButtonElement>())
-  // Bearbeiten/Löschen: the dialog places focus itself, so the menu must not put it back on the ⋯ first.
-  const menuHandsOffFocus = useRef(false)
   const created = useRef(false)
 
   const openDialog = (kind: DialogState['kind'], target: Group | null) => {
@@ -144,15 +141,7 @@ export function Groups() {
                         if (el) menuTriggers.current.set(g.id, el)
                         else menuTriggers.current.delete(g.id)
                       }}
-                      onCloseAutoFocus={(e) => {
-                        if (!menuHandsOffFocus.current) return
-                        menuHandsOffFocus.current = false
-                        e.preventDefault()
-                      }}
-                      onOpen={(kind) => {
-                        menuHandsOffFocus.current = true
-                        openDialog(kind, g)
-                      }}
+                      onOpen={(kind) => openDialog(kind, g)}
                     />
                   ) : undefined
                 }
@@ -203,57 +192,48 @@ function OwnerMenu({
   offline,
   offlineHintId,
   triggerRef,
-  onCloseAutoFocus,
   onOpen,
 }: {
   group: Group
   offline: boolean
   offlineHintId: string
   triggerRef: (el: HTMLButtonElement | null) => void
-  onCloseAutoFocus: (e: Event) => void
   onOpen: (kind: 'edit' | 'delete') => void
 }) {
   return (
-    // Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body.
-    <DropdownMenu modal={false}>
-      <Tooltip>
-        {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs. */}
-        <DropdownMenuTrigger asChild>
-          <TooltipTrigger asChild>
-            <TriggerButton
-              ref={triggerRef}
-              variant="ghost"
-              size="iconSm"
-              className="shrink-0 touch:size-10"
-              aria-label={`Aktionen für „${group.name}“`}
-            >
-              <MoreHorizontal aria-hidden className="size-4" />
-            </TriggerButton>
-          </TooltipTrigger>
-        </DropdownMenuTrigger>
-        <TooltipContent>Aktionen</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
-        <DropdownMenuItem
-          className="gap-2 touch:min-h-10"
-          disabled={offline}
-          aria-describedby={offline ? offlineHintId : undefined}
-          onSelect={() => onOpen('edit')}
+    <ResponsiveMenu
+      title={group.name}
+      tooltip="Aktionen"
+      trigger={
+        <TriggerButton
+          ref={triggerRef}
+          variant="ghost"
+          size="iconSm"
+          className="shrink-0 touch:size-10"
+          aria-label={`Aktionen für „${group.name}“`}
         >
-          <Pencil aria-hidden className="size-4" />
-          Bearbeiten
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          className="gap-2 touch:min-h-10"
-          disabled={offline}
-          aria-describedby={offline ? offlineHintId : undefined}
-          onSelect={() => onOpen('delete')}
-        >
-          <Trash2 aria-hidden className="size-4" />
-          Löschen
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <MoreHorizontal aria-hidden className="size-4" />
+        </TriggerButton>
+      }
+      items={[
+        {
+          label: 'Bearbeiten',
+          icon: Pencil,
+          disabled: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: () => onOpen('edit'),
+          focus: 'self',
+        },
+        {
+          label: 'Löschen',
+          icon: Trash2,
+          destructive: true,
+          disabled: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: () => onOpen('delete'),
+          focus: 'self',
+        },
+      ]}
+    />
   )
 }

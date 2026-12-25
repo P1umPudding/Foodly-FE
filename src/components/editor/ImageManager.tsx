@@ -26,22 +26,16 @@ import {
   type SortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS, getEventCoordinates, type Coordinates } from '@dnd-kit/utilities'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Label,
-  Spinner,
-  cn,
-  toast,
-} from '@postxl/ui-components'
+import { Label, Spinner, cn, toast } from '@postxl/ui-components'
 import { ArrowLeft, ArrowRight, ImageIcon, Plus, Star, Trash2 } from 'lucide-react'
 import { foodly } from '../../api'
+import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
 import { reducedMotion } from '../../lib/reducedMotion'
+import { usePhotoCrop } from '../photo/usePhotoCrop'
 import { RecipeImage } from '../recipe/RecipeImage'
+import { ResponsiveMenu } from '../ResponsiveMenu'
 import { TriggerButton } from '../TriggerButton'
 import type { ImageRef } from '../../api/protocol'
 
@@ -175,12 +169,28 @@ export function ImageManager({
   const focusAfterRemove = () => {
     const input = inputRef.current
     if (input && !input.disabled) input.focus()
-    else (block.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? block.current)?.focus()
+    else (block.current?.querySelector<HTMLElement>('[data-image-tile] button') ?? block.current)?.focus()
   }
 
+  const uploadingFile = useRef(false)
+  // After „Übernehmen“ the input is disabled by the upload, so the focus waits on the block, right before it.
+  const {
+    crop,
+    opening,
+    dialog: cropDialog,
+  } = usePhotoCrop(() => (uploadingFile.current ? block.current?.focus() : focusAfterRemove()))
+
   // One after another, in the order picked: the first becomes the Titelbild, and a failure keeps the rest.
-  const upload = async (files: File[]) => {
+  const upload = async (picked: File[]) => {
+    // Already now: leaving while the photo opens or is being cut would drop it too.
     setUploading(true)
+    let files: Blob[] = picked
+    // Several at once would be one dialog after another (#867).
+    if (picked.length === 1) {
+      const photo = await crop(picked[0])
+      files = photo ? [photo] : []
+    }
+    uploadingFile.current = files.length > 0
     for (const file of files) {
       try {
         onAdd(await foodly.uploadImage(file))
@@ -188,6 +198,7 @@ export function ImageManager({
         toast.error(`Bild konnte nicht hochgeladen werden: ${errorMessage(e, 'unbekannter Fehler')}`)
       }
     }
+    uploadingFile.current = false
     setUploading(false)
   }
 
@@ -195,6 +206,13 @@ export function ImageManager({
   const order = mainImage !== null ? [mainImage, ...images] : images
   const commit = (next: ImageRef[]) => onChange({ mainImage: next[0] ?? null, images: next.slice(1) })
   const move = (from: number, to: number) => commit(arrayMove(order, from, to))
+  // On the phone a menu entry runs only once its sheet is gone; an upload may have added an image by then.
+  const latest = useRef(order)
+  latest.current = order
+  const moveImage = (id: ImageRef['id'], to: number) => {
+    const from = latest.current.findIndex((image) => image.id === id)
+    if (from >= 0) commit(arrayMove(latest.current, from, to))
+  }
   // The server assigns image ids, so an upload can't be queued (#356); the tiles dim with the disabled input.
   const offline = useOffline()
 
@@ -293,8 +311,8 @@ export function ImageManager({
                   index={i}
                   count={order.length}
                   reduce={reduce}
-                  onMove={(to) => move(i, to)}
-                  onRemove={() => commit(order.filter((im) => im.id !== image.id))}
+                  onMove={(to) => moveImage(image.id, to)}
+                  onRemove={() => commit(latest.current.filter((im) => im.id !== image.id))}
                   onRemoved={focusAfterRemove}
                 />
               ))}
@@ -329,10 +347,10 @@ export function ImageManager({
 
       {/* Always mounted, so screen readers announce the upload when it starts. */}
       <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {uploading && (
+        {uploading && !cropDialog && (
           <>
             <Spinner className="mt-1.5 size-3.5" />
-            <span className="mt-1.5">Lädt hoch …</span>
+            <span className="mt-1.5">{opening ? 'Foto wird geöffnet …' : 'Lädt hoch …'}</span>
           </>
         )}
       </span>
@@ -340,6 +358,7 @@ export function ImageManager({
       {order.length > 0 && (
         <p className="mt-1.5 text-xs text-muted-foreground">Ziehen zum Sortieren, antippen für weitere Aktionen.</p>
       )}
+      {cropDialog}
     </div>
   )
 }
@@ -417,9 +436,9 @@ function SortableImage({
       id: image.id,
       transition: reduce ? null : undefined,
     })
+  const isDesktop = useIsDesktop()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const removed = useRef(false)
   // Space starts or ends a keyboard drag; the button's own click on its keyup must not open the menu.
   const spaceClick = useRef(false)
   const label = positionLabel(index)
@@ -452,8 +471,20 @@ function SortableImage({
       data-image-tile
       className={cn('relative origin-top-left overflow-hidden', index === 0 ? HERO : THUMB, isDragging && 'bg-muted')}
     >
-      <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger asChild>
+      <ResponsiveMenu
+        align="start"
+        title={label}
+        open={open}
+        onOpenChange={(next) => {
+          // The click after Space has picked the image up for sorting opens nothing.
+          if (!isDesktop && spaceClick.current) spaceClick.current = false
+          else setOpen(next)
+        }}
+        // A press on the trigger is a click on it, which toggles the menu itself.
+        onInteractOutside={(e) => {
+          if (e.target instanceof Node && trigger.current?.contains(e.target)) e.preventDefault()
+        }}
+        trigger={
           <TriggerButton
             ref={trigger}
             variant="bare"
@@ -475,7 +506,9 @@ function SortableImage({
             onKeyUp={(e) => {
               if (e.key === ' ') setTimeout(() => (spaceClick.current = false))
             }}
+            // Phone: the sheet's trigger toggles on this click itself (see onOpenChange).
             onClick={() => {
+              if (!isDesktop) return
               if (spaceClick.current) spaceClick.current = false
               else setOpen((o) => !o)
             }}
@@ -487,48 +520,14 @@ function SortableImage({
               fallbackClassName="size-full"
             />
           </TriggerButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          // A press on the trigger is a click on it, which toggles the menu itself.
-          onInteractOutside={(e) => {
-            if (e.target instanceof Node && trigger.current?.contains(e.target)) e.preventDefault()
-          }}
-          onCloseAutoFocus={(e) => {
-            if (removed.current) {
-              e.preventDefault()
-              onRemoved()
-            }
-            removed.current = false
-          }}
-        >
-          {index > 0 && (
-            <DropdownMenuItem className="gap-2" onSelect={() => onMove(0)}>
-              <Star className="size-4" />
-              Als Titelbild
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem className="gap-2" disabled={index === 0} onSelect={() => onMove(index - 1)}>
-            <ArrowLeft className="size-4" />
-            Nach vorn
-          </DropdownMenuItem>
-          <DropdownMenuItem className="gap-2" disabled={index === count - 1} onSelect={() => onMove(index + 1)}>
-            <ArrowRight className="size-4" />
-            Nach hinten
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            className="gap-2"
-            onSelect={() => {
-              removed.current = true
-              onRemove()
-            }}
-          >
-            <Trash2 className="size-4" />
-            Entfernen
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        }
+        items={[
+          ...(index > 0 ? [{ label: 'Als Titelbild', icon: Star, onSelect: () => onMove(0) }] : []),
+          { label: 'Nach vorn', icon: ArrowLeft, disabled: index === 0, onSelect: () => onMove(index - 1) },
+          { label: 'Nach hinten', icon: ArrowRight, disabled: index === count - 1, onSelect: () => onMove(index + 1) },
+          { label: 'Entfernen', icon: Trash2, destructive: true, onSelect: onRemove, focus: onRemoved },
+        ]}
+      />
       {isTarget && (
         <span
           data-drop-target

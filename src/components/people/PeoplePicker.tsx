@@ -178,7 +178,14 @@ export function PeoplePicker({
       const group = groupOf(g.id)
       return group && groupMemberIds(group).includes(id) ? [group.name] : []
     })
-  const namesReady = settled && !(groups?.loading && pickedGroups.some((g) => g.initialRole !== null))
+  const allNamed = settled && !(groups?.loading && pickedGroups.some((g) => g.initialRole !== null))
+  // Once shown, the list stays: Teilen reads the lists again while it is open, and someone new in them must not blank
+  // the rows the user works on.
+  const [shownOnce, setShownOnce] = useState(allNamed)
+  useEffect(() => {
+    if (allNamed) setShownOnce(true)
+  }, [allNamed])
+  const namesReady = allNamed || shownOnce
 
   return (
     <div className="space-y-3">
@@ -398,7 +405,7 @@ function GroupChips({
     <>
       <h3 className={SECTION_HEAD}>Gruppe hinzufügen</h3>
       {/* A chip row: wraps on the desktop, scrolls sideways on the phone (design.md §7). */}
-      <div className="flex flex-wrap gap-2 px-1 phone:flex-nowrap phone:overflow-x-auto">
+      <div data-vaul-no-drag className="flex flex-wrap gap-2 px-1 phone:flex-nowrap phone:overflow-x-auto">
         {groups.map((g) => (
           <Button
             type="button"
@@ -478,8 +485,9 @@ function PersonRow({
   alsoVia: string[]
   makeOwner?: { disabled: boolean; onPick: () => void }
 }) {
-  const user = useUserLookup(person.id).user ?? fallback
-  const name = user?.name ?? UNKNOWN_NAME
+  const { user: known, unknown } = useUserLookup(person.id)
+  const user = known ?? fallback
+  const name = user?.name ?? (unknown ? UNKNOWN_NAME : '…')
   return (
     <li className={ROW}>
       <PersonAvatar user={user} />

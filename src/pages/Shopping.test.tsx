@@ -184,7 +184,7 @@ describe('states', () => {
     fireEvent.click(add)
     expect(screen.queryByRole('dialog')).toBeNull()
     openMenu('Baumarkt')
-    for (const name of ['Umbenennen', 'Löschen'])
+    for (const name of ['Umbenennen', 'Kategorien sortieren', 'Löschen'])
       expect((await screen.findByRole('menuitem', { name })).getAttribute('aria-disabled')).toBe('true')
   })
 })

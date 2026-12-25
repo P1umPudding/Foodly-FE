@@ -13,24 +13,27 @@ export function RecipeThumb({
   image,
   size,
   testId,
+  lazy,
 }: {
   image: ImageRef | null
   size: keyof typeof SIZES
   testId?: string
+  lazy?: boolean
 }) {
   const { box, icon } = SIZES[size]
   const noPhoto = <UtensilsCrossed className={cn(icon, 'text-muted-foreground/40')} />
   return (
-    <div
+    // A span: the planner's rows are buttons, which take phrasing content only.
+    <span
       data-testid={testId}
       className={cn(box, 'flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted')}
     >
       {image !== null ? (
         // A photo that fails to load looks like no photo at all.
-        <RecipeImage image={image} alt="" className="size-full object-cover" fallback={noPhoto} />
+        <RecipeImage image={image} alt="" lazy={lazy} className="size-full object-cover" fallback={noPhoto} />
       ) : (
         noPhoto
       )}
-    </div>
+    </span>
   )
 }

@@ -1,6 +1,7 @@
 // A new recipe started from something outside the editor: the photo review (#359) or the URL import (#358). It
 // reaches /recipes/new as router state `{ imported }` and the editor reads it once as its starting draft (the URL
 // dialog hands it over directly); nothing is saved before „Anlegen“.
+import { SERVINGS_LIMITS } from '../cook/size'
 import type { ImportedRecipe } from '../import/jsonLd'
 import type { CreateRecipe, Ingredient, Nutrition, Tag } from '../api/protocol'
 import { emptyDraft, newIngredient, newNote, newSection, newStep, nextKey } from './draft'
@@ -146,7 +147,12 @@ export function importedFromRecipe(
         recipe.totalMinutes ??
         (recipe.prepMinutes !== null && recipe.cookMinutes !== null ? recipe.prepMinutes + recipe.cookMinutes : null),
       ...(portions !== null
-        ? { sizeMode: 'portions' as const, sizeNumber: portions, sizeText: '' }
+        ? {
+            sizeMode: 'portions' as const,
+            sizeNumber: portions,
+            sizeText: '',
+            ...(portions > SERVINGS_LIMITS.max && { sizeMax: portions }),
+          }
         : recipe.yieldText !== null
           ? { sizeMode: 'text' as const, sizeNumber: null, sizeText: recipe.yieldText }
           : {}),

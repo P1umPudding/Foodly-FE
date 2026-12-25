@@ -32,6 +32,11 @@ afterEach(() => {
 
 describe('DurationFilter', () => {
   // #307: the bordered wrapper is 42 px on touch so the input inside it is 40; the mouse height stays.
+  it('does not drag the filter sheet with the slider (#655)', () => {
+    render(<Stateful set={vi.fn()} />)
+    expect(screen.getByRole('slider').closest('[data-vaul-no-drag]')).toBeTruthy()
+  })
+
   it('gives the minutes field a 40 px tap area on touch only', () => {
     render(<Stateful set={vi.fn()} />)
     const wrapper = field().parentElement!.className.split(/\s+/)

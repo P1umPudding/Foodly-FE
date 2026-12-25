@@ -3,16 +3,14 @@
 // then view and layout as segments with text. Choices apply as they are made, so the sheet has no "Anzeigen" button.
 import { useId, type ReactNode } from 'react'
 import { Check, SlidersHorizontal } from 'lucide-react'
-import { cn, Sheet, SheetTrigger, ToggleGroup } from '@postxl/ui-components'
+import { cn, SheetTrigger, ToggleGroup } from '@postxl/ui-components'
 import { sortPatchForKey } from '../../list/sort'
 import type { ListState, SortKey } from '../../list/state'
-import { BottomSheet } from '../BottomSheet'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TriggerButton } from '../TriggerButton'
 import { FocusToggleGroupItem } from './FocusToggleGroupItem'
 import { DETAIL_OPTIONS, LAYOUT_OPTIONS, SORT_CRITERIA, SORT_DIRS, dirLabel } from './listOptions'
 import { Segment } from './Segment'
-
-const TITLE = 'Sortieren & Ansicht'
 
 // 40 px segments (in a 44 px track): the phone's tap-target height (docs/design.md §7, measured on the clickable
 // item, not the track) instead of the mockup's 32.
@@ -75,10 +73,13 @@ export function MobileListOptions({
   state,
   set,
   showLayout = true,
+  showView = true,
 }: {
   state: ListState
   set: (patch: Partial<ListState>) => void
   showLayout?: boolean
+  // Off: only sorting (the dialog that adds recipes to a category, #899).
+  showView?: boolean
 }) {
   const ids = useId()
   const sortHeading = `${ids}-sort`
@@ -87,13 +88,22 @@ export function MobileListOptions({
   const dirOptions = SORT_DIRS.map((dir) => ({ value: dir, label: dirLabel(state.sortKey, dir) }))
 
   return (
-    <Sheet>
+    <BottomSheetRoot>
       <SheetTrigger asChild>
-        <TriggerButton variant="outline" size="icon" aria-label="Sortieren und Ansicht" className="size-10 shrink-0">
+        <TriggerButton
+          variant="outline"
+          size="icon"
+          aria-label={showView ? 'Sortieren und Ansicht' : 'Sortieren'}
+          className="size-10 shrink-0"
+        >
           <SlidersHorizontal aria-hidden />
         </TriggerButton>
       </SheetTrigger>
-      <BottomSheet title={TITLE} description="Sortierung und Ansicht einstellen">
+      <BottomSheet
+        expandable
+        title={showView ? 'Sortieren & Ansicht' : 'Sortieren'}
+        description={showView ? 'Sortierung und Ansicht einstellen' : 'Sortierung einstellen'}
+      >
         <div className="space-y-5">
           <Section id={sortHeading} title="Sortieren nach">
             <CriterionList
@@ -112,18 +122,20 @@ export function MobileListOptions({
               itemClassName={SHEET_SEG_ITEM}
             />
           </Section>
-          <Section id={viewHeading} title="Ansicht">
-            <Segment
-              aria-labelledby={viewHeading}
-              full
-              withLabels
-              value={state.detail}
-              onChange={(detail) => set({ detail })}
-              options={DETAIL_OPTIONS}
-              itemClassName={SHEET_SEG_ITEM}
-            />
-          </Section>
-          {showLayout && (
+          {showView && (
+            <Section id={viewHeading} title="Ansicht">
+              <Segment
+                aria-labelledby={viewHeading}
+                full
+                withLabels
+                value={state.detail}
+                onChange={(detail) => set({ detail })}
+                options={DETAIL_OPTIONS}
+                itemClassName={SHEET_SEG_ITEM}
+              />
+            </Section>
+          )}
+          {showView && showLayout && (
             <Section id={layoutHeading} title="Gliederung">
               <Segment
                 aria-labelledby={layoutHeading}
@@ -138,6 +150,6 @@ export function MobileListOptions({
           )}
         </div>
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }

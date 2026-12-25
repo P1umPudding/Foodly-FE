@@ -35,14 +35,14 @@ describe('security headers (#498)', () => {
       "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       'X-Frame-Options: DENY',
       'Strict-Transport-Security: max-age=31536000',
-      'Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=()',
+      'Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=(self)',
       'Referrer-Policy: strict-origin-when-cross-origin',
       'X-Content-Type-Options: nosniff',
     ])
       expect(file).toContain(header)
   })
 
-  it('serves the APK with its type and version.json uncached and readable from any origin (#560)', () => {
+  it('serves the APK with its type, version.json uncached from any origin (#560), and keeps public links out of search engines (#516)', () => {
     const lines = headersFile(indexHtml, '/api/v1', sha256).split('\n')
     const rule = (path: string) => {
       const rest = lines.slice(lines.indexOf(path) + 1)
@@ -51,6 +51,8 @@ describe('security headers (#498)', () => {
         rest.findIndex((line) => !line.startsWith('  ')),
       )
     }
+    expect(rule('/r/*')).toEqual(['  X-Robots-Tag: noindex'])
+    expect(rule('/invite/*')).toEqual(['  X-Robots-Tag: noindex'])
     expect(rule('/app/foodly.apk')).toEqual(['  Content-Type: application/vnd.android.package-archive'])
     expect(rule('/app/version.json')).toEqual(['  Cache-Control: no-cache', '  Access-Control-Allow-Origin: *'])
   })

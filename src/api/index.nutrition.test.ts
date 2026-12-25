@@ -15,6 +15,7 @@ const input = (extra: Partial<CreateRecipe> = {}): CreateRecipe => ({
   overallMinutes: null,
   sizeNumber: 4,
   sizeText: null,
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],

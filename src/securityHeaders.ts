@@ -38,7 +38,7 @@ export function securityHeaders({ scriptHashes, api }: { scriptHashes: string[];
     `  Content-Security-Policy: ${csp}`,
     '  X-Frame-Options: DENY',
     '  Strict-Transport-Security: max-age=31536000',
-    '  Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=()',
+    '  Permissions-Policy: camera=(self), screen-wake-lock=(self), geolocation=(), microphone=(self)',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  X-Content-Type-Options: nosniff',
     // The Android APK (#560, scripts/build-apk.sh). version.json is read by the app from its own origin.
@@ -47,6 +47,8 @@ export function securityHeaders({ scriptHashes, api }: { scriptHashes: string[];
     '/app/version.json',
     '  Cache-Control: no-cache',
     '  Access-Control-Allow-Origin: *',
+    // Public recipe links (#516) and invites (#873) are for whoever has them, not for search engines.
+    ...['/r/*', '/invite/*'].flatMap((path) => [path, '  X-Robots-Tag: noindex']),
     // The app-shell worker (#539) must see a new index.html and sw.js at once; hashed bundles never change.
     // Separate paths: Cloudflare joins the values of every matching rule, so `/*` gets no Cache-Control.
     ...['/', '/index.html', '/sw.js'].flatMap((path) => [path, '  Cache-Control: no-cache']),

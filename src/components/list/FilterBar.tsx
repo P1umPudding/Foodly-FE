@@ -30,6 +30,7 @@ export function FilterBar({
   ingredientsStatus = 'ready',
   onRetryIngredients,
   labelIngredients,
+  modal,
 }: {
   state: ListState
   set: (patch: Partial<ListState>) => void
@@ -44,6 +45,8 @@ export function FilterBar({
   labelIngredients: Ingredient[]
   ingredientsStatus?: CatalogStatus
   onRetryIngredients?: () => void
+  // Inside a modal dialog: its scroll lock would swallow the wheel over a non-modal popover, which lives outside it.
+  modal?: boolean
 }) {
   // Only a successful load says an id is gone; offline, after an error or with nothing loaded the ids keep their labels.
   const tagsKnown =
@@ -58,9 +61,17 @@ export function FilterBar({
     <div
       role="group"
       aria-label="Filter"
+      // In a sheet („Rezepte hinzufügen“) the row scrolls sideways instead of dragging the sheet.
+      data-vaul-no-drag
       className="flex flex-wrap gap-1.5 phone:-mx-4 phone:-my-1 phone:flex-nowrap phone:overflow-x-auto phone:px-4 phone:py-1 phone:*:shrink-0 phone:[scrollbar-width:none] phone:[&::-webkit-scrollbar]:hidden"
     >
-      <FilterButton label="Kategorie" icon={Folder} value={categoryValue} onClear={() => set({ categories: [] })}>
+      <FilterButton
+        modal={modal}
+        label="Kategorie"
+        icon={Folder}
+        value={categoryValue}
+        onClear={() => set({ categories: [] })}
+      >
         {categoriesStatus === 'loading' ? (
           <OptionsSkeleton testId="category-skeleton" />
         ) : categoriesStatus === 'error' ? (
@@ -70,7 +81,7 @@ export function FilterBar({
           <CategoryFilter categories={categories} selected={state.categories} set={set} />
         )}
       </FilterButton>
-      <FilterButton label="Tags" icon={TagIcon} value={labels.tags} onClear={() => set({ tags: [] })}>
+      <FilterButton modal={modal} label="Tags" icon={TagIcon} value={labels.tags} onClear={() => set({ tags: [] })}>
         {tagsStatus === 'loading' ? (
           <OptionsSkeleton testId="tag-skeleton" />
         ) : tagsStatus === 'error' ? (
@@ -82,6 +93,7 @@ export function FilterBar({
         )}
       </FilterButton>
       <FilterButton
+        modal={modal}
         label="Zutaten"
         icon={ListChecks}
         value={labels.ingredients}
@@ -97,10 +109,17 @@ export function FilterBar({
           <IngredientFilter ingredients={ingredients} selected={state.ingredients} set={set} />
         )}
       </FilterButton>
-      <FilterButton label="Arbeitszeit" icon={Clock} value={labels.duration} onClear={() => set({ durationMax: null })}>
+      <FilterButton
+        modal={modal}
+        label="Arbeitszeit"
+        icon={Clock}
+        value={labels.duration}
+        onClear={() => set({ durationMax: null })}
+      >
         <DurationFilter value={state.durationMax} set={set} />
       </FilterButton>
       <FilterButton
+        modal={modal}
         label="Zugriff"
         icon={Users}
         value={labels.access}

@@ -2,15 +2,8 @@
 // under a title that switches between them (phone). /shopping forwards to the list opened last, otherwise to the first.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  toast,
-} from '@postxl/ui-components'
-import { MoreHorizontal, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react'
+import { Button, toast } from '@postxl/ui-components'
+import { ArrowUpDown, MoreHorizontal, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { foodly } from '../api'
 import type { ShoppingList } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
@@ -18,6 +11,7 @@ import { PageTitle } from '../components/PageTitle'
 import { GroupMark } from '../components/planner/GroupMark'
 import { Page } from '../components/shell/Page'
 import { parseNumericId } from '../components/shell/nav'
+import { CategoryOrderDialog } from '../components/shopping/CategoryOrderDialog'
 import { DeleteShoppingListDialog } from '../components/shopping/DeleteShoppingListDialog'
 import { ListSwitcher } from '../components/shopping/ListSwitcher'
 import { ShoppingItems } from '../components/shopping/ShoppingItems'
@@ -26,6 +20,7 @@ import { ShoppingListRows } from '../components/shopping/ShoppingListRows'
 import { ListSkeleton, ListsSkeleton } from '../components/shopping/ShoppingSkeleton'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
+import { ResponsiveMenu } from '../components/ResponsiveMenu'
 import { TriggerButton } from '../components/TriggerButton'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useRequest } from '../hooks/useRequest'
@@ -37,7 +32,12 @@ import { useShoppingLists } from '../shopping/useShoppingLists'
 import { useOnReconnect, useShoppingOffline } from '../shopping/useShoppingOffline'
 
 // `list` outlives `open`, so a closing dialog keeps its list during the exit animation; `key` is new per opening.
-type DialogState = { kind: 'new' | 'rename' | 'delete'; list: ShoppingList | null; open: boolean; key: number }
+type DialogState = {
+  kind: 'new' | 'rename' | 'order' | 'delete'
+  list: ShoppingList | null
+  open: boolean
+  key: number
+}
 
 export function Shopping() {
   const { id: idParam } = useParams()
@@ -87,8 +87,6 @@ export function Shopping() {
   const menuButton = useRef<HTMLButtonElement>(null)
   const switcher = useRef<HTMLButtonElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  // Umbenennen/Löschen: the dialog places focus itself, so the menu must not put it back on the ⋯ first.
-  const menuHandsOffFocus = useRef(false)
   const openDialog = (kind: DialogState['kind'], target: ShoppingList | null) => {
     listLeft.current = false
     setDialog({ kind, list: target, open: true, key: ++openings.current })
@@ -102,7 +100,7 @@ export function Shopping() {
     ;(ownButton ?? newButton.current ?? switcher.current ?? content.current)?.focus()
   }
 
-  // Browser Back under an open „Umbenennen“ or „Löschen“: the dialog is about the list just left.
+  // Browser Back under an open „Umbenennen“, „Kategorien sortieren“ or „Löschen“: the dialog is about the list just left.
   const shownId = useRef(id)
   useEffect(() => {
     shownId.current = id
@@ -134,60 +132,48 @@ export function Shopping() {
   )
 
   const menu = list.data && (
-    // Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body.
-    <DropdownMenu modal={false}>
-      <Tooltip>
-        {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs. */}
-        <DropdownMenuTrigger asChild>
-          <TooltipTrigger asChild>
-            <TriggerButton
-              ref={menuButton}
-              variant="ghost"
-              size="iconSm"
-              className="shrink-0 touch:size-11"
-              aria-label={`Aktionen für „${list.data.name}“`}
-            >
-              <MoreHorizontal aria-hidden className="size-4" />
-            </TriggerButton>
-          </TooltipTrigger>
-        </DropdownMenuTrigger>
-        <TooltipContent>Aktionen</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(e) => {
-          if (!menuHandsOffFocus.current) return
-          menuHandsOffFocus.current = false
-          e.preventDefault()
-        }}
-      >
-        <DropdownMenuItem
-          className="gap-2 touch:min-h-10"
-          disabled={offline}
-          aria-describedby={offline ? offlineHintId : undefined}
-          onSelect={() => {
-            menuHandsOffFocus.current = true
-            openDialog('rename', list.data)
-          }}
+    <ResponsiveMenu
+      title={list.data.name}
+      tooltip="Aktionen"
+      trigger={
+        <TriggerButton
+          ref={menuButton}
+          variant="ghost"
+          size="iconSm"
+          className="shrink-0 touch:size-11"
+          aria-label={`Aktionen für „${list.data.name}“`}
         >
-          <Pencil aria-hidden className="size-4" />
-          Umbenennen
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          className="gap-2 touch:min-h-10"
-          disabled={offline}
-          aria-describedby={offline ? offlineHintId : undefined}
-          onSelect={() => {
-            menuHandsOffFocus.current = true
-            openDialog('delete', list.data)
-          }}
-        >
-          <Trash2 aria-hidden className="size-4" />
-          Löschen
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <MoreHorizontal aria-hidden className="size-4" />
+        </TriggerButton>
+      }
+      items={[
+        {
+          label: 'Umbenennen',
+          icon: Pencil,
+          disabled: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: () => openDialog('rename', list.data),
+          focus: 'self',
+        },
+        {
+          label: 'Kategorien sortieren',
+          icon: ArrowUpDown,
+          disabled: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: () => openDialog('order', list.data),
+          focus: 'self',
+        },
+        {
+          label: 'Löschen',
+          icon: Trash2,
+          destructive: true,
+          disabled: offline,
+          describedBy: offline ? offlineHintId : undefined,
+          onSelect: () => openDialog('delete', list.data),
+          focus: 'self',
+        },
+      ]}
+    />
   )
 
   const listArea = gone ? (
@@ -351,6 +337,24 @@ export function Shopping() {
             putSummary(saved)
             if (dialog.kind === 'new') void navigate(`/shopping/${saved.id}`)
             else list.put(saved)
+          }}
+          onGone={() => {
+            closeDialog()
+            if (dialog.list) list.markGone(dialog.list.id)
+          }}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'order' && dialog.list && (
+        <CategoryOrderDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          list={dialog.list}
+          onSaved={(saved) => {
+            closeDialog()
+            putSummary(saved)
+            list.put(saved)
           }}
           onGone={() => {
             closeDialog()

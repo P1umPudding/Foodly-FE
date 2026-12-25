@@ -2,8 +2,8 @@
 // sits in the column from 1024 px and in the sheet below.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ListChecks } from 'lucide-react'
-import { Sheet, SheetTrigger } from '@postxl/ui-components'
-import { BottomSheet } from '../BottomSheet'
+import { SheetTrigger } from '@postxl/ui-components'
+import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
 import { TagText } from '../TagText'
 import { TriggerButton } from '../TriggerButton'
 import { IngredientTable } from '../recipe/IngredientTable'
@@ -41,6 +41,8 @@ function CookIngredients({
           onChange={onFactorChange}
           sizeNumber={recipe.sizeNumber}
           sizeText={recipe.sizeText}
+          sizeNote={recipe.sizeNote}
+          noteBelow
         />
       </div>
       {recipe.sections.map(
@@ -93,7 +95,7 @@ export function CookIngredientsColumn({
     <aside
       ref={ref}
       aria-label="Zutaten"
-      className="w-[280px] shrink-0 overflow-y-auto border-r border-divider px-5 pb-7 text-lg xl:w-[320px] xl:px-6"
+      className="w-[280px] shrink-0 overflow-y-auto border-r border-divider px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] text-lg xl:w-[320px] xl:px-6"
     >
       <CookIngredients {...props} headingLevel={2} stickyClassName="sticky top-0 z-10 bg-background pt-7 pb-1" />
     </aside>
@@ -108,7 +110,7 @@ export function CookIngredientsSheet({
   ...props
 }: CookIngredientsProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>
         <TriggerButton variant="outline" size="sm" className="gap-1.5 touch:h-10">
           <ListChecks className="size-4" aria-hidden />
@@ -118,7 +120,7 @@ export function CookIngredientsSheet({
       <BottomSheet title="Zutaten" description="Größe und Zutaten des Rezepts, zum Abhaken" className="text-lg">
         <CookIngredients {...props} headingLevel={3} />
       </BottomSheet>
-    </Sheet>
+    </BottomSheetRoot>
   )
 }
 

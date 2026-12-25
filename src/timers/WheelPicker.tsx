@@ -269,6 +269,7 @@ export function WheelPicker({ label, value, onChange, max, wrap, onEditingChange
       // "1 Minute", not "1 Minuten": the labels are plural forms ending in -n.
       aria-valuetext={`${value} ${value === 1 ? label.slice(0, -1) : label}`}
       onKeyDown={onKeyDown}
+      data-vaul-no-drag
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

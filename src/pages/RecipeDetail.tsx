@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   CalendarPlus,
   ChefHat,
-  Clock,
   Copy,
   FileDown,
   ListChecks,
@@ -16,20 +15,18 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  buttonVariants,
-  cn,
-  toast,
-} from '@postxl/ui-components'
+import { Button, buttonVariants, cn, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { Skeleton } from '../components/Skeleton'
 import { EmptyState } from '../components/StateCard'
+import {
+  HEAD_GRID,
+  HERO_WIDTH,
+  RecipeNotes,
+  RecipeSkeleton,
+  RecipeSource,
+  RecipeTime,
+  RecipeTitle,
+} from '../components/recipe/RecipeParts'
 import { RecipeLoadError } from '../components/recipe/RecipeLoadError'
 import { foodly } from '../api'
 import { useRequest } from '../hooks/useRequest'
@@ -39,7 +36,6 @@ import { useOffline, useOfflineConflicts, useOfflineEnabled } from '../hooks/use
 import { useRecipePin } from '../components/recipe/useRecipePin'
 import { canEdit, isOwner } from '../editor/access'
 import { useCurrentUserId, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
-import { TagText } from '../components/TagText'
 import { plainTagText } from '../lib/tagTokens'
 import { Rating } from '../components/recipe/Rating'
 import { TagChips } from '../components/recipe/TagChips'
@@ -51,8 +47,8 @@ import { CompactToggle } from '../components/CompactToggle'
 import { RecipeHero, RecipeImages } from '../components/recipe/RecipeImages'
 import { DeleteRecipeDialog } from '../components/recipe/DeleteRecipeDialog'
 import { LeaveRecipeDialog } from '../components/recipe/LeaveRecipeDialog'
-import { recipeMenuActions } from '../components/recipe/recipeActions'
-import { ToggleMenuItem } from '../components/ToggleMenuItem'
+import { recipeMenuActions, type RecipeAction } from '../components/recipe/recipeActions'
+import { ResponsiveMenu, type MenuItem } from '../components/ResponsiveMenu'
 import { HeaderActions, HeaderCrumbName } from '../components/shell/PageHeader'
 import { Lightbox } from '../components/recipe/Lightbox'
 import { TriggerButton } from '../components/TriggerButton'
@@ -62,17 +58,9 @@ import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
 import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
 import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
-import { formatRecipeTimes, roleOf } from '../api/views'
+import { roleOf } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
-import { isNative } from '../native/platform'
-import { openExternal } from '../native/openExternal'
 import { HEADER_HIT } from '../components/shell/headerHit'
-
-// With a photo: image and infos side by side from 1100 px, stacked below (image max. 640 px wide). grid-cols-1 is
-// minmax(0, 1fr): an implicit `auto` column would grow to the infos' min-content, and the size row's (a long size
-// text that only truncates) is wider than a phone (#719).
-const HEAD_GRID = 'grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-2 min-[1100px]:gap-8'
-const HERO_WIDTH = 'max-w-[640px] min-[1100px]:max-w-none'
 
 // Lazy: they would otherwise push the entry chunk over its limit (vite.config.ts).
 const ExportRecipesDialog = lazy(() =>
@@ -89,10 +77,6 @@ const MyNote = lazy(() => import('../components/recipe/MyNote').then((m) => ({ d
 const RecipeComments = lazy(() =>
   import('../components/recipe/RecipeComments').then((m) => ({ default: m.RecipeComments })),
 )
-
-function isUrl(s: string): boolean {
-  return /^https?:\/\//i.test(s.trim())
-}
 
 export function RecipeDetail() {
   const { id } = useParams()
@@ -120,7 +104,6 @@ export function RecipeDetail() {
   // Needs the server too, but says so itself.
   const [exportOpen, setExportOpen] = useState(false)
   const actionsTrigger = useRef<HTMLButtonElement>(null)
-  const openingDialog = useRef(false)
   // Leaving the share (#544) and Anlegen of a copy need the server.
   const offline = useOffline()
   const leaveOfflineHintId = useId()
@@ -191,6 +174,86 @@ export function RecipeDetail() {
   const canLeave = recipe !== null && currentUserId !== null && roleOf(recipe, currentUserId) !== 'other'
   const menuActions = recipeMenuActions({ isDesktop, owner, canLeave, offlineEnabled, wakeSupported })
 
+  // A dialog opened from the menu takes the focus itself and gives it back to ⋯. What needs the server stays reachable
+  // offline, so its hint is read out.
+  const menuItems: Record<RecipeAction, MenuItem> = {
+    check: {
+      label: 'Zutaten abhaken',
+      icon: ListChecks,
+      state: 'toggle',
+      checked: checkable,
+      onSelect: () => setCheckable(!checkable),
+    },
+    wake: {
+      label: 'Bildschirm anlassen',
+      icon: MonitorSmartphone,
+      state: 'toggle',
+      checked: wakeEnabled,
+      onSelect: () => setWakeLock(!wakeEnabled),
+    },
+    plan: {
+      label: 'Einplanen',
+      icon: CalendarPlus,
+      blocked: offline,
+      describedBy: offline ? planOfflineHintId : undefined,
+      onSelect: () => {
+        planFromMenu.current = true
+        setPlanOpen(true)
+      },
+      focus: 'self',
+    },
+    shop: {
+      label: 'Auf Einkaufsliste',
+      icon: ShoppingCart,
+      blocked: offline,
+      describedBy: offline ? shopOfflineHintId : undefined,
+      onSelect: () => {
+        shopFromMenu.current = true
+        setShopOpen(true)
+      },
+      focus: 'self',
+    },
+    copy: {
+      label: 'Kopie erstellen',
+      icon: Copy,
+      blocked: offline,
+      describedBy: offline ? copyOfflineHintId : undefined,
+      onSelect: onCopy,
+      focus: 'self',
+    },
+    offline: {
+      label: 'Offline behalten',
+      icon: Pin,
+      state: 'toggle',
+      checked: pinned,
+      onSelect: () => setPinned(!pinned),
+    },
+    export: {
+      label: 'Als Datei exportieren',
+      icon: FileDown,
+      onSelect: () => setExportOpen(true),
+      focus: 'self',
+    },
+    leave: {
+      label: 'Aus meiner Liste entfernen',
+      icon: UserMinus,
+      destructive: true,
+      separated: true,
+      blocked: offline,
+      describedBy: offline ? leaveOfflineHintId : undefined,
+      onSelect: () => setLeaveOpen(true),
+      focus: 'self',
+    },
+    delete: {
+      label: 'Löschen',
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: () => setDeleteOpen(true),
+      focus: 'self',
+    },
+  }
+
   const onShared = (members: RecipeMembers) => {
     if (!loaded || !recipe || currentUserId === null) return
     setShared({ base: loaded, members })
@@ -210,7 +273,7 @@ export function RecipeDetail() {
             {/* On phones every action is an icon-only 40×40 tap target (design.md §7); „Einplanen“ and „Kopie
                 erstellen“ sit in the ⋯ menu there, for every role (#542, #669). Order: Teilen · Einplanen · Auf
                 Einkaufsliste · Kopie erstellen · Bearbeiten (redesign README, #513, #669, #826). Teilen is there for
-                every role (#600); „Link teilen“ sits in its dialog (#653). */}
+                every role (#600); „Link zum Rezept“ sits in its dialog (#653). */}
             <ShareRecipeButton
               recipe={recipe}
               onSaved={onShared}
@@ -312,148 +375,22 @@ export function RecipeDetail() {
               </Tooltip>
             )}
             {menuActions.length >= 2 && (
-              <DropdownMenu modal={false}>
-                <Tooltip>
-                  {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs, so it can't sit under
-                      TooltipTrigger asChild. */}
-                  <DropdownMenuTrigger asChild>
-                    <TooltipTrigger asChild>
-                      <TriggerButton
-                        ref={actionsTrigger}
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Weitere Aktionen"
-                        className={cn(HEADER_HIT, 'phone:size-10')}
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </TriggerButton>
-                    </TooltipTrigger>
-                  </DropdownMenuTrigger>
-                  <TooltipContent>Weitere Aktionen</TooltipContent>
-                </Tooltip>
-                {/* The dialog opened from the menu takes focus itself; only a plain close (Escape) returns it to ⋯. */}
-                <DropdownMenuContent
-                  align="end"
-                  onCloseAutoFocus={(e) => {
-                    if (openingDialog.current) e.preventDefault()
-                    openingDialog.current = false
-                  }}
-                >
-                  {menuActions.includes('check') && (
-                    <ToggleMenuItem
-                      checked={checkable}
-                      onCheckedChange={setCheckable}
-                      icon={<ListChecks className="size-4" />}
-                    >
-                      Zutaten abhaken
-                    </ToggleMenuItem>
-                  )}
-                  {menuActions.includes('wake') && (
-                    <ToggleMenuItem
-                      checked={wakeEnabled}
-                      onCheckedChange={setWakeLock}
-                      icon={<MonitorSmartphone className="size-4" />}
-                    >
-                      Bildschirm anlassen
-                    </ToggleMenuItem>
-                  )}
-                  {menuActions.includes('plan') && (
-                    <DropdownMenuItem
-                      className="gap-2 aria-disabled:opacity-50"
-                      aria-disabled={offline || undefined}
-                      aria-describedby={offline ? planOfflineHintId : undefined}
-                      onSelect={() => {
-                        if (offline) return
-                        openingDialog.current = true
-                        planFromMenu.current = true
-                        setPlanOpen(true)
-                      }}
-                    >
-                      <CalendarPlus className="size-4" />
-                      Einplanen
-                    </DropdownMenuItem>
-                  )}
-                  {menuActions.includes('shop') && (
-                    <DropdownMenuItem
-                      className="gap-2 aria-disabled:opacity-50"
-                      aria-disabled={offline || undefined}
-                      aria-describedby={offline ? shopOfflineHintId : undefined}
-                      onSelect={() => {
-                        if (offline) return
-                        openingDialog.current = true
-                        shopFromMenu.current = true
-                        setShopOpen(true)
-                      }}
-                    >
-                      <ShoppingCart className="size-4" />
-                      Auf Einkaufsliste
-                    </DropdownMenuItem>
-                  )}
-                  {menuActions.includes('copy') && (
-                    <DropdownMenuItem
-                      className="gap-2 aria-disabled:opacity-50"
-                      aria-disabled={offline || undefined}
-                      aria-describedby={offline ? copyOfflineHintId : undefined}
-                      onSelect={onCopy}
-                    >
-                      <Copy className="size-4" />
-                      Kopie erstellen
-                    </DropdownMenuItem>
-                  )}
-                  {menuActions.includes('offline') && (
-                    <ToggleMenuItem checked={pinned} onCheckedChange={setPinned} icon={<Pin className="size-4" />}>
-                      Offline behalten
-                    </ToggleMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    className="gap-2"
-                    onSelect={() => {
-                      openingDialog.current = true
-                      setExportOpen(true)
-                    }}
+              <ResponsiveMenu
+                title={plainName}
+                tooltip="Weitere Aktionen"
+                trigger={
+                  <TriggerButton
+                    ref={actionsTrigger}
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Weitere Aktionen"
+                    className={cn(HEADER_HIT, 'phone:size-10')}
                   >
-                    <FileDown className="size-4" />
-                    Als Datei exportieren
-                  </DropdownMenuItem>
-                  {menuActions.includes('leave') && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        // aria-disabled, not disabled: a disabled entry is skipped by the keyboard, so its hint
-                        // would never be read.
-                        className="gap-2 aria-disabled:opacity-50"
-                        aria-disabled={offline || undefined}
-                        aria-describedby={offline ? leaveOfflineHintId : undefined}
-                        onSelect={() => {
-                          if (offline) return
-                          openingDialog.current = true
-                          setLeaveOpen(true)
-                        }}
-                      >
-                        <UserMinus className="size-4" />
-                        Aus meiner Liste entfernen
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                  {menuActions.includes('delete') && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        className="gap-2"
-                        onSelect={() => {
-                          openingDialog.current = true
-                          setDeleteOpen(true)
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                        Löschen
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <MoreHorizontal className="h-4 w-4" />
+                  </TriggerButton>
+                }
+                items={menuActions.map((action) => menuItems[action])}
+              />
             )}
           </HeaderActions>
           {offline && (
@@ -560,17 +497,7 @@ export function RecipeDetail() {
         </>
       )}
 
-      {status === 'loading' && (
-        <div data-testid="detail-skeleton" className={HEAD_GRID}>
-          <Skeleton className={cn('aspect-[4/3] w-full rounded-lg', HERO_WIDTH)} />
-          <div className="space-y-3">
-            <Skeleton className="h-5 w-1/3" />
-            <Skeleton className="h-8 w-2/3" />
-            <Skeleton className="h-5 w-1/2" />
-            <Skeleton className="mt-5 h-8 w-3/4" />
-          </div>
-        </div>
-      )}
+      {status === 'loading' && <RecipeSkeleton />}
 
       {status === 'error' && createRejected && (
         <>
@@ -618,19 +545,7 @@ export function RecipeDetail() {
             )}
             <div>
               <RecipeCategoryChips key={recipe.id} recipe={recipe} />
-              {/* 26 px matches the text-2xl token; the 32 px of the photo-less head, the 650 weight, line height and
-                  tracking are spec values without a token. The arbitrary 32 px brings no line height, so without one a
-                  two-line title overlapped itself (body's 20 px). */}
-              <h1
-                // Leading after the size: tailwind-merge drops a line height that precedes a font size.
-                className={cn(
-                  'mt-2.5 mb-2 font-[650] tracking-[-0.025em] text-foreground',
-                  hasPhoto ? 'text-2xl' : 'text-[32px]',
-                  'leading-[1.15]',
-                )}
-              >
-                <TagText value={recipe.name} size="lg" />
-              </h1>
+              <RecipeTitle name={recipe.name} hasPhoto={hasPhoto} />
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
                 <Rating recipe={ratedRecipe?.id === recipe.id ? ratedRecipe : recipe} onChange={setRatedRecipe} />
@@ -645,45 +560,41 @@ export function RecipeDetail() {
                 </div>
               )}
 
-              {recipe.notes.length > 0 && (
-                <ul className="mt-4 list-disc space-y-1 pl-[18px] text-base text-muted-foreground marker:text-subtle-foreground">
-                  {recipe.notes.map((note, i) => (
-                    <li key={i}>
-                      <TagText value={note} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <RecipeNotes notes={recipe.notes} />
 
               {/* One row on both layouts. A phone can't fit stepper, size text, both 40 px toggles and „Kochen“ in
-                  358 px, so there the toggles live in the header's ⋯ menu instead (#301). */}
-              <div className="mt-5 flex flex-wrap items-center gap-3 phone:flex-nowrap">
+                  358 px, so there the toggles live in the header's ⋯ menu instead (#301). Only the note goes below. */}
+              <div className={cn('mt-5 flex flex-wrap items-center gap-3', !recipe.sizeNote && 'phone:flex-nowrap')}>
                 <PortionScaler
                   factor={factor}
                   onChange={setFactor}
                   sizeNumber={recipe.sizeNumber}
                   sizeText={recipe.sizeText}
+                  sizeNote={recipe.sizeNote}
                 />
-                <div className="flex items-center gap-2 phone:hidden">
-                  <CompactToggle
-                    pressed={checkable}
-                    onClick={() => setCheckable(!checkable)}
-                    label="Zutaten abhaken"
-                    tooltip="Zutaten beim Kochen abhaken"
-                  >
-                    <ListChecks className="size-4" />
-                  </CompactToggle>
-                  <WakeLockToggle enabled={wakeEnabled} supported={wakeSupported} toggle={toggleWakeLock} />
+                {/* One group, so a note never leaves „Kochen“ alone in the second row. */}
+                <div className="flex grow items-center gap-3 phone:contents">
+                  <div className="flex items-center gap-2 phone:hidden">
+                    <CompactToggle
+                      pressed={checkable}
+                      onClick={() => setCheckable(!checkable)}
+                      label="Zutaten abhaken"
+                      tooltip="Zutaten beim Kochen abhaken"
+                    >
+                      <ListChecks className="size-4" />
+                    </CompactToggle>
+                    <WakeLockToggle enabled={wakeEnabled} supported={wakeSupported} toggle={toggleWakeLock} />
+                  </div>
+                  {hasSteps && (
+                    <Link
+                      to={cookHref(recipe.id, factor, recipe.sizeNumber)}
+                      className={cn(buttonVariants(), 'ml-auto shrink-0 gap-1.5 phone:h-10')}
+                    >
+                      <ChefHat className="size-4" />
+                      Kochen
+                    </Link>
+                  )}
                 </div>
-                {hasSteps && (
-                  <Link
-                    to={cookHref(recipe.id, factor, recipe.sizeNumber)}
-                    className={cn(buttonVariants(), 'ml-auto shrink-0 gap-1.5 phone:h-10')}
-                  >
-                    <ChefHat className="size-4" />
-                    Kochen
-                  </Link>
-                )}
               </div>
             </div>
           </header>
@@ -712,31 +623,7 @@ export function RecipeDetail() {
 
           <RecipeImages images={allImages} onOpen={setLightboxIndex} />
 
-          {recipe.source && (
-            <footer className="mt-7 text-sm text-muted-foreground">
-              Quelle:{' '}
-              {isUrl(recipe.source) ? (
-                <a
-                  href={recipe.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                  onClick={
-                    isNative()
-                      ? (e) => {
-                          e.preventDefault()
-                          openExternal(e.currentTarget.href)
-                        }
-                      : undefined
-                  }
-                >
-                  {recipe.source}
-                </a>
-              ) : (
-                <TagText value={recipe.source} />
-              )}
-            </footer>
-          )}
+          <RecipeSource source={recipe.source} />
 
           {currentUserId !== null && (
             <Suspense fallback={null}>
@@ -755,24 +642,6 @@ export function RecipeDetail() {
         </article>
       )}
     </Page>
-  )
-}
-
-// Minutes win over the legacy free-text `time`: the editor only maintains the minutes, so `time` is shown only for old
-// data without them. The free text may wrap, the minutes stay on one line like in the list.
-function RecipeTime({ recipe }: { recipe: Recipe }) {
-  const minutes = formatRecipeTimes(recipe.workMinutes, recipe.overallMinutes)
-  const text = minutes ? (
-    <span className="whitespace-nowrap tabular-nums">{minutes}</span>
-  ) : (
-    recipe.time && <TagText value={recipe.time} />
-  )
-  if (!text) return null
-  return (
-    <span data-testid="recipe-time" className="inline-flex items-center gap-1.5">
-      <Clock className="size-4 shrink-0" />
-      {text}
-    </span>
   )
 }
 

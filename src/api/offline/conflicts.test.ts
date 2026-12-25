@@ -12,6 +12,7 @@ const input: CreateRecipe = {
   overallMinutes: 40,
   sizeNumber: 4,
   sizeText: 'Teller',
+  sizeNote: null,
   notes: ['Mit Zitrone servieren'],
   mainImage: null,
   images: [],
@@ -19,8 +20,8 @@ const input: CreateRecipe = {
     {
       name: null,
       ingredients: [
-        { ingredient: 7, text: null, amount: '200', amountPrefix: null, unit: 'g' },
-        { ingredient: null, text: 'eine Prise Salz', amount: null, amountPrefix: null, unit: null },
+        { ingredient: 7, text: null, amount: '200', amountPrefix: null, displayName: null, unit: 'g' },
+        { ingredient: null, text: 'eine Prise Salz', amount: null, amountPrefix: null, displayName: null, unit: null },
       ],
       steps: ['Linsen waschen', 'Kochen'],
     },
@@ -44,6 +45,20 @@ describe('isConflictError', () => {
 })
 
 describe('recipeText', () => {
+  it('names an ingredient as it was entered (#608)', () => {
+    const [section] = input.sections
+    const ingredients = [{ ...section.ingredients[0], displayName: 'Berglinsen' }]
+    expect(recipeText({ ...input, sections: [{ ...section, ingredients }] }, { ingredientName })).toContain(
+      '- 200 g Berglinsen',
+    )
+  })
+
+  it('names a decimal size and what it fits (#635)', () => {
+    expect(
+      recipeText({ ...input, sizeNumber: 2.5, sizeNote: '1 Auflaufform (30×20 cm)' }, { ingredientName }),
+    ).toContain('Portionen: 2,5 Teller · 1 Auflaufform (30×20 cm)')
+  })
+
   it('writes the recipe as plain text', () => {
     const text = recipeText(input, { ingredientName })
     expect(text).toContain('Linsensuppe')

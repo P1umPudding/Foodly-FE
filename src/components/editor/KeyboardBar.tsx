@@ -21,8 +21,11 @@ export function KeyboardBar() {
   // The field the open panel works on: opening it blurs the field, which leaves the store.
   const held = useRef<TagInsertTarget | null>(null)
   const [open, setOpen] = useState(false)
+  // Until a sheet closed without a pick has slid out. After a pick the field takes the focus back at once, while the tap
+  // still counts for bringing up the keyboard.
+  const [sliding, setSliding] = useState(false)
 
-  if (!open && (target === null || !keyboard)) return null
+  if (!open && !sliding && (target === null || !keyboard)) return null
 
   const actions: { key: string; node: ReactNode }[] = [
     {
@@ -32,6 +35,7 @@ export function KeyboardBar() {
           open={open}
           onOpenChange={(next) => {
             if (next) held.current = target
+            setSliding(!next)
             setOpen(next)
           }}
           trigger={
@@ -51,6 +55,7 @@ export function KeyboardBar() {
           sheet={TAG_INSERT_SHEET}
           // Back to the field (after an insert with the caret behind the token): the trigger may be gone with the bar.
           onCloseAutoFocus={(e) => {
+            setSliding(false)
             if (held.current?.refocus()) e.preventDefault()
             held.current = null
           }}

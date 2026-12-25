@@ -14,6 +14,7 @@ import {
   offlineImageSize,
   offlineKeys,
   offlinePut,
+  offlinePutAll,
   offlinePutImage,
   offlineUsage,
   sizeOf,
@@ -49,6 +50,7 @@ function stamp(): number {
 
 const recipeKey = (userId: number, id: RecipeId) => `${userId}:${id}`
 const catalogKey = (userId: number, name: string) => `${userId}:catalog:${name}`
+const catalogTagKey = (userId: number, name: string) => `${userId}:catalogTag:${name}`
 
 // The user the stored copy belongs to, kept beside the store: after an expiry or a reload there is no session to
 // compare with, and the next one to sign in may be someone else. Natively in Preferences, since iOS may clear
@@ -148,7 +150,8 @@ async function measure(recipe: Recipe): Promise<number> {
 // `opened` marks a real visit (LRU order); a sync or a write only refreshes the copy. `onlyIfCached` updates an
 // existing entry without adding one (writes to recipes that were never opened offline-on). `filled`: added by the
 // sync to fill free places (#556); a new entry gets lastOpened 0, so it goes before every opened one. Resolves to the
-// entry's bytes (0 when nothing was written).
+// entry's bytes (0 when nothing was written). `unless`: asked in the same step about the copy to be replaced, so a
+// change made while the answer was on its way isn't overwritten (#625).
 export function cacheRecipe(
   userId: number,
   recipe: Recipe,
@@ -157,12 +160,20 @@ export function cacheRecipe(
     pinned,
     onlyIfCached = false,
     filled = false,
-  }: { opened?: boolean; pinned?: boolean; onlyIfCached?: boolean; filled?: boolean } = {},
+    unless,
+  }: {
+    opened?: boolean
+    pinned?: boolean
+    onlyIfCached?: boolean
+    filled?: boolean
+    unless?: (current: Recipe) => boolean
+  } = {},
 ): Promise<number> {
   return serial(async () => {
     const key = recipeKey(userId, recipe.id)
     const existing = await offlineGet<CachedRecipe>('recipes', key)
     if (!existing && onlyIfCached) return 0
+    if (existing && unless?.(existing.recipe)) return 0
     const entry: CachedRecipe = {
       userId,
       recipe,
@@ -172,6 +183,48 @@ export function cacheRecipe(
     }
     await offlinePut('recipes', key, entry)
     return entry.bytes
+  })
+}
+
+// Changes part of a copy, in one step so nothing written meanwhile is lost. What comes out is not the server's content
+// as a whole any more, so the version goes and the next sync loads the recipe (#625).
+export function patchCachedRecipe(
+  userId: number,
+  id: RecipeId,
+  change: Partial<Recipe>,
+  unless?: (current: Recipe) => boolean,
+): Promise<void> {
+  return serial(async () => {
+    const key = recipeKey(userId, id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (!existing || unless?.(existing.recipe)) return
+    const { syncVersion: _, ...content } = existing.recipe
+    const recipe: Recipe = { ...content, ...change }
+    // `bytes` stays: the reload that follows measures again.
+    await offlinePut('recipes', key, { ...existing, recipe })
+  })
+}
+
+// An existing copy keeps its content: the page that pins may show an older state (an offline rating, a sync since).
+export async function pinCachedRecipe(userId: number, recipe: Recipe, pinned: boolean): Promise<void> {
+  const kept = await serial(async () => {
+    const key = recipeKey(userId, recipe.id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (existing) await offlinePut('recipes', key, { ...existing, pinned })
+    return existing !== undefined
+  })
+  if (!kept) await cacheRecipe(userId, recipe, { pinned })
+}
+
+// The recipe is unchanged but its images may have arrived or gone: only `bytes` follows, never the content, which may
+// have changed since the caller read it.
+export function remeasureCachedRecipe(userId: number, id: RecipeId): Promise<void> {
+  return serial(async () => {
+    const key = recipeKey(userId, id)
+    const existing = await offlineGet<CachedRecipe>('recipes', key)
+    if (!existing) return
+    const bytes = await measure(existing.recipe)
+    if (bytes !== existing.bytes) await offlinePut('recipes', key, { ...existing, bytes })
   })
 }
 
@@ -198,8 +251,14 @@ export async function offlineRecipeStats(
   }
 }
 
-export function removeCachedRecipe(userId: number, id: RecipeId): Promise<void> {
-  return serial(() => removeCachedRecipeInStep(userId, id))
+export function removeCachedRecipe(userId: number, id: RecipeId, unless?: (current: Recipe) => boolean): Promise<void> {
+  return serial(async () => {
+    if (unless) {
+      const existing = await offlineGet<CachedRecipe>('recipes', recipeKey(userId, id))
+      if (!existing || unless(existing.recipe)) return
+    }
+    await removeCachedRecipeInStep(userId, id)
+  })
 }
 
 // For a caller already inside a serial step (queue.ts), so the check and the removal can't be split by another write.
@@ -246,8 +305,27 @@ export async function isRecipePinned(userId: number, id: RecipeId): Promise<bool
   return (await offlineGet<CachedRecipe>('recipes', recipeKey(userId, id)))?.pinned ?? false
 }
 
-export function writeCatalog(userId: number, name: string, value: unknown): Promise<void> {
-  return offlinePut('meta', catalogKey(userId, name), value)
+// The ETag always belongs to exactly the stored data (#626): both are written in one transaction, and data that isn't a
+// server answer as it came (a local change) is written without one, which drops the old tag.
+export function writeCatalog(userId: number, name: string, value: unknown, etag?: string | null): Promise<void> {
+  return offlinePutAll('meta', {
+    [catalogKey(userId, name)]: value,
+    [catalogTagKey(userId, name)]: etag ?? undefined,
+  })
+}
+
+export async function readCatalogTag(userId: number, name: string): Promise<string | undefined> {
+  const [etag, value] = await Promise.all([
+    offlineGet<string>('meta', catalogTagKey(userId, name)),
+    readCatalog(userId, name),
+  ])
+  if (etag === undefined || value !== undefined) return etag
+  await dropCatalogTag(userId, name)
+  return undefined
+}
+
+export function dropCatalogTag(userId: number, name: string): Promise<void> {
+  return offlineDelete('meta', catalogTagKey(userId, name))
 }
 
 export function readCatalog<T>(userId: number, name: string): Promise<T | undefined> {

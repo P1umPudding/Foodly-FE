@@ -29,11 +29,16 @@ export function IngredientFilter({
   const rows = selectedThenCapped(matches, (i) => selected.includes(i.id), q === '' ? PREVIEW_COUNT : null)
   return (
     <div className="flex flex-col">
-      <SearchInput value={query} onChange={setQuery} placeholder="Zutat suchen" className="mb-1.5" />
+      <SearchInput
+        value={query}
+        onChange={setQuery}
+        placeholder="Zutat suchen"
+        className="mb-1.5 phone:sticky phone:top-0 phone:z-10 phone:bg-background"
+      />
       {rows.length === 0 ? (
         <NoMatches />
       ) : (
-        <div className="flex max-h-[264px] flex-col overflow-y-auto phone:max-h-[50vh]">
+        <div className="flex max-h-[264px] flex-col overflow-y-auto phone:max-h-none phone:overflow-y-visible">
           {rows.map((i) => (
             <FilterCheckRow
               key={i.id}

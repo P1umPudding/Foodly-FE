@@ -57,7 +57,9 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
         id: 1,
         name: null,
         steps: [],
-        ingredients: [{ id: 1, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, unit: 'g' }],
+        ingredients: [
+          { id: 1, ingredient: null, text: 'Mehl', amount: '200', amountPrefix: null, displayName: null, unit: 'g' },
+        ],
       },
     ],
     ...over,

@@ -1,16 +1,7 @@
 // „Meine Kategorien“: the user's categories, created, renamed, recoloured, reordered and deleted here.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import {
-  Alert,
-  AlertTitle,
-  Card,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  cn,
-} from '@postxl/ui-components'
+import { Alert, AlertTitle, Card, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
 import { ArrowDown, ArrowUp, Folder, GripVertical, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useCategories } from '../catalog/CatalogProvider'
@@ -19,6 +10,7 @@ import { CategoryEditorCard } from '../components/category/CategoryEditorCard'
 import { CategoryMark } from '../components/category/CategoryMark'
 import { DeleteCategoryDialog } from '../components/category/DeleteCategoryDialog'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { ResponsiveMenu } from '../components/ResponsiveMenu'
 import { TriggerButton } from '../components/TriggerButton'
 import { FOCUS_RING } from '../components/focusRing'
 import { CATEGORY_ROW, CategoryRowsSkeleton } from '../components/category/CategoryRowsSkeleton'
@@ -61,8 +53,6 @@ export function Categories() {
   const [announcement, setAnnouncement] = useState<{ text: string; nonce: number }>({ text: '', nonce: 0 })
   const moves = useRef(0)
   const lastMoved = useRef<UserCategoryId | null>(null)
-  // Bearbeiten/Löschen: the editor or dialog places focus itself, so the menu must not put it back on the ⋯ first.
-  const menuHandsOffFocus = useRef(false)
 
   const focusLastMoved = () => {
     const trigger = lastMoved.current === null ? undefined : menuTriggers.current.get(lastMoved.current)
@@ -94,19 +84,13 @@ export function Categories() {
   const move = (category: UserCategory, delta: -1 | 1) =>
     commitOrder(moveCategory(orderedIds, category.id, delta), category.id)
   const drag = useGripReorder(orderedIds, commitOrder)
-  const byId = new Map(ordered.map((c) => [c.id, c]))
   const position = new Map(orderedIds.map((id, k) => [id, k]))
-  const shown = drag.order.flatMap((id) => byId.get(id) ?? [])
   const listRef = useRef<HTMLUListElement>(null)
-  useFlip(
-    listRef,
-    shown.map((c) => c.id),
-    drag.draggingId,
-  )
+  useFlip(listRef, orderedIds, drag.dropping)
   // Create, edit, sort and delete need the server (docs/architecture.md §1); assigning recipes still works offline.
   const offline = useOffline()
   const offlineHintId = useId()
-  // A drag already under way keeps its grip (pointer capture); its drop then fails like any move offline.
+  // A drag already under way keeps its grip; its drop then fails like any move offline.
   const canDrag = ordered.length > 1 && (!offline || drag.draggingId !== null)
 
   // Opening another one replaces an open editor and drops its draft.
@@ -115,7 +99,6 @@ export function Categories() {
     setEditor({ target, key: currentEditorKey.current })
   }
   const openDelete = (target: UserCategory) => {
-    menuHandsOffFocus.current = true
     setDialog({ target, open: true, key: ++openings.current })
   }
   const closeDialog = () => setDialog((d) => (d ? { ...d, open: false } : d))
@@ -247,14 +230,15 @@ export function Categories() {
               aria-label="Meine Kategorien"
               className={cn('relative', drag.draggingId !== null && 'select-none [&_*]:cursor-grabbing')}
             >
-              {shown.map((c) => (
+              {ordered.map((c) => (
                 <li
                   key={c.id}
                   data-flip-key={c.id}
                   className={cn(
                     CATEGORY_ROW,
                     drag.draggingId === null && 'hover:bg-hover',
-                    drag.draggingId === c.id && 'relative z-10 bg-hover shadow-md',
+                    drag.rowClass(c.id),
+                    drag.draggingId === c.id && 'relative z-10 bg-card shadow-lg',
                   )}
                 >
                   {canDrag && (
@@ -281,81 +265,48 @@ export function Categories() {
                     </Link>
                     <span className="text-xs text-muted-foreground tabular-nums">{recipeCount(c.recipes.length)}</span>
                   </div>
-                  {/* Not modal: a modal menu opening a modal dialog can leave pointer-events: none on the body. */}
-                  <DropdownMenu modal={false}>
-                    <Tooltip>
-                      {/* Menu trigger outside: postxl's DropdownMenuTrigger doesn't forward refs, so it can't sit under
-                          TooltipTrigger asChild. */}
-                      <DropdownMenuTrigger asChild>
-                        <TooltipTrigger asChild>
-                          <TriggerButton
-                            ref={(el) => {
-                              if (el) menuTriggers.current.set(c.id, el)
-                              else menuTriggers.current.delete(c.id)
-                            }}
-                            variant="ghost"
-                            size="iconSm"
-                            className="touch:size-10"
-                            aria-label={`Aktionen für „${c.name}“`}
-                          >
-                            <MoreHorizontal aria-hidden className="size-4" />
-                          </TriggerButton>
-                        </TooltipTrigger>
-                      </DropdownMenuTrigger>
-                      <TooltipContent>Aktionen</TooltipContent>
-                    </Tooltip>
-                    {/* Only the editor or a dialog opened from here places focus itself; moves and Escape let Radix return
-                        it to this ⋯. */}
-                    <DropdownMenuContent
-                      align="end"
-                      onCloseAutoFocus={(e) => {
-                        if (!menuHandsOffFocus.current) return
-                        menuHandsOffFocus.current = false
-                        e.preventDefault()
-                      }}
-                    >
-                      <DropdownMenuItem
-                        className="gap-2 touch:min-h-10"
-                        disabled={editorSaving || offline}
-                        onSelect={() => {
-                          menuHandsOffFocus.current = true
-                          openEditor(c)
+                  <ResponsiveMenu
+                    title={c.name}
+                    tooltip="Aktionen"
+                    trigger={
+                      <TriggerButton
+                        ref={(el) => {
+                          if (el) menuTriggers.current.set(c.id, el)
+                          else menuTriggers.current.delete(c.id)
                         }}
+                        variant="ghost"
+                        size="iconSm"
+                        className="touch:size-10"
+                        aria-label={`Aktionen für „${c.name}“`}
                       >
-                        <Pencil aria-hidden className="size-4" />
-                        Bearbeiten
-                      </DropdownMenuItem>
-                      {position.get(c.id)! > 0 && (
-                        <DropdownMenuItem
-                          className="gap-2 touch:min-h-10"
-                          disabled={offline}
-                          onSelect={() => move(c, -1)}
-                        >
-                          <ArrowUp aria-hidden className="size-4" />
-                          Nach oben
-                        </DropdownMenuItem>
-                      )}
-                      {position.get(c.id)! < ordered.length - 1 && (
-                        <DropdownMenuItem
-                          className="gap-2 touch:min-h-10"
-                          disabled={offline}
-                          onSelect={() => move(c, 1)}
-                        >
-                          <ArrowDown aria-hidden className="size-4" />
-                          Nach unten
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        className="gap-2 touch:min-h-10"
-                        disabled={editorSaving || offline}
-                        onSelect={() => openDelete(c)}
-                      >
-                        <Trash2 aria-hidden className="size-4" />
-                        Löschen
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                        <MoreHorizontal aria-hidden className="size-4" />
+                      </TriggerButton>
+                    }
+                    items={[
+                      // Editor and dialog place the focus themselves, a move leaves it on this ⋯.
+                      {
+                        label: 'Bearbeiten',
+                        icon: Pencil,
+                        disabled: editorSaving || offline,
+                        onSelect: () => openEditor(c),
+                        focus: 'self',
+                      },
+                      ...(position.get(c.id)! > 0
+                        ? [{ label: 'Nach oben', icon: ArrowUp, disabled: offline, onSelect: () => move(c, -1) }]
+                        : []),
+                      ...(position.get(c.id)! < ordered.length - 1
+                        ? [{ label: 'Nach unten', icon: ArrowDown, disabled: offline, onSelect: () => move(c, 1) }]
+                        : []),
+                      {
+                        label: 'Löschen',
+                        icon: Trash2,
+                        destructive: true,
+                        disabled: editorSaving || offline,
+                        onSelect: () => openDelete(c),
+                        focus: 'self',
+                      },
+                    ]}
+                  />
                 </li>
               ))}
             </ul>

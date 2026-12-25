@@ -7,8 +7,9 @@
 //    leaving the UI to infer it from nulls;
 //  - text fields are '' rather than null, so inputs stay controlled.
 
+import { SERVINGS_LIMITS, formatSize, round2 } from '../cook/size'
 import { joinAmount, splitAmount } from './amount'
-import { catalogName, type Countable } from '../glossary/plural'
+import { shownName, type Countable } from '../glossary/plural'
 import { amountUpper } from '../api/views'
 import { sameTag } from '../api/tags'
 import { TAG_TOKEN } from '../lib/tagTokens'
@@ -20,6 +21,7 @@ export type DraftIngredient = {
   text: string // … or free text; at least one must be set to survive the save
   amount: string // prefix included ("ca. 800"), split again on save
   unit: string
+  displayName: string | null // the alias a catalog row was picked by (#608), null on free text
 }
 
 export type DraftStep = { key: number; text: string }
@@ -40,8 +42,12 @@ export type Draft = {
   workMinutes: number | null
   overallMinutes: number | null
   sizeMode: SizeMode
+  // NaN while the field holds no number.
   sizeNumber: number | null
+  // Only for a recipe that came with more portions than the field takes (1200 cookies): its own count stays valid.
+  sizeMax?: number
   sizeText: string
+  sizeNote: string
   tags: TagId[]
   notes: DraftNote[]
   mainImage: ImageRef | null
@@ -57,7 +63,7 @@ let counter = 0
 export const nextKey = () => ++counter
 
 export function newIngredient(): DraftIngredient {
-  return { key: nextKey(), ingredient: null, text: '', amount: '', unit: '' }
+  return { key: nextKey(), ingredient: null, text: '', amount: '', unit: '', displayName: null }
 }
 
 export function newStep(): DraftStep {
@@ -81,6 +87,7 @@ export function emptyDraft(): Draft {
     sizeMode: 'portions',
     sizeNumber: null,
     sizeText: '',
+    sizeNote: '',
     tags: [],
     notes: [],
     mainImage: null,
@@ -93,7 +100,16 @@ export function emptyDraft(): Draft {
 // What a draft takes from a recipe; an export file's has no more than that (#647).
 export type RecipeContent = Omit<
   Recipe,
-  'id' | 'rating' | 'owner' | 'editors' | 'viewers' | 'editorGroups' | 'viewerGroups' | 'myRole' | 'myAccessSince'
+  | 'id'
+  | 'rating'
+  | 'owner'
+  | 'editors'
+  | 'viewers'
+  | 'editorGroups'
+  | 'viewerGroups'
+  | 'myRole'
+  | 'myAccessSince'
+  | 'syncVersion'
 >
 
 export function toDraft(recipe: RecipeContent): Draft {
@@ -104,7 +120,9 @@ export function toDraft(recipe: RecipeContent): Draft {
     overallMinutes: recipe.overallMinutes,
     sizeMode: recipe.sizeNumber !== null ? 'portions' : 'text',
     sizeNumber: recipe.sizeNumber,
+    ...(recipe.sizeNumber !== null && recipe.sizeNumber > SERVINGS_LIMITS.max && { sizeMax: recipe.sizeNumber }),
     sizeText: recipe.sizeText ?? '',
+    sizeNote: recipe.sizeNote ?? '',
     tags: [...recipe.tags],
     notes: recipe.notes.map((text) => ({ key: nextKey(), text })),
     mainImage: recipe.mainImage,
@@ -120,16 +138,23 @@ export function toDraft(recipe: RecipeContent): Draft {
         text: line.text ?? '',
         amount: joinAmount(line.amountPrefix ?? '', line.amount ?? ''),
         unit: line.unit ?? '',
+        displayName: line.displayName ?? null,
       })),
     })),
   }
 }
 
 // Empty stays allowed (no size given); text mode drops the number on save anyway.
-export function sizeNumberError(draft: Pick<Draft, 'sizeMode' | 'sizeNumber'>): string | null {
+// A note without a number would have nothing to stand next to.
+export function sizeNumberError(
+  draft: Pick<Draft, 'sizeMode' | 'sizeNumber' | 'sizeMax'> & Partial<Pick<Draft, 'sizeNote'>>,
+): string | null {
+  if (draft.sizeMode !== 'portions') return null
+  const { min, max } = SERVINGS_LIMITS
   const n = draft.sizeNumber
-  if (draft.sizeMode !== 'portions' || n === null) return null
-  return !Number.isFinite(n) || n < 1 ? 'Mindestens 1 Portion.' : null
+  if (n === null) return draft.sizeNote?.trim() ? 'Zur Form gehört eine Anzahl Portionen.' : null
+  if (n >= min && n <= Math.max(max, draft.sizeMax ?? 0)) return null
+  return `Bitte eine Zahl von ${formatSize(min)} bis ${max} eingeben.`
 }
 
 const orNull = (s: string): string | null => (s.trim() === '' ? null : s.trim())
@@ -142,8 +167,9 @@ export function toCreateRecipe(draft: Draft): CreateRecipe {
     time: draft.time,
     workMinutes: draft.workMinutes,
     overallMinutes: draft.overallMinutes,
-    sizeNumber: draft.sizeMode === 'portions' ? draft.sizeNumber : null,
+    sizeNumber: draft.sizeMode === 'portions' && draft.sizeNumber !== null ? round2(draft.sizeNumber) : null,
     sizeText: orNull(draft.sizeText),
+    sizeNote: draft.sizeMode === 'portions' ? orNull(draft.sizeNote) : null,
     notes: draft.notes.map((n) => n.text.trim()).filter((t) => t !== ''),
     mainImage: draft.mainImage?.id ?? null,
     images: draft.images.map((image) => image.id),
@@ -162,6 +188,7 @@ export function toCreateRecipe(draft: Draft): CreateRecipe {
             amount: orNull(amount),
             amountPrefix: orNull(amountPrefix),
             unit: orNull(line.unit),
+            displayName: line.ingredient === null ? null : (line.displayName ?? null),
           }
         }),
     })),
@@ -192,7 +219,9 @@ export function draftLineParts(
     .join(' ')
   if (line.ingredient === null) return { quantity, name: line.text.trim(), extra: '' }
   const entry = byId[line.ingredient]
-  const name = entry ? catalogName(entry, amountUpper(splitAmount(line.amount).amount), line.unit) : ''
+  const name = entry
+    ? shownName(line.displayName, entry, amountUpper(splitAmount(line.amount).amount), line.unit)
+    : (line.displayName ?? '')
   return { quantity, name, extra: line.text.trim() }
 }
 
@@ -214,6 +243,7 @@ export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
     name: text(draft.name),
     source: text(draft.source),
     sizeText: text(draft.sizeText),
+    sizeNote: text(draft.sizeNote),
     time: draft.time === null ? null : text(draft.time),
     tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
     notes: draft.notes.map((note) => ({ ...note, text: text(note.text) })),

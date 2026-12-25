@@ -99,17 +99,34 @@ Dazu darf native Arbeit den Entry nicht vergrößern: keine neue Größenwarnung
 
 ## Timer-Benachrichtigungen
 
-`src/native/timerNotifications.ts` (`@capacitor/local-notifications`, `@capacitor/app`). Geht die App in den
-Hintergrund, bekommt jeder laufende Timer eine lokale Benachrichtigung zu seiner Endzeit (Android-Kanal `timers`,
-Systemton); bei der Rückkehr werden alle storniert, im Vordergrund klingelt nur der In-App-Alarm. Ein Timer, der im
-Hintergrund abläuft, steht danach auf „abgelaufen“, ohne Alarm und Toast. Tippen auf die Benachrichtigung öffnet das
-Timer-Panel.
+`src/native/timerNotifications.ts` (`@capacitor/app`, `@capacitor/local-notifications`). Läuft ein Timer im Hintergrund
+ab, kommt die Benachrichtigung „<Name> ist fertig“ mit Systemton; im Vordergrund klingelt nur der In-App-Alarm. Danach
+steht der Timer auf „abgelaufen“, ohne Alarm und Toast. Tippen auf die Benachrichtigung öffnet das Timer-Panel.
+
+- **iOS:** Beim Wechsel in den Hintergrund bekommt jeder laufende Timer eine lokale Benachrichtigung zu seiner Endzeit,
+  bei der Rückkehr werden alle storniert.
+- **Android (#656):** Das eigene Plugin `TimerNotifications` übernimmt beides, Alarm und laufende Anzeige
+  ([ADR 0012](decisions/0012-native-timer-plugin.md)). Jeder laufende oder angehaltene Timer hat eine dauerhafte stille
+  Benachrichtigung (Kanal „Laufende Timer“, `timers-running`) mit Countdown, „Pause“ bzw. „Fortsetzen“ und „Stopp“, ab
+  zwei Timern gruppiert. Am Ende ersetzt sie „… ist fertig“ im Kanal „Timer“ (`timers`).
+  - `android/app/src/main/java/io/github/p1umpudding/foodly/`: `TimerNotificationsPlugin.java` (Brücke),
+    `TimerNotifications.java` (Anzeige, Alarme, Speicher), `TimerReceiver.java` (Knöpfe, Alarm, Neustart),
+    `TimerBoard.java` (Regeln; Tests: `cd android && ./gradlew :app:testDebugUnitTest`).
+  - Im Vordergrund klingelt die App und meldet das dem Plugin. Für jeden anderen abgelaufenen Timer kommt „… ist
+    fertig“, auch wenn er genau beim Öffnen oder Verlassen der App endet.
+  - `src/native/androidTimers.ts` schickt bei jeder Änderung alle Timer und holt die in Benachrichtigungen getippten
+    Aktionen ab, auch die aus der Zeit, in der die App beendet war.
+  - Beim Start gilt der Stand des Plugins (`getBoard`): Es speichert sofort, die WebView ihren `localStorage` erst
+    Sekunden später. Ohne das wäre ein Timer weg oder wieder da, wenn die App direkt nach einer Änderung beendet wird.
+  - „Datenschutz“ und „Lizenzen“ liegen außerhalb von `RequireAuth`, dort gibt es keinen `TimerProvider`. Die
+    Benachrichtigungen bleiben stehen, und am Ende klingelt das Plugin, auch im Vordergrund.
+  - **Neue Hülle:** seit `android/shell-version` 6. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
 
 - Berechtigung: Der erste Timer-Start fragt danach. Abgelehnt läuft der Timer trotzdem, nur ohne Benachrichtigung;
   das Timer-Panel sagt das dann oben (ohne Link in die Einstellungen). Android zählt schon die erste Ablehnung, denn
   gefragt wird danach nicht mehr.
 - Android: Ohne „Wecker und Erinnerungen“ (ab Android 14 Standard) plant die App ungenau; die Benachrichtigung kann
-  dann Minuten zu spät kommen. Wer vorher zurückkehrt, sieht den Timer still abgelaufen. Das Timer-Panel weist darauf
+  dann Minuten zu spät kommen, spätestens bei der Rückkehr in die App. Das Timer-Panel weist darauf
   hin; sein Knopf „Genaue Wecker erlauben“ öffnet die Einstellung. Geprüft wird beim Öffnen des Panels und bei jeder
   Rückkehr in den Vordergrund.
   `SCHEDULE_EXACT_ALARM` steht im Manifest, `USE_EXACT_ALARM` bewusst nicht.
@@ -134,8 +151,8 @@ erhalten bleibt (E7). Im Web bleibt er ein normaler Link in einem neuen Tab.
 
 ## Link teilen (Share, #513)
 
-`src/native/share.ts` (`@capacitor/share`): „Link teilen“ im Teilen-Dialog (für alle Rollen, #600) öffnet nativ das
-System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>`. Ein abgebrochenes Menü ist kein Fehler. Im Web nutzt
+`src/native/share.ts` (`@capacitor/share`): „Link zum Rezept“ im Teilen-Dialog (für alle Rollen, #600) und „Link teilen“ an öffentlichen Links (#516) öffnet nativ das
+System-Teilen-Menü mit `<VITE_APP_URL>/recipes/<id>` bzw. `/r/<token>`. Ein abgebrochenes Menü ist kein Fehler. Im Web nutzt
 `src/lib/shareLink.ts` `navigator.share` nur auf Touch-Geräten (`pointer: coarse`), sonst die Zwischenablage mit dem
 Toast „Link kopiert“; das Plugin wird dort nie geladen. App Links / Universal Links (der Link öffnet die App) sind
 nicht Teil davon.
@@ -147,7 +164,7 @@ Der WebView kennt keine Downloads. `src/native/cacheFile.ts` (`@capacitor/filesy
 speichern“, „Dateien“, Messenger …). Die Datei geht in 1,5-MB-Stücken als Base64 über die Brücke. Frühere Exporte löscht
 erst der nächste Export, nicht das Schließen des Menüs: Die empfangende App liest dann womöglich noch.
 
-- **Neue Hülle:** `android/shell-version` ist 4. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
+- **Neue Hülle:** seit `android/shell-version` 4. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
 - **iOS:** Vor einer Abgabe im App Store braucht das Plugin einen Eintrag in `PrivacyInfo.xcprivacy`
   (`NSPrivacyAccessedAPICategoryFileTimestamp`, Grund `C617.1`). Die Datei gibt es noch nicht.
 
@@ -177,6 +194,27 @@ Aus anderen Apps lässt sich ein Link, ein Text mit Link oder ein Foto an Foodly
 - **`/share`:** zieht die erste Adresse aus `url`, `text` oder `title` und öffnet den URL-Import mit ihr
   (`/recipes/new?import=url&url=…`, der Abruf startet sofort). Ohne Link erscheinen ein Hinweis und das Menü „Neues
   Rezept“. Abgemeldet geht es zum Login und danach zurück zu `/share` mit denselben Parametern.
+
+## Artikel einsprechen (Spracherkennung, #837)
+
+`src/native/speech.ts` macht aus Gesprochenem Text für die Schnelleingabe der Einkaufsliste, immer auf Deutsch (`de-DE`).
+Foodly speichert und sendet keinen Ton; umwandeln tut ihn die Spracherkennung von Gerät oder Browser.
+
+- **App:** `@capgo/capacitor-speech-recognition` 8.6.0 (MPL-2.0; ab 9.x braucht es Capacitor 9). Gewählt vor
+  `@capacitor-community/speech-recognition`, weil es auf dem Gerät erkennen kann.
+- **Erkennung auf dem Gerät** nur, wenn das deutsche Sprachmodell schon da ist. Android fragt das über das eigene Plugin
+  `OnDeviceSpeechPlugin.java` (ab Android 13), nicht über `isOnDeviceRecognitionAvailable` von Capgo: Das meldet auch ein
+  Modell, das erst geladen werden müsste. `start()` lädt es dann und schaltet das Mikrofon danach ein, auch wenn der
+  Dialog längst zu ist, und auf Android 13 fehlt die Download-Schnittstelle. Ohne Modell erkennt der Standarddienst des
+  Geräts, meist auf Servern des Anbieters.
+- **Android-Manifest:** `RECORD_AUDIO` (gefragt wird beim ersten Tippen) und `<queries>` für
+  `android.speech.RecognitionService`. Ohne `<queries>` sieht die App ab Android 11 keinen Erkennungsdienst.
+- **iOS:** `NSMicrophoneUsageDescription` und `NSSpeechRecognitionUsageDescription` in `Info.plist`.
+- **Web:** Web Speech API, wo der Browser sie hat; Chrome erkennt auf dem Gerät, wenn Deutsch dort geladen ist. Der Header
+  `Permissions-Policy` erlaubt dafür `microphone=(self)`.
+- **Ende:** „Stopp“, 4 s ohne neuen Text, 10 s ohne ein Wort, Schließen des Dialogs, App im Hintergrund.
+- **Neue Hülle:** seit `android/shell-version` 7. Eine ältere Hülle ohne Plugin zeigt den Knopf nicht. Ändert sich
+  `OnDeviceSpeechPlugin.java`, muss `shell-version` steigen.
 
 ## Kamera (Rezept aus Foto, QR-Code)
 
@@ -223,8 +261,8 @@ bleibt alles bei `localStorage["foodly.auth"]`.
   `res/xml/data_extraction_rules.xml` (`dataExtractionRules`, Android 12+, `<cloud-backup>` und `<device-transfer>`);
   `cap sync` lässt beide und das Manifest in Ruhe, `src/native/androidBackup.test.ts` prüft sie. Nach einer
   Wiederherstellung oder auf einem neuen Gerät ist man abgemeldet, Offline-Kopien, Timer und Listenzustand fehlen dort
-  (das Theme auch). Die Daten der Timer-Benachrichtigungen
-  werden mitgesichert, das schadet nicht. iOS (Preferences in UserDefaults, im iCloud-Backup) ist noch offen
+  (das Theme auch). Ausgeschlossen ist auch `FoodlyTimers.xml` (#656): Sonst meldete ein neues Gerät längst
+  abgelaufene Timer. iOS (Preferences in UserDefaults, im iCloud-Backup) ist noch offen
   (verschlüsselter Speicher ist kein Ziel).
 
 ## Offline-Einstellungen (Preferences, #364)
@@ -250,7 +288,7 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
 ## Icon, Splash, Statusleiste
 
 - **Quellen:** `assets/` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`,
-  `splash-dark.png`), abgeleitet aus `public/favicon.svg` (Kochmütze wie `BrandMark`, #525):
+  `splash-dark.png`), abgeleitet aus `public/favicon.svg` (Kochmütze wie `BrandMark`, #525; hellgrün, #839):
   `node assets/brand-icons.mjs` rendert sie zusammen mit den PWA-Icons in `public/icons/` aus dem SVG neu (nach jeder
   Änderung am Favicon). `npm run cap:assets` erzeugt aus `assets/` die Dateien unter `android/app/src/main/res/` und
   `ios/App/App/Assets.xcassets/`; sie sind committet. `cap:assets` läuft nur für Android und iOS und lässt `public/`
@@ -264,7 +302,8 @@ die Berechtigung `ACCESS_NETWORK_STATE` bringt es selbst mit.
   es der 3-s-Fallback noch einmal.
 - **Android:** Der System-Splash zeigt das App-Icon auf `#fafafa` bzw. `#0f0f0f` (`windowSplashScreenBackground`,
   `values(-night)/colors.xml`); `splash.png` ist der Fensterhintergrund dahinter. Am Gerät auf Android < 12 und ≥ 12
-  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die helle Kochmütze.
+  prüfen. Der dunkle Icon-Hintergrund hebt sich vom hellen Splash ab; auf dem dunklen trägt die hellgrüne Kochmütze.
+  **Neue Hülle:** Das hellgrüne Icon (#839) kommt mit `android/shell-version` 5, also erst mit einer neuen APK.
   **iOS:** `splash.png` bzw. `splash-dark.png` im Launch-Screen.
 - **Statusleiste:** Die Symbole folgen dem aufgelösten Theme (dunkel → helle Symbole), auch bei „System“ und einem
   Wechsel im OS. Keine Hintergrundfarbe, das Layout bleibt Edge-to-Edge.
@@ -405,6 +444,13 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
       zurück: Position bleibt. Im Handy-Browser (Chrome, Safari) genauso, dort ohne Pull-to-Refresh. Bekannt: Ein
       Schwung, der erst nach dem Loslassen den Rand erreicht, federt nicht.
 - [ ] iOS: „Fotos hinzufügen“ im Editor (Bereich „Bilder“) öffnet die Auswahl mit Kamera und Fotomediathek.
+- [ ] Foto zuschneiden (#867), im Editor und bei „Rezept aus Foto“:
+  - Ein Foto hochkant aufnehmen: „Foto zuschneiden“ füllt den Bildschirm, das Foto steht richtig herum und ist ganz zu
+    sehen, die Knöpfe liegen über der Systemleiste.
+  - Ecken, Kanten und den Rahmen ziehen: Nichts scrollt, das Fenster bleibt offen. „Übernehmen“ zeigt genau den
+    Ausschnitt.
+  - Zurück-Taste (Android): wie „Abbrechen“, das Foto wird nicht hinzugefügt, der Editor bleibt offen.
+  - Mehrere Fotos auf einmal: ohne Zuschnitt direkt hochgeladen.
 - [ ] QR-Scan live (#419), Rezept anlegen → „Aus Link importieren“ → „QR-Code scannen“:
   - Beim ersten Scan erscheint die Kamera-Abfrage (iOS: notieren, ob zusätzlich eine WebKit-Abfrage kommt).
   - Erlauben: Die Vorschau läuft, ein QR-Code mit Link wird erkannt und der Import startet.
@@ -452,7 +498,7 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
       Bildschirm frei.
 - [ ] Quelle-Link eines Rezepts öffnet im In-App-Browser; Schließen („Fertig“ bzw. Android-Zurück) führt zurück zum
       Rezept.
-- [ ] Icon auf dem Home-Bildschirm: Android rund und adaptiv (Kochmütze hell auf Dunkel, scharf, nichts abgeschnitten),
+- [ ] Icon auf dem Home-Bildschirm: Android rund und adaptiv (Kochmütze hellgrün auf Dunkel, scharf, nichts abgeschnitten),
       iOS.
 - [ ] Splash hell und dunkel: Systemmodus umstellen, App neu starten. Der Splash verschwindet beim ersten Render;
       ein kurzes Skelett einer noch ladenden Seite danach ist in Ordnung.
@@ -466,7 +512,7 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
 - [ ] Anmelden, App beenden (aus dem App-Umschalter wischen), neu starten: weiterhin angemeldet, ohne kurzes
       „abgemeldet“.
 - [ ] Abmelden, App beenden, neu starten: abgemeldet, die Anmeldeseite erscheint.
-- [ ] Rezept öffnen, „Teilen“ → „Link teilen“: Das System-Teilen-Menü öffnet sich mit
+- [ ] Rezept öffnen, „Teilen“ → „Link zum Rezept“: Das System-Teilen-Menü öffnet sich mit
       `https://<domain>/recipes/<id>`. Menü schließen: keine Meldung. Link per „Kopieren“ im Menü einfügen: richtige
       Adresse, kein `capacitor://` oder `localhost`.
 - [ ] Offline „Nur WLAN“ (Standard, #362): lädt im WLAN, nicht im Mobilfunk. Bei offener App von Mobilfunk zu WLAN
@@ -478,9 +524,8 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
     `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
   - App starten, anmelden, im Profil das Theme auf Dunkel stellen, mit Home in den Hintergrund schicken und etwa
     10 s warten (die WebView schreibt verzögert). Nicht `am force-stop`: Eine gestoppte App überspringt das Backup.
-  - Vorher einen Timer stellen (dessen Benachrichtigungsdaten werden weiter gesichert und belegen die Wiederherstellung).
-    `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview`, `CapacitorStorage.xml` und
-    weitere Dateien in `shared_prefs` sind da (notieren).
+  - Vorher einen Timer stellen. `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview`,
+    `CapacitorStorage.xml`, `FoodlyTimers.xml` und weitere Dateien in `shared_prefs` sind da (notieren).
   - `adb shell bmgr enable true`, `adb shell bmgr list transports`, dann
     `adb shell bmgr transport com.android.localtransport/.LocalTransport` (der Stern in `list transports` muss
     danach dort stehen), `adb shell bmgr backupnow io.github.p1umpudding.foodly` (meldet „Success“).
@@ -488,7 +533,8 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
     (stellt automatisch wieder her; sonst `adb shell bmgr restore <token> io.github.p1umpudding.foodly`, Token aus
     `adb shell bmgr list sets`).
   - Erwartet, vor dem ersten Start: `run-as … ls . shared_prefs` zeigt die übrigen notierten Dateien in
-    `shared_prefs` wieder (die Wiederherstellung lief), aber weder `app_webview` noch `CapacitorStorage.xml`. Beim
+    `shared_prefs` wieder (die Wiederherstellung lief), aber weder `app_webview` noch `CapacitorStorage.xml` noch
+    `FoodlyTimers.xml`. Beim
     Start: Anmeldeseite (abgemeldet), Theme wieder hell (es liegt im WebView-Speicher).
   - API ≥ 31, Geräteübertragung (auf API ≤ 30 deckt `backup_rules.xml` sie mit ab, kein eigener Test): vor
     `backupnow` `adb shell settings put secure backup_local_transport_parameters "is_encrypted=true,is_device_transfer=true"`,
@@ -528,6 +574,28 @@ deployt; `/app/*` ohne Cloudflare-Challenge.
       Toast bietet die APK an; nach deren Installation „App E · Web E“.
 - [ ] Offline starten: nichts passiert, keine Meldung.
 
+### Laufende Timer (#656, Owner am Gerät, Android)
+
+Mit einer APK ab `shell-version` 6:
+
+- [ ] Timer „Nudeln“ 5 Min. starten: Noch im Vordergrund erscheint eine stille Benachrichtigung mit Name und Countdown.
+      Beim allerersten Timer erscheint sie, sobald Benachrichtigungen erlaubt sind.
+- [ ] Bildschirm sperren und wieder einschalten: Der Countdown ist weitergelaufen.
+- [ ] Zweiten Timer starten: zwei Benachrichtigungen in einer Gruppe. Wegwischen: Sie erscheinen wieder.
+- [ ] „Pause“: „pausiert · m:ss“, in der App ist der Timer angehalten. „Fortsetzen“: läuft in beiden weiter.
+- [ ] App aus der Übersicht wischen, dann „Pause“, eine Minute warten, „Fortsetzen“, App öffnen: Die Restzeit stimmt.
+- [ ] App aus der Übersicht wischen, „Stopp“: Benachrichtigung weg, es klingelt nichts, in der App ist der Timer weg.
+- [ ] App aus der Übersicht wischen und ablaufen lassen: „Nudeln ist fertig“ mit Ton und Vibration statt des Countdowns.
+- [ ] Timer starten und die App sofort (unter 3 s) aus der Übersicht wischen, dann öffnen: Der Timer läuft weiter. In
+      der App löschen und sie sofort wegwischen, dann öffnen: Er klingelt nicht mehr (ein benannter steht wieder auf
+      voller Dauer).
+- [ ] Bei laufendem Timer Profil → „Datenschutz“: Der Countdown bleibt, am Ende kommt „… ist fertig“.
+- [ ] In der App ablaufen lassen: nur der In-App-Alarm, der Countdown verschwindet.
+- [ ] In der App anhalten, fortsetzen, löschen: Die Benachrichtigung folgt.
+- [ ] Tipp auf die Benachrichtigung, bei offener und bei beendeter App: Das Timer-Panel öffnet sich.
+- [ ] Gerät neu starten, während ein Timer läuft: Der Countdown ist wieder da und klingelt am Ende.
+- [ ] Abmelden: Alle Timer-Benachrichtigungen sind weg.
+
 ### Rezepte exportieren (#646, Owner am Gerät)
 
 Mit einer APK ab `shell-version` 4:
@@ -561,6 +629,19 @@ Mit einer APK ab `shell-version` 3:
 - [ ] Mit einem geänderten neuen Rezept offen teilen: Erst kommt „Entwurf verwerfen?“.
 - [ ] Nach dem Import die App aus „Zuletzt verwendet“ wieder öffnen: Der Import startet nicht noch einmal.
 - [ ] PWA: In Android Chrome installieren. Die Web-App erscheint im Teilen-Menü, Teilen eines Links öffnet den Import.
+
+### Artikel einsprechen (#837, Owner am Gerät)
+
+Mit einer APK ab `shell-version` 7:
+
+- [ ] Einkaufsliste → Mikrofon über dem Plus: Beim ersten Mal fragt Android nach dem Mikrofon. Erlauben: „Foodly hört
+      zu“, der Text läuft mit, die Vorschau folgt. Nichts wird von selbst hinzugefügt.
+- [ ] Nach einer Sprechpause endet die Aufnahme. Noch einmal aufnehmen: Das Neue steht in einer eigenen Zeile darunter.
+- [ ] „Stopp“, Dialog schließen und Home-Taste während der Aufnahme: Die Mikrofon-Anzeige von Android geht aus.
+- [ ] Mikrofon ablehnen (oder in den Einstellungen entziehen): Hinweis im Dialog, Tippen geht weiter.
+- [ ] Nichts sagen: „Nichts verstanden“, vorhandener Text bleibt.
+- [ ] Flugmodus nach dem Öffnen der Liste: Der Knopf ist gesperrt wie das Plus.
+- [ ] Ältere APK mit neuem Web-Stand (falls möglich): kein Mikrofon-Knopf, kein Absturz.
 
 ## Web-App installieren (PWA)
 
