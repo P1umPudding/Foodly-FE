@@ -4,10 +4,10 @@ const getPhoto = vi.fn()
 vi.mock('@capacitor/camera', () => ({
   Camera: { getPhoto },
   CameraResultType: { DataUrl: 'dataUrl' },
-  CameraSource: { Prompt: 'PROMPT' },
+  CameraSource: { Prompt: 'PROMPT', Camera: 'CAMERA' },
 }))
 
-import { dataUrlToBlob, takeQrPhoto, takeRecipePhoto } from './camera'
+import { dataUrlToBlob, isCameraUnavailable, takeCameraPhoto, takeQrPhoto, takeRecipePhoto } from './camera'
 
 afterEach(() => getPhoto.mockReset())
 
@@ -30,6 +30,29 @@ describe('takeRecipePhoto', () => {
   it('other failures reach the caller', async () => {
     getPhoto.mockRejectedValue(new Error('Camera unavailable'))
     await expect(takeRecipePhoto()).rejects.toThrow('Camera unavailable')
+  })
+})
+
+describe('takeCameraPhoto (#962)', () => {
+  it('goes straight to the camera', async () => {
+    getPhoto.mockResolvedValue({ dataUrl: 'data:image/jpeg;base64,AAEC' })
+    expect((await takeCameraPhoto())?.size).toBe(3)
+    expect(getPhoto).toHaveBeenCalledWith(expect.objectContaining({ resultType: 'dataUrl', source: 'CAMERA' }))
+  })
+
+  it('a cancelled camera is no error', async () => {
+    getPhoto.mockRejectedValue(new Error('User cancelled photos app'))
+    expect(await takeCameraPhoto()).toBeNull()
+  })
+
+  it('tells a refused or missing camera from other failures', () => {
+    for (const message of [
+      'User denied access to camera',
+      "Device doesn't have a camera available",
+      'Unable to resolve camera activity',
+    ])
+      expect(isCameraUnavailable(new Error(message))).toBe(true)
+    expect(isCameraUnavailable(new Error('Unable to process image'))).toBe(false)
   })
 })
 

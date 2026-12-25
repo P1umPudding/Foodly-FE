@@ -1,5 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { createPortal } from 'react-dom'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import {
   DndContext,
   DragOverlay,
@@ -26,12 +34,13 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS, getEventCoordinates, type Coordinates } from '@dnd-kit/utilities'
 import { Label, Spinner, cn, toast } from '@postxl/ui-components'
-import { ArrowLeft, ArrowRight, ImageIcon, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, ImageIcon, Images, Plus, Star, Trash2 } from 'lucide-react'
 import { foodly } from '../../api'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { errorMessage } from '../../lib/errorMessage'
 import { reducedMotion } from '../../lib/reducedMotion'
+import { isAndroid, isNative } from '../../native/platform'
 import { MousePointerSensor } from '../dragSensors'
 import { usePhotoCrop } from '../photo/usePhotoCrop'
 import { RecipeImage } from '../recipe/RecipeImage'
@@ -150,13 +159,21 @@ export function ImageManager({
   }, [])
 
   const inputRef = useRef<HTMLInputElement>(null)
+  // Android's file chooser may leave out the camera (in the app it always does), so there the tile opens a menu with
+  // both ways, and the inputs only do the work behind it (#962).
+  const android = isAndroid()
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const addRef = useRef<HTMLButtonElement>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  // The app's camera is open.
+  const [taking, setTaking] = useState(false)
   // Last resort while the input is disabled and no image is left: the image block itself (not tabbable).
   const block = useRef<HTMLDivElement>(null)
-  // After "Entfernen" the menu's trigger is gone. Focus goes to the file input, or to the Titelbild while the input is
+  // After "Entfernen" the menu's trigger is gone. Focus goes to the upload, or to the Titelbild while the input is
   // disabled — never to the page. Moves keep the tile (and its trigger), so Radix returns focus there by itself.
   const focusAfterRemove = () => {
     const input = inputRef.current
-    if (input && !input.disabled) input.focus()
+    if (input && !input.disabled) (addRef.current ?? input).focus()
     else (block.current?.querySelector<HTMLElement>('[data-image-tile] button') ?? block.current)?.focus()
   }
 
@@ -169,7 +186,7 @@ export function ImageManager({
   } = usePhotoCrop(() => (uploadingFile.current ? block.current?.focus() : focusAfterRemove()))
 
   // One after another, in the order picked: the first becomes the Titelbild, and a failure keeps the rest.
-  const upload = async (picked: File[]) => {
+  const upload = async (picked: Blob[]) => {
     // Already now: leaving while the photo opens or is being cut would drop it too.
     setUploading(true)
     let files: Blob[] = picked
@@ -190,6 +207,46 @@ export function ImageManager({
     setUploading(false)
   }
 
+  const pickFiles = (e: ChangeEvent<HTMLInputElement>) => {
+    // Copied before the reset below: the FileList is live and would be empty afterwards.
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (files.length > 0) void upload(files)
+  }
+
+  // Android. The menu may have been open already when the upload got locked (offline, saving).
+  const locked = () => inputRef.current?.disabled !== false
+  const takePhoto = async () => {
+    if (locked()) return
+    if (!isNative()) {
+      cameraRef.current?.click()
+      return
+    }
+    // From here on: the app is back on screen a moment before the plugin hands over the photo.
+    setUploading(true)
+    setTaking(true)
+    let photo: Blob | null = null
+    try {
+      const { takeCameraPhoto, isCameraUnavailable } = await import('../../native/camera')
+      try {
+        photo = await takeCameraPhoto()
+      } catch (e) {
+        if (!isCameraUnavailable(e)) throw e
+        toast.error('Kein Zugriff auf die Kamera. Du kannst ein Foto aus der Galerie wählen.')
+      }
+    } catch (e) {
+      toast.error(`Foto konnte nicht aufgenommen werden: ${errorMessage(e, 'unbekannter Fehler')}`)
+    }
+    setTaking(false)
+    if (photo) {
+      await upload([photo])
+      return
+    }
+    // The tile can take the focus only once it is enabled again.
+    flushSync(() => setUploading(false))
+    addRef.current?.focus()
+  }
+
   // Position 1 is always the Titelbild: `mainImage` is the first, `images` the rest.
   const order = mainImage !== null ? [mainImage, ...images] : images
   const commit = (next: ImageRef[]) => onChange({ mainImage: next[0] ?? null, images: next.slice(1) })
@@ -203,6 +260,62 @@ export function ImageManager({
   }
   // The server assigns image ids, so an upload can't be queued (#356); the tiles dim with the disabled input.
   const offline = useOffline()
+  const blocked = uploading || disabled || offline
+
+  // The first image swaps the empty tile for the small one (e.g. an imported photo arriving meanwhile). An open menu
+  // carries on there; the focus moves along, React fires no blur for the removed tile.
+  const addFocused = useRef(false)
+  const empty = order.length === 0
+  useLayoutEffect(() => {
+    if (addFocused.current && document.activeElement === document.body) addRef.current?.focus()
+  }, [empty])
+  // The app's camera, or a lock while the menu was open, disables the tile: then the focus waits on the block.
+  const focusAdd = () => (locked() ? block.current : addRef.current)?.focus()
+
+  const addTile = (className: string, content: ReactNode) =>
+    android ? (
+      <ResponsiveMenu
+        title="Fotos hinzufügen"
+        align="start"
+        disabled={blocked}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        trigger={
+          <TriggerButton
+            ref={addRef}
+            id="image-upload"
+            variant="bare"
+            aria-label="Fotos hinzufügen"
+            aria-describedby={offline ? 'image-upload-offline' : undefined}
+            className={cn(TILE, className)}
+            onFocus={() => (addFocused.current = true)}
+            onBlur={() => (addFocused.current = false)}
+          >
+            {content}
+          </TriggerButton>
+        }
+        items={[
+          {
+            label: 'Foto aufnehmen',
+            icon: Camera,
+            onSelect: () => void takePhoto(),
+            focus: focusAdd,
+          },
+          {
+            label: 'Aus Galerie wählen',
+            icon: Images,
+            onSelect: () => {
+              if (!locked()) inputRef.current?.click()
+            },
+            focus: focusAdd,
+          },
+        ]}
+      />
+    ) : (
+      <Label htmlFor="image-upload" className={cn(TILE, className)}>
+        {content}
+      </Label>
+    )
 
   const sensors = useSensors(
     useSensor(MousePointerSensor, { activationConstraint: { distance: 5 } }),
@@ -223,39 +336,46 @@ export function ImageManager({
       {/* eslint-disable-next-line no-restricted-syntax -- native file picker, @postxl/ui-components has no file input */}
       <input
         ref={inputRef}
-        id="image-upload"
+        // The sidebar moves the focus to this id; on Android that is the tile.
+        id={android ? undefined : 'image-upload'}
         type="file"
         multiple
         accept="image/png,image/jpeg,image/webp"
         aria-label="Fotos hinzufügen"
         aria-describedby={offline ? 'image-upload-offline' : undefined}
-        disabled={uploading || disabled || offline}
-        // sr-only, not hidden: the input stays reachable by Tab; the tiles below show its focus.
-        className="sr-only"
-        onChange={(e) => {
-          // Copied before the reset below: the FileList is live and would be empty afterwards.
-          const files = Array.from(e.target.files ?? [])
-          e.target.value = ''
-          if (files.length > 0) void upload(files)
-        }}
+        disabled={blocked}
+        // sr-only, not hidden: the input stays reachable by Tab; the tiles below show its focus. On Android the tile is
+        // a button itself.
+        className={android ? 'hidden' : 'sr-only'}
+        onChange={pickFiles}
       />
+      {android && !isNative() && (
+        // eslint-disable-next-line no-restricted-syntax -- native camera picker, @postxl/ui-components has no file input
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          aria-label="Foto aufnehmen"
+          disabled={blocked}
+          className="hidden"
+          onChange={pickFiles}
+        />
+      )}
       {offline && (
         <p id="image-upload-offline" className="mb-2 text-sm text-muted-foreground">
           Fotos hinzufügen ist offline nicht möglich.
         </p>
       )}
 
-      {order.length === 0 ? (
-        <Label
-          htmlFor="image-upload"
-          className={cn(
-            TILE,
-            'grid aspect-[4/3] w-full place-content-center justify-items-center gap-1.5 rounded-lg font-normal',
-          )}
-        >
-          <ImageIcon className="size-6" />
-          <span>Fotos hinzufügen</span>
-        </Label>
+      {empty ? (
+        addTile(
+          'grid aspect-[4/3] w-full place-content-center justify-items-center gap-1.5 rounded-lg text-sm font-normal',
+          <>
+            <ImageIcon className="size-6" />
+            <span>Fotos hinzufügen</span>
+          </>,
+        )
       ) : (
         <DndContext
           sensors={sensors}
@@ -304,9 +424,7 @@ export function ImageManager({
                   onRemoved={focusAfterRemove}
                 />
               ))}
-              <Label htmlFor="image-upload" className={cn(TILE, THUMB, 'grid place-items-center')}>
-                <Plus className="size-4" />
-              </Label>
+              {addTile(cn(THUMB, 'grid place-items-center'), <Plus className="size-4" />)}
               {/* Marks the slot, not the image: whatever is dragged there becomes the Titelbild. */}
               <span
                 aria-hidden
@@ -338,7 +456,9 @@ export function ImageManager({
         {uploading && !cropDialog && (
           <>
             <Spinner className="mt-1.5 size-3.5" />
-            <span className="mt-1.5">{opening ? 'Foto wird geöffnet …' : 'Lädt hoch …'}</span>
+            <span className="mt-1.5">
+              {taking ? 'Warten auf die Kamera …' : opening ? 'Foto wird geöffnet …' : 'Lädt hoch …'}
+            </span>
           </>
         )}
       </span>
