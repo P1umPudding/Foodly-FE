@@ -27,6 +27,7 @@ import {
   roundAmount,
   shoppingUnprocessable,
   totalQuantity,
+  withoutShare,
   type Quantity,
 } from '../api/shopping'
 import { effectiveRole, type AccessData } from './access'
@@ -256,6 +257,21 @@ export function createShoppingMock(data: Data, me: UserId) {
     if (JSON.stringify(list.items) !== before) touch(list)
   }
 
+  function removeRecipe(list: MockShoppingList, recipeId: unknown) {
+    if (!list.items.some((i) => i.sources.some((s) => s.recipeId === recipeId)))
+      throw notFound('Recipe on this shopping list')
+    list.items = list.items.filter((item) => {
+      const removed = item.sources.filter((s) => s.recipeId === recipeId)
+      if (removed.length === 0) return true
+      item.sources = item.sources.filter((s) => s.recipeId !== recipeId)
+      const total = totalQuantity(removed.map(shareOf))
+      const rest = withoutShare(item, item.manual ?? false, total, item.sources.map(shareOf))
+      if (rest) Object.assign(item, rest)
+      return rest !== null
+    })
+    touch(list)
+  }
+
   return {
     handle(type: string, payload: Record<string, unknown> = {}): unknown {
       applyCascades()
@@ -331,6 +347,11 @@ export function createShoppingMock(data: Data, me: UserId) {
             list.items = open
             touch(list)
           }
+          return toWire(list)
+        }
+        case 'shopping.removeRecipe': {
+          const list = findList(payload.id)
+          removeRecipe(list, payload.recipeId)
           return toWire(list)
         }
         default:

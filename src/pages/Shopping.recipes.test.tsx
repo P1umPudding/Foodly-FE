@@ -1,11 +1,12 @@
 // The shopping list grouped by recipes (#887).
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { TooltipProvider } from '@postxl/ui-components'
+import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { foodly } from '../api'
+import { ApiError, foodly } from '../api'
 import type { ShoppingItem, ShoppingItemSource, ShoppingList } from '../api/protocol'
 import { toSummary } from '../shopping/lists'
+import { openResponsiveMenu } from '../test/menu'
 import { setViewport } from '../test/viewport'
 import { Shopping } from './Shopping'
 
@@ -69,6 +70,7 @@ async function renderPage() {
       <TooltipProvider>
         <Routes>
           <Route path="/shopping/:id" element={<Shopping />} />
+          <Route path="/recipes/1" element={<p>Rezept 1</p>} />
         </Routes>
       </TooltipProvider>
     </MemoryRouter>,
@@ -344,5 +346,166 @@ describe('editing', () => {
     await byRecipes()
     const dialog = await edit('Mehl', 'Brot')
     expect(dialog.queryByText(/Gesamtmenge/)).toBeNull()
+  })
+})
+
+describe('taking a recipe off (#888)', () => {
+  const menuButton = (recipe: string) => screen.getByRole('button', { name: `Aktionen für „${recipe}“` })
+  const choose = async (recipe: string, entry: string) => {
+    await openResponsiveMenu(menuButton(recipe))
+    fireEvent.click(await screen.findByRole('menuitem', { name: entry }))
+  }
+  const ask = async (recipe: string) => {
+    await choose(recipe, 'Von der Liste entfernen')
+    return within(await screen.findByRole('alertdialog', { name: `„${recipe}“ von der Liste entfernen?` }))
+  }
+  // What the server answers without recipe 1.
+  const spyRemove = (items: ShoppingItem[]) =>
+    vi.spyOn(foodly.shopping, 'removeRecipe').mockImplementation(async () => {
+      list = { ...list, version: list.version + 1, items }
+      return list
+    })
+  const closed = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+
+  it('has a menu per recipe, none for the collecting sections, and opens the recipe', async () => {
+    withItems(butter, seife, item(9, 'Geheim', { sources: [from(3, 50)] }))
+    await byRecipes()
+    expect(document.querySelectorAll('[data-section] [data-menu]')).toHaveLength(2)
+    await choose('Auflauf', 'Rezept ansehen')
+    await screen.findByText('Rezept 1')
+  })
+
+  it.each([1200, 390])('removes it, shows the answer and goes on to the next section (%i px)', async (width) => {
+    setViewport(width)
+    const success = vi.spyOn(toast, 'success')
+    const remove = spyRemove([{ ...butter, ...g(300), sources: [from(2, 300)] }, mehl, seife])
+    await byRecipes()
+    const dialog = await ask('Auflauf')
+    expect(dialog.queryByText(/nicht bekannt/)).toBeNull()
+    expect(dialog.queryByText(/Gruppe/)).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await closed()
+    expect(remove).toHaveBeenCalledExactlyOnceWith(4, 1)
+    expect(success).toHaveBeenCalledWith('„Auflauf“ entfernt')
+    expect(titles()).toEqual(['Brot', 'Ohne Rezept'])
+    expect(rows('Brot')).toEqual(['Butter | 300 g', 'Mehl | 400 g'])
+    await waitFor(() => expect(document.activeElement).toBe(menuButton('Brot')))
+  })
+
+  it('goes to a section without a menu, back to the areas, or to „Artikel hinzufügen“ on an empty list', async () => {
+    // „Erledigt“ stays too, but the open items come first.
+    const eier = item(8, 'Eier', { checked: true })
+    withItems(mehl, seife, eier)
+    spyRemove([seife, eier])
+    await byRecipes()
+    fireEvent.click((await ask('Brot')).getByRole('button', { name: 'Entfernen' }))
+    await closed()
+    await waitFor(() => expect(document.activeElement).toBe(box('Seife', 'Sonstiges')))
+    cleanup()
+    withItems(salz)
+    spyRemove([])
+    await renderPage()
+    fireEvent.click((await ask('Auflauf')).getByRole('button', { name: 'Entfernen' }))
+    await closed()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel hinzufügen' })))
+  })
+
+  it('waits for a tick still being saved, whether that works or not', async () => {
+    let fail: () => void = () => {}
+    vi.mocked(foodly.shopping.updateItem).mockImplementation(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('ging nicht')))),
+    )
+    const remove = spyRemove([seife])
+    withItems(mehl, salz, seife)
+    await byRecipes()
+    fireEvent.click(box('Mehl', 'Brot'))
+    fireEvent.click((await ask('Auflauf')).getByRole('button', { name: 'Entfernen' }))
+    await act(async () => {})
+    expect(remove).not.toHaveBeenCalled()
+    await act(async () => fail())
+    await closed()
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelling sends nothing and returns to the menu', async () => {
+    const remove = spyRemove([])
+    await byRecipes()
+    fireEvent.click((await ask('Brot')).getByRole('button', { name: 'Abbrechen' }))
+    await closed()
+    expect(remove).not.toHaveBeenCalled()
+    expect(titles()).toEqual(['Auflauf', 'Brot', 'Ohne Rezept'])
+    await waitFor(() => expect(document.activeElement).toBe(menuButton('Brot')))
+  })
+
+  it('says how many shared items keep their amount, and that it goes for the group', async () => {
+    withItems(
+      item(1, 'Alt', { ...g(500), sources: [from(1), from(2, 100)] }),
+      item(2, 'Hand', { ...g(500), manual: true, checked: true, sources: [from(1, null)] }),
+      // Goes with the recipe; has no amount to keep; has a known share.
+      item(3, 'Allein', { ...g(500), sources: [from(1)] }),
+      item(4, 'Salz', { sources: [from(1, null), from(2, null)] }),
+      butter,
+    )
+    list = { ...list, groupId: 5 }
+    await byRecipes()
+    const dialog = await ask('Auflauf')
+    dialog.getByText('Bei 2 Artikeln ist die Menge für dieses Rezept nicht bekannt. Sie bleibt unverändert.')
+    dialog.getByText('Gilt für alle Mitglieder der Gruppe.')
+  })
+
+  it('locks the buttons while it runs, and keeps the dialog with the message when it fails', async () => {
+    let fail: () => void = () => {}
+    const remove = vi
+      .spyOn(foodly.shopping, 'removeRecipe')
+      .mockImplementation(() => new Promise((_, reject) => (fail = () => reject(new Error('ging nicht')))))
+    await byRecipes()
+    const dialog = await ask('Auflauf')
+    const confirm = dialog.getByRole('button', { name: 'Entfernen' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(remove).toHaveBeenCalled())
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(confirm.getAttribute('aria-disabled')).toBe('true')
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Abbrechen' }).disabled).toBe(true)
+    await act(async () => fail())
+    expect(dialog.getByRole('alert').textContent).toBe('ging nicht')
+    expect(confirm.getAttribute('aria-disabled')).toBe('false')
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    await closed()
+    expect(titles()).toEqual(['Auflauf', 'Brot', 'Ohne Rezept'])
+  })
+
+  it('loads the list again and says so when the recipe is already off (404)', async () => {
+    const toastError = vi.spyOn(toast, 'error')
+    vi.spyOn(foodly.shopping, 'removeRecipe').mockRejectedValue(new ApiError('Not found', 404))
+    await byRecipes()
+    const dialog = await ask('Auflauf')
+    list = { ...list, version: 9, items: [mehl, seife] }
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await closed()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Das Rezept steht nicht mehr auf der Liste')
+    expect(titles()).toEqual(['Brot', 'Ohne Rezept'])
+    await waitFor(() => expect(document.activeElement).toBe(menuButton('Brot')))
+  })
+
+  it('shows the gone state when the 404 means the whole list', async () => {
+    const toastError = vi.spyOn(toast, 'error')
+    vi.spyOn(foodly.shopping, 'removeRecipe').mockRejectedValue(new ApiError('Not found', 404))
+    await byRecipes()
+    const dialog = await ask('Auflauf')
+    vi.mocked(foodly.shopping.get).mockRejectedValue(new ApiError('Not found', 404))
+    fireEvent.click(dialog.getByRole('button', { name: 'Entfernen' }))
+    await screen.findByText('Diese Liste gibt es nicht mehr')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('is blocked offline, looking at the recipe is not', async () => {
+    network.offline = true
+    await byRecipes()
+    await openResponsiveMenu(menuButton('Auflauf'))
+    const entry = await screen.findByRole('menuitem', { name: 'Von der Liste entfernen' })
+    expect(entry.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(entry.getAttribute('aria-describedby')!)).not.toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Rezept ansehen' }).getAttribute('aria-disabled')).toBeNull()
   })
 })
