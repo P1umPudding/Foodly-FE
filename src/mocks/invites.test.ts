@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { AcceptedInvite, InvitePreview, Recipe } from '../api/protocol'
+import type { AcceptedInvite, InvitePreview, Recipe, ShareInvite, ShareInviteInput } from '../api/protocol'
 import { mockData, mockRequest } from './index'
-import { MOCK_INVITE } from './invites'
+import { MAX_INVITES, MOCK_INVITE } from './invites'
 
 const preview = (token: string) => mockRequest('invites.preview', { token }) as Promise<InvitePreview>
 const accept = (token: string) => mockRequest('invites.accept', { token }) as Promise<AcceptedInvite>
@@ -29,4 +29,32 @@ describe('mock invites (#873)', () => {
     await expect(accept(MOCK_INVITE.alreadyUsed)).rejects.toMatchObject({ status: 409, code: 'INVITE_ALREADY_USED' })
     await expect(accept(MOCK_INVITE.expired)).rejects.toMatchObject({ status: 410, code: 'LINK_GONE' })
   })
+})
+
+describe('mock invites of a recipe (#874)', () => {
+  const target = (id: number) => ({ kind: 'recipe' as const, id })
+  const list = (id: number) => mockRequest('invites.list', { target: target(id) }) as Promise<ShareInvite[]>
+  const create = (id: number, input: Partial<ShareInviteInput> = {}) =>
+    mockRequest('invites.create', {
+      target: target(id),
+      input: { role: 'viewer', expiresAt: null, maxUses: null, ...input },
+    }) as Promise<ShareInvite>
+
+  it('creates, lists newest first and takes back', async () => {
+    const first = await create(4)
+    const second = await create(4, { role: 'editor', maxUses: 3 })
+    expect(await list(4)).toEqual([second, first])
+    expect(second).toMatchObject({ role: 'editor', maxUses: 3, uses: 0, createdBy: 1 })
+    await mockRequest('invites.revoke', { target: target(4), inviteId: first.id })
+    expect(await list(4)).toEqual([second])
+    await expect(preview(first.token)).rejects.toMatchObject({ status: 410, code: 'LINK_GONE' })
+    await expect(create(4, { maxUses: 101 })).rejects.toMatchObject({ status: 422 })
+    await expect(create(4, { expiresAt: '2020-01-01T00:00:00Z' })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('stops at the limit and refuses viewers', async () => {
+    for (let i = 0; i < MAX_INVITES; i++) await create(5)
+    await expect(create(5)).rejects.toMatchObject({ status: 409 })
+    await expect(list(7)).rejects.toMatchObject({ status: 403 })
+  }, 20_000)
 })

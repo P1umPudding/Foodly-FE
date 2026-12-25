@@ -25,6 +25,12 @@ export function publicLink(token: string): string | null {
   return base === null ? null : `${base}/r/${token}`
 }
 
+// Offers a role on what it was made for (#873).
+export function inviteLink(token: string): string | null {
+  const base = appUrl()
+  return base === null ? null : `${base}/invite/${token}`
+}
+
 // navigator.share only on touch devices: desktop browsers that have it (Safari, Chrome on Windows) copy instead.
 function webShareAvailable(): boolean {
   return typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches

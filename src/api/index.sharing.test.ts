@@ -98,3 +98,26 @@ it('invites: the preview goes without a bearer, accepting with one (#873)', asyn
   await expect(foodly.invites.accept('a/b')).resolves.toEqual(accepted)
   expect(callsOf(fetchSpy)).toEqual([{ url: '/api/v1/invites/a%2Fb/accept', method: 'POST', body: null }])
 })
+
+it('the invites of a recipe use their routes (#874)', async () => {
+  const target = { kind: 'recipe' as const, id: 5 }
+  const input = { role: 'viewer' as const, expiresAt: null, maxUses: 3 }
+  const invite = { ...input, id: 7, token: 't', createdAt: '', createdBy: 1, uses: 0 }
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((_url, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : jsonResponse(200, init?.method === 'POST' ? invite : { data: [invite], cursor: null }),
+      ),
+    )
+  await expect(foodly.invites.list(target)).resolves.toEqual([invite])
+  await expect(foodly.invites.create(target, input)).resolves.toEqual(invite)
+  await foodly.invites.revoke(target, 7)
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/recipes/5/invites', method: 'GET', body: null },
+    { url: '/api/v1/recipes/5/invites', method: 'POST', body: input },
+    { url: '/api/v1/recipes/5/invites/7', method: 'DELETE', body: null },
+  ])
+})
