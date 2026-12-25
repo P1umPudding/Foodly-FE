@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and older (cloud backup and device transfer). The session tokens live in Capacitor Preferences and must
-     not leave the device (#342), nor the WebView data with the offline store and localStorage (#502); everything else is
-     backed up as before. -->
+     not leave the device (#342), nor the WebView data with the offline store and localStorage (#502), nor the timers
+     of the notifications, which would ring on a restored device (#656); everything else is backed up as before. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="CapacitorStorage.xml" />
+    <exclude domain="sharedpref" path="FoodlyTimers.xml" />
     <exclude domain="root" path="app_webview/" />
 </full-backup-content>

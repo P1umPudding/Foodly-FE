@@ -8,10 +8,10 @@ const m = vi.hoisted(() => {
     appHandler: null as null | ((e: { isActive: boolean }) => void),
     tapHandler: null as null | (() => void),
     loaded: 0,
+    androidLoaded: 0,
   }
   const handle = { remove: vi.fn(() => Promise.resolve()) }
   const LocalNotifications = {
-    createChannel: vi.fn(() => Promise.resolve()),
     getPending: vi.fn(() => Promise.resolve({ notifications: [...state.pending] })),
     cancel: vi.fn(({ notifications }: { notifications: { id: number }[] }) => {
       state.pending = state.pending.filter((p) => !notifications.some((n) => n.id === p.id))
@@ -50,10 +50,15 @@ vi.mock('@capacitor/app', () => {
   return { App: m.App }
 })
 
+vi.mock('./timerNotificationsPlugin', () => {
+  m.state.androidLoaded++
+  return { TimerNotifications: {} }
+})
+
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 const NOW = new Date('2026-11-24T12:00:00Z').getTime()
 
-async function load(shell: 'android' | 'ios' | 'web' = 'android') {
+async function load(shell: 'android' | 'ios' | 'web' = 'ios') {
   if (shell !== 'web') vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => shell })
   vi.resetModules()
   return import('./timerNotifications')
@@ -64,6 +69,21 @@ const timer = (over: Partial<NotifiableTimer>): NotifiableTimer => ({
   label: 'Nudeln',
   status: 'running',
   endAt: NOW + 60_000,
+  durationMs: 60_000,
+  remainingMs: 60_000,
+  ...over,
+})
+
+type Options = Parameters<typeof import('./timerNotifications').startTimerNotifications>[0]
+const options = (over: Partial<Options> = {}): Options => ({
+  owner: '1',
+  onStart: () => {},
+  isSettled: () => true,
+  getTimers: () => [],
+  getAck: () => 0,
+  getRang: () => [],
+  onBecameActive: () => {},
+  onActions: () => {},
   ...over,
 })
 
@@ -89,7 +109,7 @@ describe('timerNotifications', () => {
       timer({ id: 'd', status: 'expired', endAt: null }),
       timer({ id: 'e', endAt: NOW - 1 }),
     ]
-    startTimerNotifications({ getTimers: () => timers, onBecameActive: () => {} })
+    startTimerNotifications(options({ getTimers: () => timers }))
     await flush()
     m.state.appHandler!({ isActive: false })
     await flush()
@@ -101,9 +121,8 @@ describe('timerNotifications', () => {
         id: notificationId('a'),
         title: 'Foodly',
         body: 'Nudeln ist fertig',
-        channelId: 'timers',
         schedule: { at: new Date(NOW + 60_000), allowWhileIdle: true },
-        isExactNotification: true,
+        sound: 'default',
       }),
       expect.objectContaining({ id: notificationId('b'), body: 'Timer ist fertig' }),
       expect.objectContaining({ id: notificationId('e'), schedule: { at: new Date(NOW - 1), allowWhileIdle: true } }),
@@ -113,7 +132,7 @@ describe('timerNotifications', () => {
   it('cancels every scheduled notification on return, also right after leaving', async () => {
     const { startTimerNotifications, isActive, notificationId } = await load()
     const onBecameActive = vi.fn()
-    startTimerNotifications({ getTimers: () => [timer({ id: 'a' }), timer({ id: 'b' })], onBecameActive })
+    startTimerNotifications(options({ getTimers: () => [timer({ id: 'a' }), timer({ id: 'b' })], onBecameActive }))
     await flush()
 
     // No await in between: the cancel must still land after the schedule.
@@ -131,14 +150,11 @@ describe('timerNotifications', () => {
     expect(m.state.pending).toEqual([])
   })
 
-  it('creates the Android channel before cancelling leftovers on start, and cancels on cleanup', async () => {
+  it('cancels leftovers on start, and cancels on cleanup', async () => {
     const { startTimerNotifications } = await load()
     m.state.pending = [{ id: 7 }]
-    const stop = startTimerNotifications({ getTimers: () => [], onBecameActive: () => {} })
+    const stop = startTimerNotifications(options())
     await flush()
-    expect(m.LocalNotifications.createChannel).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'timers', importance: 5, vibration: true }),
-    )
     expect(m.LocalNotifications.cancel).toHaveBeenCalledWith({ notifications: [{ id: 7 }] })
 
     m.state.pending = [{ id: 8 }]
@@ -151,20 +167,20 @@ describe('timerNotifications', () => {
 
   it('reads the app state on start, after a provider ended in the background', async () => {
     const { startTimerNotifications, isActive } = await load()
-    const stop = startTimerNotifications({ getTimers: () => [], onBecameActive: () => {} })
+    const stop = startTimerNotifications(options())
     await flush()
     m.state.appHandler!({ isActive: false })
     stop()
     expect(isActive()).toBe(false)
 
-    startTimerNotifications({ getTimers: () => [], onBecameActive: () => {} })
+    startTimerNotifications(options())
     await flush()
     expect(isActive()).toBe(true)
   })
 
   it('ignores app state changes after cleanup', async () => {
     const { startTimerNotifications } = await load()
-    const stop = startTimerNotifications({ getTimers: () => [timer({})], onBecameActive: () => {} })
+    const stop = startTimerNotifications(options({ getTimers: () => [timer({})] }))
     await flush()
     stop()
     m.state.appHandler!({ isActive: false })
@@ -172,37 +188,27 @@ describe('timerNotifications', () => {
     expect(m.LocalNotifications.schedule).not.toHaveBeenCalled()
   })
 
-  it('schedules inexact without the exact-alarm permission', async () => {
-    const { startTimerNotifications } = await load()
-    m.state.exact = 'denied'
-    startTimerNotifications({ getTimers: () => [timer({})], onBecameActive: () => {} })
-    await flush()
-    m.state.appHandler!({ isActive: false })
-    await flush()
-    expect(m.LocalNotifications.schedule.mock.calls[0][0].notifications[0].isExactNotification).toBe(false)
-  })
-
   it('schedules nothing without notification permission', async () => {
     const { startTimerNotifications } = await load()
     m.state.display = 'denied'
-    startTimerNotifications({ getTimers: () => [timer({})], onBecameActive: () => {} })
+    startTimerNotifications(options({ getTimers: () => [timer({})] }))
     await flush()
     m.state.appHandler!({ isActive: false })
     await flush()
     expect(m.LocalNotifications.schedule).not.toHaveBeenCalled()
   })
 
-  it('on iOS skips the channel and the exact check and sets a sound', async () => {
-    const { startTimerNotifications } = await load('ios')
-    startTimerNotifications({ getTimers: () => [timer({})], onBecameActive: () => {} })
+  it('never loads the Android plugin on iOS', async () => {
+    const { startTimerNotifications, onNotificationTap } = await load()
+    const stop = startTimerNotifications(options({ getTimers: () => [timer({})] }))
+    const stopTap = onNotificationTap(() => {})
     await flush()
     m.state.appHandler!({ isActive: false })
+    m.state.appHandler!({ isActive: true })
+    stop()
+    stopTap()
     await flush()
-    expect(m.LocalNotifications.createChannel).not.toHaveBeenCalled()
-    expect(m.LocalNotifications.checkExactNotificationSetting).not.toHaveBeenCalled()
-    const [n] = m.LocalNotifications.schedule.mock.calls[0][0].notifications
-    expect(n.sound).toBe('default')
-    expect(n).not.toHaveProperty('isExactNotification')
+    expect(m.state.androidLoaded).toBe(0)
   })
 
   it.each([
@@ -250,7 +256,7 @@ describe('timerNotifications', () => {
   it('never loads a plugin on the web', async () => {
     m.state.loaded = 0
     const mod = await load('web')
-    const stop = mod.startTimerNotifications({ getTimers: () => [timer({})], onBecameActive: () => {} })
+    const stop = mod.startTimerNotifications(options({ getTimers: () => [timer({})] }))
     mod.ensureNotificationPermission()
     const stopTap = mod.onNotificationTap(() => {})
     stop()
@@ -258,6 +264,7 @@ describe('timerNotifications', () => {
     await flush()
     expect(mod.isActive()).toBe(true)
     expect(m.state.loaded).toBe(0)
+    expect(m.state.androidLoaded).toBe(0)
   })
 
   it('maps a timer id to a stable positive int32', async () => {
@@ -277,14 +284,14 @@ describe('notification hint', () => {
   it('is denied without notification permission, without the exact check', async () => {
     m.state.display = 'denied'
     m.state.exact = 'denied'
-    const { notificationHint } = await load()
+    const { notificationHint } = await load('android')
     expect(await notificationHint()).toBe('denied')
     expect(m.LocalNotifications.checkExactNotificationSetting).not.toHaveBeenCalled()
   })
 
   it('is inexact on Android without exact alarms, also before the permission is asked for', async () => {
     m.state.exact = 'denied'
-    const { notificationHint } = await load()
+    const { notificationHint } = await load('android')
     expect(await notificationHint()).toBe('inexact')
     m.state.display = 'prompt'
     expect(await notificationHint()).toBe('inexact')
@@ -292,12 +299,12 @@ describe('notification hint', () => {
 
   it('is denied after a first refusal on Android (prompt-with-rationale)', async () => {
     m.state.display = 'prompt-with-rationale'
-    const { notificationHint } = await load()
+    const { notificationHint } = await load('android')
     expect(await notificationHint()).toBe('denied')
   })
 
   it('is ok with both permissions', async () => {
-    const { notificationHint } = await load()
+    const { notificationHint } = await load('android')
     expect(await notificationHint()).toBe('ok')
   })
 
@@ -314,13 +321,13 @@ describe('notification hint', () => {
 
   it('is ok when the plugin fails', async () => {
     m.LocalNotifications.checkPermissions.mockRejectedValueOnce(new Error('boom'))
-    const { notificationHint } = await load()
+    const { notificationHint } = await load('android')
     expect(await notificationHint()).toBe('ok')
   })
 
   it('is checked again on the return to the foreground', async () => {
     m.state.exact = 'denied'
-    const { notificationHint, onForeground } = await load()
+    const { notificationHint, onForeground } = await load('android')
     expect(await notificationHint()).toBe('inexact')
     const onBack = vi.fn()
     const stop = onForeground(onBack)
@@ -338,7 +345,7 @@ describe('notification hint', () => {
   })
 
   it('opens the exact-alarm setting only on Android', async () => {
-    const android = await load()
+    const android = await load('android')
     await android.allowExactNotifications()
     expect(m.LocalNotifications.changeExactNotificationSetting).toHaveBeenCalledTimes(1)
     const ios = await load('ios')

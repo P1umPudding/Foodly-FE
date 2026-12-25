@@ -292,9 +292,11 @@ alles wie bisher.
   (`[role=dialog|alertdialog|menu|listbox][data-state="open"]`, das zuletzt im DOM stehende) bekommt ein `Escape`, vom
   fokussierten Element darin aus. Sonst geht es per React Router zurück (ohne Verlauf nach `/`). Auf `/` und `/login`
   schließt die App, auf `/register` nur ohne Verlauf. Eigene Overlays ohne Radix brauchen `data-state="open"`, wie die Lightbox.
-- `timerNotifications.ts` (#328): Timer-Benachrichtigungen. Beim Wechsel in den Hintergrund bekommt jeder laufende
-  Timer eine lokale Benachrichtigung zu seiner Endzeit, bei der Rückkehr werden alle storniert; `TimerProvider` lässt
-  einen im Hintergrund abgelaufenen Timer ohne Alarm auf `expired` springen. Details: [`native.md`](native.md).
+- `timerNotifications.ts` (#328): Timer-Benachrichtigungen. Auf iOS bekommt jeder laufende Timer beim Wechsel in den
+  Hintergrund eine lokale Benachrichtigung zu seiner Endzeit, bei der Rückkehr werden alle storniert; `TimerProvider` lässt
+  einen im Hintergrund abgelaufenen Timer ohne Alarm auf `expired` springen. Auf Android übernimmt das eigene Plugin
+  hinter `androidTimers.ts` (#656, [ADR 0012](decisions/0012-native-timer-plugin.md)) und zeigt auch laufende Timer mit
+  Countdown, Pause und Stopp. Details: [`native.md`](native.md).
 - `keepAwake.ts` (#326): `keepAwake()`/`allowSleep()` über das Keep-Awake-Plugin, in einer Warteschlange. `useWakeLock`
   nutzt nativ nur diesen Adapter (`supported` immer `true`), im Web die Screen Wake Lock API.
 - `openExternal.ts` (#326): öffnet eine URL im In-App-Browser. Der Quelle-Link in `RecipeDetail` ruft ihn nativ per

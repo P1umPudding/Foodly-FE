@@ -99,17 +99,34 @@ Dazu darf native Arbeit den Entry nicht vergrößern: keine neue Größenwarnung
 
 ## Timer-Benachrichtigungen
 
-`src/native/timerNotifications.ts` (`@capacitor/local-notifications`, `@capacitor/app`). Geht die App in den
-Hintergrund, bekommt jeder laufende Timer eine lokale Benachrichtigung zu seiner Endzeit (Android-Kanal `timers`,
-Systemton); bei der Rückkehr werden alle storniert, im Vordergrund klingelt nur der In-App-Alarm. Ein Timer, der im
-Hintergrund abläuft, steht danach auf „abgelaufen“, ohne Alarm und Toast. Tippen auf die Benachrichtigung öffnet das
-Timer-Panel.
+`src/native/timerNotifications.ts` (`@capacitor/app`, `@capacitor/local-notifications`). Läuft ein Timer im Hintergrund
+ab, kommt die Benachrichtigung „<Name> ist fertig“ mit Systemton; im Vordergrund klingelt nur der In-App-Alarm. Danach
+steht der Timer auf „abgelaufen“, ohne Alarm und Toast. Tippen auf die Benachrichtigung öffnet das Timer-Panel.
+
+- **iOS:** Beim Wechsel in den Hintergrund bekommt jeder laufende Timer eine lokale Benachrichtigung zu seiner Endzeit,
+  bei der Rückkehr werden alle storniert.
+- **Android (#656):** Das eigene Plugin `TimerNotifications` übernimmt beides, Alarm und laufende Anzeige
+  ([ADR 0012](decisions/0012-native-timer-plugin.md)). Jeder laufende oder angehaltene Timer hat eine dauerhafte stille
+  Benachrichtigung (Kanal „Laufende Timer“, `timers-running`) mit Countdown, „Pause“ bzw. „Fortsetzen“ und „Stopp“, ab
+  zwei Timern gruppiert. Am Ende ersetzt sie „… ist fertig“ im Kanal „Timer“ (`timers`).
+  - `android/app/src/main/java/io/github/p1umpudding/foodly/`: `TimerNotificationsPlugin.java` (Brücke),
+    `TimerNotifications.java` (Anzeige, Alarme, Speicher), `TimerReceiver.java` (Knöpfe, Alarm, Neustart),
+    `TimerBoard.java` (Regeln; Tests: `cd android && ./gradlew :app:testDebugUnitTest`).
+  - Im Vordergrund klingelt die App und meldet das dem Plugin. Für jeden anderen abgelaufenen Timer kommt „… ist
+    fertig“, auch wenn er genau beim Öffnen oder Verlassen der App endet.
+  - `src/native/androidTimers.ts` schickt bei jeder Änderung alle Timer und holt die in Benachrichtigungen getippten
+    Aktionen ab, auch die aus der Zeit, in der die App beendet war.
+  - Beim Start gilt der Stand des Plugins (`getBoard`): Es speichert sofort, die WebView ihren `localStorage` erst
+    Sekunden später. Ohne das wäre ein Timer weg oder wieder da, wenn die App direkt nach einer Änderung beendet wird.
+  - „Datenschutz“ und „Lizenzen“ liegen außerhalb von `RequireAuth`, dort gibt es keinen `TimerProvider`. Die
+    Benachrichtigungen bleiben stehen, und am Ende klingelt das Plugin, auch im Vordergrund.
+  - **Neue Hülle:** seit `android/shell-version` 6. Ein Live-Update mit diesem Web-Stand braucht die neue APK.
 
 - Berechtigung: Der erste Timer-Start fragt danach. Abgelehnt läuft der Timer trotzdem, nur ohne Benachrichtigung;
   das Timer-Panel sagt das dann oben (ohne Link in die Einstellungen). Android zählt schon die erste Ablehnung, denn
   gefragt wird danach nicht mehr.
 - Android: Ohne „Wecker und Erinnerungen“ (ab Android 14 Standard) plant die App ungenau; die Benachrichtigung kann
-  dann Minuten zu spät kommen. Wer vorher zurückkehrt, sieht den Timer still abgelaufen. Das Timer-Panel weist darauf
+  dann Minuten zu spät kommen, spätestens bei der Rückkehr in die App. Das Timer-Panel weist darauf
   hin; sein Knopf „Genaue Wecker erlauben“ öffnet die Einstellung. Geprüft wird beim Öffnen des Panels und bei jeder
   Rückkehr in den Vordergrund.
   `SCHEDULE_EXACT_ALARM` steht im Manifest, `USE_EXACT_ALARM` bewusst nicht.
@@ -223,8 +240,8 @@ bleibt alles bei `localStorage["foodly.auth"]`.
   `res/xml/data_extraction_rules.xml` (`dataExtractionRules`, Android 12+, `<cloud-backup>` und `<device-transfer>`);
   `cap sync` lässt beide und das Manifest in Ruhe, `src/native/androidBackup.test.ts` prüft sie. Nach einer
   Wiederherstellung oder auf einem neuen Gerät ist man abgemeldet, Offline-Kopien, Timer und Listenzustand fehlen dort
-  (das Theme auch). Die Daten der Timer-Benachrichtigungen
-  werden mitgesichert, das schadet nicht. iOS (Preferences in UserDefaults, im iCloud-Backup) ist noch offen
+  (das Theme auch). Ausgeschlossen ist auch `FoodlyTimers.xml` (#656): Sonst meldete ein neues Gerät längst
+  abgelaufene Timer. iOS (Preferences in UserDefaults, im iCloud-Backup) ist noch offen
   (verschlüsselter Speicher ist kein Ziel).
 
 ## Offline-Einstellungen (Preferences, #364)
@@ -486,9 +503,8 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
     `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
   - App starten, anmelden, im Profil das Theme auf Dunkel stellen, mit Home in den Hintergrund schicken und etwa
     10 s warten (die WebView schreibt verzögert). Nicht `am force-stop`: Eine gestoppte App überspringt das Backup.
-  - Vorher einen Timer stellen (dessen Benachrichtigungsdaten werden weiter gesichert und belegen die Wiederherstellung).
-    `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview`, `CapacitorStorage.xml` und
-    weitere Dateien in `shared_prefs` sind da (notieren).
+  - Vorher einen Timer stellen. `adb shell run-as io.github.p1umpudding.foodly ls . shared_prefs`: `app_webview`,
+    `CapacitorStorage.xml`, `FoodlyTimers.xml` und weitere Dateien in `shared_prefs` sind da (notieren).
   - `adb shell bmgr enable true`, `adb shell bmgr list transports`, dann
     `adb shell bmgr transport com.android.localtransport/.LocalTransport` (der Stern in `list transports` muss
     danach dort stehen), `adb shell bmgr backupnow io.github.p1umpudding.foodly` (meldet „Success“).
@@ -496,7 +512,8 @@ REST-Build (`.env.native.local`, siehe „Mock- und REST-Build“), jeweils auf 
     (stellt automatisch wieder her; sonst `adb shell bmgr restore <token> io.github.p1umpudding.foodly`, Token aus
     `adb shell bmgr list sets`).
   - Erwartet, vor dem ersten Start: `run-as … ls . shared_prefs` zeigt die übrigen notierten Dateien in
-    `shared_prefs` wieder (die Wiederherstellung lief), aber weder `app_webview` noch `CapacitorStorage.xml`. Beim
+    `shared_prefs` wieder (die Wiederherstellung lief), aber weder `app_webview` noch `CapacitorStorage.xml` noch
+    `FoodlyTimers.xml`. Beim
     Start: Anmeldeseite (abgemeldet), Theme wieder hell (es liegt im WebView-Speicher).
   - API ≥ 31, Geräteübertragung (auf API ≤ 30 deckt `backup_rules.xml` sie mit ab, kein eigener Test): vor
     `backupnow` `adb shell settings put secure backup_local_transport_parameters "is_encrypted=true,is_device_transfer=true"`,
@@ -535,6 +552,28 @@ deployt; `/app/*` ohne Cloudflare-Challenge.
 - [ ] Hülle zu alt: Release mit erhöhtem `android/shell-version`: kein Live-Update, „Nach Updates suchen“ bzw. der
       Toast bietet die APK an; nach deren Installation „App E · Web E“.
 - [ ] Offline starten: nichts passiert, keine Meldung.
+
+### Laufende Timer (#656, Owner am Gerät, Android)
+
+Mit einer APK ab `shell-version` 6:
+
+- [ ] Timer „Nudeln“ 5 Min. starten: Noch im Vordergrund erscheint eine stille Benachrichtigung mit Name und Countdown.
+      Beim allerersten Timer erscheint sie, sobald Benachrichtigungen erlaubt sind.
+- [ ] Bildschirm sperren und wieder einschalten: Der Countdown ist weitergelaufen.
+- [ ] Zweiten Timer starten: zwei Benachrichtigungen in einer Gruppe. Wegwischen: Sie erscheinen wieder.
+- [ ] „Pause“: „pausiert · m:ss“, in der App ist der Timer angehalten. „Fortsetzen“: läuft in beiden weiter.
+- [ ] App aus der Übersicht wischen, dann „Pause“, eine Minute warten, „Fortsetzen“, App öffnen: Die Restzeit stimmt.
+- [ ] App aus der Übersicht wischen, „Stopp“: Benachrichtigung weg, es klingelt nichts, in der App ist der Timer weg.
+- [ ] App aus der Übersicht wischen und ablaufen lassen: „Nudeln ist fertig“ mit Ton und Vibration statt des Countdowns.
+- [ ] Timer starten und die App sofort (unter 3 s) aus der Übersicht wischen, dann öffnen: Der Timer läuft weiter. In
+      der App löschen und sie sofort wegwischen, dann öffnen: Er klingelt nicht mehr (ein benannter steht wieder auf
+      voller Dauer).
+- [ ] Bei laufendem Timer Profil → „Datenschutz“: Der Countdown bleibt, am Ende kommt „… ist fertig“.
+- [ ] In der App ablaufen lassen: nur der In-App-Alarm, der Countdown verschwindet.
+- [ ] In der App anhalten, fortsetzen, löschen: Die Benachrichtigung folgt.
+- [ ] Tipp auf die Benachrichtigung, bei offener und bei beendeter App: Das Timer-Panel öffnet sich.
+- [ ] Gerät neu starten, während ein Timer läuft: Der Countdown ist wieder da und klingelt am Ende.
+- [ ] Abmelden: Alle Timer-Benachrichtigungen sind weg.
 
 ### Rezepte exportieren (#646, Owner am Gerät)
 
