@@ -3,7 +3,7 @@
 // no I/O.
 
 import { shownName, type Countable } from '../glossary/plural'
-import type { Group, GroupId, Recipe, RecipeIngredient, RecipeMembers, UserId } from './protocol'
+import type { Group, GroupId, IngredientRef, Recipe, RecipeIngredient, RecipeMembers, UserId } from './protocol'
 
 export type Role = 'owner' | 'editor' | 'viewer' | 'other'
 
@@ -92,13 +92,19 @@ export function formatIngredient(line: RecipeIngredient, entry?: Countable): str
   return [quantity, name].filter(Boolean).join(' ').trim()
 }
 
+const inlinedForms = ({ name, plural = null, weightPlural = null }: IngredientRef): Countable => ({
+  name,
+  plural,
+  weightPlural,
+})
+
 // Split an ingredient into its two display columns: quantity (amountPrefix +
 // amount + unit) and name (ingredient name + suffix, or free text). Same pieces
 // as formatIngredient, kept separate for the two-column layout.
 // `amountText` and `unit` are the quantity's two halves, for a unit rendered on its own (the glossary tooltip).
 // `entry` is the line's catalog entry: a linked line shows the alias it was entered with (#608), else the catalog's
 // name (singular or plural for its amount, #532); `text` stays as its Zusatz. Without the entry (catalog not
-// loaded) the name inlined in the line is the fallback.
+// loaded, public link) the forms inlined in the line are the fallback: the name, and on a public link its plural (#896).
 export function ingredientParts(
   line: RecipeIngredient,
   entry?: Countable,
@@ -114,9 +120,7 @@ export function ingredientParts(
   const unit = line.unit ?? ''
   const quantity = [amountText, unit].filter(Boolean).join(' ')
   const ingredientName = line.ingredient
-    ? entry
-      ? shownName(line.displayName, entry, amountUpper(line.amount), line.unit)
-      : line.displayName || line.ingredient.name
+    ? shownName(line.displayName, entry ?? inlinedForms(line.ingredient), amountUpper(line.amount), line.unit)
     : ''
   const name = line.ingredient ? [ingredientName, line.text].filter(Boolean).join(' ') : (line.text ?? '')
   return { quantity, amountText, unit, ingredientName, name }

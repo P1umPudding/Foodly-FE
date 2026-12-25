@@ -185,6 +185,9 @@ export type NutritionPer100g = {
 export type IngredientRef = {
   id: IngredientId
   name: string
+  // As in the catalog; only a public link's recipe brings them (#896), and not from a backend before 0.7.0.
+  plural?: string | null
+  weightPlural?: boolean | null
 }
 
 export type TagId = string

@@ -1,14 +1,14 @@
 // The mock's public recipe links (#516, like Backend #515). `/r/<token>` opens these without creating one first:
 // MOCK_PUBLIC_TOKEN shows recipe 1, MOCK_EXPIRED_TOKEN has expired (410), anything else is unknown (404).
 import { ApiError } from '../api/http'
-import type { Group, PublicLink, PublicRecipe, Recipe, RecipeId, User, UserId } from '../api/protocol'
+import type { Group, Ingredient, PublicLink, PublicRecipe, Recipe, RecipeId, User, UserId } from '../api/protocol'
 import { effectiveRole } from './access'
 
 export const MOCK_PUBLIC_TOKEN = 'mock-oeffentlich'
 export const MOCK_EXPIRED_TOKEN = 'mock-abgelaufen'
 export const MAX_PUBLIC_LINKS = 20
 
-type Data = { users: User[]; groups: Group[]; recipes: Recipe[] }
+type Data = { users: User[]; groups: Group[]; recipes: Recipe[]; ingredients: Ingredient[] }
 type StoredLink = PublicLink & { recipeId: RecipeId; revoked: boolean }
 
 const notFound = (what: string) => new ApiError(`${what} not found`, 404, 'NOT_FOUND', true)
@@ -64,6 +64,16 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
     })
   }
 
+  // Only the public answer names the plural (#896): its reader has no catalog.
+  function withPlurals(recipe: PublicRecipe): PublicRecipe {
+    for (const { ingredient } of recipe.sections.flatMap((s) => s.ingredients)) {
+      if (!ingredient) continue
+      const entry = data.ingredients.find((i) => i.id === ingredient.id)
+      Object.assign(ingredient, { plural: entry?.plural ?? null, weightPlural: entry?.weightPlural ?? null })
+    }
+    return recipe
+  }
+
   function create(id: RecipeId, expiresAt: string | null): PublicLink {
     managedRecipe(id)
     // Written so that an unparseable date (NaN) fails, too.
@@ -101,7 +111,7 @@ export function createPublicLinksMock(data: Data, currentUser: UserId) {
         return undefined
       }
       case 'publicLinks.read':
-        return read(p.token)
+        return withPlurals(read(p.token))
       default:
         throw new Error(`Unknown mock request: ${type}`)
     }

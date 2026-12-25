@@ -18,6 +18,14 @@ describe('mock public links (#516)', () => {
     await expect(read('nope')).rejects.toMatchObject({ status: 404 })
   })
 
+  it('names the plural of every catalog ingredient (#896), only in the public answer', async () => {
+    const refs = (await read(MOCK_PUBLIC_TOKEN)).sections.flatMap((s) => s.ingredients.map((l) => l.ingredient))
+    expect(refs).toContainEqual({ id: 4, name: 'Zwiebel', plural: 'Zwiebeln', weightPlural: true })
+    expect(refs).toContainEqual({ id: 6, name: 'Olivenöl', plural: null, weightPlural: null })
+    const stored = mockData.recipes.find((r) => r.id === 1)!.sections.flatMap((s) => s.ingredients)
+    expect(stored.find((l) => l.ingredient?.id === 4)?.ingredient).toEqual({ id: 4, name: 'Zwiebel' })
+  })
+
   it('creates, lists newest first and revokes', async () => {
     const { id } = own[0]
     const first = await create(id)
