@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Button, Input, cn } from '@postxl/ui-components'
+import { hasTagSymbol } from '../../api/tags'
 import { hasPortions } from '../../api/views'
+import { useTags } from '../../catalog/CatalogProvider'
 import { clampSize, formatSize, parseSizeInput, round2, sizeLimits, stepFactor, stepServings } from '../../cook/size'
+import { tokenTag } from '../../lib/tagTokens'
 import { TagText } from '../TagText'
 
 // The size stepper in the detail action row: [−] value label [+]. Two modes:
@@ -19,11 +22,15 @@ export function PortionScaler({
   onChange,
   sizeNumber,
   sizeText,
+  sizeNote = null,
+  noteBelow = false,
 }: {
   factor: number
   onChange: (factor: number) => void
   sizeNumber: number | null
   sizeText: string | null
+  sizeNote?: string | null
+  noteBelow?: boolean
 }) {
   const portions = hasPortions(sizeNumber)
   const base = portions && sizeNumber !== null ? sizeNumber : 1
@@ -107,21 +114,65 @@ export function PortionScaler({
     />
   )
 
-  return (
+  const note = portions && sizeNote ? sizeNote : null
+  // „4 · 1 Auflaufform“ would leave open what the 4 counts.
+  const label = sizeText ?? (note ? 'Portionen' : null)
+
+  const stepper = (
     // A long size text truncates instead of pushing „Kochen“ into the next line: capped on desktop (narrow
     // windows included), and on phones the stepper takes just the room left beside „Kochen“ (flex-1, zero basis).
-    <div className="inline-flex min-w-0 items-center gap-2.5 phone:flex-1 phone:basis-0">
+    <div
+      className={cn(
+        'inline-flex min-w-0 items-center gap-2.5 phone:flex-1 phone:basis-0',
+        // Beside the note, the note truncates first.
+        note && !noteBelow && 'shrink-0 phone:shrink',
+      )}
+    >
       {minus}
       <span className="inline-flex min-w-0 items-center gap-1 text-base">
         {!portions && <span className="font-bold">×</span>}
         {input}
-        {sizeText && (
+        {label && (
           <span className={cn('max-w-36 min-w-0 truncate phone:max-w-none', !portions && 'text-muted-foreground')}>
-            <TagText value={sizeText} size="md" />
+            {portions ? <PortionLabel value={label} count={current} /> : <TagText value={label} size="md" />}
           </span>
         )}
       </span>
       {plus}
     </div>
   )
+  if (!note) return stepper
+
+  // What the portions fit (#635): beside the stepper, on phones in a line of its own below the row it stands in.
+  return (
+    <div className={noteBelow ? 'flex flex-col gap-1.5' : 'flex min-w-0 items-center gap-2 phone:contents'}>
+      {stepper}
+      <span
+        className={cn(
+          'min-w-0 truncate text-base text-muted-foreground',
+          !noteBelow && 'phone:order-last phone:basis-full',
+        )}
+      >
+        <span className={noteBelow ? 'sr-only' : 'phone:sr-only'}>· </span>
+        <TagText value={note} size="md" />
+      </span>
+    </div>
+  )
+}
+
+const PORTION = '(\\{!?Portion(?:en)?\\}|Portion(?:en)?)'
+// The unit is the label's first word („Portionen à 200 g“) or its last („vegane Portionen“), but not in „Blech für 4
+// Portionen“ or „Kekse, 3 pro Portion“.
+const UNIT_FIRST = new RegExp(`^()${PORTION}(?=$|[\\s,])`)
+const UNIT_LAST = new RegExp(`^((?:(?!\\d|\\bpro\\b).)*\\s)${PORTION}$`)
+
+// „1 Portion“, „2,5 Portionen“ (#635), whichever of the two the recipe says. A tag shown as its symbol stays.
+function PortionLabel({ value, count }: { value: string; count: number }) {
+  const { byId } = useTags()
+  const withUnit = (text: string, before: string, unit: string) => {
+    const tag = unit.startsWith('{') && !unit.startsWith('{!') ? tokenTag(unit.slice(1, -1), byId) : null
+    return tag && hasTagSymbol(tag.tag) ? text : before + (count === 1 ? 'Portion' : 'Portionen')
+  }
+  const label = value.trim()
+  return <TagText value={label.replace(UNIT_FIRST.test(label) ? UNIT_FIRST : UNIT_LAST, withUnit)} size="md" />
 }

@@ -7,6 +7,7 @@
 //    leaving the UI to infer it from nulls;
 //  - text fields are '' rather than null, so inputs stay controlled.
 
+import { SERVINGS_LIMITS, formatSize, round2 } from '../cook/size'
 import { joinAmount, splitAmount } from './amount'
 import { shownName, type Countable } from '../glossary/plural'
 import { amountUpper } from '../api/views'
@@ -41,8 +42,12 @@ export type Draft = {
   workMinutes: number | null
   overallMinutes: number | null
   sizeMode: SizeMode
+  // NaN while the field holds no number.
   sizeNumber: number | null
+  // Only for a recipe that came with more portions than the field takes (1200 cookies): its own count stays valid.
+  sizeMax?: number
   sizeText: string
+  sizeNote: string
   tags: TagId[]
   notes: DraftNote[]
   mainImage: ImageRef | null
@@ -82,6 +87,7 @@ export function emptyDraft(): Draft {
     sizeMode: 'portions',
     sizeNumber: null,
     sizeText: '',
+    sizeNote: '',
     tags: [],
     notes: [],
     mainImage: null,
@@ -114,7 +120,9 @@ export function toDraft(recipe: RecipeContent): Draft {
     overallMinutes: recipe.overallMinutes,
     sizeMode: recipe.sizeNumber !== null ? 'portions' : 'text',
     sizeNumber: recipe.sizeNumber,
+    ...(recipe.sizeNumber !== null && recipe.sizeNumber > SERVINGS_LIMITS.max && { sizeMax: recipe.sizeNumber }),
     sizeText: recipe.sizeText ?? '',
+    sizeNote: recipe.sizeNote ?? '',
     tags: [...recipe.tags],
     notes: recipe.notes.map((text) => ({ key: nextKey(), text })),
     mainImage: recipe.mainImage,
@@ -137,10 +145,16 @@ export function toDraft(recipe: RecipeContent): Draft {
 }
 
 // Empty stays allowed (no size given); text mode drops the number on save anyway.
-export function sizeNumberError(draft: Pick<Draft, 'sizeMode' | 'sizeNumber'>): string | null {
+// A note without a number would have nothing to stand next to.
+export function sizeNumberError(
+  draft: Pick<Draft, 'sizeMode' | 'sizeNumber' | 'sizeMax'> & Partial<Pick<Draft, 'sizeNote'>>,
+): string | null {
+  if (draft.sizeMode !== 'portions') return null
+  const { min, max } = SERVINGS_LIMITS
   const n = draft.sizeNumber
-  if (draft.sizeMode !== 'portions' || n === null) return null
-  return !Number.isFinite(n) || n < 1 ? 'Mindestens 1 Portion.' : null
+  if (n === null) return draft.sizeNote?.trim() ? 'Zur Form gehört eine Anzahl Portionen.' : null
+  if (n >= min && n <= Math.max(max, draft.sizeMax ?? 0)) return null
+  return `Bitte eine Zahl von ${formatSize(min)} bis ${max} eingeben.`
 }
 
 const orNull = (s: string): string | null => (s.trim() === '' ? null : s.trim())
@@ -153,8 +167,9 @@ export function toCreateRecipe(draft: Draft): CreateRecipe {
     time: draft.time,
     workMinutes: draft.workMinutes,
     overallMinutes: draft.overallMinutes,
-    sizeNumber: draft.sizeMode === 'portions' ? draft.sizeNumber : null,
+    sizeNumber: draft.sizeMode === 'portions' && draft.sizeNumber !== null ? round2(draft.sizeNumber) : null,
     sizeText: orNull(draft.sizeText),
+    sizeNote: draft.sizeMode === 'portions' ? orNull(draft.sizeNote) : null,
     notes: draft.notes.map((n) => n.text.trim()).filter((t) => t !== ''),
     mainImage: draft.mainImage?.id ?? null,
     images: draft.images.map((image) => image.id),
@@ -228,6 +243,7 @@ export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
     name: text(draft.name),
     source: text(draft.source),
     sizeText: text(draft.sizeText),
+    sizeNote: text(draft.sizeNote),
     time: draft.time === null ? null : text(draft.time),
     tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
     notes: draft.notes.map((note) => ({ ...note, text: text(note.text) })),

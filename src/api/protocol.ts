@@ -58,6 +58,9 @@ export type Recipe = {
   // multiplier. sizeText is the TagText-formatted label.
   sizeNumber: number | null // 3                       null
   sizeText: string | null //   {Portionen}             28 cm {Springform}
+  // What the portions fit ("1 Auflaufform (30×20 cm)"), TagText, shown and never scaled (#635). Only with a sizeNumber.
+  // Missing in offline copies from before it.
+  sizeNote?: string | null
   notes: string[]
   mainImage: ImageRef | null // Hauptbild (Hero) für Liste-Thumbnail / Detail-Kopf; null = keins
   images: ImageRef[] // weitere Bilder (Galerie), ohne das Hauptbild
@@ -348,6 +351,7 @@ export type CreateRecipe = {
   overallMinutes: number | null
   sizeNumber: number | null
   sizeText: string | null
+  sizeNote: string | null
   notes: string[]
   // Bare ids, unlike the expanded ImageRefs on reads.
   mainImage: ImageId | null

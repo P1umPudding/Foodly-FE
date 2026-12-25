@@ -40,6 +40,7 @@ const input: CreateRecipe = {
   overallMinutes: null,
   sizeNumber: 4,
   sizeText: '{Portionen}',
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],

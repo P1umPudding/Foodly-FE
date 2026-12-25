@@ -32,6 +32,7 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
     overallMinutes: 45,
     sizeNumber: 4,
     sizeText: '{Portionen}',
+    sizeNote: null,
     notes: ['Kalt besser.'],
     mainImage: ref(1),
     images: [ref(2), ref(3)],
@@ -117,6 +118,7 @@ describe('toCreateRecipe', () => {
       overallMinutes: 45,
       sizeNumber: 4,
       sizeText: '{Portionen}',
+      sizeNote: null,
       notes: ['Kalt besser.'],
       mainImage: 1,
       images: [2, 3],
@@ -226,14 +228,50 @@ describe('move', () => {
   })
 })
 
+describe('decimal size and its note (#635)', () => {
+  it('survive the way through the draft', () => {
+    const body = toCreateRecipe(toDraft(recipe({ sizeNumber: 2.5, sizeNote: '1 {Auflaufform}' })))
+    expect(body).toMatchObject({ sizeNumber: 2.5, sizeNote: '1 {Auflaufform}' })
+  })
+
+  it('an empty note, or a recipe from before it, is null', () => {
+    expect(toCreateRecipe({ ...toDraft(recipe()), sizeNote: '  ' }).sizeNote).toBeNull()
+    expect(toCreateRecipe(toDraft(recipe())).sizeNote).toBeNull()
+  })
+
+  it('a size in words drops the note', () => {
+    const draft = { ...toDraft(recipe({ sizeNote: '1 Blech' })), sizeMode: 'text' as const }
+    expect(toCreateRecipe(draft)).toMatchObject({ sizeNumber: null, sizeNote: null })
+  })
+})
+
 describe('sizeNumberError', () => {
-  it('needs at least one portion in portions mode', () => {
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: null })).toBeNull()
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: 1 })).toBeNull()
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: 1.5 })).toBeNull()
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: 0 })).toBe('Mindestens 1 Portion.')
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: -2 })).toBe('Mindestens 1 Portion.')
-    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: NaN })).toBe('Mindestens 1 Portion.')
+  const error = 'Bitte eine Zahl von 0,25 bis 999 eingeben.'
+  it.each([
+    [null, null],
+    [0.25, null],
+    [1.5, null],
+    [999, null],
+    [0.2, error],
+    [0, error],
+    [-2, error],
+    [999.5, error],
+    [NaN, error],
+  ])('checks %s in portions mode', (sizeNumber, expected) => {
+    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber })).toBe(expected)
+  })
+
+  it('keeps the own count of a recipe above the limit valid', () => {
+    const draft = toDraft(recipe({ sizeNumber: 1200 }))
+    expect(sizeNumberError(draft)).toBeNull()
+    expect(sizeNumberError({ ...draft, sizeNumber: 1201 })).toBe(error)
+  })
+
+  it('needs a count for a note', () => {
+    expect(sizeNumberError({ sizeMode: 'portions', sizeNumber: null, sizeNote: '1 Blech' })).toBe(
+      'Zur Form gehört eine Anzahl Portionen.',
+    )
+    expect(sizeNumberError({ sizeMode: 'text', sizeNumber: null, sizeNote: '1 Blech' })).toBeNull()
   })
 
   it('ignores the number in text mode', () => {

@@ -563,34 +563,38 @@ export function RecipeDetail() {
               <RecipeNotes notes={recipe.notes} />
 
               {/* One row on both layouts. A phone can't fit stepper, size text, both 40 px toggles and „Kochen“ in
-                  358 px, so there the toggles live in the header's ⋯ menu instead (#301). */}
-              <div className="mt-5 flex flex-wrap items-center gap-3 phone:flex-nowrap">
+                  358 px, so there the toggles live in the header's ⋯ menu instead (#301). Only the note goes below. */}
+              <div className={cn('mt-5 flex flex-wrap items-center gap-3', !recipe.sizeNote && 'phone:flex-nowrap')}>
                 <PortionScaler
                   factor={factor}
                   onChange={setFactor}
                   sizeNumber={recipe.sizeNumber}
                   sizeText={recipe.sizeText}
+                  sizeNote={recipe.sizeNote}
                 />
-                <div className="flex items-center gap-2 phone:hidden">
-                  <CompactToggle
-                    pressed={checkable}
-                    onClick={() => setCheckable(!checkable)}
-                    label="Zutaten abhaken"
-                    tooltip="Zutaten beim Kochen abhaken"
-                  >
-                    <ListChecks className="size-4" />
-                  </CompactToggle>
-                  <WakeLockToggle enabled={wakeEnabled} supported={wakeSupported} toggle={toggleWakeLock} />
+                {/* One group, so a note never leaves „Kochen“ alone in the second row. */}
+                <div className="flex grow items-center gap-3 phone:contents">
+                  <div className="flex items-center gap-2 phone:hidden">
+                    <CompactToggle
+                      pressed={checkable}
+                      onClick={() => setCheckable(!checkable)}
+                      label="Zutaten abhaken"
+                      tooltip="Zutaten beim Kochen abhaken"
+                    >
+                      <ListChecks className="size-4" />
+                    </CompactToggle>
+                    <WakeLockToggle enabled={wakeEnabled} supported={wakeSupported} toggle={toggleWakeLock} />
+                  </div>
+                  {hasSteps && (
+                    <Link
+                      to={cookHref(recipe.id, factor, recipe.sizeNumber)}
+                      className={cn(buttonVariants(), 'ml-auto shrink-0 gap-1.5 phone:h-10')}
+                    >
+                      <ChefHat className="size-4" />
+                      Kochen
+                    </Link>
+                  )}
                 </div>
-                {hasSteps && (
-                  <Link
-                    to={cookHref(recipe.id, factor, recipe.sizeNumber)}
-                    className={cn(buttonVariants(), 'ml-auto shrink-0 gap-1.5 phone:h-10')}
-                  >
-                    <ChefHat className="size-4" />
-                    Kochen
-                  </Link>
-                )}
               </div>
             </div>
           </header>

@@ -226,6 +226,7 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     overallMinutes: input.overallMinutes,
     sizeNumber: input.sizeNumber,
     sizeText: input.sizeText,
+    sizeNote: input.sizeNote ?? null,
     notes: input.notes,
     ...withImageRefs(input),
     ...(input.nutrition !== undefined && { nutrition: input.nutrition }),

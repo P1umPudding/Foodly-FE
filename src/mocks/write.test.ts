@@ -12,6 +12,7 @@ const input: CreateRecipe = {
   overallMinutes: 20,
   sizeNumber: 2,
   sizeText: '{Portionen}',
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],
@@ -228,6 +229,13 @@ describe('mock write timestamps', () => {
     ).rejects.toMatchObject({ status: 400 })
     // Without a base: last write wins.
     expect(((await mockRequest('recipes.update', { id: created.id, input })) as Recipe).name).toBe('Testrezept')
+  })
+
+  it('a copy keeps the decimal size and its note (#635)', async () => {
+    const size = { sizeNumber: 2.5, sizeNote: '1 Auflaufform (30×20 cm)' }
+    const original = { ...mockData.recipes[0], ...size }
+    const input = toCreateRecipe(toDraft(original))
+    expect(await mockRequest('recipes.copy', { id: original.id, input })).toMatchObject(size)
   })
 
   it('stamps a copy as new instead of inheriting the original timestamps', async () => {

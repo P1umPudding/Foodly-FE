@@ -104,7 +104,8 @@ describe('RecipeDetail on phones (#301)', () => {
     const toggles = rowToggle('Zutaten abhaken').parentElement!
     expect(classesOf(toggles)).toContain('phone:hidden')
     expect(classesOf(toggles)).not.toContain('phone:basis-full')
-    expect(classesOf(toggles.parentElement!)).toContain('phone:flex-nowrap')
+    expect(classesOf(toggles.parentElement!)).toContain('phone:contents')
+    expect(classesOf(toggles.parentElement!.parentElement!)).toContain('phone:flex-nowrap')
   })
 
   // #719: the row never widens the page; a long size text truncates beside „Kochen“ (the head grid's column is

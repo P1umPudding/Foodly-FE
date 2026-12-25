@@ -41,6 +41,7 @@ const body = (name: string): CreateRecipe => ({
   overallMinutes: null,
   sizeNumber: null,
   sizeText: null,
+  sizeNote: null,
   notes: [],
   mainImage: null,
   images: [],
@@ -194,6 +195,22 @@ describe('offline editing (REST)', () => {
     await foodly.offline.upload()
     const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
     expect(JSON.parse(String(put?.[1]?.body)).sections[0].ingredients[0].displayName).toBe('Mehl')
+  })
+
+  it('a decimal size and its note are kept offline and uploaded (#635)', async () => {
+    enableOffline()
+    const foodly = await load()
+    await foodly.getRecipe(5)
+
+    online = false
+    const size = { sizeNumber: 2.5, sizeNote: '1 Auflaufform (30×20 cm)' }
+    await foodly.updateRecipe(5, { ...body('Auflauf'), ...size })
+    expect(await foodly.getRecipe(5)).toMatchObject(size)
+
+    online = true
+    await foodly.offline.upload()
+    const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject(size)
   })
 
   it('a tag created offline stays in the tag catalog, also after a restart, and is on the recipe after the upload (#568)', async () => {

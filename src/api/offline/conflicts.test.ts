@@ -12,6 +12,7 @@ const input: CreateRecipe = {
   overallMinutes: 40,
   sizeNumber: 4,
   sizeText: 'Teller',
+  sizeNote: null,
   notes: ['Mit Zitrone servieren'],
   mainImage: null,
   images: [],
@@ -50,6 +51,12 @@ describe('recipeText', () => {
     expect(recipeText({ ...input, sections: [{ ...section, ingredients }] }, { ingredientName })).toContain(
       '- 200 g Berglinsen',
     )
+  })
+
+  it('names a decimal size and what it fits (#635)', () => {
+    expect(
+      recipeText({ ...input, sizeNumber: 2.5, sizeNote: '1 Auflaufform (30×20 cm)' }, { ingredientName }),
+    ).toContain('Portionen: 2,5 Teller · 1 Auflaufform (30×20 cm)')
   })
 
   it('writes the recipe as plain text', () => {

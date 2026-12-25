@@ -39,6 +39,7 @@ export function toLocalRecipe(
     overallMinutes: input.overallMinutes,
     sizeNumber: input.sizeNumber,
     sizeText: input.sizeText,
+    sizeNote: input.sizeNote ?? null,
     notes: input.notes,
     ...(nutrition !== undefined && { nutrition }),
     mainImage: input.mainImage === null ? null : (images.get(input.mainImage) ?? null),

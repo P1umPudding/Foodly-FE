@@ -152,6 +152,12 @@ describe('CookMode ingredients', () => {
     expect(need()!.textContent).toBe('450 g Tomaten')
   })
 
+  it('shows what the portions fit below the stepper (#635)', async () => {
+    renderCook('/recipes/5/cook', [], recipe(SECTIONS, { sizeNote: '1 Blech' }))
+    await ready()
+    expect(within(column()).getByText('1 Blech')).toBeTruthy()
+  })
+
   it('takes a decimal size over from the recipe', async () => {
     renderCook('/recipes/5/cook?servings=2.5')
     await ready()
