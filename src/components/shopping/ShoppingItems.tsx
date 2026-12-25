@@ -42,7 +42,7 @@ export function ShoppingItems({
   /** A dialog closed because the whole list is gone, and this component with it. */
   onFocusLost: () => void
 }) {
-  const { open, done } = sectionItems(list.items)
+  const { open, done } = sectionItems(list)
   const recipes = recipeCount(list.items)
 
   const root = useRef<HTMLDivElement>(null)

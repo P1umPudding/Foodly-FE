@@ -44,6 +44,8 @@ describe('REST calls (Backend #659)', () => {
     await expect(foodly.shopping.lists()).resolves.toEqual([summary])
     await expect(foodly.shopping.create({ name: 'Wocheneinkauf', groupId: 4 })).resolves.toEqual(list)
     await expect(foodly.shopping.rename(3, 'Samstag')).resolves.toEqual(list)
+    await expect(foodly.shopping.setCategoryOrder(3, ['obst', 'gemuese'])).resolves.toEqual(list)
+    await expect(foodly.shopping.setCategoryOrder(3, null)).resolves.toEqual(list)
     await expect(foodly.shopping.remove(3)).resolves.toBeUndefined()
     await expect(foodly.shopping.get(3)).resolves.toEqual(list)
     await expect(foodly.shopping.addItems(3, items)).resolves.toEqual(list)
@@ -60,6 +62,8 @@ describe('REST calls (Backend #659)', () => {
       ['GET', '/api/v1/shopping-lists', null],
       ['POST', '/api/v1/shopping-lists', { name: 'Wocheneinkauf', groupId: 4 }],
       ['PUT', '/api/v1/shopping-lists/3', { name: 'Samstag' }],
+      ['PUT', '/api/v1/shopping-lists/3/category-order', { order: ['obst', 'gemuese'] }],
+      ['PUT', '/api/v1/shopping-lists/3/category-order', { order: null }],
       ['DELETE', '/api/v1/shopping-lists/3', null],
       ['GET', '/api/v1/shopping-lists/3', null],
       ['POST', '/api/v1/shopping-lists/3/items', { items }],
