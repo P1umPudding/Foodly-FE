@@ -1,32 +1,47 @@
-// The first step of the takeover (#826): one recipe with its servings, or a period of a plan.
+// The first step of the takeover (#826): one recipe with its size, or a period of a plan.
 import { useId, type RefObject } from 'react'
 import { Input, Label } from '@postxl/ui-components'
 import type { Group, MealPlanRange, Recipe } from '../../api/protocol'
+import { hasPortions } from '../../api/views'
 import type { PlanTarget } from '../../planner/urlState'
 import { rangeProblem } from '../../shopping/planSources'
-import { Field, ServingsStepper } from '../planner/PlanEntryDialog'
+import { Field } from '../planner/PlanEntryDialog'
 import { PlanFilter } from '../planner/PlanFilter'
 import { RecipePicker } from '../planner/RecipePicker'
+import { PortionScaler } from '../recipe/PortionScaler'
 
 export function RecipeSourceFields({
   recipe,
   onRecipe,
-  servings,
-  onServings,
+  factor,
+  onFactor,
+  loading,
   searchRef,
 }: {
   recipe: Recipe | null
   onRecipe: (recipe: Recipe) => void
-  servings: number | null
-  onServings: (servings: number) => void
+  factor: number
+  onFactor: (factor: number) => void
+  loading: boolean
   searchRef: RefObject<HTMLInputElement>
 }) {
   return (
     <>
       <RecipePicker group={undefined} value={recipe} onChange={onRecipe} searchRef={searchRef} />
-      {servings !== null && (
-        <Field label="Portionen">
-          <ServingsStepper value={servings} base={recipe?.sizeNumber ?? 1} onChange={onServings} />
+      {recipe && (
+        <Field label={hasPortions(recipe.sizeNumber) ? 'Portionen' : 'Menge'}>
+          {/* The scaler's own tap targets go by width; in a dialog a tablet needs them too (docs/design.md §7). */}
+          <fieldset disabled={loading} className="min-w-0 touch:[&_button]:size-10 touch:[&_input]:h-10">
+            <PortionScaler
+              key={recipe.id}
+              factor={factor}
+              onChange={onFactor}
+              sizeNumber={recipe.sizeNumber}
+              sizeText={recipe.sizeText}
+              sizeNote={recipe.sizeNote}
+              noteBelow
+            />
+          </fieldset>
         </Field>
       )}
     </>
