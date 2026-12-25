@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { IngredientLine } from './IngredientLine'
 import type { RecipeIngredient } from '../../api/protocol'
@@ -25,7 +25,7 @@ vi.mock('../../catalog/CatalogProvider', async () => {
       },
     }),
   }
-  return { useIngredients: () => ({ byId }) }
+  return { useIngredients: () => ({ byId }), useTags: () => ({ byId: {} }) }
 })
 
 function renderLine(amount: string | null, factor: number) {
@@ -286,5 +286,74 @@ describe('IngredientLine — quantity popover (#514)', () => {
     expect(onToggle).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('checkbox'))
     expect(onToggle).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('IngredientLine — the name opens the popover too (#615)', () => {
+  function renderLine(over: Partial<RecipeIngredient>, checkable = false, checked = false) {
+    const onToggle = vi.fn()
+    const line = { id: 1, text: null, amount: '200', amountPrefix: null, unit: 'g', displayName: null, ...over }
+    render(
+      <table>
+        <tbody>
+          <IngredientLine line={line as RecipeIngredient} checkable={checkable} checked={checked} onToggle={onToggle} />
+        </tbody>
+      </table>,
+    )
+    return onToggle
+  }
+  const sahne = { ingredient: { id: 11, name: 'Sahne' } }
+  const nameButton = () => screen.getByRole('button', { name: 'Sahne, Details' })
+
+  it('with the content the quantity opens, one popover at a time', async () => {
+    renderLine(sahne)
+    fireEvent.click(nameButton())
+    const byName = (await screen.findByRole('dialog')).textContent
+    expect(byName).toContain('Nährwerte für 200 g (geschätzt)')
+
+    fireEvent.click(screen.getByRole('button', { name: '200 g (Gramm)' }))
+    await waitFor(() => expect(nameButton().getAttribute('aria-expanded')).toBe('false'))
+    // The old popover hands its focus back in a timer; the new one has to survive that (#615).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    const byQuantity = screen.getByRole('dialog')
+    expect(byQuantity.textContent).toBe(byName)
+    expect(byQuantity.contains(document.activeElement)).toBe(true)
+  })
+
+  it('without an amount: nutrients per 100 g and synonyms', async () => {
+    renderLine({ ...sahne, amount: null, unit: null, text: 'nach Geschmack' })
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(nameButton())
+    const popover = await screen.findByRole('dialog', { name: 'Sahne' })
+    expect(within(popover).getByText(/^pro 100 g: 300 kcal/)).toBeTruthy()
+    expect(within(popover).getByText(/^auch: Schlagsahne/)).toBeTruthy()
+    expect(within(popover).queryByText(/Nährwerte für/)).toBeNull()
+  })
+
+  it('is plain text for free text and for an entry with nothing to show', () => {
+    renderLine({ ingredient: null, text: 'Kapern', amount: '500' })
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['500 g'])
+    cleanup()
+    renderLine({ ingredient: { id: 10, name: 'Zucker' }, amount: null, unit: null })
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('in cook mode it never ticks the row, also on a ticked one', async () => {
+    const onToggle = renderLine(sahne, true, true)
+    fireEvent.click(nameButton())
+    await screen.findByRole('dialog')
+    expect(onToggle).not.toHaveBeenCalled()
+    expect(screen.getByText('Sahne').className).toContain('line-through')
+    fireEvent.click(screen.getByRole('checkbox', { hidden: true }))
+    expect(onToggle).toHaveBeenCalledWith(1)
+  })
+
+  it('Escape closes it and returns the focus to the name', async () => {
+    renderLine(sahne)
+    fireEvent.click(nameButton())
+    await screen.findByRole('dialog')
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(nameButton())
   })
 })

@@ -1,11 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { CookNeed } from './CookNeed'
 import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
 
 // Tag rendering depends on the tag catalog; render the text verbatim instead.
 vi.mock('../TagText', () => ({ TagText: ({ value }: { value: string }) => value }))
-vi.mock('../../catalog/CatalogProvider', () => ({ useIngredients: () => ({ byId: {} }) }))
+vi.mock('../../catalog/CatalogProvider', async () => {
+  const { ingredient } = await import('../../test/ingredients')
+  const byId = { 11: ingredient(11, 'Sahne', { aliases: ['Rahm'] }) }
+  return { useIngredients: () => ({ byId }), useTags: () => ({ byId: {} }) }
+})
 
 function renderChip(line: Partial<RecipeIngredient>, checked = false) {
   const ingredient = {
@@ -83,6 +87,37 @@ describe('CookNeed — chip layout (#425)', () => {
   it('keeps the name on the first line without widening short names', () => {
     renderChip({ text: 'Ei', amount: '1' })
     const name = screen.getByText('Ei')
-    for (const cls of ['basis-12', 'max-w-max', 'min-w-0', 'truncate']) expect(name.classList.contains(cls)).toBe(true)
+    expect(name.classList.contains('truncate')).toBe(true)
+    for (const cls of ['basis-12', 'max-w-max', 'min-w-0'])
+      expect(name.parentElement!.classList.contains(cls)).toBe(true)
+  })
+})
+
+describe('CookNeed — the name opens the popover too (#615)', () => {
+  const sahne = { ingredient: { id: 11, name: 'Sahne' }, text: null, displayName: null }
+
+  it('with the content the quantity opens, also on a ticked chip', async () => {
+    renderChip({ ...sahne, unit: 'EL' }, true)
+    fireEvent.click(screen.getByRole('button', { name: 'Sahne, Details' }))
+    const byName = (await screen.findByRole('dialog')).textContent
+    expect(byName).toContain('auch: Rahm')
+    fireEvent.click(screen.getByRole('button', { name: '2 EL (Esslöffel)' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Sahne, Details' }).getAttribute('aria-expanded')).toBe('false'),
+    )
+    // The old popover hands its focus back in a timer; the new one has to survive that (#615).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.getByRole('dialog').textContent).toBe(byName)
+  })
+
+  it('works without an amount', async () => {
+    renderChip({ ...sahne, amount: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Sahne, Details' }))
+    expect((await screen.findByRole('dialog', { name: 'Sahne' })).textContent).toBe('auch: Rahm')
+  })
+
+  it('stays plain text for free text', () => {
+    renderChip({ unit: 'Handvoll' })
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

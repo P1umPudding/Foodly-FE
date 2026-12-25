@@ -1,6 +1,6 @@
 import { Checkbox, cn } from '@postxl/ui-components'
 import { TagText } from '../TagText'
-import { QuantityPopover } from './QuantityPopover'
+import { IngredientPopover, NameTrigger, QuantityTrigger } from './IngredientPopover'
 import { useIngredients } from '../../catalog/CatalogProvider'
 import { ingredientParts, isScalableAmount, scaleAmount } from '../../api/views'
 import type { RecipeIngredient, RecipeIngredientId } from '../../api/protocol'
@@ -42,27 +42,34 @@ export function IngredientLine({
           />
         </td>
       )}
-      <td className={cn('py-[7px] pr-3 text-right align-baseline text-muted-foreground', dim)}>
-        <QuantityPopover amountText={amountText} amount={amount} unit={unit} entry={entry} />
-      </td>
-      <td className={cn('py-[7px] align-baseline', dim)}>
-        {line.ingredient && line.text?.trim() ? (
-          <>
-            <TagText value={ingredientName} />{' '}
-            <span className="text-muted-foreground">
-              <TagText value={line.text} />
+      <IngredientPopover
+        amountText={amountText}
+        amount={amount}
+        unit={unit}
+        name={line.ingredient ? ingredientName : name}
+        entry={entry}
+      >
+        <td className={cn('py-[7px] pr-3 text-right align-baseline text-muted-foreground', dim)}>
+          <QuantityTrigger />
+        </td>
+        <td className={cn('py-[7px] align-baseline', dim)}>
+          <NameTrigger className={dim && 'line-through'} />
+          {line.ingredient && line.text?.trim() && (
+            <>
+              {' '}
+              <span className="text-muted-foreground">
+                <TagText value={line.text} />
+              </span>
+            </>
+          )}
+          {/* text-muted-foreground, not subtle: subtle at text-xs falls below 4.5:1. */}
+          {unscaled && (
+            <span className="ml-2 whitespace-nowrap text-xs text-muted-foreground">
+              <span className="sr-only">Menge </span>nicht skaliert
             </span>
-          </>
-        ) : (
-          <TagText value={name} />
-        )}
-        {/* text-muted-foreground, not subtle: subtle at text-xs falls below 4.5:1. */}
-        {unscaled && (
-          <span className="ml-2 whitespace-nowrap text-xs text-muted-foreground">
-            <span className="sr-only">Menge </span>nicht skaliert
-          </span>
-        )}
-      </td>
+          )}
+        </td>
+      </IngredientPopover>
     </tr>
   )
 }
