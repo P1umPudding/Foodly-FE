@@ -580,12 +580,18 @@ describe('others’ changes (#825)', () => {
 
   it('does not render the items again on 304', async () => {
     await renderPage()
+    vi.mocked(foodly.shopping.get).mockResolvedValue(SHOPPING_UNCHANGED as never)
+    // The polling starts in an effect, which may run after the heading is there; an event before it asks nothing.
+    await waitFor(async () => {
+      await poll()
+      expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3, expect.any(AbortSignal))
+    })
+    vi.mocked(foodly.shopping.get).mockClear()
     const list = screen.getByRole('list', { name: 'Sonstiges' })
     const mutations: MutationRecord[] = []
     const observer = new MutationObserver((m) => mutations.push(...m))
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
     const rendered = vi.spyOn(items, 'sectionItems')
-    vi.mocked(foodly.shopping.get).mockResolvedValue(SHOPPING_UNCHANGED as never)
     await poll()
     expect(foodly.shopping.get).toHaveBeenLastCalledWith(4, 3, expect.any(AbortSignal))
     expect(rendered).not.toHaveBeenCalled()
