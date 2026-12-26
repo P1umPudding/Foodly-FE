@@ -95,19 +95,41 @@ werden hier nicht wiederholt.
   fügen nur Betrachter hinzu, den Besitz überträgt nur der Besitzer. Das löst F1 (a) („Gruppe nur als Vorauswahl“) und
   F3 (a) („nur der Besitzer teilt“) ab, Entscheidung vom 16.12.2026 (`docs/plan.md`, Abschnitt „Offene Punkte“,
   „Gruppen ↔ Rezepte“).
+- **Geteilte Kategorien** (#877, Backend #870/#871): Ein Rezept kann auch nur über eine Kategorie sichtbar sein, dann
+  steht der Nutzer in keiner Liste des Rezepts; `myRole` nennt trotzdem seine Rolle. `categoryShare` sagt, ob und wie
+  Kategorien das Rezept weitergeben, und zählt in `collaborationState` wie eine Freigabe. Die Felder sind optional, weil
+  alte Offline-Kopien sie nicht haben. Beteiligte einer Kategorie liest und ändert `foodly` einzeln
+  (`getCategoryMembers`, `setCategoryMember`, `setCategoryGroup`, …), nie als ganze Liste. Die Regeln rechnet nur der Mock
+  nach (`src/mocks/access.ts`, `categories.ts`).
+  `listCategories` liefert eigene und geteilte Kategorien in der Reihenfolge des Nutzers (#878). Ändern und
+  löschen darf nur der Besitzer (`isOwnCategory`), Rezepte hinzufügen auch ein Bearbeiter (`canAddTo`), entfernen der
+  Besitzer alle und ein Bearbeiter die eigenen (`canRemoveFrom`, alle in `views.ts`). Jede Zuordnung ist ein eigener
+  Aufruf (`addToCategory`, `removeFromCategory`, #885), nie die ganze Liste, damit niemand fremde Änderungen
+  überschreibt. Offline wartet sie einzeln in der Warteschlange, `listCategories` legt Wartendes über die Antwort des
+  Servers; wartende Listen aus der Zeit davor lädt die Warteschlange noch hoch.
+  Teilen (`ShareCategoryDialog`, #879) liest beim Speichern erst den Stand und sendet nur die Unterschiede
+  (`categoryShares.ts`), Entfernen zuerst; danach lädt der Katalog neu. Rahmen, Besitzübergabe und Listenabgleich teilt
+  der Dialog mit dem des Rezepts (`src/components/share/`).
 - **Öffentliche Links** (#516, Backend #515): Besitzer und Bearbeiter verwalten sie im Teilen-Dialog
   (`share/PublicLinks`), Änderungen gelten sofort. `/r/:token` (`pages/PublicRecipe`) zeigt das Rezept ohne Anmeldung:
   die Mehrzahl der Zutaten bringt die Antwort selbst mit (`IngredientRef.plural`, `weightPlural`, #896),
   `foodly.publicRecipe` geht ohne Bearer, Refresh und Offline-Cache; statt der Kataloge steht ein
   `StaticCatalogProvider` bereit, der nur die im Rezept genannten Tags kennt. `noindex` kommt als Meta-Tag und als
-  Header für `/r/*` (`src/securityHeaders.ts`). „In mein Foodly übernehmen“ (#876, `foodly.copyFromPublicLink`) legt
+  Header für `/r/*` und `/c/*` (`src/securityHeaders.ts`). „In mein Foodly übernehmen“ (#876, `foodly.copyFromPublicLink`) legt
   Angemeldeten eine eigene Kopie an; abgemeldet führt der Knopf über `/login?next=…` zurück, kopiert wird erst dort.
+  `/c/:token` (#881, Backend #872, `pages/PublicCategory`) zeigt genauso eine Kategorie mit Suche nach Namen,
+  `/c/:token/recipes/:id` eines ihrer Rezepte. Beide Routen teilen sich die Seite, damit Liste, Suche und Scrollposition
+  auf dem Rückweg erhalten bleiben (über die Anmeldung hinweg aus `sessionStorage`). Ein 404 beim Rezept heißt „Link unbekannt“ oder „nicht mehr in der Kategorie“; erst
+  `foodly.publicCategory` unterscheidet das. Rahmen und Rezeptansicht liegen in `src/components/public/`.
 - **Einladungslinks** (#873, Backend #868): `/invite/:token` (`pages/Invite`) zeigt ohne Anmeldung, wer wozu einlädt
   (`foodly.invites.preview`, ohne Bearer). Erst „Annehmen“ gibt die Rolle (`foodly.invites.accept`), auch nach dem
   Umweg über `/login?next=…` oder `/register?next=…` nie von selbst. `noindex` wie bei `/r/*`. Ein Toast, der erst in der
   App erscheinen soll, geht über `toastOnArrival` (`src/lib/arrivalToast.ts`), denn außerhalb gibt es keinen Toaster.
   Besitzer und Bearbeiter verwalten die Links im Teilen-Dialog (#874, `share/InviteLinks`). Beide Link-Arten bauen auf
-  `share/LinkSection` und bekommen das geteilte Ding als `ShareTarget`, damit Kategorien (#879, #882) sie mitnutzen.
+  `share/LinkSection` und bekommen das geteilte Ding als `ShareTarget`. Rezept und Kategorie (#882, nur der Besitzer)
+  teilen sich den Umschalter samt Abschnitten (`share/ShareKinds`). Wie viele Rezepte ein öffentlicher Kategorie-Link
+  nicht zeigt, ergibt der Vergleich mit `foodly.publicCategory` (`category/PublicCategoryNotice`); scheitert er, fehlt
+  nur der Satz. Die Farbe in der Einladungs-Vorschau liefert erst das Backend mit #949, bis dahin ist das Zeichen grau.
   Links gelten sofort, Personen und Gruppen erst mit „Speichern“. Beim Öffnen liest der Dialog die Freigaben neu, sonst
   fehlte in der Liste, wer inzwischen eine Einladung angenommen hat.
 - Asset-URLs (Bilder, Tag-Icons) nur über `src/api/assets.ts` — eine Stelle für das
@@ -191,7 +213,7 @@ werden hier nicht wiederholt.
   dadurch nicht, auch nicht nach einem Deploy: Der Service Worker lädt bei einer neuen Version alle Shell-Dateien neu
   (`cache: 'reload'`), nur ohne ihn hilft der HTTP-Cache (`/assets/*` ist `immutable`, unveränderte Vendor-Chunks
   behalten ihren Hash). Weniger Code beim Start bräuchte PURE-Annotationen in postxl (upstream). Bibliotheken, die nur lazy Seiten importieren
-  (jsQR, die dnd-kit-Kopie des Editors, Capacitor), bleiben in deren Chunks. Die Warnung meldet sich jetzt nur, wenn der
+  (jsQR, die dnd-kit-Kopie von Editor und Planer-Zuordnung, Capacitor), bleiben in lazy Chunks. Die Warnung meldet sich jetzt nur, wenn der
   App-Code des Einstiegs oder eine der beiden Vendor-Gruppen über 800 kB wächst; was beim Start insgesamt geladen wird
   (Stand #751 rund 976 kB), überwacht sie nicht mehr. Stand #751: Einstieg
   315 kB, `vendor` 480 kB, `vendor-react` 182 kB (roh, Web).
@@ -225,7 +247,7 @@ werden hier nicht wiederholt.
   Schritt steht nicht in der URL; ✕/„Fertig“/Esc gehen mit Verlauf zurück, sonst zu `/recipes/:id` mit
   dem Größen-Parameter.
 - Anmeldung (#142): `/login` und `/register` liegen **außerhalb** von `AppShell` und
-  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` (öffentlicher Link, #516) und `/invite/:token` (Einladung, #873) stehen außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
+  `CatalogProvider` (hinter `RedirectIfSignedIn`); `/r/:token` und `/c/:token` (öffentliche Links, #516, #881) und `/invite/:token` (Einladung, #873) stehen außerhalb beider Guards; alle anderen Routen inkl. 404 hängen an
   `RequireAuth` (`src/components/shell/RequireAuth.tsx`), der ohne Sitzung synchron mit
   `replace` auf `/login?next=<pfad+query+hash>` umleitet und `TimerProvider` und `CatalogProvider` mit
   `key={userId}` rendert (die Shell kommt erst darunter, siehe Koch-Modus). `next` nur app-intern (`src/lib/safeNext.ts`). Nach dem
@@ -324,7 +346,8 @@ alles wie bisher.
 - `cacheFile.ts` (#646): schreibt eine im Browser erzeugte Datei in den Cache der App, `share.ts` teilt sie. Aufrufer
   nehmen `saveFile` (`src/lib/saveFile.ts`): im Web ein Download. Details: [`native.md`](native.md).
 - `camera.ts` (#359, #405): Kamera oder Fotomediathek in einem Prompt (`getPhoto`), für „Rezept aus Foto“
-  (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Im Web nie geladen. Details: [`native.md`](native.md).
+  (`takeRecipePhoto`) und den QR-Scan im URL-Import (`takeQrPhoto`). Direkt die Kamera für „Fotos hinzufügen“ im Editor auf Android
+  (`takeCameraPhoto`, #962). Im Web nie geladen. Details: [`native.md`](native.md).
 
 ### Tag-Symbole (Build, #767)
 
@@ -363,8 +386,8 @@ Zeilen (Kopf, Unterkopf, 40er-Zellen, Skeleton, Fehler) in `@tanstack/react-virt
 stehen dort zuletzt, damit der erste Blick keine Sprites braucht. Tests rendern die Virtualisierung mit
 `src/test/virtualLayout.ts` (`stubLayout`).
 Über dem Raster (#770): die Suche (`loadIconSearch` beim ersten Tippen, `matchIcons`: jedes Wort in den Stichwörtern
-en + de, Namen mit dem Suchanfang zuerst; Treffer flach, ohne Leiste und Kopf), die Stil-Chips „Linie“/„Emoji“
-(`aria-pressed`, der letzte bleibt an; ein geladener Abschnitt ohne Treffer im Stil fällt weg), „Kein Symbol“ (nur mit
+en + de, Namen mit dem Suchanfang zuerst; Treffer flach, ohne Leiste und Kopf), der Segment-Schalter „Alle“/„Linie“/„Emoji“
+(#963, beim Öffnen „Alle“; ein geladener Abschnitt ohne Treffer im Stil fällt weg), „Kein Symbol“ (nur mit
 `current`, `onPick(null)`) und am Handy eine Namenszeile (fokussiertes oder zuletzt berührtes Symbol). Offline wird
 aus einem Ladefehler „Symbole gibt es nur online.“; was der Service Worker schon hat, bleibt wählbar.
 

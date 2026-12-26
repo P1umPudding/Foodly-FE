@@ -178,6 +178,22 @@ export const SUGGESTED_COLORS: readonly string[] = [
   '#78716c',
 ]
 
+// Their names for screen readers, in the same order (the slots' colours, #848).
+export const SUGGESTED_COLOR_NAMES: readonly string[] = [
+  'Rot',
+  'Orange',
+  'Bernstein',
+  'Gelb',
+  'Hellgrün',
+  'Grün',
+  'Türkis',
+  'Hellblau',
+  'Blau',
+  'Violett',
+  'Pink',
+  'Grau',
+]
+
 // Neutral or invalid colours have no meaningful hue; 180 (maximally far) keeps a
 // "too similar" hint from firing on them.
 export function hueDistance(a: string, b: string): number {

@@ -43,10 +43,13 @@ export type GroupShares = {
   mine: Group[]
   // While they load, the list waits for its names.
   loading: boolean
+  // Of groups the user isn't in, where the server tells them.
+  names?: Map<GroupId, string>
 }
 
 export const ROLE_LABEL: Record<PersonRole, string> = { editor: 'Bearbeiter', viewer: 'Betrachter' }
-const ROLE_HINT: Record<PersonRole, string> = {
+type RoleHints = Record<PersonRole, string>
+const RECIPE_ROLE_HINTS: RoleHints = {
   editor: 'Kann das Rezept ändern',
   viewer: 'Kann das Rezept nur ansehen',
 }
@@ -80,6 +83,7 @@ export function PeoplePicker({
   listClassName,
   makeOwner,
   ownerIsMe = true,
+  roleHints = RECIPE_ROLE_HINTS,
 }: {
   // Shown first as „Besitzer“; the current user, except on the admin page (#603), which says so with `ownerIsMe`.
   owner: UserId
@@ -102,6 +106,8 @@ export function PeoplePicker({
   // „Zum Besitzer machen“ in the role menu of the rows `eligible` accepts; none, no entry.
   makeOwner?: MakeOwner
   ownerIsMe?: boolean
+  // What each role may do, in the role menu.
+  roleHints?: RoleHints
 }) {
   const [announcement, setAnnouncement] = useState('')
   const ownSearchRef = useRef<HTMLInputElement>(null)
@@ -126,7 +132,7 @@ export function PeoplePicker({
 
   const pickedGroups = groups?.picked ?? []
   const groupOf = (id: GroupId) => groups?.mine.find((g) => g.id === id)
-  const groupName = (id: GroupId) => groupOf(id)?.name ?? UNKNOWN_GROUP
+  const groupName = (id: GroupId) => groupOf(id)?.name ?? groups?.names?.get(id) ?? UNKNOWN_GROUP
   const addable = groups?.mine.filter((g) => !pickedGroups.some((p) => p.id === g.id)) ?? []
 
   const addGroup = (group: Group) => {
@@ -214,6 +220,8 @@ export function PeoplePicker({
                 key={groupKey(g.id)}
                 share={g}
                 group={groupOf(g.id)}
+                name={groupName(g.id)}
+                roleHints={roleHints}
                 locked={addOnly && g.initialRole !== null}
                 roleLocked={addOnly}
                 disabled={disabled}
@@ -231,6 +239,7 @@ export function PeoplePicker({
                 fallback={picked.get(p.id)}
                 person={p}
                 roles={roles}
+                roleHints={roleHints}
                 disabled={disabled}
                 onRole={(role) => setRole(p.id, role)}
                 onRemove={() => remove(p.id)}
@@ -458,6 +467,7 @@ type RowProps = {
   locked: boolean
   // The role can't be chosen, the row can still be removed.
   roleLocked: boolean
+  roleHints: RoleHints
   disabled: boolean
   onRole: (role: PersonRole) => void
   onRemove: () => void
@@ -471,6 +481,7 @@ function PersonRow({
   alsoVia,
   locked,
   roleLocked,
+  roleHints,
   disabled,
   onRole,
   onRemove,
@@ -508,6 +519,7 @@ function PersonRow({
         ) : (
           <RoleSelect
             role={person.role}
+            roleHints={roleHints}
             name={name}
             personId={person.id}
             disabled={disabled}
@@ -523,8 +535,10 @@ function PersonRow({
 function GroupRow({
   share,
   group,
+  name,
   locked,
   roleLocked,
+  roleHints,
   disabled,
   onRole,
   onRemove,
@@ -532,8 +546,8 @@ function GroupRow({
   share: PickedGroup
   // Missing for a group the user isn't in: it can be removed, but the server refuses another role for it.
   group: Group | undefined
+  name: string
 }) {
-  const name = group?.name ?? UNKNOWN_GROUP
   return (
     <li className={ROW}>
       {/* Grey, never a colour: groups aren't categories (design note #480). */}
@@ -549,7 +563,7 @@ function GroupRow({
       {locked || roleLocked || !group ? (
         <span className="shrink-0 text-sm text-muted-foreground">{ROLE_LABEL[share.role]}</span>
       ) : (
-        <RoleSelect role={share.role} name={name} disabled={disabled} onRole={onRole} />
+        <RoleSelect role={share.role} roleHints={roleHints} name={name} disabled={disabled} onRole={onRole} />
       )}
       {!locked && <RemoveButton rowKey={groupKey(share.id)} name={name} onRemove={onRemove} disabled={disabled} />}
     </li>
@@ -558,6 +572,7 @@ function GroupRow({
 
 function RoleSelect({
   role,
+  roleHints,
   name,
   personId,
   disabled,
@@ -565,6 +580,7 @@ function RoleSelect({
   makeOwner,
 }: {
   role: PersonRole
+  roleHints: RoleHints
   name: string
   personId?: UserId
   disabled: boolean
@@ -586,7 +602,7 @@ function RoleSelect({
           <SelectItem key={r} value={r}>
             <span className="flex flex-col">
               <span>{ROLE_LABEL[r]}</span>
-              <span className="text-xs text-muted-foreground">{ROLE_HINT[r]}</span>
+              <span className="text-xs text-muted-foreground">{roleHints[r]}</span>
             </span>
           </SelectItem>
         ))}

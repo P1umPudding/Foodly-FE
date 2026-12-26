@@ -155,7 +155,7 @@ describe('RecipeEditor · Entwurf verwerfen?', () => {
 
   it('a picked category alone counts as a draft; Verwerfen leaves without any category request (#637)', async () => {
     const list = vi.spyOn(foodly, 'listCategories')
-    const assign = vi.spyOn(foodly, 'setCategoryRecipes')
+    const assign = vi.spyOn(foodly, 'addToCategory')
     await renderAt(['/recipes', '/recipes/new'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))

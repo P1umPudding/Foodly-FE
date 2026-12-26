@@ -68,7 +68,10 @@ import { releaseVersion } from '../buildVersion'
 import { onConnectionTypeChange } from '../native/network'
 import {
   enqueue,
+  applyCategoryOp,
   ensureQueueLoaded,
+  isWaitingForCategory,
+  withQueuedCategoryOps,
   dismissConflict,
   flushQueue,
   hasPendingOps,
@@ -78,7 +81,6 @@ import {
   onQueueEvent,
   onTempIdResolved,
   pendingRecipeIds,
-  queuedCategoryRecipes,
   queuedTagNames,
   queueConflicts,
   queuedTicks,
@@ -105,6 +107,8 @@ import type {
   AdminUser,
   AdminUserPatch,
   CategoryInput,
+  CategoryMembers,
+  CategoryRole,
   CategoryOrderInput,
   CategoryRecipesInput,
   CreateRecipe,
@@ -122,10 +126,13 @@ import type {
   PaginatedResponse,
   RecipeCommentWire,
   Recipe,
+  RecipeCategoryAccess,
   RecipeId,
   RecipePreview,
   PublicLink,
+  PublicCategory,
   PublicRecipe,
+  PublicRecipeSource,
   RecipeSyncState,
   RecipeMembers,
   GroupSharesInput,
@@ -138,6 +145,11 @@ import type {
   MealPlanEntryInput,
   MealPlanEntryPatch,
   MealPlanRange,
+  MealSlot,
+  MealSlotId,
+  MealSlotInput,
+  MealSlotPatch,
+  MealSlotRemoval,
   RecognizedRecipe,
   ShareInvite,
   ShareInviteInput,
@@ -281,7 +293,7 @@ const catalogRest: { [K in keyof Catalogs]: (etag?: string) => Promise<Tagged<Ca
   tags: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Tag>>('/tags?sort=usage', etag)),
   ingredients: (etag) => listAnswer(rest.getTagged<PaginatedResponse<Ingredient>>('/ingredients', etag)),
   categories: async (etag) => {
-    const path = (page: number) => `/categories?page=${page}&limit=100`
+    const path = (page: number) => `/categories?page=${page}&limit=100&include=shared`
     const first = await rest.getTagged<PaginatedResponse<UserCategory>>(path(1), etag)
     if (first === null || !first.value.cursor) return listAnswer(Promise.resolve(first))
     // The ETag covers page 1 only, so it says nothing about a longer list.
@@ -354,6 +366,15 @@ const liveWrite = {
     USE_MOCKS ? socket.request<void>('recipes.delete', { id }) : rest.del(`/recipes/${id}`),
   // The mock answers the updated recipe, REST only `{ user, rating }` (204 on delete): callers refetch.
   setRating: (id: RecipeId, rating: number | null): Promise<unknown> => sendRating(id, rating),
+  addToCategory: (id: UserCategoryId, recipeId: RecipeId): Promise<UserCategory> =>
+    USE_MOCKS
+      ? socket.request<UserCategory>('categories.addRecipe', { id, recipeId })
+      : rest.put<UserCategory>(`/categories/${id}/recipes/${recipeId}`, undefined),
+  removeFromCategory: (id: UserCategoryId, recipeId: RecipeId): Promise<void> =>
+    USE_MOCKS
+      ? socket.request<void>('categories.removeRecipe', { id, recipeId })
+      : rest.del(`/categories/${id}/recipes/${recipeId}`),
+  // Only for lists that still wait from before #885.
   setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
     USE_MOCKS
       ? socket.request<UserCategory>('categories.setRecipes', { id, recipeIds })
@@ -457,7 +478,7 @@ async function cachedSearch(userId: number, query: RecipeSearchQuery, page: numb
   let recipes = await listCachedRecipes(userId)
   const wanted = query.filters?.categories ?? []
   if (wanted.length) {
-    const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
+    const categories = await withQueuedCategories((await readCatalog<UserCategory[]>(userId, 'categories')) ?? [])
     recipes = recipes.filter((r) => categories.some((c) => wanted.includes(c.id) && c.recipes.includes(r.id)))
   }
   return { items: applyQuery(recipes, query, userId), cursor: null }
@@ -492,7 +513,12 @@ function requireOnline(): void {
 // level, or when the recipe (or category) already has changes waiting, so a live call can't overtake them. The
 // queued path answers with the local result at once; the upload follows when the settings allow.
 async function writeOrQueue<T>(
-  { recipeIds, categoryId, signal }: { recipeIds: RecipeId[]; categoryId?: UserCategoryId; signal?: AbortSignal },
+  {
+    recipeIds,
+    categoryId,
+    signal,
+    deletes = false,
+  }: { recipeIds: RecipeId[]; categoryId?: UserCategoryId; signal?: AbortSignal; deletes?: boolean },
   live: () => Promise<T>,
   queued: (userId: number) => Promise<T>,
 ): Promise<T> {
@@ -502,7 +528,12 @@ async function writeOrQueue<T>(
     return live()
   }
   await ensureQueueLoaded(userId)
-  const mustQueue = isOffline() || recipeIds.some(isTempId) || hasPendingOps(recipeIds, categoryId)
+  const mustQueue =
+    isOffline() ||
+    recipeIds.some(isTempId) ||
+    hasPendingOps(recipeIds, categoryId) ||
+    // In the queue the delete takes them along; overtaken by it, they would come back as conflicts.
+    (deletes && recipeIds.some(isWaitingForCategory))
   if (!mustQueue) {
     signal?.throwIfAborted()
     try {
@@ -519,18 +550,35 @@ async function writeOrQueue<T>(
   return value
 }
 
-// After a write that reached the server: the stored list is the base of the next offline change, which would drop what
-// was just saved (#899).
-async function storeCategoryRecipes(id: UserCategoryId, recipes: RecipeId[]): Promise<void> {
+// Without network the lists come from the stored catalog, so a write that reached the server has to land there, too.
+async function changeStoredCategories(change: (list: UserCategory[]) => UserCategory[]): Promise<void> {
   const userId = currentUserId()
   if (userId === null || !offlineEnabled()) return
   const categories = await readCatalog<UserCategory[]>(userId, 'categories')
-  if (!categories) return
-  await writeCatalog(
-    userId,
-    'categories',
-    categories.map((c) => (c.id === id ? { ...c, recipes } : c)),
-  )
+  if (categories) await writeCatalog(userId, 'categories', change(categories))
+}
+
+async function queueCategoryRecipe(
+  userId: number,
+  id: UserCategoryId,
+  recipeId: RecipeId,
+  add: boolean,
+): Promise<UserCategory> {
+  const current = (await readCatalog<UserCategory[]>(userId, 'categories'))?.find((c) => c.id === id)
+  if (!current) throw new Error('Offline nicht verfügbar')
+  const op = { kind: 'categoryRecipe', categoryId: id, recipeId, add, categoryName: current.name } as const
+  await enqueue(userId, op)
+  const changed = { ...op, recipeId: resolveRecipeId(recipeId) }
+  await changeStoredCategories((list) => applyCategoryOp(list, changed))
+  return withQueuedCategoryOps([current])[0]
+}
+
+// Changes still waiting for the upload stay visible, also over a newer answer of the server.
+async function withQueuedCategories(list: UserCategory[]): Promise<UserCategory[]> {
+  const userId = currentUserId()
+  if (userId === null || !offlineEnabled()) return list
+  await ensureQueueLoaded(userId)
+  return withQueuedCategoryOps(list)
 }
 
 // An editor save registered under the temp id must still hold back a read of the real id, and the other way round.
@@ -709,6 +757,34 @@ const mealPlan = {
     requireOnline()
     return USE_MOCKS ? socket.request<MealPlanCopyResult>('mealPlan.copy', { input }) : mealPlanRest.copy(input)
   },
+  // The rows of a day, own ones per plan (#841): all plans' at once, by plan and position.
+  slots: {
+    list: (): Promise<MealSlot[]> =>
+      USE_MOCKS ? socket.request<MealSlot[]>('mealPlan.slots.list') : mealPlanRest.slots.list(),
+    create: async (input: MealSlotInput): Promise<MealSlot> => {
+      requireOnline()
+      return USE_MOCKS ? socket.request<MealSlot>('mealPlan.slots.create', { input }) : mealPlanRest.slots.create(input)
+    },
+    update: async (id: MealSlotId, patch: MealSlotPatch): Promise<MealSlot> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<MealSlot>('mealPlan.slots.update', { id, patch })
+        : mealPlanRest.slots.update(id, patch)
+    },
+    /** `ids`: all slots of the plan in their new order, else 409 SLOTS_CHANGED. */
+    reorder: async (groupId: GroupId | null, ids: MealSlotId[]): Promise<MealSlot[]> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<MealSlot[]>('mealPlan.slots.reorder', { groupId, ids })
+        : mealPlanRest.slots.reorder(groupId, ids)
+    },
+    remove: async (id: MealSlotId, removal?: MealSlotRemoval): Promise<void> => {
+      requireOnline()
+      return USE_MOCKS
+        ? socket.request<void>('mealPlan.slots.remove', { id, removal })
+        : mealPlanRest.slots.remove(id, removal)
+    },
+  },
 }
 
 const liveShopping = {
@@ -840,11 +916,12 @@ async function uploadTicks(): Promise<boolean> {
   return queuedTicks().size === 0
 }
 
-const invitesPath = ({ id }: ShareTarget) => `/recipes/${id}/invites`
+const invitesPath = ({ kind, id }: ShareTarget) => `/${kind === 'recipe' ? 'recipes' : 'categories'}/${id}/invites`
 
 // Invite links (#873, #874). Not the registration codes, which are admin.invites.
 const invites = {
-  // Owner and editors manage them (403 otherwise), at most 20 active ones per recipe (409), like the public links.
+  // Owner and editors of a recipe manage them, of a category only its owner (403 otherwise); at most 20 active ones each
+  // (409), like the public links.
   list: async (target: ShareTarget): Promise<ShareInvite[]> => {
     requireOnline()
     return USE_MOCKS
@@ -967,6 +1044,15 @@ const shopping = {
       USE_MOCKS ? socket.request<ShoppingList>('shopping.clearChecked', { id }) : shoppingRest.clearChecked(id),
     )
   },
+  // Its share leaves every item, open or ticked; 404 if the recipe isn't on the list.
+  removeRecipe: async (id: ShoppingListId, recipeId: RecipeId): Promise<ShoppingList> => {
+    requireOnline()
+    return kept(
+      USE_MOCKS
+        ? socket.request<ShoppingList>('shopping.removeRecipe', { id, recipeId })
+        : shoppingRest.removeRecipe(id, recipeId),
+    )
+  },
 }
 
 // Reads and writes go over REST; with VITE_MOCK=1 (opt-in; Skaile preview default)
@@ -994,7 +1080,8 @@ export const foodly = {
     if (unique.length === 0) return Promise.resolve([])
     return USE_MOCKS ? socket.request<User[]>('users.get', { ids: unique }) : getUsersInChunks(unique)
   },
-  listCategories: (): Promise<UserCategory[]> => taggedCatalogRead('categories'),
+  // The user's own and those shared with them (#878), in the order they gave them.
+  listCategories: (): Promise<UserCategory[]> => taggedCatalogRead('categories').then(withQueuedCategories),
 
   createCategory: async (input: CategoryInput): Promise<UserCategory> => {
     requireOnline()
@@ -1015,41 +1102,31 @@ export const foodly = {
     return USE_MOCKS ? socket.request<void>('categories.delete', { id }) : rest.del(`/categories/${id}`)
   },
 
-  // Queued offline; the cached categories catalog takes the new list at once.
-  setCategoryRecipes: (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> => {
-    const ids = recipeIds.map(resolveRecipeId)
-    return writeOrQueue(
-      { recipeIds: ids, categoryId: id },
+  // One recipe at a time, so nobody overwrites what others changed meanwhile (#885). For the owner and editors; an editor
+  // adds only what they can pass on themselves (422 RECIPE_NOT_SHAREABLE). Queued offline.
+  addToCategory: (id: UserCategoryId, recipeId: RecipeId): Promise<UserCategory> =>
+    writeOrQueue(
+      { recipeIds: [resolveRecipeId(recipeId)], categoryId: id },
       async () => {
-        const saved = await liveWrite.setCategoryRecipes(id, ids)
-        await storeCategoryRecipes(id, ids).catch(ignore)
-        return saved
+        const saved = await liveWrite.addToCategory(id, resolveRecipeId(recipeId))
+        await changeStoredCategories((list) => list.map((c) => (c.id === id ? saved : c))).catch(ignore)
+        return (await withQueuedCategories([saved]))[0]
+      },
+      (userId) => queueCategoryRecipe(userId, id, recipeId, true),
+    ),
+  // The owner removes every recipe, an editor those they added (403 otherwise).
+  removeFromCategory: (id: UserCategoryId, recipeId: RecipeId): Promise<void> =>
+    writeOrQueue(
+      { recipeIds: [resolveRecipeId(recipeId)], categoryId: id },
+      async () => {
+        const op = { kind: 'categoryRecipe', categoryId: id, recipeId: resolveRecipeId(recipeId), add: false } as const
+        await liveWrite.removeFromCategory(id, op.recipeId)
+        await changeStoredCategories((list) => applyCategoryOp(list, { ...op, categoryName: '' })).catch(ignore)
       },
       async (userId) => {
-        const categories = (await readCatalog<UserCategory[]>(userId, 'categories')) ?? []
-        const current = categories.find((c) => c.id === id)
-        if (!current) throw new Error('Offline nicht verfügbar')
-        const updated = { ...current, recipes: ids }
-        await enqueue(userId, { kind: 'categoryRecipes', categoryId: id, recipeIds: ids })
-        await writeCatalog(
-          userId,
-          'categories',
-          categories.map((c) => (c.id === id ? updated : c)),
-        )
-        return updated
+        await queueCategoryRecipe(userId, id, recipeId, false)
       },
-    )
-  },
-
-  // Appends to the category as it is now, not as the caller last saw it (#899). Changes still waiting for the upload
-  // come first: the server doesn't know them yet, and the new list replaces theirs.
-  addCategoryRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> => {
-    const userId = currentUserId()
-    if (userId !== null && offlineEnabled()) await ensureQueueLoaded(userId)
-    const current = queuedCategoryRecipes(id) ?? (await foodly.listCategories()).find((c) => c.id === id)?.recipes
-    if (!current) throw new Error('Diese Kategorie gibt es nicht mehr.')
-    return foodly.setCategoryRecipes(id, [...new Set([...current, ...recipeIds].map(resolveRecipeId))])
-  },
+    ),
 
   // The backend answers the new orders ({ data: [{ id, order }] }); the caller already knows them.
   reorderCategories: async (ids: UserCategoryId[]): Promise<void> => {
@@ -1057,6 +1134,60 @@ export const foodly = {
     return USE_MOCKS
       ? socket.request<void>('categories.reorder', { categoryIds: ids })
       : rest.put('/categories/order', { categoryIds: ids } satisfies CategoryOrderInput).then(() => undefined)
+  },
+
+  // Sharing a category (#877). Everyone in it reads who is, only the owner changes it (403 otherwise), one person or group
+  // at a time. A recipe in it is visible to all of them, at most in the role its adder has on it.
+  getCategoryMembers: async (id: UserCategoryId): Promise<CategoryMembers> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<CategoryMembers>('categories.members', { id })
+      : rest.get<CategoryMembers>(`/categories/${id}/members`)
+  },
+  setCategoryMember: async (id: UserCategoryId, userId: UserId, role: CategoryRole): Promise<CategoryMembers> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<CategoryMembers>('categories.setMember', { id, userId, role })
+      : rest.put<CategoryMembers>(`/categories/${id}/members/${userId}`, { role })
+  },
+  setCategoryGroup: async (id: UserCategoryId, groupId: GroupId, role: CategoryRole): Promise<CategoryMembers> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<CategoryMembers>('categories.setGroup', { id, groupId, role })
+      : rest.put<CategoryMembers>(`/categories/${id}/groups/${groupId}`, { role })
+  },
+  removeCategoryMember: async (id: UserCategoryId, userId: UserId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('categories.removeMember', { id, userId })
+      : rest.del(`/categories/${id}/members/${userId}`)
+  },
+  removeCategoryGroup: async (id: UserCategoryId, groupId: GroupId): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('categories.removeGroup', { id, groupId })
+      : rest.del(`/categories/${id}/groups/${groupId}`)
+  },
+  // 404 (already out) counts as success; 409 ACCESS_VIA_GROUP: the access comes from a group, which they leave instead.
+  leaveCategory: async (id: UserCategoryId): Promise<void> => {
+    requireOnline()
+    await (
+      USE_MOCKS ? socket.request<void>('categories.leave', { id }) : rest.del(`/categories/${id}/members/me`)
+    ).catch(alreadyLeft)
+  },
+  // To a direct editor only (422 otherwise). The answer is the category as the caller, now an editor, sees it.
+  transferCategory: async (id: UserCategoryId, userId: UserId): Promise<UserCategory> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<UserCategory>('categories.transferOwner', { id, userId })
+      : rest.put<UserCategory>(`/categories/${id}/owner`, { userId })
+  },
+  // The shared categories that pass a recipe on, for its owner and editors (403 otherwise).
+  recipeAccess: async (id: RecipeId): Promise<RecipeCategoryAccess[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<RecipeCategoryAccess[]>('recipes.access', { id })
+      : rest.get<{ categories: RecipeCategoryAccess[] }>(`/recipes/${id}/access`).then((r) => r.categories)
   },
 
   // Reads wait for an editor save still in flight (see pendingSaves.ts).
@@ -1236,7 +1367,7 @@ export const foodly = {
       if (userId !== null) inBackground(removeCachedRecipe(userId, resolved).catch(ignore))
     }
     return writeOrQueue(
-      { recipeIds: [resolved] },
+      { recipeIds: [resolved], deletes: true },
       () => liveWrite.deleteRecipe(resolved).then(dropCopy),
       async (userId) => {
         const name = (await readCachedRecipe(userId, resolved))?.name
@@ -1377,8 +1508,37 @@ export const foodly = {
       ? socket.request<PublicRecipe>('publicLinks.read', { token })
       : rest.getPublic<PublicRecipe>(`/public/recipes/${encodeURIComponent(token)}`),
 
-  // Saves what the link shows as the caller's own recipe (#876). 404/410 like publicRecipe.
-  copyFromPublicLink: async (source: { recipeToken: string }): Promise<Recipe> => {
+  // The same for a category (#882), for its owner only.
+  listCategoryPublicLinks: async (id: UserCategoryId): Promise<PublicLink[]> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink[]>('publicLinks.list', { kind: 'category', id })
+      : rest.get<{ data: PublicLink[] }>(`/categories/${id}/public-links`).then((r) => r.data)
+  },
+  createCategoryPublicLink: async (id: UserCategoryId, expiresAt: string | null): Promise<PublicLink> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<PublicLink>('publicLinks.create', { kind: 'category', id, expiresAt })
+      : rest.post<PublicLink>(`/categories/${id}/public-links`, { expiresAt })
+  },
+  deleteCategoryPublicLink: async (id: UserCategoryId, linkId: number): Promise<void> => {
+    requireOnline()
+    return USE_MOCKS
+      ? socket.request<void>('publicLinks.delete', { kind: 'category', id, linkId })
+      : rest.del(`/categories/${id}/public-links/${linkId}`)
+  },
+  // A public category link (#881). Of a recipe a 404 has two reasons: no such link, or the link no longer shows it.
+  publicCategory: (token: string): Promise<PublicCategory> =>
+    USE_MOCKS
+      ? socket.request<PublicCategory>('publicLinks.readCategory', { token })
+      : rest.getPublic<PublicCategory>(`/public/categories/${encodeURIComponent(token)}`),
+  publicCategoryRecipe: (token: string, id: RecipeId): Promise<PublicRecipe> =>
+    USE_MOCKS
+      ? socket.request<PublicRecipe>('publicLinks.readCategoryRecipe', { token, id })
+      : rest.getPublic<PublicRecipe>(`/public/categories/${encodeURIComponent(token)}/recipes/${id}`),
+
+  // Saves what the link shows as the caller's own recipe (#876). 404/410 like the public reads.
+  copyFromPublicLink: async (source: PublicRecipeSource): Promise<Recipe> => {
     requireOnline()
     return USE_MOCKS
       ? socket.request<Recipe>('recipes.copyFromPublicLink', source)

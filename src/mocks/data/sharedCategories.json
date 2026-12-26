@@ -1,0 +1,49 @@
+[
+  {
+    "id": 5,
+    "user": 2,
+    "name": "Familienrezepte",
+    "recipes": [15, 12],
+    "order": 0,
+    "color": "#8b5cf6",
+    "colorLight": null,
+    "colorDark": null,
+    "groups": [{ "groupId": 2, "role": "editor", "addedAt": "2026-10-02T09:00:00+00:00" }],
+    "addedBy": { "12": 1 }
+  },
+  {
+    "id": 6,
+    "user": 3,
+    "name": "Läuferküche",
+    "recipes": [16],
+    "order": 0,
+    "color": "#14b8a6",
+    "colorLight": null,
+    "colorDark": null,
+    "members": [{ "userId": 1, "role": "viewer", "addedAt": "2026-10-04T18:30:00+00:00" }]
+  },
+  {
+    "id": 7,
+    "user": 1,
+    "name": "Für Gäste",
+    "recipes": [10, 15],
+    "order": 4,
+    "color": "#f97316",
+    "colorLight": null,
+    "colorDark": null,
+    "members": [
+      { "userId": 2, "role": "viewer", "addedAt": "2026-10-06T12:00:00+00:00" },
+      { "userId": 3, "role": "editor", "addedAt": "2026-10-06T12:00:00+00:00" }
+    ]
+  },
+  {
+    "id": 8,
+    "user": 3,
+    "name": "Sonntagsküche",
+    "recipes": [9, 14, 16],
+    "order": 1,
+    "color": "#0ea5e9",
+    "colorLight": null,
+    "colorDark": null
+  }
+]

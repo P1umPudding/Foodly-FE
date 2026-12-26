@@ -89,6 +89,16 @@ it('publicRecipe sends no bearer and never refreshes, whatever the answer (#516)
   expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/api/v1/public/recipes/a%2Fb', {})
 })
 
+it('the public category and its recipes go without a bearer, too (#881)', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, {})))
+  await foodly.publicCategory('a/b')
+  await foodly.publicCategoryRecipe('a/b', 7)
+  expect(fetchSpy.mock.calls).toEqual([
+    ['/api/v1/public/categories/a%2Fb', {}],
+    ['/api/v1/public/categories/a%2Fb/recipes/7', {}],
+  ])
+})
+
 it('invites: the preview goes without a bearer, accepting with one (#873)', async () => {
   const accepted = { kind: 'recipe', id: 5, role: 'viewer', changed: true }
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, accepted)))
@@ -127,5 +137,34 @@ it('copyFromPublicLink posts the token (#876)', async () => {
   await expect(foodly.copyFromPublicLink({ recipeToken: 't' })).resolves.toEqual({ id: 42 })
   expect(callsOf(fetchSpy)).toEqual([
     { url: '/api/v1/recipes/from-public-link', method: 'POST', body: { recipeToken: 't' } },
+  ])
+  fetchSpy.mockResolvedValue(jsonResponse(200, { id: 43 }))
+  await foodly.copyFromPublicLink({ categoryToken: 'c', recipeId: 7 })
+  expect(callsOf(fetchSpy)[1].body).toEqual({ categoryToken: 'c', recipeId: 7 })
+})
+
+it('links of a category use its own routes (#882)', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((_url, init) =>
+      Promise.resolve(
+        init?.method === 'DELETE' ? new Response(null, { status: 204 }) : jsonResponse(200, { data: [] }),
+      ),
+    )
+  const target = { kind: 'category' as const, id: 5 }
+  const input = { role: 'viewer' as const, expiresAt: null, maxUses: null }
+  await foodly.listCategoryPublicLinks(5)
+  await foodly.createCategoryPublicLink(5, null)
+  await foodly.deleteCategoryPublicLink(5, 7)
+  await foodly.invites.list(target)
+  await foodly.invites.create(target, input)
+  await foodly.invites.revoke(target, 7)
+  expect(callsOf(fetchSpy)).toEqual([
+    { url: '/api/v1/categories/5/public-links', method: 'GET', body: null },
+    { url: '/api/v1/categories/5/public-links', method: 'POST', body: { expiresAt: null } },
+    { url: '/api/v1/categories/5/public-links/7', method: 'DELETE', body: null },
+    { url: '/api/v1/categories/5/invites', method: 'GET', body: null },
+    { url: '/api/v1/categories/5/invites', method: 'POST', body: input },
+    { url: '/api/v1/categories/5/invites/7', method: 'DELETE', body: null },
   ])
 })

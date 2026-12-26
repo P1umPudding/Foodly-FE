@@ -1,13 +1,22 @@
 // „Einplanen“ (#667) against the API with foodly spied on: recipe or free text, day, meal, plan, servings, the group
 // filter of the recipe list, the 422 for a recipe the group can't see, offline.
+import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, foodly } from '../../api'
 import type { Group, MealPlanEntry, Recipe } from '../../api/protocol'
+import { chooseSlot, mealSlots, slotField, slotsRequest } from '../../test/mealSlots'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
-import { NOT_VISIBLE, NOT_VISIBLE_TO_GROUP, PlanEntryDialog, type PlanEntryPreset } from './PlanEntryDialog'
+import {
+  NOT_VISIBLE,
+  NOT_VISIBLE_TO_GROUP,
+  PlanEntryDialog,
+  SLOT_GONE,
+  type PlanEntryPreset,
+  type SlotsRequest,
+} from './PlanEntryDialog'
 
 const network = vi.hoisted(() => ({ offline: false }))
 vi.mock('../../hooks/useOffline', () => ({ useOffline: () => network.offline }))
@@ -30,6 +39,7 @@ const saved: MealPlanEntry = {
   id: 99,
   groupId: null,
   date: '2026-12-16',
+  slotId: 2,
   meal: 'lunch',
   position: 0,
   servings: null,
@@ -38,15 +48,15 @@ const saved: MealPlanEntry = {
   recipe: null,
 }
 
-const wednesdayLunch: PlanEntryPreset = { date: new Date(2026, 11, 16), meal: 'lunch', plan: 'me' }
+const wednesdayLunch: PlanEntryPreset = { date: new Date(2026, 11, 16), slot: 'Mittag', plan: 'me' }
 
-function renderDialog(preset = wednesdayLunch, groups: Group[] = [wg]) {
+function renderDialog(preset = wednesdayLunch, groups: Group[] = [wg], slots: SlotsRequest = slotsRequest) {
   const onSaved = vi.fn()
   const onClose = vi.fn()
   render(
     <MemoryRouter useTransitions={false}>
       <TooltipProvider>
-        <PlanEntryDialog open preset={preset} groups={groups} onSaved={onSaved} onClose={onClose} />
+        <PlanEntryDialog open preset={preset} groups={groups} slots={slots} onSaved={onSaved} onClose={onClose} />
       </TooltipProvider>
     </MemoryRouter>,
   )
@@ -75,7 +85,7 @@ describe('PlanEntryDialog', () => {
     const { onSaved } = renderDialog()
     expect(search).toHaveBeenCalledWith({ sort: { field: 'name', order: 'asc' } }, 1)
     expect(screen.getByRole('button', { name: 'Tag: Mi 16.12.' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: 'Mittag' }).getAttribute('aria-checked')).toBe('true')
+    expect(slotField().textContent).toBe('Mittag')
     expect(screen.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
     expect((submit() as HTMLButtonElement).disabled).toBe(true)
     // A mouse goes straight into the search.
@@ -85,8 +95,8 @@ describe('PlanEntryDialog', () => {
     expect(screen.getByText('4')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
     fireEvent.click(submit())
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', recipeId: 3, servings: 5 })
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved, 'Mittag'))
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 3, servings: 5 })
   })
 
   it('searches the loaded recipes by name in the browser', async () => {
@@ -107,7 +117,48 @@ describe('PlanEntryDialog', () => {
     expect(screen.queryByRole('button', { name: 'Mehr Portionen' })).toBeNull()
     fireEvent.click(submit())
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', recipeId: 5, servings: null })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 5, servings: null })
+  })
+
+  describe('the slot’s standard servings (#850)', () => {
+    // Mittag for 2, Abend for 6, Frühstück without.
+    const slots: SlotsRequest = {
+      ...slotsRequest,
+      data: mealSlots.map((s) => ({ ...s, defaultServings: s.id === 2 ? 2 : s.id === 3 ? 6 : null })),
+    }
+    const shown = (servings: string) => within(screen.getByRole('group', { name: 'Portionen' })).getByText(servings)
+    const more = () => fireEvent.click(screen.getByRole('button', { name: 'Mehr Portionen' }))
+
+    it('come before the recipe’s and follow the slot until the count is changed', async () => {
+      vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes, toast], cursor: null })
+      const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
+      renderDialog(wednesdayLunch, [wg], slots)
+      fireEvent.click(await screen.findByRole('button', { name: 'Pfannkuchen' }))
+      shown('2')
+      await chooseSlot('Abend')
+      shown('6')
+      await chooseSlot('Frühstück')
+      shown('4')
+      await chooseSlot('Mittag')
+      more()
+      shown('3')
+      await chooseSlot('Abend')
+      shown('3')
+      fireEvent.click(submit())
+      await waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 3, recipeId: 3, servings: 3 })
+    })
+
+    it('don’t give a recipe without a portion count any', async () => {
+      vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [pancakes, toast], cursor: null })
+      const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue(saved)
+      renderDialog(wednesdayLunch, [wg], slots)
+      fireEvent.click(await screen.findByRole('button', { name: 'Toast' }))
+      expect(screen.queryByRole('group', { name: 'Portionen' })).toBeNull()
+      fireEvent.click(submit())
+      await waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 5, servings: null })
+    })
   })
 
   it('plans a free text of up to 120 characters, with a changed day and meal', async () => {
@@ -120,13 +171,13 @@ describe('PlanEntryDialog', () => {
     fireEvent.change(field, { target: { value: '   ' } })
     expect((submit() as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(field, { target: { value: '  Essen gehen ' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Abend' }))
+    await chooseSlot('Abend')
     fireEvent.click(screen.getByRole('button', { name: 'Tag: Mi 16.12.' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Fr 18.12.' }))
     expect(screen.getByRole('button', { name: 'Tag: Fr 18.12.' })).toBeTruthy()
     fireEvent.click(submit())
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-18', meal: 'dinner', text: 'Essen gehen' })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-18', slotId: 3, text: 'Essen gehen' })
   })
 
   it('offers only the group’s recipes for a group plan and keeps the dialog open on the 422', async () => {
@@ -140,7 +191,7 @@ describe('PlanEntryDialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Pfannkuchen' }))
     fireEvent.click(submit())
     expect((await screen.findByRole('alert')).textContent).toBe(NOT_VISIBLE_TO_GROUP)
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', groupId: 4, recipeId: 3, servings: 4 })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 42, groupId: 4, recipeId: 3, servings: 4 })
     expect(onSaved).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
 
@@ -167,12 +218,105 @@ describe('PlanEntryDialog', () => {
     fireEvent.click(submit())
     await screen.findByRole('alert')
     expect(create).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('radio', { name: 'Abend' }))
+    await chooseSlot('Abend')
     expect(screen.queryByRole('alert')).toBeNull()
 
     fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
     expect((submit() as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Mehr Portionen' })).toBeNull()
+  })
+
+  it('takes the plan’s last slot without a preset, and keeps the slot’s name when the plan changes (#845)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    const snack = { ...mealSlots[3], id: 44, name: 'Snack', position: 3 }
+    renderDialog({ ...wednesdayLunch, slot: undefined, plan: 4 }, [wg], {
+      ...slotsRequest,
+      data: [...mealSlots, snack],
+    })
+    expect(slotField().textContent).toBe('Snack')
+    // „Ich“ has no „Snack“: its first slot.
+    fireEvent.click(screen.getByRole('radio', { name: 'Ich' }))
+    expect(slotField().textContent).toBe('Frühstück')
+    await chooseSlot('Abend')
+    fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
+    expect(slotField().textContent).toBe('Abend')
+  })
+
+  it('plans without a slot, offered last, and keeps that for another plan (#847)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue({ ...saved, slotId: null })
+    renderDialog({ ...wednesdayLunch, recipe: pancakes })
+    fireEvent.keyDown(slotField(), { key: 'Enter' })
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'Frühstück',
+      'Mittag',
+      'Abend',
+      'Ohne Slot',
+    ])
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Ohne Slot' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('radio', { name: 'WG' }))
+    expect(slotField().textContent).toBe('Ohne Slot')
+    fireEvent.click(submit())
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ slotId: null, groupId: 4 })))
+  })
+
+  it('shows the group it plans for even when the groups are missing (#847)', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    renderDialog({ ...wednesdayLunch, plan: 4 }, [])
+    expect(screen.getByRole('radio', { name: 'Gruppe' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Ich' }))
+    expect(screen.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('loads the slots again and asks for another one when the chosen slot was deleted meanwhile', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    const create = vi
+      .spyOn(foodly.mealPlan, 'create')
+      .mockRejectedValueOnce(new ApiError('slotId: not a slot of this plan', 422, 'SLOT_NOT_IN_PLAN', true))
+      .mockResolvedValue(saved)
+    function Host() {
+      const [data, setData] = useState(mealSlots)
+      return (
+        <MemoryRouter useTransitions={false}>
+          <TooltipProvider>
+            <PlanEntryDialog
+              open
+              preset={{ ...wednesdayLunch, recipe: pancakes }}
+              groups={[wg]}
+              slots={{ ...slotsRequest, data, reload: () => setData(mealSlots.filter((s) => s.id !== 2)) }}
+              onSaved={() => {}}
+              onClose={() => {}}
+            />
+          </TooltipProvider>
+        </MemoryRouter>
+      )
+    }
+    render(<Host />)
+    fireEvent.click(submit())
+    expect((await screen.findByRole('alert')).textContent).toBe(SLOT_GONE)
+    expect(slotField().textContent).toBe('Mahlzeit wählen')
+    expect((submit() as HTMLButtonElement).disabled).toBe(true)
+    await chooseSlot('Abend')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(submit())
+    await waitFor(() => expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ slotId: 3 })))
+  })
+
+  it('offers a retry when the slots can’t be loaded', async () => {
+    vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    const reload = vi.fn()
+    renderDialog({ ...wednesdayLunch, recipe: pancakes }, [wg], {
+      ...slotsRequest,
+      key: '1',
+      status: 'error',
+      data: null,
+      error: new Error('weg'),
+      reload,
+    })
+    await act(async () => {})
+    expect((submit() as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    expect(reload).toHaveBeenCalled()
   })
 
   it('stops Enter in the search from reaching the form', async () => {
@@ -205,7 +349,7 @@ describe('PlanEntryDialog', () => {
     await act(async () => {})
     fireEvent.click(submit())
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'lunch', recipeId: 3, servings: 4 })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 2, recipeId: 3, servings: 4 })
   })
 
   it('keeps the keyboard shut on touch and shows the calendar inline on the phone', async () => {
@@ -229,23 +373,34 @@ describe('PlanEntryDialog editing an entry', () => {
     ...saved,
     id: 7,
     groupId: 4,
+    slotId: 42,
     servings: 4,
     recipe: { id: 3, name: 'Pfannkuchen', mainImage: null },
   }
   const textEntry: MealPlanEntry = { ...saved, id: 8, text: 'Essen gehen' }
 
-  function renderEdit(entry: MealPlanEntry) {
+  function renderEdit(entry: MealPlanEntry, slots: SlotsRequest = slotsRequest) {
     const handlers = { onSaved: vi.fn(), onClose: vi.fn(), onDeleted: vi.fn(), onGone: vi.fn() }
     render(
       <MemoryRouter useTransitions={false}>
         <TooltipProvider>
-          <PlanEntryDialog open entry={entry} groups={[wg]} {...handlers} />
+          <PlanEntryDialog open entry={entry} groups={[wg]} slots={slots} {...handlers} />
         </TooltipProvider>
       </MemoryRouter>,
     )
     return handlers
   }
   const save = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement
+
+  it('keeps its own servings, whatever the slot’s standard is (#850)', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(recipeEntry)
+    renderEdit(recipeEntry, { ...slotsRequest, data: mealSlots.map((s) => ({ ...s, defaultServings: 9 })) })
+    within(screen.getByRole('group', { name: 'Portionen' })).getByText('4')
+    await chooseSlot('Frühstück')
+    within(screen.getByRole('group', { name: 'Portionen' })).getByText('4')
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(7, { slotId: 41 }))
+  })
 
   it('shows plan and recipe read-only, links the recipe and saves changed servings only', async () => {
     const search = vi.spyOn(foodly, 'searchRecipes')
@@ -273,9 +428,62 @@ describe('PlanEntryDialog editing an entry', () => {
     renderEdit(recipeEntry)
     fireEvent.click(screen.getByRole('button', { name: 'Tag: Mi 16.12.' }))
     fireEvent.click(await screen.findByRole('button', { name: /^Fr 18\.12\./ }))
-    fireEvent.click(screen.getByRole('radio', { name: 'Abend' }))
+    await chooseSlot('Abend')
     fireEvent.click(save())
-    await waitFor(() => expect(update).toHaveBeenCalledWith(7, { date: '2026-12-18', meal: 'dinner' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(7, { date: '2026-12-18', slotId: 43 }))
+  })
+
+  it('leaves an entry without a slot there until one is chosen (#845)', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(textEntry)
+    renderEdit({ ...textEntry, slotId: null })
+    expect(slotField().textContent).toBe('Ohne Slot')
+    expect(save().disabled).toBe(true)
+    await chooseSlot('Mittag')
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledWith(8, { slotId: 2 }))
+  })
+
+  it('takes an entry out of its slot (#847)', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(textEntry)
+    const { onSaved } = renderEdit(textEntry)
+    await chooseSlot('Ohne Slot')
+    fireEvent.click(save())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(textEntry, 'Überlegung'))
+    expect(update).toHaveBeenCalledWith(8, { slotId: null })
+  })
+
+  it('asks for a slot when the entry’s own is unknown, and leaves it otherwise', async () => {
+    const update = vi.spyOn(foodly.mealPlan, 'update').mockResolvedValue(textEntry)
+    renderEdit({ ...textEntry, slotId: 99 })
+    expect(slotField().textContent).toBe('Mahlzeit wählen')
+    expect(save().disabled).toBe(true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Pizza' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(update).toHaveBeenCalledWith(8, { text: 'Pizza' }))
+  })
+
+  it('doesn’t save the rest of an edit while the chosen slot is gone', async () => {
+    const update = vi
+      .spyOn(foodly.mealPlan, 'update')
+      .mockRejectedValue(new ApiError('slotId: not a slot of this plan', 422, 'SLOT_NOT_IN_PLAN', true))
+    function Host() {
+      const [data, setData] = useState(mealSlots)
+      const slots = { ...slotsRequest, data, reload: () => setData(mealSlots.filter((s) => s.id !== 3)) }
+      return (
+        <MemoryRouter useTransitions={false}>
+          <TooltipProvider>
+            <PlanEntryDialog open entry={textEntry} groups={[wg]} slots={slots} onSaved={vi.fn()} onClose={vi.fn()} />
+          </TooltipProvider>
+        </MemoryRouter>
+      )
+    }
+    render(<Host />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Pizza' } })
+    await chooseSlot('Abend')
+    fireEvent.click(save())
+    await screen.findByText(SLOT_GONE)
+    expect(save().disabled).toBe(true)
+    expect(update).toHaveBeenCalledTimes(1)
   })
 
   it('changes a free text, never to an empty one', async () => {

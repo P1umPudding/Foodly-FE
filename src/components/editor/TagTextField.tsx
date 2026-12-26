@@ -36,6 +36,7 @@ import { TriggerButton } from '../TriggerButton'
 import { bringIntoView, scrollParent } from './SuggestInput'
 import { TagOptionList } from './TagOptionList'
 import { takeTagName, tagOptions, type TagOption } from './tagOptions'
+import { useListInPageView } from './useListInPageView'
 import { useTagSearch } from './useTagSearch'
 import { VariantIconPicker } from './VariantIconPicker'
 import {
@@ -302,6 +303,7 @@ export function TagTextField({
     bringIntoView(container, listRef.current)
     bringIntoView(container, root)
   }, [isDesktop, expanded, query])
+  useListInPageView(expanded && query !== '', listRef, rootRef, query, options.length)
 
   const record = (next: string, at: number, kind: string) => {
     const h = history.current

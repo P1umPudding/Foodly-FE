@@ -101,7 +101,9 @@ There's no server code and no secrets in the repo.
     `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576), `cropPhoto.ts` the free cut of a recipe photo (#867).
   - `mealPlan.ts` — the planer (`foodly.mealPlan.*`, #663, Backend #658 `/meal-plan`): its REST calls
-    (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, the 422s). Plan dates are local calendar days (`src/planner/dates.ts`, never
+    (`mealPlanRest`) and the plan rules of the mock (order, positions, moving, copying, servings, slots, the error codes).
+    `slots.*` are a plan's own rows of the day (#844, Backend #841 to #843); the UI plans by `slotId` only (#845), `meal`
+    is for old apps. Plan dates are local calendar days (`src/planner/dates.ts`, never
     `toISOString`); tests run in `Europe/Berlin` (`vite.config.ts`).
   - `shopping.ts` — the shopping lists (`foodly.shopping.*`, #822, Backend #659 `/shopping-lists`): the REST calls
     (`shoppingRest`), the limits and the mock's item rules (checks, merging); the mock's lists live in
@@ -142,7 +144,7 @@ There's no server code and no secrets in the repo.
   keep the screen on for `useWakeLock`; `openExternal.ts`: external links in the
   in-app browser; `appShell.ts`: splash screen and status-bar style; `storage.ts`:
   the session, the offline settings and the offline store's owner in Preferences; `camera.ts`: camera or photo library for „Rezept aus Foto“,
-  the QR scan of the URL import and the profile picture;
+  the QR scan of the URL import and the profile picture, the camera alone for „Fotos hinzufügen“ in the editor on Android (#962, `isAndroid()`);
   `appInfo.ts`: the app's versionName for the profile (#561) and its versionCode for „Nach Updates suchen“ (#562);
   `liveUpdate.ts`: live updates of the web bundle via `@capgo/capacitor-updater`, self-hosted, release APK only (#563;
   `src/api/liveUpdate.ts` runs it at start; `android/shell-version` must be raised with every native-shell change);
@@ -185,14 +187,17 @@ There's no server code and no secrets in the repo.
   tags, #569; the text fields themselves are `components/editor/TagTextField`, „Tag einfügen“ and `#`; a contenteditable that shows tokens as chips, #570, DOM ↔ string in `tagFieldDom.ts`). `src/timers/` —
   cooking timers per user.
   `src/planner/` — the planer's helpers: `dates.ts` (local `YYYY-MM-DD`, weeks from Monday, month grid, labels),
-  `urlState.ts` (`?view&date&plan`, the plan filter in the FE, several plans at once, #900), `grouping.ts` (days → meals), `usePlanEntries.ts`
-  (a refresh keeps the shown week; `useOnReturn`: resume, visible tab, `online`).
+  `urlState.ts` (`?view&date&plan`, the plan filter in the FE, several plans at once, #900), `grouping.ts` (days → rows),
+  `slots.ts` (the rows of the chosen plans; slots of the same name share one, #845), `usePlanEntries.ts` (entries, slots,
+  an unknown slot loads both again; `useOnReturn`: resume, visible tab, `online`), `useKeptRequest.ts` (a refresh keeps
+  what is shown; `change` shows an edit before the reload). „Slots verwalten“ is `components/planner/SlotsDialog` with
+  `SlotForm` (#848) and `SlotDelete` (#849).
   `src/shopping/` — the shopping page's helpers (#823): `lists.ts` (order, summaries, the last opened list per user in
   localStorage, name check), `useShoppingLists.ts`, `useShoppingList.ts` (one list; a 404 is `gone`, not an error;
-  `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area, sources, typed
+  `setChecked` lays ticks over the server's answer until their request settles), `useListPolling.ts` (asks for a newer version every 5 s while visible, #825), `items.ts` (sections by supermarket area or by recipe, #887, sources, typed
   amounts, #824),
   `takeover.ts` (ingredients of recipes and plan entries as items: scaling, pantry, the server's limits),
-  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `quickEntry.ts` („Mehrere auf einmal“: a typed or dictated sentence → items, #838), `planSources.ts` and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826), `createOnce.ts` (never the same list twice, #862; the list choice shared by recipe and planner is `components/shopping/useListTarget`). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
+  `useShoppingOffline.ts` (without network: whether lists can be ticked, #827), `quickEntry.ts` („Mehrere auf einmal“: a typed or dictated sentence → items, #838), `planSources.ts` (entries without a slot only with „Auch Überlegungen“, #846) and `sendItems.ts` (batches of 200; a request that broke off is never repeated by itself, #826), `createOnce.ts` (never the same list twice, #862; the list choice shared by recipe and planner is `components/shopping/useListTarget`). The categories' labels are `src/catalog/ingredientCategories.ts`, shared with the admin page.
   `src/admin/` — pure helpers of the admin's ingredient analysis (#529): `ingredientGrouping.ts` groups free-text
   ingredient lines into similar spellings with a catalog suggestion (reuses `matchCatalog`/`stripLeadingAmount` from
   `src/editor/ingredientLine.ts`); `catalogDraft.ts` is the draft of the catalog change list (format v1, synonym and
@@ -219,11 +224,11 @@ There's no server code and no secrets in the repo.
   `FloatingButton`: the phone's round button above the tab bar, #859;
   `NewRecipeMenu`: „Neues Rezept“ → Leer · Aus Link (`/recipes/new?import=url` opens the URL import in the editor) ·
   Aus Foto · Aus Datei (`?import=file`, `import/ImportFileDialog`, #647), #644), plus `editor/`, `home/`, `list/`, `people/` (person search + list, for Teilen and groups; in Teilen a group is one entry with a role, #600), `photo/` („Foto zuschneiden“ for a single new photo,
-  `usePhotoCrop`, #867), `planner/`, `recipe/`, `share/` (the link sections of the share dialog, #874), `shopping/`, `shell/`
+  `usePhotoCrop`, #867), `planner/`, `recipe/`, `public/` (frame and recipe view of the public links, #881), `share/` (what the share dialogs of recipes and categories have in common, #874, #882), `shopping/`, `shell/`
   (app shell and navigation);
   `src/pages/` — `Home`, `RecipeList`, `RecipeDetail`, `CookMode`, `RecipeEditor`, `RecipeFromPhoto`, `Categories`, `CategoryPage`, `Groups`, `GroupPage`, `Planner`, `Shopping` (`/shopping`, `/shopping/:id`), `Profile`, `Admin` (admins only, #603), `NotFound`,
   `Login`, `Register` (outside the shell; every other route sits behind
-  `RequireAuth`, see `docs/architecture.md` §5), `PublicRecipe` (`/r/:token`, #516: a recipe behind a public link, no session or catalogs), `Invite` (`/invite/:token`, #873: an invite link, signed in or out; outside both guards too), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
+  `RequireAuth`, see `docs/architecture.md` §5), `PublicRecipe` (`/r/:token`, #516: a recipe behind a public link, no session or catalogs), `PublicCategory` (`/c/:token` and `/c/:token/recipes/:id`, #881: the same for a category), `Invite` (`/invite/:token`, #873: an invite link, signed in or out; outside both guards too), and `Privacy` (`/datenschutz`, #623: outside both guards, signed in
   and out, not lazy so it reads offline; its text is `src/content/privacy.ts`).
 - `src/styles/theme.css` holds the design-token VALUES (direction "Ruhig":
   greyscale chrome, colour only from categories — rules in

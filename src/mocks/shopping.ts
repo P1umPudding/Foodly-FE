@@ -1,10 +1,8 @@
 // The mock's shopping lists (#822): the backend's answers (Backend #659) over the in-memory lists of `mockData`.
 import type {
-  Group,
   Ingredient,
   IngredientCategory,
   MealPlanEntryId,
-  Recipe,
   RecipeId,
   ShoppingItem,
   ShoppingItemInput,
@@ -28,8 +26,11 @@ import {
   mergedQuantity,
   roundAmount,
   shoppingUnprocessable,
+  totalQuantity,
+  withoutShare,
+  type Quantity,
 } from '../api/shopping'
-import { effectiveRole } from './access'
+import { effectiveRole, type AccessData } from './access'
 
 // The recipe's name is looked up on every read, so a renamed or no longer visible recipe shows that.
 type MockSource = Omit<ShoppingItemSource, 'recipeName'>
@@ -40,9 +41,7 @@ export type MockShoppingList = Omit<ShoppingList, 'items'> & {
   chosen?: Record<string, IngredientCategory>
 }
 
-type Data = {
-  groups: Group[]
-  recipes: Recipe[]
+type Data = AccessData & {
   ingredients: Ingredient[]
   mealPlan: { id: MealPlanEntryId; groupId: number | null; recipeId: RecipeId | null }[]
   shoppingLists: MockShoppingList[]
@@ -50,6 +49,13 @@ type Data = {
 
 const notFound = (what: string) => new ApiError(`${what} not found`, 404, 'NOT_FOUND', true)
 const now = () => new Date().toISOString().replace(/Z$/, '+00:00')
+const shareOf = ({ amount = null, unit = null }: Partial<Quantity>): Quantity => ({ amount, unit })
+// The same recipe and plan entry again adds to its share.
+function addSource(sources: MockSource[], source: MockSource) {
+  const same = sources.find((s) => sameSource(s, source))
+  if (same) Object.assign(same, totalQuantity([shareOf(same), shareOf(source)]))
+  else sources.push(source)
+}
 const sameSource = (a: MockSource, b: MockSource) =>
   a.recipeId === b.recipeId && a.mealPlanEntryId === b.mealPlanEntryId
 
@@ -99,7 +105,7 @@ export function createShoppingMock(data: Data, me: UserId) {
             source.mealPlanEntryId !== null && !data.mealPlan.some((e) => e.id === source.mealPlanEntryId)
           if (entryGone) changed = true
           const next = entryGone ? { ...source, mealPlanEntryId: null } : source
-          if (!kept.some((s) => sameSource(s, next))) kept.push(next)
+          addSource(kept, { ...next })
         }
         item.sources = kept
       }
@@ -129,12 +135,15 @@ export function createShoppingMock(data: Data, me: UserId) {
       items: items.map((item) => ({
         ...item,
         defaultCategory: defaultCategory(item.ingredientId),
+        manual: item.manual ?? false,
         sources: item.sources
           .map((source) => {
             const recipe = recipeOf(source.recipeId)
             return {
               ...source,
-              recipeName: recipe && effectiveRole(recipe, data.groups, me) !== 'other' ? recipe.name : null,
+              ...shareOf(source),
+              ...(source.amount != null && { amount: roundAmount(source.amount) }),
+              recipeName: recipe && effectiveRole(recipe, data, me) !== 'other' ? recipe.name : null,
             }
           })
           .sort((a, b) => a.recipeId - b.recipeId || (a.mealPlanEntryId ?? 0) - (b.mealPlanEntryId ?? 0)),
@@ -155,7 +164,7 @@ export function createShoppingMock(data: Data, me: UserId) {
   function checkSource({ recipeId, mealPlanEntryId }: ShoppingItemInput) {
     if (recipeId === undefined) return
     const recipe = recipeOf(recipeId)
-    if (!recipe || effectiveRole(recipe, data.groups, me) === 'other')
+    if (!recipe || effectiveRole(recipe, data, me) === 'other')
       throw shoppingUnprocessable('items.recipeId: you cannot see this recipe')
     if (mealPlanEntryId === undefined) return
     const entry = data.mealPlan.find((e) => e.id === mealPlanEntryId && e.recipeId === recipeId)
@@ -193,13 +202,18 @@ export function createShoppingMock(data: Data, me: UserId) {
         checkedAt: null,
         createdBy: me,
         createdAt: now(),
+        manual: false,
         sources: [],
       }
       items.push(target)
     }
-    if (input.recipeId === undefined) return
-    const source = { recipeId: input.recipeId, mealPlanEntryId: input.mealPlanEntryId ?? null }
-    if (!target.sources.some((s) => sameSource(s, source))) target.sources.push(source)
+    if (input.recipeId === undefined) {
+      target.manual = true
+      return
+    }
+    // Rounded only once summed or sent, as in the backend.
+    const share = shareOf(checked)
+    addSource(target.sources, { recipeId: input.recipeId, mealPlanEntryId: input.mealPlanEntryId ?? null, ...share })
   }
 
   function addItems(list: MockShoppingList, inputs: ShoppingItemInput[]) {
@@ -241,6 +255,21 @@ export function createShoppingMock(data: Data, me: UserId) {
     }
     // Repeating a request changes nothing, not even the version.
     if (JSON.stringify(list.items) !== before) touch(list)
+  }
+
+  function removeRecipe(list: MockShoppingList, recipeId: unknown) {
+    if (!list.items.some((i) => i.sources.some((s) => s.recipeId === recipeId)))
+      throw notFound('Recipe on this shopping list')
+    list.items = list.items.filter((item) => {
+      const removed = item.sources.filter((s) => s.recipeId === recipeId)
+      if (removed.length === 0) return true
+      item.sources = item.sources.filter((s) => s.recipeId !== recipeId)
+      const total = totalQuantity(removed.map(shareOf))
+      const rest = withoutShare(item, item.manual ?? false, total, item.sources.map(shareOf))
+      if (rest) Object.assign(item, rest)
+      return rest !== null
+    })
+    touch(list)
   }
 
   return {
@@ -318,6 +347,11 @@ export function createShoppingMock(data: Data, me: UserId) {
             list.items = open
             touch(list)
           }
+          return toWire(list)
+        }
+        case 'shopping.removeRecipe': {
+          const list = findList(payload.id)
+          removeRecipe(list, payload.recipeId)
           return toWire(list)
         }
         default:

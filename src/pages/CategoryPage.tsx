@@ -1,13 +1,16 @@
 // One category: its tinted head and the recipes in it, with the list's search, sort and view but no filters or layout.
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
-import { Link, useLocation, useNavigationType, useParams } from 'react-router'
-import { Button, buttonVariants, cn } from '@postxl/ui-components'
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router'
+import { Button, buttonVariants, cn, toast } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { EyeOff, FolderOpen, Pencil, Plus, Search, Settings } from 'lucide-react'
+import { EyeOff, FolderOpen, LogOut, Pencil, Plus, Search, Settings, Share2 } from 'lucide-react'
 import { useCategories, useCurrentUserId } from '../catalog/CatalogProvider'
 import { AddRecipesDialog } from '../components/category/AddRecipesDialog'
 import { CategoryEditDialog } from '../components/category/CategoryEditDialog'
 import { CategoryMark } from '../components/category/CategoryMark'
+import { LeaveCategoryDialog } from '../components/category/LeaveCategoryDialog'
+import { ShareCategoryDialog } from '../components/category/ShareCategoryDialog'
+import { CategoryStanding } from '../components/category/CategoryStanding'
 import { CategoryPageSkeleton } from '../components/category/CategoryPageSkeleton'
 import { ListSkeleton, LoadMoreSkeleton } from '../components/list/ListSkeleton'
 import { DesktopListOptions } from '../components/list/DesktopListOptions'
@@ -16,6 +19,8 @@ import { RecipeListView } from '../components/list/RecipeListView'
 import { ResultCount } from '../components/list/ResultCount'
 import { SearchInput } from '../components/list/SearchInput'
 import { EmptyState, ErrorState } from '../components/StateCard'
+import { PrivateMark } from '../components/recipe/PrivateMark'
+import { NOT_SHAREABLE_TEXT } from '../api/categoryErrors'
 import { PageTitle } from '../components/PageTitle'
 import { Page } from '../components/shell/Page'
 import { HeaderActions } from '../components/shell/PageHeader'
@@ -25,7 +30,7 @@ import { categoryColorVars } from '../lib/categoryColor'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import { useOffline } from '../hooks/useOffline'
 import { useRecipeSearch } from '../hooks/useRecipeSearch'
-import { canViewRecipe } from '../api/views'
+import { canAddTo, canViewRecipe, isOwnCategory } from '../api/views'
 import { buildSearchQuery } from '../list/query'
 import { hasDisplayableImages } from '../list/rowData'
 import { matchesSearch } from '../list/search'
@@ -87,7 +92,7 @@ export function CategoryPage() {
 // Holds the dialog that adds recipes (#899): the head and the empty state both open it.
 function CategoryContent({ category, allCategories }: { category: UserCategory; allCategories: UserCategory[] }) {
   const [adding, setAdding] = useState(false)
-  // The search below doesn't follow the category: after adding it starts over.
+  // The search below doesn't follow the category: after adding, or after someone and their recipes left, it starts over.
   const [additions, setAdditions] = useState(0)
   const opener = useRef<HTMLButtonElement | null>(null)
   const headButton = useRef<HTMLButtonElement>(null)
@@ -97,7 +102,12 @@ function CategoryContent({ category, allCategories }: { category: UserCategory; 
   }
   return (
     <>
-      <CategoryHead category={category} onAdd={openAdd} addRef={headButton} />
+      <CategoryHead
+        category={category}
+        onAdd={openAdd}
+        addRef={headButton}
+        onShared={() => setAdditions((n) => n + 1)}
+      />
       <CategoryRecipes key={additions} category={category} allCategories={allCategories} onAdd={openAdd} />
       {adding && (
         <AddRecipesDialog
@@ -120,18 +130,32 @@ function CategoryHead({
   category,
   onAdd,
   addRef,
+  onShared,
 }: {
   category: UserCategory
   onAdd: (opener: HTMLButtonElement) => void
   addRef: RefObject<HTMLButtonElement>
+  onShared: () => void
 }) {
   const isDesktop = useIsDesktop()
-  // Editing needs the server (docs/architecture.md §1).
+  const navigate = useNavigate()
+  // Nobody but the owner changes the category; editors put recipes into it, too.
+  const own = isOwnCategory(category)
+  const canAdd = canAddTo(category)
+  // Editing and leaving needs the server (docs/architecture.md §1).
   const offline = useOffline()
   const offlineHintId = useId()
   // `key` is new per opening: the dialog starts from scratch every time, even when reopened mid-animation.
   const [dialog, setDialog] = useState<{ open: boolean; key: number } | null>(null)
   const openings = useRef(0)
+  const [sharing, setSharing] = useState<{ open: boolean; key: number } | null>(null)
+  const shareRef = useRef<HTMLButtonElement>(null)
+  const leaveRef = useRef<HTMLButtonElement>(null)
+  // The head's „geteilt mit …“ asks anew after a change here.
+  const [shares, setShares] = useState(0)
+  const openShare = () => {
+    if (!offline) setSharing({ open: true, key: ++openings.current })
+  }
   // Where focus goes once the dialog closes: the button or the header pencil that opened it.
   const returnFocus = useRef<HTMLButtonElement | null>(null)
   const openDialog = (opener: HTMLButtonElement | null) => {
@@ -152,15 +176,15 @@ function CategoryHead({
         <PageTitle className="text-cat-ink">{category.name}</PageTitle>
         {/* Faded only in dark mode: in light, opacity .75 drops this small text below AA (design.md). */}
         <p className="text-sm text-cat-ink tabular-nums dark:opacity-75">
-          {recipeCount(category.recipes.length)} · nur für dich sichtbar
+          {recipeCount(category.recipes.length)} · <CategoryStanding key={shares} category={category} />
         </p>
         {offline && (
           <p id={offlineHintId} className="text-sm text-cat-ink dark:opacity-75">
-            Bearbeiten ist offline nicht möglich.
+            {own ? 'Bearbeiten und Teilen' : 'Verlassen'} ist offline nicht möglich.
           </p>
         )}
       </div>
-      {isDesktop && (
+      {canAdd && isDesktop && (
         // Not blocked offline: the assignment waits for the upload, like the one on the recipe.
         <TriggerButton
           ref={addRef}
@@ -173,7 +197,21 @@ function CategoryHead({
           Rezepte hinzufügen
         </TriggerButton>
       )}
-      {isDesktop && (
+      {own && isDesktop && (
+        <TriggerButton
+          ref={shareRef}
+          variant="outline"
+          size="sm"
+          aria-disabled={offline || undefined}
+          aria-describedby={offline ? offlineHintId : undefined}
+          onClick={openShare}
+          className="gap-1.5 touch:h-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
+          <Share2 aria-hidden className="size-4" />
+          Teilen
+        </TriggerButton>
+      )}
+      {own && isDesktop && (
         // aria-disabled offline, not disabled: the closing dialog returns focus here.
         <TriggerButton
           variant="outline"
@@ -189,67 +227,156 @@ function CategoryHead({
           Bearbeiten
         </TriggerButton>
       )}
-      {!isDesktop && (
+      {(!isDesktop || !own) && (
         <HeaderActions>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <TriggerButton
-                ref={addRef}
-                variant="ghost"
-                size="icon"
-                aria-label="Rezepte hinzufügen"
-                onClick={(e) => onAdd(e.currentTarget)}
-                className={cn(HEADER_HIT, 'phone:size-10 touch:size-10')}
-              >
-                <Plus aria-hidden className="size-4" />
-              </TriggerButton>
-            </TooltipTrigger>
-            <TooltipContent>Rezepte hinzufügen</TooltipContent>
-          </Tooltip>
+          {canAdd && !isDesktop && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={addRef}
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Rezepte hinzufügen"
+                  onClick={(e) => onAdd(e.currentTarget)}
+                  className={cn(HEADER_HIT, 'phone:size-10 touch:size-10')}
+                >
+                  <Plus aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Rezepte hinzufügen</TooltipContent>
+            </Tooltip>
+          )}
+          {own && !isDesktop && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={shareRef}
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Kategorie teilen"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? offlineHintId : undefined}
+                  onClick={openShare}
+                  className={cn(
+                    HEADER_HIT,
+                    'phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+                  )}
+                >
+                  <Share2 aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Kategorie teilen</TooltipContent>
+            </Tooltip>
+          )}
           {/* No sidebar here, so this is the way to the category management (#654). A Link styled via
               buttonVariants, not <Button asChild>: the postxl Button would drop the tooltip's ref. Plain navigation,
               so it stays enabled offline. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Link
-                to="/categories"
-                aria-label="Kategorien verwalten"
-                className={cn(
-                  buttonVariants({ variant: 'ghost', size: 'icon' }),
-                  HEADER_HIT,
-                  'phone:size-10 touch:size-10',
-                )}
-              >
-                <Settings aria-hidden className="size-4" />
-              </Link>
-            </TooltipTrigger>
-            <TooltipContent>Kategorien verwalten</TooltipContent>
-          </Tooltip>
+          {!isDesktop && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Link
+                  to="/categories"
+                  aria-label="Kategorien verwalten"
+                  className={cn(
+                    buttonVariants({ variant: 'ghost', size: 'icon' }),
+                    HEADER_HIT,
+                    'phone:size-10 touch:size-10',
+                  )}
+                >
+                  <Settings aria-hidden className="size-4" />
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent>Kategorien verwalten</TooltipContent>
+            </Tooltip>
+          )}
           {/* aria-disabled offline, not disabled: the closing dialog returns focus here. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <TriggerButton
-                variant="ghost"
-                size="icon"
-                aria-label="Kategorie bearbeiten"
-                aria-disabled={offline || undefined}
-                aria-describedby={offline ? offlineHintId : undefined}
-                onClick={(e) => {
-                  if (!offline) openDialog(e.currentTarget)
-                }}
-                className={cn(
-                  HEADER_HIT,
-                  'phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
-                )}
-              >
-                <Pencil aria-hidden className="size-4" />
-              </TriggerButton>
-            </TooltipTrigger>
-            <TooltipContent>Kategorie bearbeiten</TooltipContent>
-          </Tooltip>
+          {own ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Kategorie bearbeiten"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? offlineHintId : undefined}
+                  onClick={(e) => {
+                    if (!offline) openDialog(e.currentTarget)
+                  }}
+                  className={cn(
+                    HEADER_HIT,
+                    'phone:size-10 touch:size-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+                  )}
+                >
+                  <Pencil aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Kategorie bearbeiten</TooltipContent>
+            </Tooltip>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <TriggerButton
+                  ref={leaveRef}
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Kategorie verlassen"
+                  aria-disabled={offline || undefined}
+                  aria-describedby={offline ? offlineHintId : undefined}
+                  onClick={(e) => {
+                    if (!offline) openDialog(e.currentTarget)
+                  }}
+                  className={cn(
+                    HEADER_HIT,
+                    'phone:size-10 touch:size-10 hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-current',
+                  )}
+                >
+                  <LogOut aria-hidden className="size-4" />
+                </TriggerButton>
+              </TooltipTrigger>
+              <TooltipContent>Kategorie verlassen</TooltipContent>
+            </Tooltip>
+          )}
         </HeaderActions>
       )}
-      {dialog && (
+      {sharing && (
+        <ShareCategoryDialog
+          key={sharing.key}
+          open={sharing.open}
+          onClose={() => setSharing((d) => (d ? { ...d, open: false } : d))}
+          category={category}
+          onSaved={() => {
+            setShares((n) => n + 1)
+            onShared()
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            // After a handover „Teilen“ is gone, „verlassen“ stands in its place.
+            ;(shareRef.current ?? leaveRef.current)?.focus()
+          }}
+        />
+      )}
+      {dialog && !own && (
+        <LeaveCategoryDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={() => setDialog((d) => (d ? { ...d, open: false } : d))}
+          category={category}
+          onLeft={(stays) => {
+            if (stays) {
+              setDialog((d) => (d ? { ...d, open: false } : d))
+              return
+            }
+            toast.success('Kategorie verlassen')
+            // replace: Back must not lead to the left category's „nicht gefunden“.
+            void navigate('/categories', { replace: true })
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            returnFocus.current?.focus()
+          }}
+        />
+      )}
+      {dialog && own && (
         <CategoryEditDialog
           key={dialog.key}
           open={dialog.open}
@@ -285,6 +412,9 @@ function CategoryRecipes({
   const visible = accessible.filter((r) => matchesSearch(r, state.search))
   const searching = state.search.trim() !== ''
   const showImages = hasDisplayableImages(accessible)
+  // In a category nobody else sees, saying so per recipe would only confuse.
+  const privateIds = new Set(category.shared || category.hasPublicLink ? category.privateRecipes : [])
+  const anyPrivate = visible.some((r) => privateIds.has(r.id))
 
   const ready = search.status === 'ready'
   const pending = ready && search.hasMore
@@ -328,6 +458,11 @@ function CategoryRecipes({
         <div className="mt-3 text-sm text-muted-foreground">
           <ResultCount count={ready ? visible.length : 0} more={!ready || search.hasMore} />
         </div>
+        {ready && anyPrivate && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            <PrivateMark className="align-[-2px] text-sm" />: {NOT_SHAREABLE_TEXT}
+          </p>
+        )}
       </div>
 
       <div className="pt-1">
@@ -354,9 +489,11 @@ function CategoryRecipes({
               icon={FolderOpen}
               title={`Noch nichts in „${category.name}“`}
               action={
-                <TriggerButton variant="outline" size="sm" onClick={(e) => onAdd(e.currentTarget)}>
-                  Rezepte hinzufügen
-                </TriggerButton>
+                canAddTo(category) && (
+                  <TriggerButton variant="outline" size="sm" onClick={(e) => onAdd(e.currentTarget)}>
+                    Rezepte hinzufügen
+                  </TriggerButton>
+                )
               }
             />
           ) : (
@@ -392,6 +529,7 @@ function CategoryRecipes({
             detail={state.detail}
             grouped={false}
             exceptCategoryId={category.id}
+            privateIds={privateIds}
           />
         )}
 

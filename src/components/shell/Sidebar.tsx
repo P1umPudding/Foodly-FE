@@ -9,6 +9,7 @@ import { Skeleton } from '../Skeleton'
 import { PanelLeftClose, PanelLeftOpen, Plus, Settings } from 'lucide-react'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { categoryColorVars } from '../../lib/categoryColor'
+import { CategoryNames, SharedCategoryIcon } from '../category/SharedCategoryIcon'
 import { SHELL_NAV_STATE, NAV_DESTINATIONS, categoryPageHref, currentFor, isCategoryPage } from './nav'
 import { navItemClass } from './navItem'
 import { ProfileLink } from './ProfileLink'
@@ -42,7 +43,7 @@ export function saveSidebarCollapsed(collapsed: boolean): void {
 // Collapsed entries show no label (jsdom has no CSS, so hiding by class would still expose it), carry
 // their name as aria-label and explain themselves in a tooltip. The span gives the tooltip a host
 // element to anchor to; Slot can't merge NavLink's className function.
-function WithTip({ collapsed, label, children }: { collapsed: boolean; label: string; children: ReactNode }) {
+function WithTip({ collapsed, label, children }: { collapsed: boolean; label: ReactNode; children: ReactNode }) {
   if (!collapsed) return children
   return (
     <Tooltip>
@@ -199,12 +200,11 @@ export function Sidebar({
                 const active = highlightedCategory === c.id
                 const count = c.recipes.length
                 return (
-                  // The tooltip shows the name only (mockup); the aria-label keeps the count for screen readers.
-                  <WithTip key={c.id} collapsed={collapsed} label={c.name}>
+                  // The tooltip shows no count (mockup); the sr-only text keeps it for screen readers.
+                  <WithTip key={c.id} collapsed={collapsed} label={<CategoryNames categories={[c]} />}>
                     <Link
                       to={categoryPageHref(c.id)}
                       state={SHELL_NAV_STATE}
-                      aria-label={collapsed ? `${c.name} (${count})` : undefined}
                       aria-current={active ? (onCategoryPage ? 'page' : 'location') : undefined}
                       className={navItemClass(active, collapsed)}
                     >
@@ -216,9 +216,16 @@ export function Sidebar({
                           collapsed ? 'size-2.5' : 'mr-[3px] ml-1 size-2',
                         )}
                       />
-                      {!collapsed && (
+                      {collapsed ? (
+                        <span className="sr-only">
+                          <CategoryNames categories={[c]} /> ({count})
+                        </span>
+                      ) : (
                         <>
-                          <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                            <span className="truncate">{c.name}</span>
+                            <SharedCategoryIcon category={c} className="text-muted-foreground" />
+                          </span>
                           <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
                         </>
                       )}

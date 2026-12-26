@@ -2,8 +2,10 @@
 // groups follow without a reload. Errors are rethrown for the caller to show.
 import { useMemo } from 'react'
 import { foodly } from '../api'
+import { ApiError } from '../api/http'
+import { applyCategoryOp } from '../api/offline/queue'
 import { useCategoryWriter } from './CatalogProvider'
-import type { CategoryInput, RecipeId, UserCategory, UserCategoryId } from '../api/protocol'
+import type { CategoryInput, RecipeId, UserCategory, UserCategoryId, UserId } from '../api/protocol'
 
 export function useCategoryActions() {
   const writer = useCategoryWriter()
@@ -29,6 +31,13 @@ export function useCategoryActions() {
       return category
     }
 
+    // The role changed or the category is gone: the list still shows it as it was.
+    const orOutdated = <T>(write: Promise<T>): Promise<T> =>
+      write.catch((e: unknown) => {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) writer.refresh()
+        throw e
+      })
+
     return {
       create: async (input: CategoryInput): Promise<UserCategory> => {
         const created = await foodly.createCategory(input)
@@ -46,11 +55,31 @@ export function useCategoryActions() {
         await foodly.deleteCategory(id)
         afterWrite((list) => list.filter((c) => c.id !== id))
       },
-      setRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
-        replace(await foodly.setCategoryRecipes(id, recipeIds)),
-      addRecipes: async (id: UserCategoryId, recipeIds: RecipeId[]): Promise<UserCategory> =>
-        replace(await foodly.addCategoryRecipes(id, recipeIds)),
+      // `stays`: the user is also in it through a group, so only the server knows what is left to them.
+      leave: async (id: UserCategoryId, { stays }: { stays: boolean }): Promise<void> => {
+        await foodly.leaveCategory(id)
+        if (!stays) afterWrite((list) => list.filter((c) => c.id !== id))
+        // Also when it is gone: the copy kept on the device still holds it.
+        writer.refresh()
+      },
+      addRecipe: async (id: UserCategoryId, recipeId: RecipeId): Promise<UserCategory> =>
+        replace(await orOutdated(foodly.addToCategory(id, recipeId))),
+      removeRecipe: async (id: UserCategoryId, recipeId: RecipeId): Promise<void> => {
+        await orOutdated(foodly.removeFromCategory(id, recipeId))
+        afterWrite((list) =>
+          applyCategoryOp(list, { kind: 'categoryRecipe', categoryId: id, recipeId, add: false, categoryName: '' }),
+        )
+      },
+      // The caller stays in it as an editor.
+      transfer: async (id: UserCategoryId, to: UserId): Promise<UserCategory> => {
+        const mine = replace(await orOutdated(foodly.transferCategory(id, to)))
+        // Also for the copy kept on the device.
+        writer.refresh()
+        return mine
+      },
       reorder: writer.reorder,
+      // After a write that doesn't answer with the category (who it is shared with).
+      refresh: writer.refresh,
     }
   }, [writer])
 }

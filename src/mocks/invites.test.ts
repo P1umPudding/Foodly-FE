@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { AcceptedInvite, InvitePreview, Recipe, ShareInvite, ShareInviteInput } from '../api/protocol'
+import type {
+  AcceptedInvite,
+  InvitePreview,
+  Recipe,
+  ShareInvite,
+  ShareInviteInput,
+  UserCategory,
+} from '../api/protocol'
 import { mockData, mockRequest } from './index'
 import { MAX_INVITES, MOCK_INVITE } from './invites'
 
@@ -57,4 +64,43 @@ describe('mock invites of a recipe (#874)', () => {
     await expect(create(5)).rejects.toMatchObject({ status: 409 })
     await expect(list(7)).rejects.toMatchObject({ status: 403 })
   }, 20_000)
+})
+
+describe('mock invites to a category (#882)', () => {
+  const list = async () => (await mockRequest('categories.list', { include: 'shared' })) as UserCategory[]
+
+  it('previews it with its colour, and without as the backend answers until #949', async () => {
+    expect(await preview(MOCK_INVITE.category)).toMatchObject({
+      kind: 'category',
+      title: 'Sonntagsküche',
+      image: null,
+      recipeCount: 3,
+      color: '#0ea5e9',
+    })
+    expect(await preview(MOCK_INVITE.categoryWithoutColor)).not.toHaveProperty('color')
+    expect(await preview(MOCK_INVITE.alreadyIn)).toMatchObject({ kind: 'recipe', color: null })
+  })
+
+  it('lets in, and raises a viewer to editor', async () => {
+    expect((await list()).map((c) => c.id)).not.toContain(8)
+    await expect(accept(MOCK_INVITE.category)).resolves.toEqual({
+      kind: 'category',
+      id: 8,
+      role: 'editor',
+      changed: true,
+    })
+    expect((await list()).find((c) => c.id === 8)).toMatchObject({ myRole: 'editor' })
+    await expect(accept(MOCK_INVITE.category)).resolves.toMatchObject({ changed: false })
+    await accept(MOCK_INVITE.categoryWithoutColor)
+    expect((await list()).find((c) => c.id === 6)).toMatchObject({ myRole: 'editor' })
+  })
+
+  it('is managed by the owner only', async () => {
+    const target = (id: number) => ({ kind: 'category' as const, id })
+    const input = { role: 'viewer', expiresAt: null, maxUses: null }
+    const made = await mockRequest('invites.create', { target: target(7), input })
+    expect(await mockRequest('invites.list', { target: target(7) })).toEqual([made])
+    // Recipe 7 is another thing.
+    await expect(mockRequest('invites.list', { target: target(5) })).rejects.toMatchObject({ status: 403 })
+  })
 })

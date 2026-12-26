@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { chooseSlot } from '../test/mealSlots'
 import { setViewport } from '../test/viewport'
 import { lazyPageLoaded } from '../test/lazyRoutes'
 
@@ -44,12 +45,12 @@ const editReste = async () => {
 }
 
 it('moves an entry from Wednesday lunch to the end of Friday dinner', { timeout: 10_000 }, async () => {
-  await foodly.mealPlan.create({ date: '2026-12-18', meal: 'dinner', text: 'Pizza' })
+  await foodly.mealPlan.create({ date: '2026-12-18', slotId: 3, text: 'Pizza' })
   await renderPlanner()
   const dialog = await editReste()
   fireEvent.click(dialog.getByRole('button', { name: 'Tag: Mi 16.12.' }))
   fireEvent.click(await screen.findByRole('button', { name: /^Fr 18\.12\./ }))
-  fireEvent.click(dialog.getByRole('radio', { name: 'Abend' }))
+  await chooseSlot('Abend')
   fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -60,6 +61,26 @@ it('moves an entry from Wednesday lunch to the end of Friday dinner', { timeout:
   expect(within(await cell('Mi 16.12., Mittag')).queryByText('Reste')).toBeNull()
   // Still in the shown week: no toast.
   expect(screen.queryByText(/^Verschoben/)).toBeNull()
+})
+
+it('moves an „Überlegung“ to the end of a slot, and its row goes (#847)', { timeout: 10_000 }, async () => {
+  // The mock's own one stands in the same week.
+  const other = (await foodly.mealPlan.list({ from: '2026-12-14', to: '2026-12-20' })).filter((e) => e.slotId === null)
+  for (const { id } of other) await foodly.mealPlan.remove(id)
+  await foodly.mealPlan.create({ date: '2026-12-18', slotId: 3, text: 'Pizza' })
+  await foodly.mealPlan.create({ date: '2026-12-18', slotId: null, text: 'Lasagne?' })
+  await renderPlanner()
+  fireEvent.click(
+    await within(await cell('Fr 18.12., Überlegungen')).findByRole('button', { name: 'Lasagne? bearbeiten' }),
+  )
+  const dialog = within(await screen.findByRole('dialog', { name: 'Eintrag bearbeiten' }))
+  await chooseSlot('Abend')
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+  const friday = await cell('Fr 18.12., Abend')
+  await within(friday).findByText('Lasagne?')
+  expect([...friday.querySelectorAll('span.line-clamp-3')].map((s) => s.textContent)).toEqual(['Pizza', 'Lasagne?'])
+  expect(screen.queryByRole('group', { name: /Überlegungen/ })).toBeNull()
 })
 
 it('says where an entry went when it leaves the shown week', { timeout: 10_000 }, async () => {

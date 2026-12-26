@@ -161,7 +161,7 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
 ## 3. Struktur und Navigation
 
 - **Desktop/Tablet (ab 761 px):** linke Seitenleiste (`bg-sidebar`): oben „Neues Rezept“ (primary), dann die Ziele,
-  dann „Kategorien“ (Punkt, Name, Anzahl), unten Profil (Avatar). Einklappbar auf 64 px mit Tooltips. Unter 1024 px
+  dann „Kategorien“ (Punkt, Name, bei fremden das Zeichen `Users`, Anzahl), unten Profil (Avatar). Einklappbar auf 64 px mit Tooltips. Unter 1024 px
   startet sie eingeklappt; eine selbst gewählte Einstellung (pro Gerät gemerkt) hat Vorrang (#222). Kopfzeile: Titel
   oder Breadcrumb, Seitenaktionen, Timer-Knopf.
 - **Handy (bis 760 px):** Tab-Leiste unten (Icon + Label) mit fünf Tabs: Start, Rezepte, Planer, Einkauf und rechts
@@ -195,9 +195,11 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   Einrückung; An/Aus-Einträge zeigen ihren Zustand rechts als kleinen Schalter, an wie aus sichtbar
   (`menuitemcheckbox` mit `aria-checked`, Menü bleibt nach dem Umschalten offen).
 - **Teilen-Dialog:** oben der Segment-Schalter „Personen und Gruppen“ · „Einladungslink“ · „Öffentlicher Link“ (#874),
-  Betrachter sehen ihn nicht. Links gelten sofort, darum steht unten nur „Schließen“, solange an Personen und Gruppen
+  Betrachter sehen ihn nicht. Bei Kategorien ebenso (#882), nur für den Besitzer. Links gelten sofort, darum steht unten nur „Schließen“, solange an Personen und Gruppen
   nichts geändert ist. Ein Wechsel der Art verwirft nichts. „QR-Code“ je Link zeigt einen auf dem Gerät erzeugten Code, in
-  jedem Design dunkel auf hell, am Handy so breit wie das Sheet (#875).
+  jedem Design dunkel auf hell, am Handy so breit wie das Sheet (#875). Unter den Personen zeigt „Über Kategorien“ (#880)
+  Besitzern und Bearbeitern, welche geteilten Kategorien das Rezept weitergeben, ohne deren Namen und ohne Aktion; je
+  Zeile steht, wie man es beendet.
 
 ## 4. Seitentypen
 
@@ -216,24 +218,55 @@ Farbton bleibt (OKLCH). So ist jede Nutzerfarbe lesbar.
   nach oben, kein leerer Rahmen. Zeitangaben in Schritten werden Timer-Chips.
 - **Editor:** eine Spalte Inhalt, rechts Bilder, Notizen, Quelle. Zutatenzeile Desktop: Menge · Einheit · Zutat ·
   Zusatz · `⋮`; Handy: lesbare Zeilen, Bearbeiten im Sheet.
-- **Planer, Woche** (Konzept `#/planner`, #861): Desktop 7 Tagesspalten ohne Linienraster, links schmal die Mahlzeiten.
+- **Planer, Woche** (Konzept `#/planner`, #861): Desktop 7 Tagesspalten ohne Linienraster, links schmal die Slots
+  des Plans (#845): Icon in Slotfarbe (`text-cat-dot`, dekorativ), daneben der Name. Bei mehreren Plänen teilen
+  gleichnamige Slots eine Zeile; Einträge ohne Slot stehen in einer letzten Zeile „Überlegungen“
+  ohne Plus, nur wenn es welche gibt (#847); in der Tagesliste unter eigener Zwischenüberschrift.
   Ein Eintrag ist eine Karte (`rounded-lg border bg-card`, kein Schatten): Foto 16:10 randlos, Name `text-sm` 500 mit
   höchstens 3 Zeilen, unten der Kategoriepunkt. Die ganze Karte ist der Link, „⋯“ (Hover, Fokus, auf Touch immer)
   bearbeitet. Ohne Foto entfällt der Bildteil; lädt es nicht, bleibt er als grauer Platzhalter stehen, damit nichts
-  springt. Mehrere Einträge stehen untereinander, nur der erste mit Foto, ab 3 „+n weitere“. Eine leere Mahlzeit ist ein
+  springt. Mehrere Einträge stehen untereinander, nur der erste mit Foto, ab 3 „+n weitere“. Ein leerer Slot ist ein
   gestricheltes Feld mit Plus, ganz klickbar. Handy (und Tagesliste unter dem Monat): klebender Tageskopf, je Eintrag
-  eine Zeile aus `RecipeThumb` (36 px), Mahlzeit in `text-xs`, Name und Kategoriepunkt; leer ein gestricheltes
+  eine Zeile aus `RecipeThumb` (36 px), Slot mit Icon in `text-xs`, Name und Kategoriepunkt; leer ein gestricheltes
   36-px-Quadrat mit Plus und „Abend planen“. Tage gedämpft, heute kräftig mit der Marke „Heute“ (`bg-foreground`,
   `rounded-sm`). Freitext und „Kein Zugriff“ ohne Foto. Fotos laden erst in Bildschirmnähe (`lazy`).
+  Monat (#851): je belegtem Slot sein Icon in Slotfarbe, höchstens 3, dann „+n“; Überlegungen zuletzt als neutrales
+  Icon (`Lightbulb`), kein Kategoriepunkt. Desktop je Slot eine Zeile mit dem ersten Eintrag („+n“ = nicht gezeigte
+  Einträge), Handy nur die Icons unter dem Datum („+n“ = weitere Slots).
   Kopf: Woche/Monat · „Heute“, rechts ‹ Zeitraum ›, „Einkaufsliste erstellen“ (#862; nur Icon am Handy und unter
-  1024 px, in der Monatsansicht nicht) und „⋯“; am Handy steht der Zeitraum in einer zweiten Zeile.
+  1024 px, in der Monatsansicht nicht) und „⋯“ mit „Woche kopieren …“ (nur Woche) und „Slots verwalten …“; am Handy
+  steht der Zeitraum in einer zweiten Zeile.
+  Woche kopieren (#852): „Plan“ und „Zielplan“ (Standard derselbe). In einem anderen Plan landen Einträge im
+  gleichnamigen Slot; der Dialog nennt vorher, wie viele mangels Slot zu Überlegungen werden.
+  Haben die Pläne andere Slots, führt „Weiter“ zu „Einträge zuordnen“ (#853, `CopyAssignment`): je Tag Quelle links und
+  Ziel rechts (am Handy darunter), vorbelegt nach Slotnamen. Verschieben durch Ziehen (Touch: gedrückt halten) oder
+  Eintrag wählen, dann das Ziel; die Ziele sind dann gestrichelt, die Leiste oben sagt jeden Schritt an.
   Planfilter (#900): „Alle“, „Ich“ und Gruppen, frei kombinierbar im Segment-Look; ab zwei Gruppen ein Menü mit Häkchen,
   das offen bleibt, der Knopf zeigt „WG“ bzw. „2 Gruppen“. Dialoge wählen dagegen genau einen Plan (`PlanFilter`).
+  „Slots verwalten“ (#848): oben der Plan, darunter die Slots mit Griff, Icon, Name und „⋯“ (Bearbeiten, Nach oben,
+  Nach unten), dann „Slot hinzufügen“. Das Formular (Symbol, Name, Farbe) ersetzt im selben Dialog bzw. Sheet die Liste.
+  Farben nur aus der Palette, für Screenreader mit Namen; kein „Kein Symbol“. Jede Änderung gilt sofort, ohne eigenes
+  Speichern der Liste; eine nicht gespeicherte Reihenfolge springt zurück und sagt es. Löschen (#849) fragt an derselben
+  Stelle nach; bei Einträgen mit Wahl „In anderen Slot verschieben“ (vorausgewählt) oder „Einträge aus dem Plan
+  entfernen“ (`destructive`). Der letzte Slot bleibt, das Menü sagt warum.
+  Ein Slot kann eine ungefähre Uhrzeit haben (#850): „~16 Uhr“ in normaler Stärke hinter dem Namen, überall wo er mit Icon steht.
+  Hat er Standard-Portionen, füllt „Einplanen“ damit vor, bis die Zahl von Hand geändert ist.
 - **Start:** Kategorie-Kacheln (`bg-cat-soft`), „Zuletzt bearbeitet“ als Kacheln; muss ohne die Blöcke aus B4–B6
   vollständig wirken. Die Kategorie-Kacheln stehen auf dem Desktop im Auto-Fill-Raster, alle. Am Handy stehen sie im
   2-Spalten-Raster mit höchstens 6 Kacheln (Kolja, 16.12., #631). Bei mehr als 6 Kategorien kommen die ersten 5 und
   als 6. Kachel der Button „+N weitere“: neutral (`bg-muted`), keine Kategoriefarbe. Er klappt alle auf, darunter
   steht rechtsbündig „Weniger anzeigen“. Der Zustand gilt nur im Speicher.
+- **Geteilte Kategorien (#878):** stehen zwischen den eigenen, in der Reihenfolge der Person. Fremde tragen in
+  Seitenleiste, Kacheln und Chips das Zeichen `Users`, in Filter und Gruppenköpfen „von Anna“ hinter dem Namen. In
+  „Kategorien“ und auf der Kategorieseite kommt die Rolle dazu: „von Anna, du kannst bearbeiten“. Statt Bearbeiten und
+  Löschen gibt es „Kategorie verlassen“.
+  Vor dem Hinzufügen steht an geteilten Kategorien „Sehen dann auch: Anna, Familie“. Wo nur andere entfernen dürfen,
+  bleibt der Haken und ist gesperrt, mit dem Grund darunter. „Nur für dich sichtbar“ (`EyeOff`) markiert in der eigenen
+  geteilten Kategorie Rezepte, die sich nicht weitergeben lassen; die Erklärung steht über der Liste (#885).
+  „Teilen“ gibt es nur für den Besitzer, auf der Kategorieseite und im ⋯-Menü unter „Kategorien“ (#879). Der Dialog hat
+  Rahmen und Personenliste des Rezept-Dialogs. Wird ein Bearbeiter entfernt, steht über „Speichern“, dass seine Rezepte
+  aus der Kategorie verschwinden. Scheitert ein Teil, nennt der Dialog, wer nicht gespeichert ist, und zeigt den Stand des
+  Servers.
 
 ## 5. Zustände
 

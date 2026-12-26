@@ -1,12 +1,14 @@
-// „Kategorien“ in the editor (#637): the user's own categories the recipe sits in, as tinted chips with ✕, and „+
-// Kategorie“, which opens the same panel as the detail's chips (popover, on phones a sheet). Categories are personal and
-// never part of the recipe body: a saved recipe is assigned at once, a new one keeps a local pick until Anlegen.
+// „Kategorien“ in the editor (#637): the categories the recipe sits in, as tinted chips with ✕, and „+
+// Kategorie“, which opens the same panel as the detail's chips (popover, on phones a sheet). Categories are never part of
+// the recipe body: a saved recipe is assigned at once, a new one keeps a local pick until Anlegen. Where the user
+// may not take the recipe out of a shared category, the chip has no ✕ (#885).
 import { useId } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button, Label } from '@postxl/ui-components'
 import { useCategories } from '../../catalog/CatalogProvider'
 import { categoryColorVars } from '../../lib/categoryColor'
 import { CategoryAssignPanel } from '../category/CategoryAssignPanel'
+import { SharedCategoryIcon } from '../category/SharedCategoryIcon'
 import { useCategoryAssign, type AssignTarget } from '../category/useCategoryAssign'
 import { ResponsivePanel } from '../ResponsivePanel'
 import { TriggerButton } from '../TriggerButton'
@@ -28,17 +30,20 @@ export function CategoryField({ target, disabled = false }: { target: AssignTarg
             className="inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-sm bg-cat-soft pr-1 pl-2 text-xs font-semibold text-cat-ink"
           >
             <span className="truncate">{c.name}</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`${c.name} entfernen`}
-              disabled={disabled || assign.pending.has(c.id) || assign.creating}
-              // The hit area grows past the 22 px chip on touch (design.md §7) without growing the chip.
-              className="relative size-4 shrink-0 rounded-sm text-cat-ink after:absolute after:-inset-1 touch:after:-inset-3"
-              onClick={() => assign.toggle(c)}
-            >
-              <X className="size-3" />
-            </Button>
+            <SharedCategoryIcon category={c} className="mr-1 size-3" />
+            {assign.canToggle(c) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`${c.name} entfernen`}
+                disabled={disabled || assign.pending.has(c.id) || assign.creating}
+                // The hit area grows past the 22 px chip on touch (design.md §7) without growing the chip.
+                className="relative size-4 shrink-0 rounded-sm text-cat-ink after:absolute after:-inset-1 touch:after:-inset-3"
+                onClick={() => assign.toggle(c)}
+              >
+                <X className="size-3" />
+              </Button>
+            )}
           </span>
         ))}
         <ResponsivePanel

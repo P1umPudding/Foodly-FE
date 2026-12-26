@@ -35,7 +35,7 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { useOffline, useOfflineConflicts, useOfflineEnabled } from '../hooks/useOffline'
 import { useRecipePin } from '../components/recipe/useRecipePin'
 import { canEdit, isOwner } from '../editor/access'
-import { useCurrentUserId, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
+import { useCurrentUserId, useCategories, useRefreshCategories, useTags, useUsers } from '../catalog/CatalogProvider'
 import { plainTagText } from '../lib/tagTokens'
 import { Rating } from '../components/recipe/Rating'
 import { TagChips } from '../components/recipe/TagChips'
@@ -58,7 +58,7 @@ import { ShareRecipeButton } from '../components/recipe/ShareRecipeButton'
 import { RoleCollabIndicator } from '../components/recipe/RoleCollabIndicator'
 import type { Recipe, RecipeMembers, UserId } from '../api/protocol'
 import { cookHref, parseSize, withSize } from '../cook/size'
-import { roleOf } from '../api/views'
+import { givesAccess, roleOf } from '../api/views'
 import { openRecipe, useCheckedIngredients } from '../cook/checkedIngredients'
 import { HEADER_HIT } from '../components/shell/headerHit'
 
@@ -99,6 +99,7 @@ export function RecipeDetail() {
 
   const navigate = useNavigate()
   const refreshCategories = useRefreshCategories()
+  const categories = useCategories()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
   // Needs the server too, but says so itself.
@@ -171,7 +172,9 @@ export function RecipeDetail() {
   const owner = recipe ? isOwner(recipe, currentUserId) : false
   const hasPhoto = allImages.length > 0
   const hasSteps = recipe ? recipe.sections.some((s) => s.steps.length > 0) : false
-  const canLeave = recipe !== null && currentUserId !== null && roleOf(recipe, currentUserId) !== 'other'
+  const direct = recipe !== null && currentUserId !== null && roleOf(recipe, currentUserId) !== 'other'
+  const viaCategories = categories.list.filter((c) => givesAccess(c, recipeId))
+  const canLeave = direct || viaCategories.length > 0
   const menuActions = recipeMenuActions({ isDesktop, owner, canLeave, offlineEnabled, wakeSupported })
 
   // A dialog opened from the menu takes the focus itself and gives it back to ⋯. What needs the server stays reachable
@@ -254,6 +257,7 @@ export function RecipeDetail() {
     },
   }
 
+  const reloadAfterShare = useRef(false)
   const onShared = (members: RecipeMembers) => {
     if (!loaded || !recipe || currentUserId === null) return
     setShared({ base: loaded, members })
@@ -261,7 +265,14 @@ export function RecipeDetail() {
     // the server knows, so the recipe is read again.
     const editorGroupLost = recipe.editorGroups?.some((g) => !members.editorGroups.includes(g))
     const direct = roleOf(recipe, currentUserId)
-    if (editorGroupLost && direct !== 'owner' && direct !== 'editor') reload()
+    if (direct !== 'owner' && direct !== 'editor') {
+      if (editorGroupLost) reload()
+      // Likewise an editor through a category, who took out the person that put the recipe there. More requests may
+      // follow, and reading again takes the dialog away, so only once it is closed.
+      else if (viaCategories.length > 0) reloadAfterShare.current = true
+    }
+    // A category counts a recipe only while the person who put it there has access to it.
+    refreshCategories()
   }
 
   return (
@@ -277,6 +288,10 @@ export function RecipeDetail() {
             <ShareRecipeButton
               recipe={recipe}
               onSaved={onShared}
+              onClosed={() => {
+                if (reloadAfterShare.current) reload()
+                reloadAfterShare.current = false
+              }}
               onTransferred={(updated) => loaded && setShared({ base: loaded, members: updated })}
             />
             <Tooltip>
@@ -462,12 +477,18 @@ export function RecipeDetail() {
               recipeId={recipe.id}
               name={plainName}
               owner={recipe.owner}
+              direct={direct}
+              viaCategories={viaCategories}
+              categoriesStatus={categories.status}
               sharedGroups={[...(recipe.editorGroups ?? []), ...(recipe.viewerGroups ?? [])]}
               // replace: Back must not lead to a recipe the user no longer has access to.
-              onLeft={(stillVisible) => {
-                if (stillVisible) {
-                  toast.success('Direkte Freigabe entfernt')
+              onLeft={(stillVia) => {
+                if (stillVia !== null) {
+                  toast.success('Direkte Freigabe entfernt', {
+                    description: `Du siehst das Rezept weiter über ${stillVia}.`,
+                  })
                   setLeaveOpen(false)
+                  refreshCategories()
                   reload()
                   return
                 }

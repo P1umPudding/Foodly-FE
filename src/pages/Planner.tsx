@@ -1,11 +1,11 @@
-// „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plans in the FE. The week is a 7 × 3
-// grid of cards on the desktop and a list of days with sticky heads on the phone; the month is a grid whose selected day (the
-// URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
+// „Planer“ (Phase 10, #664–#666): the week or month of the URL's date, filtered by plans in the FE. The week is a grid of
+// days and slots (#845) of cards on the desktop and a list of days with sticky heads on the phone; the month is a grid
+// whose selected day (the URL's date) is listed below it. „Einplanen“ (#667) and „Eintrag bearbeiten“ (#668) share one dialog.
 import { lazy, Suspense, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import { foodly } from '../api'
-import type { Meal, MealPlanCopyResult, MealPlanEntry, MealPlanRange } from '../api/protocol'
+import type { MealPlanCopyResult, MealPlanEntry, MealPlanRange, MealSlot } from '../api/protocol'
 import { useCurrentUserId } from '../catalog/CatalogProvider'
 import { Button, toast } from '@postxl/ui-components'
 import { ENTRY_GONE, PlanEntryDialog, type PlanEntryTarget } from '../components/planner/PlanEntryDialog'
@@ -14,6 +14,7 @@ import { DayMeals } from '../components/planner/DayMeals'
 import { MonthGrid } from '../components/planner/MonthGrid'
 import { PlanSelect } from '../components/planner/PlanSelect'
 import { PlannerHeader } from '../components/planner/PlannerHeader'
+import { SlotsDialog } from '../components/planner/SlotsDialog'
 import { Page } from '../components/shell/Page'
 import { TodayBadge } from '../components/planner/TodayBadge'
 import { PlannerSkeleton } from '../components/planner/PlannerSkeleton'
@@ -37,9 +38,10 @@ import {
   toISORange,
   weekRange,
 } from '../planner/dates'
-import { groupByDayAndMeal, MEAL_LABELS } from '../planner/grouping'
+import { groupByDayAndSlot } from '../planner/grouping'
 import { PlanRecipesProvider } from '../planner/planRecipes'
-import { usePlanEntries, useOnReturn } from '../planner/usePlanEntries'
+import { planForRow, slotRows, type SlotRow } from '../planner/slots'
+import { useMealSlots, useOnReturn, usePlanEntries, useUnknownSlots } from '../planner/usePlanEntries'
 import {
   effectivePlans,
   filterEntries,
@@ -81,7 +83,14 @@ export function Planner() {
   // The month loads its whole grid, the neighbouring months' days at its edges included (spec „Daten je Ansicht“).
   const range = view === 'month' ? monthGridRange(state.date) : weekRange(state.date)
   const entries = usePlanEntries(toISORange(range), userId)
-  const { reload } = entries
+  const slots = useMealSlots(userId)
+  const { reload: reloadEntries } = entries
+  const { reload: reloadSlots } = slots
+  const reload = useCallback(() => {
+    reloadEntries()
+    reloadSlots()
+  }, [reloadEntries, reloadSlots])
+  useUnknownSlots(entries.data, slots.data, reload)
   const refresh = useCallback(() => {
     setToday(todayISO())
     reload()
@@ -102,7 +111,10 @@ export function Planner() {
   // plan comes from the filter.
   const [dialog, setDialog] = useState<{ key: number; target: PlanEntryTarget } | null>(null)
   const openDialog = (target: PlanEntryTarget) => setDialog((d) => ({ key: (d?.key ?? 0) + 1, target }))
-  const openPlan = (date: Date, meal: Meal) => openDialog({ preset: { date, meal, plan: presetPlan(plans) } })
+  const openPlan = (date: Date, row?: SlotRow) => {
+    const plan = presetPlan(plans)
+    openDialog({ preset: { date, slot: row?.name, plan: row ? planForRow(row, plan) : plan } })
+  }
   const openEdit = (entry: MealPlanEntry) => openDialog({ entry })
   // Radix returns focus to the entry's button, which the reload then removes after a delete or a move out of the cell:
   // focus would fall to the page, so it goes to the shown period instead. After a copy it is the week's ⋯, which the
@@ -126,7 +138,8 @@ export function Planner() {
   const offline = useOffline()
   const weekMenuRef = useRef<HTMLButtonElement>(null)
   // The week as it was when the dialog opened; Back or any other change of the shown period closes the dialog.
-  const [copying, setCopying] = useState<{ key: number; weekStart: Date; entries: MealPlanEntry[] } | null>(null)
+  type Copying = { key: number; weekStart: Date; entries: MealPlanEntry[]; slots: MealSlot[] }
+  const [copying, setCopying] = useState<Copying | null>(null)
   // „Einkaufsliste erstellen“ (#862): the shown week, this week from today on.
   const shoppingRef = useRef<HTMLButtonElement>(null)
   const [shopping, setShopping] = useState<{ range: MealPlanRange; plan: PlanTarget } | null>(null)
@@ -134,15 +147,18 @@ export function Planner() {
     const { from, to } = toISORange(range)
     setShopping({ range: { from: from <= today && today <= to ? today : from, to }, plan: presetPlan(plans) })
   }
+  // „Slots verwalten …“ (#848), from the same ⋯.
+  const [managing, setManaging] = useState(false)
   const shownPeriod = `${view}/${localISODate(range.from)}`
   useEffect(() => {
     setCopying(null)
     setShopping(null)
+    setManaging(false)
   }, [shownPeriod])
   const openCopy = () => {
-    if (entries.data) {
-      const data = entries.data
-      setCopying((c) => ({ key: (c?.key ?? 0) + 1, weekStart: range.from, entries: data }))
+    if (entries.data && slots.data) {
+      const week = { weekStart: range.from, entries: entries.data, slots: slots.data }
+      setCopying((c) => ({ key: (c?.key ?? 0) + 1, ...week }))
     }
   }
   // setParams hands its callback the params of the render it comes from, and the toast outlives many.
@@ -155,7 +171,8 @@ export function Planner() {
     refocus.current = weekMenuRef
     reload()
     const copied = data.length === 1 ? '1 Eintrag kopiert' : `${data.length} Einträge kopiert`
-    const skippedText = skipped > 0 ? `, ${skipped} übersprungen (für die Gruppe nicht sichtbar)` : ''
+    const skippedText =
+      skipped > 0 ? `, ${skipped} übersprungen (für ${copiedPlan === 'me' ? 'dich' : 'die Gruppe'} nicht sichtbar)` : ''
     toast.success(`${copied}${skippedText}`, {
       // The toast outlives this render: the target week is built from the URL as it is when „Ansehen“ is tapped.
       // A filter on another plan would hide the copies, so the copied plan joins the selection (#900).
@@ -174,11 +191,13 @@ export function Planner() {
   }
 
   const shown = entries.data ? filterEntries(entries.data, plans) : []
-  const days = groupByDayAndMeal(shown, range.from, range.to)
+  const rows = slotRows(slots.data ?? [], plans, groupIds ?? [])
+  const days = groupByDayAndSlot(shown, rows, range.from, range.to)
   const selected = localISODate(state.date)
   const selectedDay = days.find((d) => d.iso === selected)
-  const loading = entries.status === 'loading' || (waitingForGroups && entries.status === 'ready')
-  const ready = entries.status === 'ready' && !waitingForGroups
+  const failed = entries.error ?? slots.error
+  const ready = entries.status === 'ready' && slots.status === 'ready' && !waitingForGroups
+  const loading = !failed && !ready
 
   return (
     // One recipe cache for every day's nutrition while the planner is open (#777).
@@ -195,6 +214,7 @@ export function Planner() {
             onNext={() => step(1)}
             // Only once the week has loaded: the dialog needs its entries to know whether there is anything to copy.
             weekMenu={view === 'week' ? { onCopyWeek: openCopy, ready } : undefined}
+            onManageSlots={() => setManaging(true)}
             shopping={view === 'week' ? { onOpen: openShopping, ready, buttonRef: shoppingRef } : undefined}
             offline={offline}
             menuRef={weekMenuRef}
@@ -212,11 +232,17 @@ export function Planner() {
             aria-busy={loading}
             className="outline-none"
           >
-            {loading && <PlannerSkeleton view={view} days={daysBetween(range.from, range.to) + 1} />}
-            {entries.status === 'error' && (
+            {loading && (
+              <PlannerSkeleton
+                view={view}
+                days={daysBetween(range.from, range.to) + 1}
+                rows={rows.length || undefined}
+              />
+            )}
+            {failed && (
               <ErrorState
                 title="Plan konnte nicht geladen werden"
-                description={userErrorText(entries.error)}
+                description={userErrorText(failed)}
                 onRetry={reload}
               />
             )}
@@ -226,7 +252,7 @@ export function Planner() {
                 icon={CalendarDays}
                 title="Noch nichts geplant"
                 action={
-                  <Button size="sm" className="touch:h-10" onClick={() => openPlan(todayDate, 'dinner')}>
+                  <Button size="sm" className="touch:h-10" onClick={() => openPlan(todayDate)}>
                     Rezept einplanen
                   </Button>
                 }
@@ -263,7 +289,7 @@ export function Planner() {
                     <DayMeals
                       day={selectedDay}
                       groups={groups.data ?? []}
-                      onAdd={(meal) => openPlan(selectedDay.date, meal)}
+                      onAdd={(row) => openPlan(selectedDay.date, row)}
                       onEdit={openEdit}
                     />
                   </section>
@@ -277,9 +303,10 @@ export function Planner() {
             key={dialog.key}
             open
             {...dialog.target}
+            slots={slots}
             groups={groups.data ?? []}
             onClose={() => setDialog(null)}
-            onSaved={(entry) =>
+            onSaved={(entry, place) =>
               closeDialog(() => {
                 // Planned or moved out of the shown period or plan: say so, or it looks like nothing happened.
                 const { from, to } = toISORange(range)
@@ -287,7 +314,7 @@ export function Planner() {
                 if (shownHere) return
                 const day = parseISODate(entry.date)
                 const verb = dialog.target.entry ? 'Verschoben' : 'Eingeplant'
-                toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}, ${MEAL_LABELS[entry.meal]}`)
+                toast.success(`${verb}: ${day ? formatDayLabel(day) : entry.date}${place ? `, ${place}` : ''}`)
               })
             }
             onDeleted={() => closeDialog(() => toast.success('Eintrag gelöscht'))}
@@ -309,12 +336,24 @@ export function Planner() {
             />
           </Suspense>
         )}
+        {managing && (
+          <SlotsDialog
+            open
+            slots={slots}
+            groups={groups.data ?? []}
+            plan={presetPlan(plans)}
+            returnFocusTo={weekMenuRef}
+            onEntriesChanged={reload}
+            onClose={() => setManaging(false)}
+          />
+        )}
         {copying && (
           <CopyWeekDialog
             key={copying.key}
             open
             weekStart={copying.weekStart}
             entries={copying.entries}
+            slots={copying.slots}
             groups={groups.data ?? []}
             plan={presetPlan(plans)}
             returnFocusTo={weekMenuRef}

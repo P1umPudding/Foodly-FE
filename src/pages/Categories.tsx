@@ -1,14 +1,31 @@
-// „Meine Kategorien“: the user's categories, created, renamed, recoloured, reordered and deleted here.
+// „Meine Kategorien“: the user's categories, created, renamed, recoloured, reordered and deleted here. Those of others
+// shared with them stand in between (#878): they can be reordered and left.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Alert, AlertTitle, Card, cn } from '@postxl/ui-components'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/Tooltip'
-import { ArrowDown, ArrowUp, Folder, GripVertical, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Folder,
+  GripVertical,
+  LogOut,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useCategories } from '../catalog/CatalogProvider'
 import { useCategoryActions } from '../catalog/useCategoryActions'
 import { CategoryEditorCard } from '../components/category/CategoryEditorCard'
 import { CategoryMark } from '../components/category/CategoryMark'
 import { DeleteCategoryDialog } from '../components/category/DeleteCategoryDialog'
+import { LeaveCategoryDialog } from '../components/category/LeaveCategoryDialog'
+import { ShareCategoryDialog } from '../components/category/ShareCategoryDialog'
+import { ForeignStanding } from '../components/category/CategoryStanding'
+import { isOwnCategory } from '../api/views'
 import { EmptyState, ErrorState } from '../components/StateCard'
 import { ResponsiveMenu } from '../components/ResponsiveMenu'
 import { TriggerButton } from '../components/TriggerButton'
@@ -25,7 +42,7 @@ import { userErrorText } from '../lib/errorMessage'
 
 // `target` outlives `open`, so a closing dialog keeps its title and name during the exit animation. `key` is new per
 // opening: the dialog (and the inline editor) starts from scratch every time, even when reopened mid-animation.
-type DialogState = { target: UserCategory; open: boolean; key: number }
+type DialogState = { kind: 'delete' | 'leave' | 'share'; target: UserCategory; open: boolean; key: number }
 // The mockup edits inline: one card under the list, null target = a new category.
 type EditorState = { target: UserCategory | null; key: number }
 
@@ -98,8 +115,8 @@ export function Categories() {
     currentEditorKey.current = ++openings.current
     setEditor({ target, key: currentEditorKey.current })
   }
-  const openDelete = (target: UserCategory) => {
-    setDialog({ target, open: true, key: ++openings.current })
+  const openDialog = (kind: DialogState['kind'], target: UserCategory) => {
+    setDialog({ kind, target, open: true, key: ++openings.current })
   }
   const closeDialog = () => setDialog((d) => (d ? { ...d, open: false } : d))
 
@@ -172,11 +189,14 @@ export function Categories() {
           {ready && ordered.length > 0 && newCategoryButton}
         </div>
         <p className="-mt-1 text-sm text-muted-foreground">
-          Kategorien sind deine persönlichen Sammlungen. Ein Rezept kann in mehreren sein, andere sehen sie nicht.
+          Kategorien sind Sammlungen, ein Rezept kann in mehreren sein. Andere sehen nur, was du mit ihnen teilst. Die
+          Reihenfolge gilt nur für dich.
         </p>
         {offline && (
           <p id={offlineHintId} className="text-sm text-muted-foreground">
-            Kategorien anlegen, bearbeiten, sortieren und löschen ist offline nicht möglich.
+            {ordered.every(isOwnCategory)
+              ? 'Kategorien anlegen, bearbeiten, teilen, sortieren und löschen ist offline nicht möglich.'
+              : 'Kategorien anlegen, bearbeiten, teilen, sortieren, löschen und verlassen ist offline nicht möglich.'}
           </p>
         )}
 
@@ -263,7 +283,15 @@ export function Categories() {
                     >
                       {c.name}
                     </Link>
-                    <span className="text-xs text-muted-foreground tabular-nums">{recipeCount(c.recipes.length)}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {recipeCount(c.recipes.length)}
+                      {!isOwnCategory(c) && (
+                        <>
+                          {' · '}
+                          <ForeignStanding category={c} />
+                        </>
+                      )}
+                    </span>
                   </div>
                   <ResponsiveMenu
                     title={c.name}
@@ -284,13 +312,24 @@ export function Categories() {
                     }
                     items={[
                       // Editor and dialog place the focus themselves, a move leaves it on this ⋯.
-                      {
-                        label: 'Bearbeiten',
-                        icon: Pencil,
-                        disabled: editorSaving || offline,
-                        onSelect: () => openEditor(c),
-                        focus: 'self',
-                      },
+                      ...(isOwnCategory(c)
+                        ? [
+                            {
+                              label: 'Bearbeiten',
+                              icon: Pencil,
+                              disabled: editorSaving || offline,
+                              onSelect: () => openEditor(c),
+                              focus: 'self' as const,
+                            },
+                            {
+                              label: 'Teilen',
+                              icon: Share2,
+                              disabled: editorSaving || offline,
+                              onSelect: () => openDialog('share', c),
+                              focus: 'self' as const,
+                            },
+                          ]
+                        : []),
                       ...(position.get(c.id)! > 0
                         ? [{ label: 'Nach oben', icon: ArrowUp, disabled: offline, onSelect: () => move(c, -1) }]
                         : []),
@@ -298,11 +337,11 @@ export function Categories() {
                         ? [{ label: 'Nach unten', icon: ArrowDown, disabled: offline, onSelect: () => move(c, 1) }]
                         : []),
                       {
-                        label: 'Löschen',
-                        icon: Trash2,
+                        ...(isOwnCategory(c)
+                          ? { label: 'Löschen', icon: Trash2, onSelect: () => openDialog('delete', c) }
+                          : { label: 'Kategorie verlassen', icon: LogOut, onSelect: () => openDialog('leave', c) }),
                         destructive: true,
                         disabled: editorSaving || offline,
-                        onSelect: () => openDelete(c),
                         focus: 'self',
                       },
                     ]}
@@ -327,7 +366,26 @@ export function Categories() {
         </p>
       </section>
 
-      {dialog && (
+      {dialog?.kind === 'leave' && (
+        <LeaveCategoryDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          category={dialog.target}
+          onLeft={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'share' && (
+        <ShareCategoryDialog
+          key={dialog.key}
+          open={dialog.open}
+          onClose={closeDialog}
+          category={dialog.target}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
         <DeleteCategoryDialog
           key={dialog.key}
           open={dialog.open}

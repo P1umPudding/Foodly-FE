@@ -6,7 +6,7 @@ import ingredientTexts from './data/adminIngredientTexts.json'
 import ingredientUsage from './data/adminIngredientUsage.json'
 import { ADMIN_PAGE_SIZE, type AdminPage } from '../api/admin'
 import { groupMemberIds, sharedWithGroup } from '../api/views'
-import { dropGroupShares } from './access'
+import { dropGroupShares, type AccessData } from './access'
 import type {
   AdminGroup,
   AdminIngredientText,
@@ -16,12 +16,15 @@ import type {
   AdminUser,
   AdminUserPatch,
   Group,
-  Recipe,
   User,
   UserId,
 } from '../api/protocol'
 
-type Data = { users: User[]; groups: Group[]; recipes: Recipe[]; mealPlan: { groupId: number | null }[] }
+type Data = AccessData & {
+  users: User[]
+  mealPlan: { groupId: number | null }[]
+  mealSlots: { groupId: number | null }[]
+}
 type Account = { email: string; createdAt: string; disabledAt: string | null }
 
 const ADMIN_EMAILS = new Set(['kolja@example.com'])
@@ -202,8 +205,9 @@ export function createAdminMock(data: Data, currentUser: UserId) {
         const group = findGroup(p.id as number)
         data.groups.splice(data.groups.indexOf(group), 1)
         // Like groups.delete: the group's plan and recipe shares go with it.
-        dropGroupShares(data.recipes, group.id)
+        dropGroupShares(data, group.id)
         data.mealPlan = data.mealPlan.filter((e) => e.groupId !== group.id)
+        data.mealSlots = data.mealSlots.filter((s) => s.groupId !== group.id)
         return undefined
       }
       case 'admin.invites.list':

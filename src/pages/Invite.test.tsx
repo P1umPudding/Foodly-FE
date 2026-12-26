@@ -239,6 +239,62 @@ describe('invite page (#873)', () => {
     })
   })
 
+  describe('to a category (#882)', () => {
+    const CATEGORY: InvitePreview = { ...INVITE, kind: 'category', title: 'Sonntagsküche', image: null, recipeCount: 3 }
+    const markStyle = () =>
+      screen.getByRole('heading', { level: 1 }).closest('div.flex')?.querySelector('[data-cat]')?.getAttribute('style')
+    const show = async (invite: InvitePreview) => {
+      vi.mocked(foodly.invites.preview).mockResolvedValue(invite)
+      const view = open()
+      await screen.findByRole('heading', { level: 1, name: 'Sonntagsküche' })
+      return view
+    }
+
+    it.each([
+      ['editor', 'Du kannst Rezepte darin bearbeiten und hinzufügen.'],
+      ['viewer', 'Du kannst Rezepte darin ansehen.'],
+    ] as const)('shows name, number of recipes and what a(n) %s may do', async (role, text) => {
+      await show({ ...CATEGORY, role })
+      expect(screen.getByText('3 Rezepte')).toBeTruthy()
+      expect(screen.getByText(text)).toBeTruthy()
+    })
+
+    it('shows its colour, or neutral grey as long as the backend sends none (#949)', async () => {
+      const colored = await show({ ...CATEGORY, color: '#e11d48', colorLight: null, colorDark: null })
+      const red = markStyle()
+      colored.unmount()
+      const grey = await show(CATEGORY)
+      const neutral = markStyle()
+      expect(neutral).not.toBe(red)
+      grey.unmount()
+      await show({ ...CATEGORY, color: '#808080' })
+      expect(markStyle()).toBe(neutral)
+    })
+
+    it('opens the category, with a toast for someone who is already in', async () => {
+      vi.spyOn(foodly, 'me').mockResolvedValue({ id: 1, name: 'Ben', profilePicture: null } as User)
+      vi.spyOn(foodly.invites, 'accept').mockResolvedValue({ kind: 'category', id: 8, role: 'editor', changed: false })
+      await show(CATEGORY)
+      fireEvent.click(await acceptButton())
+      await waitFor(() => expect(path).toBe('/categories/8'))
+      expect(await screen.findByText('Du hast schon Zugriff')).toBeTruthy()
+    })
+
+    it.each([
+      [404, 'NOT_FOUND', 'Diese Einladung gibt es nicht.'],
+      [410, 'LINK_GONE', 'Diese Einladung ist abgelaufen oder wurde zurückgezogen.'],
+      [410, 'INVITE_USED_UP', 'Diese Einladung wurde schon eingelöst.'],
+      [409, 'INVITE_ALREADY_USED', 'Du hast diese Einladung schon einmal genutzt. Bitte um einen neuen Link.'],
+      [409, 'CONFLICT', 'Diese Kategorie ist schon mit zu vielen Personen geteilt.'],
+      [500, 'INTERNAL', 'Annehmen hat nicht geklappt. Bitte versuch es noch einmal.'],
+    ])('explains %i %s', async (status, code, text) => {
+      vi.spyOn(foodly.invites, 'accept').mockRejectedValue(error(status, code))
+      await show(CATEGORY)
+      fireEvent.click(await acceptButton())
+      expect((await screen.findByRole('alert')).textContent).toContain(text)
+    })
+  })
+
   it('is noindex only while it is open', async () => {
     const { unmount } = open()
     await acceptButton()

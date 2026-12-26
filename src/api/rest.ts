@@ -55,6 +55,13 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   return (await res.json()) as T
 }
 
+// A DELETE whose answer is documented to hold what is left (a shopping list without one recipe, #888).
+async function requestDeleteAnswer<T>(path: string): Promise<T> {
+  const res = await send(path, { method: 'DELETE', headers: {} })
+  if (!res.ok) throw await apiError(res)
+  return (await res.json()) as T
+}
+
 export type Tagged<T> = { value: T; etag: string | null }
 
 // Conditional GET: null when the server still has the version named by `etag` (304), which `request` would report as
@@ -99,6 +106,7 @@ export const rest = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   del: (path: string) => request<void>('DELETE', path),
+  delAnswer: <T>(path: string) => requestDeleteAnswer<T>(path),
   patch: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>('PATCH', path, body, signal),
   postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
   putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),

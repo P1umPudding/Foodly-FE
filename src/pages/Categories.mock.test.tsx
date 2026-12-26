@@ -16,6 +16,9 @@ beforeEach(async () => {
   api = await import('../api')
   ;({ default: App } = await import('../App'))
   await api.bootstrap()
+  // Only the four unshared categories; the shared ones have their own tests (#877).
+  const { mockData } = await import('../mocks')
+  mockData.categories.splice(4)
   setViewport(1200)
 })
 afterEach(() => {

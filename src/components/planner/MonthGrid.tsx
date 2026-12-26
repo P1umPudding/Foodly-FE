@@ -1,17 +1,16 @@
-// The month (issue #666, designer 16.12.): whole weeks from Monday. On the desktop a cell shows up to two entries
-// (dot + name) plus „+n“, on the phone the date and up to three dots. Every day is one button that selects it; the
-// page shows the selected day's list below the grid. Days of the neighbouring months are dimmed.
+// The month (#666, #851): whole weeks from Monday. On the desktop a cell shows a line per used slot (icon + its first
+// entry's name), on the phone the date and the used slots' icons; at most three, then „+n“. Every day is one button that
+// selects it; the page shows the selected day's list below the grid. Days of the neighbouring months are dimmed.
 import { cn } from '@postxl/ui-components'
-import type { MealPlanEntry } from '../../api/protocol'
-import { useCategories, useTags } from '../../catalog/CatalogProvider'
+import { useTags } from '../../catalog/CatalogProvider'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { formatDayLabel, WEEKDAYS_FROM_MONDAY } from '../../planner/dates'
 import type { PlanDay } from '../../planner/grouping'
 import { TriggerButton } from '../TriggerButton'
-import { EntryDot, EntryName, entryText } from './EntryDot'
+import { EntryName, entryText } from './EntryDot'
+import { SlotIcon } from './SlotLabel'
 
-export const MONTH_CELL_ENTRIES = 2
-export const MONTH_CELL_DOTS = 3
+const MAX_SLOTS = 3
 
 const countLabel = (n: number) => (n === 0 ? 'nichts geplant' : n === 1 ? '1 Eintrag' : `${n} Einträge`)
 
@@ -32,7 +31,6 @@ export function MonthGrid({
   onSelect: (date: Date) => void
 }) {
   const desktop = useIsDesktop()
-  const categories = useCategories().list
   const tags = useTags().byId
 
   return (
@@ -55,7 +53,9 @@ export function MonthGrid({
         </div>
       ))}
       {days.map((day) => {
-        const entries: MealPlanEntry[] = day.meals.flatMap((m) => m.entries)
+        const used = day.rows.filter((r) => r.entries.length > 0)
+        const shown = used.slice(0, MAX_SLOTS)
+        const entries = used.flatMap((r) => r.entries)
         const isToday = day.iso === today
         const isSelected = day.iso === selected
         const outside = day.date.getMonth() !== month
@@ -71,33 +71,35 @@ export function MonthGrid({
           </span>
         )
         const label = `${formatDayLabel(day.date)}, ${countLabel(entries.length)}`
+        const names = desktop ? entries.map((e) => entryText(e, tags)) : used.map((r) => r.row.name)
         const shared = {
-          // On the phone the dots carry no names; the desktop cell's names are read along with the day.
-          'aria-label':
-            desktop && entries.length > 0 ? `${label}: ${entries.map((e) => entryText(e, tags)).join(', ')}` : label,
+          'aria-label': names.length > 0 ? `${label}: ${names.join(', ')}` : label,
           'aria-pressed': isSelected,
           'aria-current': isToday ? ('date' as const) : undefined,
           onClick: () => onSelect(day.date),
         }
 
         if (desktop) {
-          const hidden = entries.length - MONTH_CELL_ENTRIES
+          const hidden = entries.length - shown.length
           return (
             <TriggerButton
               key={day.iso}
               variant="bare"
               {...shared}
               className={cn(
-                'flex min-h-24 min-w-0 flex-col items-stretch gap-1 border-r border-b border-divider p-1.5 text-left text-sm hover:bg-muted/60',
+                'flex min-h-28 min-w-0 flex-col items-stretch gap-1 border-r border-b border-divider p-1.5 text-left text-sm hover:bg-muted/60',
                 outside && 'text-muted-foreground',
                 isSelected && 'bg-muted hover:bg-muted',
               )}
             >
               <span className="flex">{dateMark}</span>
-              {entries.slice(0, MONTH_CELL_ENTRIES).map((e) => (
-                <span key={e.id} className={cn('flex min-w-0 items-center gap-1.5 text-xs', outside && 'opacity-60')}>
-                  <EntryDot entry={e} categories={categories} />
-                  <EntryName entry={e} />
+              {shown.map(({ row, entries: [first] }) => (
+                <span
+                  key={row.key}
+                  className={cn('flex min-w-0 items-center gap-1.5 text-xs', outside && 'opacity-60')}
+                >
+                  <SlotIcon look={row.look} />
+                  <EntryName entry={first} />
                 </span>
               ))}
               {hidden > 0 && <span className="text-xs text-muted-foreground">+{hidden}</span>}
@@ -117,10 +119,15 @@ export function MonthGrid({
             )}
           >
             {dateMark}
-            <span className={cn('flex h-1.5 gap-0.5', outside && 'opacity-60')}>
-              {entries.slice(0, MONTH_CELL_DOTS).map((e) => (
-                <EntryDot key={e.id} entry={e} categories={categories} />
+            <span className="flex h-2.5 items-center gap-0.5 text-[10px] leading-none text-muted-foreground max-[389px]:gap-px max-[359px]:gap-0">
+              {shown.map(({ row }) => (
+                <SlotIcon
+                  key={row.key}
+                  look={row.look}
+                  className={cn('size-2.5 max-[389px]:size-2', outside && 'opacity-60')}
+                />
               ))}
+              {used.length > shown.length && <span className="tracking-tighter">+{used.length - shown.length}</span>}
             </span>
           </TriggerButton>
         )

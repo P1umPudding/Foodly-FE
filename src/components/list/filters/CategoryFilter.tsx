@@ -1,5 +1,6 @@
 import { cn } from '@postxl/ui-components'
 import { categoryColorVars } from '../../../lib/categoryColor'
+import { CategoryOwnerText } from '../../category/SharedCategoryIcon'
 import { UNCATEGORIZED_ID } from '../../../list/filter'
 import type { ListState } from '../../../list/state'
 import type { UserCategory } from '../../../api/protocol'
@@ -40,7 +41,7 @@ export function CategoryFilter({
             onToggle={() => onToggle(c.id)}
             {...categoryColorVars(c)}
           >
-            <CategoryLabel name={c.name} count={c.recipes.length} />
+            <CategoryLabel name={c.name} category={c} count={c.recipes.length} />
           </FilterCheckRow>
         ))}
       </div>
@@ -49,7 +50,18 @@ export function CategoryFilter({
   )
 }
 
-export function CategoryLabel({ name, count, hollow = false }: { name: string; count?: number; hollow?: boolean }) {
+// `category`: also says whose it is, unless it is an own one.
+export function CategoryLabel({
+  name,
+  category,
+  count,
+  hollow = false,
+}: {
+  name: string
+  category?: UserCategory
+  count?: number
+  hollow?: boolean
+}) {
   return (
     <span className="flex w-full min-w-0 items-center gap-2">
       <span
@@ -60,6 +72,7 @@ export function CategoryLabel({ name, count, hollow = false }: { name: string; c
         )}
       />
       <span className="truncate">{name}</span>
+      {category && <CategoryOwnerText category={category} />}
       {count !== undefined && (
         <>
           <span aria-hidden className="ml-auto shrink-0 tabular-nums text-xs text-muted-foreground">

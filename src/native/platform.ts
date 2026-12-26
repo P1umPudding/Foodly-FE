@@ -20,3 +20,8 @@ export function platform(): Platform {
   const name = shell()?.getPlatform?.()
   return name === 'android' || name === 'ios' ? name : 'web'
 }
+
+// The app or a browser on Android. There a file input without `capture` may offer no camera (#962).
+export function isAndroid(): boolean {
+  return isNative() ? platform() === 'android' : /Android/i.test(navigator.userAgent)
+}

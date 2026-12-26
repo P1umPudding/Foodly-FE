@@ -37,7 +37,9 @@ function summary(sum: DaySum): string {
   return `Nährwerte: ca. ${parts.join(' · ')}`
 }
 
-export function DayNutrition({ entries }: { entries: MealPlanEntry[] }) {
+export function DayNutrition({ entries: all }: { entries: MealPlanEntry[] }) {
+  // „Überlegungen“ (no slot) are not planned for good yet, so they don't count (#846).
+  const entries = all.filter((e) => e.slotId !== null)
   const ids = dayRecipeIds(entries)
   const [ref, onScreen] = useOnScreen()
   const [open, setOpen] = useState(false)

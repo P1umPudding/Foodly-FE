@@ -3,10 +3,8 @@
 import { ApiError } from '../api/http'
 import type {
   AcceptedInvite,
-  Group,
   InvitePreview,
   Recipe,
-  RecipeId,
   ShareInvite,
   ShareInviteInput,
   ShareTarget,
@@ -14,7 +12,14 @@ import type {
   UserId,
 } from '../api/protocol'
 import type { Role } from '../api/views'
-import { effectiveRole } from './access'
+import {
+  categoryRole,
+  countingRows,
+  effectiveRole,
+  requireLinkManager,
+  type AccessData,
+  type MockCategory,
+} from './access'
 
 export const MOCK_INVITE = {
   open: 'mock-einladung',
@@ -22,15 +27,19 @@ export const MOCK_INVITE = {
   expired: 'mock-einladung-abgelaufen',
   usedUp: 'mock-einladung-voll',
   alreadyUsed: 'mock-einladung-genutzt',
+  // Category 8, which user 1 isn't in.
+  category: 'mock-einladung-kategorie',
+  // Category 6, which user 1 only views, answered as by a backend without the colours (#949).
+  categoryWithoutColor: 'mock-einladung-kategorie-ohne-farbe',
 }
 
-type Data = { users: User[]; groups: Group[]; recipes: Recipe[] }
+type Data = AccessData & { users: User[] }
 type StoredInvite = {
   id: number
   token: string
   createdAt: string
   revoked: boolean
-  recipeId: RecipeId
+  target: ShareTarget
   role: InvitePreview['role']
   createdBy: UserId
   expiresAt: string | null
@@ -46,13 +55,17 @@ const notFound = () => new ApiError('Invite not found', 404, 'NOT_FOUND', true)
 
 export function createInvitesMock(data: Data, currentUser: UserId) {
   // User 1 only views recipes 3, 7 and 9; recipe 1 is theirs.
+  const recipe = (id: number): ShareTarget => ({ kind: 'recipe', id })
+  const category = (id: number): ShareTarget => ({ kind: 'category', id })
   let invites: StoredInvite[] = [
-    { token: 'mock-einladung-eigene', recipeId: 1, createdBy: 1, maxUses: 5, usedBy: [2] },
-    { token: MOCK_INVITE.open, recipeId: 3, createdBy: 2 },
-    { token: MOCK_INVITE.alreadyIn, recipeId: 9, createdBy: 3, role: 'viewer' as const },
-    { token: MOCK_INVITE.expired, recipeId: 3, createdBy: 2, expiresAt: '2026-01-31T12:00:00Z' },
-    { token: MOCK_INVITE.usedUp, recipeId: 7, createdBy: 2, maxUses: 1, usedBy: [3] },
-    { token: MOCK_INVITE.alreadyUsed, recipeId: 9, createdBy: 3, usedBy: [currentUser] },
+    { token: 'mock-einladung-eigene', target: recipe(1), createdBy: 1, maxUses: 5, usedBy: [2] },
+    { token: MOCK_INVITE.open, target: recipe(3), createdBy: 2 },
+    { token: MOCK_INVITE.alreadyIn, target: recipe(9), createdBy: 3, role: 'viewer' as const },
+    { token: MOCK_INVITE.expired, target: recipe(3), createdBy: 2, expiresAt: '2026-01-31T12:00:00Z' },
+    { token: MOCK_INVITE.usedUp, target: recipe(7), createdBy: 2, maxUses: 1, usedBy: [3] },
+    { token: MOCK_INVITE.alreadyUsed, target: recipe(9), createdBy: 3, usedBy: [currentUser] },
+    { token: MOCK_INVITE.category, target: category(8), createdBy: 3 },
+    { token: MOCK_INVITE.categoryWithoutColor, target: category(6), createdBy: 3 },
   ].map((invite, i) => ({
     id: i + 1,
     role: 'editor' as const,
@@ -84,13 +97,9 @@ export function createInvitesMock(data: Data, currentUser: UserId) {
     uses: usedBy.length,
   })
 
-  function requireManager({ id }: ShareTarget): void {
-    const recipe = data.recipes.find((r) => r.id === id)
-    if (!recipe) throw notFound()
-    if (RANK[effectiveRole(recipe, data.groups, currentUser)] < RANK.editor)
-      throw new ApiError('only owner and editors manage invites', 403, 'FORBIDDEN', true)
-  }
-  const activeOf = (target: ShareTarget) => invites.filter((i) => i.recipeId === target.id && isActive(i))
+  const isFor = (invite: StoredInvite, { kind, id }: ShareTarget) =>
+    invite.target.kind === kind && invite.target.id === id
+  const activeOf = (target: ShareTarget) => invites.filter((i) => isFor(i, target) && isActive(i))
 
   function create(target: ShareTarget, { role, expiresAt, maxUses }: ShareInviteInput): ShareInvite {
     // Written so that an unparseable date (NaN) fails, too.
@@ -99,12 +108,12 @@ export function createInvitesMock(data: Data, currentUser: UserId) {
     if (maxUses !== null && !(Number.isInteger(maxUses) && maxUses >= 1 && maxUses <= 100))
       throw new ApiError('maxUses must be a whole number from 1 to 100', 422, 'UNPROCESSABLE', true)
     if (activeOf(target).length >= MAX_INVITES)
-      throw new ApiError('a recipe has at most 20 active invite links', 409, 'CONFLICT', true)
+      throw new ApiError('at most 20 active invite links', 409, 'CONFLICT', true)
     const id = Math.max(...invites.map((i) => i.id)) + 1
     const invite: StoredInvite = {
       id,
       token: `mock-einladung-${id}`,
-      recipeId: target.id,
+      target,
       role,
       createdAt: new Date().toISOString(),
       createdBy: currentUser,
@@ -118,45 +127,74 @@ export function createInvitesMock(data: Data, currentUser: UserId) {
   }
 
   function revoke(target: ShareTarget, inviteId: number): void {
-    const invite = invites.find((i) => i.id === inviteId && i.recipeId === target.id)
+    const invite = invites.find((i) => i.id === inviteId && isFor(i, target))
     if (!invite) throw notFound()
     invite.revoked = true
   }
 
-  function open(token: string): { invite: StoredInvite; recipe: Recipe } {
+  type Opened = { invite: StoredInvite } & ({ recipe: Recipe; category?: undefined } | { category: MockCategory })
+  function open(token: string): Opened {
     const invite = invites.find((i) => i.token === token)
-    const recipe = invite && data.recipes.find((r) => r.id === invite.recipeId)
-    if (!invite || !recipe) throw notFound()
+    if (!invite) throw notFound()
+    const { kind, id } = invite.target
+    const recipe = kind === 'recipe' ? data.recipes.find((r) => r.id === id) : undefined
+    const category = kind === 'category' ? data.categories.find((c) => c.id === id) : undefined
+    if (!recipe && !category) throw notFound()
     if (!isActive(invite)) throw new ApiError('invite expired or revoked', 410, 'LINK_GONE', true)
-    return { invite, recipe }
+    return recipe ? { invite, recipe } : { invite, category: category! }
   }
 
   function preview(token: string): InvitePreview {
-    const { invite, recipe } = open(token)
-    return {
-      kind: 'recipe',
-      title: recipe.name,
-      image: recipe.mainImage,
-      recipeCount: null,
+    const opened = open(token)
+    const { invite } = opened
+    const common = {
+      kind: invite.target.kind,
       role: invite.role,
       inviter: { displayName: data.users.find((u) => u.id === invite.createdBy)?.name ?? '' },
       expiresAt: invite.expiresAt,
     }
+    if (!opened.category) {
+      const { name, mainImage } = opened.recipe
+      const noColor = { color: null, colorLight: null, colorDark: null }
+      return { ...common, title: name, image: mainImage, recipeCount: null, ...noColor }
+    }
+    const { name, color, colorLight, colorDark } = opened.category
+    return {
+      ...common,
+      title: name,
+      image: null,
+      // Without those only the owner sees.
+      recipeCount: countingRows(opened.category, data).filter((row) => row.role !== null).length,
+      ...(token !== MOCK_INVITE.categoryWithoutColor && { color, colorLight, colorDark }),
+    }
   }
 
   function accept(token: string): AcceptedInvite {
-    const { invite, recipe } = open(token)
-    const before = effectiveRole(recipe, data.groups, currentUser)
+    const opened = open(token)
+    const { invite } = opened
+    const before = opened.category
+      ? categoryRole(opened.category, data.groups, currentUser)
+      : effectiveRole(opened.recipe, data, currentUser)
     if (before !== 'other' && RANK[before] >= RANK[invite.role])
-      return { kind: 'recipe', id: recipe.id, role: before, changed: false }
+      return { ...invite.target, role: before, changed: false }
     if (invite.usedBy.includes(currentUser)) throw new ApiError('invite already used', 409, 'INVITE_ALREADY_USED', true)
     if (invite.maxUses !== null && invite.usedBy.length >= invite.maxUses)
       throw new ApiError('invite used up', 410, 'INVITE_USED_UP', true)
     invite.usedBy.push(currentUser)
-    recipe.viewers = recipe.viewers.filter((id) => id !== currentUser)
-    const list = invite.role === 'editor' ? 'editors' : 'viewers'
-    recipe[list] = [...recipe[list], currentUser].sort((a, b) => a - b)
-    return { kind: 'recipe', id: recipe.id, role: invite.role, changed: true }
+    if (opened.category) {
+      const { members = [] } = opened.category
+      const addedAt = members.find((m) => m.userId === currentUser)?.addedAt ?? new Date().toISOString()
+      opened.category.members = [
+        ...members.filter((m) => m.userId !== currentUser),
+        { userId: currentUser, role: invite.role, addedAt },
+      ]
+    } else {
+      const { recipe } = opened
+      recipe.viewers = recipe.viewers.filter((id) => id !== currentUser)
+      const list = invite.role === 'editor' ? 'editors' : 'viewers'
+      recipe[list] = [...recipe[list], currentUser].sort((a, b) => a - b)
+    }
+    return { ...invite.target, role: invite.role, changed: true }
   }
 
   function handle(type: string, payload: unknown): unknown {
@@ -168,13 +206,13 @@ export function createInvitesMock(data: Data, currentUser: UserId) {
     }
     switch (type) {
       case 'invites.list':
-        requireManager(target)
+        requireLinkManager(target, data, currentUser)
         return activeOf(target).map(toWire)
       case 'invites.create':
-        requireManager(target)
+        requireLinkManager(target, data, currentUser)
         return create(target, input)
       case 'invites.revoke':
-        requireManager(target)
+        requireLinkManager(target, data, currentUser)
         return revoke(target, inviteId)
       case 'invites.preview':
         return preview(token)

@@ -148,7 +148,7 @@ describe('RecipeFromPhoto · native', () => {
   it('takes the photo with the camera and reports a camera failure without leaving the page', async () => {
     vi.resetModules()
     const takeRecipePhoto = vi.fn().mockRejectedValueOnce(new Error('Kein Zugriff'))
-    vi.doMock('../native/platform', () => ({ isNative: () => true }))
+    vi.doMock('../native/platform', () => ({ isNative: () => true, isAndroid: () => true }))
     vi.doMock('../native/camera', () => ({ takeRecipePhoto }))
     const [{ RecipeFromPhoto: Page }, { toast }, api] = await Promise.all([
       import('./RecipeFromPhoto'),
@@ -181,6 +181,46 @@ describe('RecipeFromPhoto · native', () => {
     vi.unstubAllGlobals()
     vi.doUnmock('../native/platform')
     vi.doUnmock('../native/camera')
+  })
+})
+
+describe('RecipeFromPhoto · browser on Android (#962)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const camera = () => document.querySelector<HTMLInputElement>('input[capture]')
+
+  it('„Foto aufnehmen“ opens the camera; the photo is cut, then recognised', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 10; K) Chrome/140.0.0.0')
+    stubPhotos({ width: 1000, height: 500 })
+    const recognize = vi
+      .spyOn(foodly, 'recognizeRecipe')
+      .mockResolvedValue({ name: 'Linsensuppe', ingredients: [], steps: [] })
+    renderPage()
+    const input = camera()!
+    expect([input.getAttribute('capture'), input.accept, input.multiple]).toEqual(['environment', 'image/*', false])
+    const click = vi.spyOn(input, 'click')
+    const button = screen.getByRole('button', { name: 'Foto aufnehmen' })
+    fireEvent.click(button)
+    expect(click).toHaveBeenCalledTimes(1)
+    const take = () =>
+      fireEvent.change(input, { target: { files: [new File(['x'], 'kamera.jpg', { type: 'image/jpeg' })] } })
+
+    take()
+    await screen.findByRole('dialog', { name: 'Foto zuschneiden' })
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(recognize).not.toHaveBeenCalled()
+
+    take()
+    fireEvent.keyDown(await screen.findByRole('group', { name: /^Ecke oben links/ }), { key: 'ArrowRight' })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Übernehmen' }))
+    await waitFor(() => expect(recognize).toHaveBeenCalledTimes(1))
+    expect(await recognize.mock.calls[0][0].text()).toBe('cut')
+  })
+
+  it('elsewhere there is only the file picker', () => {
+    renderPage()
+    expect(camera()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Foto aufnehmen' })).toBeNull()
   })
 })
 

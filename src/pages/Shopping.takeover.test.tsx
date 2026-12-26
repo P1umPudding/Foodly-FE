@@ -60,6 +60,7 @@ const planned = (id: number, over: Partial<MealPlanEntry>): MealPlanEntry => ({
   id,
   groupId: 5,
   date: '2026-12-17',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,
@@ -294,6 +295,63 @@ describe('„Aus dem Plan“', () => {
     vi.mocked(foodly.mealPlan.list).mockResolvedValue([planned(10, { text: 'Essen gehen' })])
     click('Weiter')
     await screen.findByText('In diesem Zeitraum sind nur Freitexte geplant, keine Rezepte.')
+  })
+
+  describe('with „Überlegungen“ (#846)', () => {
+    const ref = (r: Recipe) => ({ recipe: { id: r.id, name: r.name, mainImage: null } })
+    const pizzaDay = planned(1, { ...ref(pizza), servings: 4 })
+    const soupIdea = planned(2, { ...ref(suppe), servings: 8, slotId: null, date: '2026-12-16' })
+    const box = (n: number) => tick(`Auch Überlegungen (${n})`)
+
+    it('leaves them out until ticked, keeps the ticks, and sends what is shown', async () => {
+      await previewPlan([soupIdea, pizzaDay, planned(3, { text: 'Essen gehen', slotId: null })])
+      await screen.findByRole('heading', { name: 'Pizza · Do 17.12.' })
+      expect(box(1).checked).toBe(false)
+      expect(screen.queryByText(/Suppe/)).toBeNull()
+      fireEvent.click(tick('Mehl'))
+      fireEvent.click(tick('Oregano'))
+
+      fireEvent.click(box(1))
+      screen.getByRole('heading', { name: 'Suppe · Mi 16.12., Überlegung' })
+      expect([tick('Mehl').checked, tick('Oregano').checked, tick('Möhren').checked]).toEqual([false, true, true])
+      fireEvent.click(box(1))
+      expect(screen.queryByText(/Suppe/)).toBeNull()
+      button('1 Artikel hinzufügen')
+
+      fireEvent.click(box(1))
+      click('2 Artikel hinzufügen')
+      await waitFor(() => expect(add()).toHaveBeenCalled())
+      expect(add().mock.calls[0][1].map((i) => [i.name, i.amount, i.mealPlanEntryId])).toEqual([
+        ['Oregano', 2, 1],
+        ['Möhren', 6, 2],
+      ])
+    })
+
+    it('says when there is nothing else, and offers them', async () => {
+      await previewPlan([soupIdea])
+      await screen.findByText('In diesem Zeitraum sind nur Überlegungen geplant.')
+      expect(button('0 Artikel hinzufügen').getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(box(1))
+      expect(screen.queryByText(/nur Überlegungen/)).toBeNull()
+      expect(button('1 Artikel hinzufügen').getAttribute('aria-disabled')).toBeNull()
+    })
+
+    it('offers them beside free text, and starts without them again for another period', async () => {
+      await previewPlan([soupIdea, planned(3, { text: 'Essen gehen' })])
+      await screen.findByText('Außer Überlegungen ist in diesem Zeitraum kein Rezept mit Zutaten geplant.')
+      fireEvent.click(box(1))
+      screen.getByRole('heading', { name: /Suppe/ })
+      click('Anderer Zeitraum')
+      click('Weiter')
+      await screen.findByRole('group', { name: 'Vorschau' })
+      expect(box(1).checked).toBe(false)
+    })
+
+    it('has no tick for free text only, or without any', async () => {
+      await previewPlan([pizzaDay, planned(3, { text: 'Essen gehen', slotId: null })])
+      await screen.findByRole('heading', { name: /Pizza/ })
+      expect(screen.queryByRole('checkbox', { name: /Überlegungen/ })).toBeNull()
+    })
   })
 
   it('refuses a period that ends before it starts or is too long', async () => {

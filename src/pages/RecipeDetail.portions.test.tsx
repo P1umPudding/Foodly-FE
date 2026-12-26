@@ -24,6 +24,7 @@ vi.mock('react-router', async () => {
 })
 
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready' }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),

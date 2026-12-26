@@ -16,6 +16,8 @@ import {
   Label,
   cn,
 } from '@postxl/ui-components'
+import { categoryRecipeErrorText, isCategoryFull } from '../../api/categoryErrors'
+import { ApiError } from '../../api/http'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
 import { useCoarsePointer } from '../../hooks/useCoarsePointer'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
@@ -26,6 +28,8 @@ import { useListResults } from '../../list/useListResults'
 import { useLocalListState } from '../../list/useLocalListState'
 import type { Recipe, RecipeId, UserCategory } from '../../api/protocol'
 import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
+import { tellIfOnlyForYou } from './onlyForYou'
+import { CategoryAudience, hasAudience } from './CategoryAudience'
 import { NewRecipeMenu } from '../NewRecipeMenu'
 import { ROW_DIVIDER } from '../rowDivider'
 import { Skeleton } from '../Skeleton'
@@ -41,6 +45,27 @@ import { SortMenu } from '../list/SortMenu'
 
 const DESCRIPTION = 'Rezepte suchen, auswählen und zusammen in die Kategorie aufnehmen'
 
+// One after another: offline each write rewrites the stored category. A 422 is about that one recipe unless
+// the category is full; everything else would hit the rest too.
+async function addAll(ids: RecipeId[], add: (id: RecipeId) => Promise<UserCategory>) {
+  let saved: UserCategory | null = null
+  const refused: RecipeId[] = []
+  const reasons = new Set<string>()
+  for (const [i, id] of ids.entries()) {
+    try {
+      saved = await add(id)
+    } catch (e) {
+      refused.push(id)
+      reasons.add(categoryRecipeErrorText(e, true) ?? errorMessage(e, 'Hinzufügen fehlgeschlagen'))
+      if (!(e instanceof ApiError && e.status === 422) || isCategoryFull(e)) {
+        refused.push(...ids.slice(i + 1))
+        break
+      }
+    }
+  }
+  return { saved, refused, reason: [...reasons].join(' ') }
+}
+
 export function AddRecipesDialog({
   category,
   onClose,
@@ -49,14 +74,14 @@ export function AddRecipesDialog({
 }: {
   category: UserCategory
   onClose: () => void
-  // The recipes are in the category; the dialog closes itself.
+  // Something got into the category. The dialog closes itself once everything did.
   onAdded: () => void
   onCloseAutoFocus: (e: Event) => void
 }) {
   const isDesktop = useIsDesktop()
   // Not the search on phones and tablets: the keyboard would cover the list (#639).
   const focusSearch = !useCoarsePointer() && isDesktop
-  const { addRecipes } = useCategoryActions()
+  const { addRecipe } = useCategoryActions()
   // Up here, so it survives the switch between Dialog and sheet (a turned phone).
   const list = useLocalListState()
   const [picked, setPicked] = useState<ReadonlySet<RecipeId>>(new Set())
@@ -79,14 +104,17 @@ export function AddRecipesDialog({
     if (saving || ids.length === 0) return
     setSaving(true)
     setError(null)
-    try {
-      await addRecipes(category.id, ids)
-    } catch (e) {
-      setError(errorMessage(e, 'Hinzufügen fehlgeschlagen'))
+    const { saved, refused, reason } = await addAll(ids, (id) => addRecipe(category.id, id))
+    if (saved) {
+      onAdded()
+      tellIfOnlyForYou(saved, ids)
+    }
+    if (refused.length > 0) {
+      setPicked(new Set(refused))
+      setError(ids.length === 1 ? reason : `${refused.length} von ${ids.length} Rezepten nicht hinzugefügt: ${reason}`)
       setSaving(false)
       return
     }
-    onAdded()
     onClose()
   }
 
@@ -121,6 +149,11 @@ export function AddRecipesDialog({
           <Alert variant="destructive" role="alert">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
+        )}
+        {hasAudience(category) && (
+          <p className="text-sm text-muted-foreground">
+            <CategoryAudience category={category} />
+          </p>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button

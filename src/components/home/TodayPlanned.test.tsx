@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../../api'
 import type { MealPlanEntry } from '../../api/protocol'
 import { localISODate } from '../../planner/dates'
+import { mealSlots, slotIdOf } from '../../test/mealSlots'
 import { HomeSectionsProvider, NothingToShow } from './HomeSections'
 import { TodayPlanned } from './TodayPlanned'
 
@@ -31,6 +32,7 @@ function entry(meal: MealPlanEntry['meal'], part: Partial<MealPlanEntry>): MealP
     id: nextId++,
     groupId: null,
     date: today,
+    slotId: slotIdOf(meal),
     meal,
     position: 0,
     servings: null,
@@ -42,8 +44,9 @@ function entry(meal: MealPlanEntry['meal'], part: Partial<MealPlanEntry>): MealP
 }
 const recipe = (id: number, name: string | null) => ({ id, name, mainImage: null })
 
-function setup(list: () => Promise<MealPlanEntry[]>) {
+function setup(list: () => Promise<MealPlanEntry[]>, slots = () => Promise.resolve(mealSlots)) {
   const listSpy = vi.spyOn(foodly.mealPlan, 'list').mockImplementation(list)
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockImplementation(slots)
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([{ id: 9, name: 'Familie', owner: 1, members: [2] } as never])
   render(
     <TooltipProvider>
@@ -91,6 +94,22 @@ describe('TodayPlanned (#671)', () => {
     expect(screen.queryByText(nothingToShow)).toBeNull()
   })
 
+  it('puts entries without a slot last, as „Überlegung“ (#846)', async () => {
+    setup(() =>
+      Promise.resolve([
+        entry('dinner', { slotId: null, recipe: recipe(6, 'Curry') }),
+        entry('dinner', { recipe: recipe(5, 'Lasagne') }),
+        // A slot added meanwhile, not loaded yet: planned all the same.
+        entry('dinner', { slotId: 99, text: 'Brot', position: 1 }),
+      ]),
+    )
+    const section = await screen.findByRole('region', { name: 'Heute geplant' })
+    const labels = within(section)
+      .getAllByText(/^(Abend|Ohne Slot|Überlegung|Lasagne|Curry|Brot)$/)
+      .map((l) => l.textContent)
+    expect(labels).toEqual(['Abend', 'Lasagne', 'Überlegung', 'Curry', 'Ohne Slot', 'Brot'])
+  })
+
   it('keeps the position order within a meal, free text and cards mixed', async () => {
     setup(() =>
       Promise.resolve([
@@ -127,6 +146,15 @@ describe('TodayPlanned (#671)', () => {
     await screen.findByText(nothingToShow)
     expect(screen.queryByRole('region', { name: 'Heute geplant' })).toBeNull()
     expect(screen.queryByText('Server weg')).toBeNull()
+  })
+
+  it('shows no section when the slots can’t be loaded (#845)', async () => {
+    setup(
+      () => Promise.resolve([entry('dinner', { text: 'Suppe' })]),
+      () => Promise.reject(new Error('Server weg')),
+    )
+    await screen.findByText(nothingToShow)
+    expect(screen.queryByRole('region', { name: 'Heute geplant' })).toBeNull()
   })
 
   it('loads again when the tab becomes visible (the day may have changed)', async () => {

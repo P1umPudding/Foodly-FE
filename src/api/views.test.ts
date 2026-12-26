@@ -99,6 +99,18 @@ describe('collaborationState', () => {
     expect(collaborationState(r({ viewers: [], editors: [2] }))).toBe('collaborative')
     expect(collaborationState(r({ viewers: [3], editors: [2] }))).toBe('collaborative')
   })
+  it('counts what shared categories pass on (#877)', () => {
+    expect(collaborationState(r({ categoryShare: 'viewer' }))).toBe('shared')
+    expect(collaborationState(r({ categoryShare: 'editor' }))).toBe('collaborative')
+    expect(collaborationState(r({ viewers: [2], categoryShare: 'editor' }))).toBe('collaborative')
+    expect(collaborationState(r({ categoryShare: null }))).toBe('private')
+    const rating = [
+      { user: 1, rating: 5 },
+      { user: 2, rating: 4 },
+    ]
+    expect(visibleRating(r({ rating, categoryShare: 'editor' }), 1)).toBe(4.5)
+    expect(visibleRating(r({ rating, categoryShare: 'viewer' }), 1)).toBe(5)
+  })
 })
 
 describe('ingredientParts', () => {

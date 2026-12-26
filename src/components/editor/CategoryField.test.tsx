@@ -34,14 +34,17 @@ const view = () =>
   )
 const field = () => screen.getByRole('group', { name: 'Kategorien' })
 
-let setRecipes: ReturnType<typeof vi.spyOn>
+let addTo: ReturnType<typeof vi.spyOn>
+let removeFrom: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
   setViewport(1200)
   catalog.list = [category(7, [5], 'Suppen'), category(8, [3], 'Schnell')]
-  setRecipes = vi
-    .spyOn(foodly, 'setCategoryRecipes')
-    .mockImplementation(async (id, recipeIds) => ({ ...catalog.list.find((c) => c.id === id)!, recipes: recipeIds }))
+  addTo = vi.spyOn(foodly, 'addToCategory').mockImplementation(async (id, recipeId) => {
+    const found = catalog.list.find((c) => c.id === id)!
+    return { ...found, recipes: [...found.recipes, recipeId] }
+  })
+  removeFrom = vi.spyOn(foodly, 'removeFromCategory').mockResolvedValue()
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -56,24 +59,25 @@ describe('CategoryField · gespeichertes Rezept', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   })
 
-  it('ticking and unticking write at once, one PUT per category, never the recipe', async () => {
+  it('ticking and unticking write at once, one request per category, never the recipe', async () => {
     const update = vi.spyOn(foodly, 'updateRecipe')
     view()
     fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Schnell' }))
-    await waitFor(() => expect(setRecipes).toHaveBeenCalledWith(8, [3, 5]))
+    await waitFor(() => expect(addTo).toHaveBeenCalledWith(8, 5))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Suppen' }))
-    await waitFor(() => expect(setRecipes).toHaveBeenCalledWith(7, []))
+    await waitFor(() => expect(removeFrom).toHaveBeenCalledWith(7, 5))
 
-    expect(setRecipes).toHaveBeenCalledTimes(2)
+    expect(addTo).toHaveBeenCalledTimes(1)
+    expect(removeFrom).toHaveBeenCalledTimes(1)
     expect(update).not.toHaveBeenCalled()
     await waitFor(() => expect(within(field()).getByText('Schnell')).toBeTruthy())
     expect(within(field()).queryByText('Suppen')).toBeNull()
   })
 
   it('a failed write leaves the category as it was and says so, like the chips', async () => {
-    setRecipes.mockRejectedValue(new Error('Server weg'))
+    removeFrom.mockRejectedValue(new Error('Server weg'))
     view()
 
     fireEvent.click(screen.getByRole('button', { name: 'Suppen entfernen' }))

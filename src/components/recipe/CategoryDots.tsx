@@ -1,6 +1,7 @@
-import { Fragment, type ReactElement } from 'react'
+import { Fragment, type ReactElement, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip'
 import { categoryColorVars } from '../../lib/categoryColor'
+import { CategoryNames } from '../category/SharedCategoryIcon'
 import { useIsDesktop } from '../../hooks/useIsDesktop'
 import type { UserCategory } from '../../api/protocol'
 
@@ -11,7 +12,7 @@ type TooltipSide = 'left' | 'top'
 // The tooltips are a pointer-only extra on desktop; phones have no hover.
 function useDesktopTooltip(side: TooltipSide) {
   const isDesktop = useIsDesktop()
-  return (trigger: ReactElement, label: string) =>
+  return (trigger: ReactElement, label: ReactNode) =>
     isDesktop ? (
       <Tooltip>
         <TooltipTrigger asChild>{trigger}</TooltipTrigger>
@@ -43,7 +44,9 @@ export function CategoryDots({
 
   return (
     <span className="inline-flex shrink-0 items-center">
-      <span className="sr-only">Kategorien: {categories.map((c) => c.name).join(', ')}</span>
+      <span className="sr-only">
+        Kategorien: <CategoryNames categories={categories} />
+      </span>
       {shown.map((c) => (
         <Fragment key={c.id}>
           {/* p-1 widens the hit area around the 8 px dot */}
@@ -51,7 +54,7 @@ export function CategoryDots({
             <span aria-hidden data-testid="category-dot" className="cursor-default p-1">
               <span {...categoryColorVars(c)} className="block size-2 rounded-full bg-cat-dot" />
             </span>,
-            c.name,
+            <CategoryNames categories={[c]} />,
           )}
         </Fragment>
       ))}
@@ -61,7 +64,7 @@ export function CategoryDots({
           <span aria-hidden className="cursor-default p-1 text-xs tabular-nums text-muted-foreground">
             +{rest.length}
           </span>,
-          rest.map((c) => c.name).join(', '),
+          <CategoryNames categories={rest} />,
         )}
     </span>
   )
@@ -89,7 +92,7 @@ export function CategoryLine({ categories }: { categories: UserCategory[] }) {
           <span aria-hidden className="shrink-0 cursor-default pl-1 tabular-nums">
             +{others.length}
           </span>,
-          others.map((c) => c.name).join(', '),
+          <CategoryNames categories={others} />,
         )}
     </span>
   )

@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { toast, TooltipProvider } from '@postxl/ui-components'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
-import type { Group, MealPlanEntry } from '../api/protocol'
+import type { Group, MealPlanEntry, MealSlot } from '../api/protocol'
+import { chooseSlot, mealSlots, slotField, slotIdOf } from '../test/mealSlots'
 import { setViewport } from '../test/viewport'
 import { Planner } from './Planner'
 
@@ -26,6 +27,7 @@ const family: Group = { id: 5, name: 'Familie', owner: 2, members: [1] }
 
 const entry = (over: Partial<MealPlanEntry> & Pick<MealPlanEntry, 'id' | 'date' | 'meal'>): MealPlanEntry => ({
   groupId: null,
+  slotId: slotIdOf(over.meal, over.groupId),
   position: 0,
   servings: null,
   text: null,
@@ -78,6 +80,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 16, 9, 30))
   setViewport(1200)
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(mealSlots)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -100,6 +103,116 @@ describe('Planner', () => {
     within(cell('Mi 16.12., Mittag')).getByText('Reste')
     within(cell('Mi 16.12., Abend')).getByText('Kein Zugriff')
     await within(cell('Mi 16.12., Abend')).findByRole('img', { name: 'Gruppe WG' })
+  })
+
+  describe('with a „Snack“ slot in the group’s plan (#845)', () => {
+    const snack: MealSlot = { ...mealSlots[3], id: 44, name: 'Snack', position: 3 }
+    const snackEntry = { ...entry({ id: 5, date: '2026-12-15', meal: 'lunch', groupId: 4, text: 'Obst' }), slotId: 44 }
+    const rowsOfTuesday = () =>
+      screen.getAllByRole('group', { name: /^Di 15\.12\., / }).map((c) => c.getAttribute('aria-label')?.split(', ')[1])
+
+    beforeEach(() => {
+      vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue([...mealSlots, snack])
+      vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([...week, snackEntry])
+      vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
+      vi.spyOn(foodly, 'searchRecipes').mockResolvedValue({ items: [], cursor: null })
+    })
+
+    it.each([
+      ['/planner?plan=4', ['Frühstück', 'Mittag', 'Abend', 'Snack']],
+      ['/planner?plan=me', ['Frühstück', 'Mittag', 'Abend']],
+      ['/planner', ['Frühstück', 'Mittag', 'Abend', 'Snack']],
+    ])('shows the rows of the chosen plans for %s', async (path, rows) => {
+      renderPage(path)
+      await screen.findByTestId('week-grid')
+      expect(rowsOfTuesday()).toEqual(rows)
+    })
+
+    it('plans into it from „Alle“: the group’s plan, its slot, and the toast names it', async () => {
+      const create = vi.spyOn(foodly.mealPlan, 'create').mockResolvedValue({ ...snackEntry, date: '2026-12-23' })
+      const success = vi.spyOn(toast, 'success')
+      renderPage()
+      await screen.findByTestId('week-grid')
+      fireEvent.click(screen.getByRole('button', { name: 'Mi 16.12., Snack: einplanen' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(slotField().textContent).toBe('Snack')
+      expect(dialog.getByRole('radio', { name: 'WG' }).getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
+      fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Nüsse' } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
+      await waitFor(() => expect(success).toHaveBeenCalledWith('Eingeplant: Mi 23.12., Snack'))
+      expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 44, groupId: 4, text: 'Nüsse' })
+    })
+
+    it('loads slots and plan again, once, for a slot it doesn’t know, and keeps the entry in view', async () => {
+      vi.mocked(foodly.mealPlan.slots.list).mockResolvedValue(mealSlots)
+      renderPage()
+      await screen.findByText('Obst')
+      within(cell('Di 15.12., Überlegungen')).getByText('Obst')
+      expect(screen.queryByRole('button', { name: /Überlegungen: einplanen/ })).toBeNull()
+      await waitFor(() => expect(foodly.mealPlan.slots.list).toHaveBeenCalledTimes(2))
+      await act(async () => {})
+      expect(foodly.mealPlan.slots.list).toHaveBeenCalledTimes(2)
+      expect(foodly.mealPlan.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows every entry once, „Überlegungen“ of all plans in the last row (#847)', async () => {
+      const idea = (id: number, groupId: number | null, text: string) => ({
+        ...snackEntry,
+        id,
+        groupId,
+        text,
+        slotId: null,
+      })
+      vi.mocked(foodly.mealPlan.list).mockResolvedValue([
+        ...week,
+        snackEntry,
+        idea(20, null, 'Meine Idee'),
+        idea(21, 4, 'Idee der WG'),
+      ])
+      renderPage()
+      await screen.findByTestId('week-grid')
+      expect(rowsOfTuesday().slice(-1)).toEqual(['Überlegungen'])
+      expect(screen.getAllByRole('group', { name: /Überlegungen$/ })).toHaveLength(1)
+      for (const text of ['Meine Idee', 'Idee der WG']) within(cell('Di 15.12., Überlegungen')).getByText(text)
+      for (const text of ['Reste', 'Obst', 'Kein Zugriff', 'Pfannkuchen', 'Meine Idee', 'Idee der WG'])
+        expect(screen.getAllByText(text)).toHaveLength(1)
+
+      setViewport(390)
+      fireEvent.click(toggle('Ich'))
+      await screen.findAllByRole('region')
+      const list = within(cell('Di 15.12., Überlegungen'))
+      expect(list.getByText('Überlegungen').tagName).toBe('H4')
+      list.getByText('Meine Idee')
+      expect(screen.queryByText('Idee der WG')).toBeNull()
+      expect(screen.queryByRole('group', { name: 'Mi 16.12., Überlegungen' })).toBeNull()
+    })
+
+    it('lists „Überlegungen“ in the month and its day, too (#847)', async () => {
+      vi.mocked(foodly.mealPlan.list).mockResolvedValue([{ ...snackEntry, slotId: null }, ...week])
+      renderPage('/planner?view=month&date=2026-12-15')
+      const grid = within(await screen.findByTestId('month-grid'))
+      expect(grid.getAllByText('Obst')).toHaveLength(1)
+      within(cell('Di 15.12., Überlegungen')).getByText('Obst')
+      expect(screen.getAllByText('Obst')).toHaveLength(2)
+    })
+
+    it('names the plan as a group’s when the groups can’t be loaded (#847)', async () => {
+      vi.mocked(foodly.listGroups).mockRejectedValue(new Error('weg'))
+      renderPage()
+      await screen.findByTestId('week-grid')
+      fireEvent.click(screen.getByRole('button', { name: 'Mi 16.12., Snack: einplanen' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByRole('radio', { name: 'Gruppe' }).getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('shows the error card when the slots fail, and tries again', async () => {
+      vi.mocked(foodly.mealPlan.slots.list).mockRejectedValueOnce(new Error('weg'))
+      renderPage()
+      await screen.findByText('Plan konnte nicht geladen werden')
+      fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+      await screen.findByTestId('week-grid')
+    })
   })
 
   it('steps by week, jumps back to today, and Back restores the previous week', async () => {
@@ -203,15 +316,15 @@ describe('Planner', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Jan. 2027')
   })
 
-  it('shows the dots on the phone and the tapped day’s list below', async () => {
+  it('shows the used slots on the phone and the tapped day’s list below', async () => {
     setViewport(390)
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue(week)
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage('/planner?view=month&date=2026-12-16')
-    const today = await screen.findByRole('button', { name: 'Mi 16.12., 2 Einträge' })
-    expect(within(today).getAllByTestId('planner-dot')).toHaveLength(2)
+    const today = await screen.findByRole('button', { name: 'Mi 16.12., 2 Einträge: Mittag, Abend' })
+    expect(within(today).getAllByTestId('slot-icon')).toHaveLength(2)
     expect(within(today).queryByText('Reste')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Mo 14.12., 1 Eintrag' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Mo 14\.12\., 1 Eintrag: / }))
     within(screen.getByRole('region', { name: 'Mo 14.12.' })).getByRole('button', { name: 'Pfannkuchen bearbeiten' })
   })
 
@@ -264,9 +377,9 @@ describe('Planner', () => {
     const text = (id: number, groupId: number | null, name: string) => ({ ...week[1], id, groupId, text: name })
     vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([
       text(11, null, 'Meins'),
-      { ...text(12, 4, 'Von WG'), meal: 'dinner' },
-      { ...text(13, 5, 'Von Familie'), meal: 'breakfast' },
-      { ...text(14, 6, 'Von Freunden'), date: '2026-12-15' },
+      { ...text(12, 4, 'Von WG'), slotId: slotIdOf('dinner', 4) },
+      { ...text(13, 5, 'Von Familie'), slotId: slotIdOf('breakfast', 5) },
+      { ...text(14, 6, 'Von Freunden'), slotId: null, date: '2026-12-15' },
     ])
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg, family, friends])
     renderPage()
@@ -374,14 +487,14 @@ describe('Planner', () => {
     renderPage('/planner?plan=4')
     fireEvent.click(await screen.findByRole('button', { name: 'Rezept einplanen' }))
     const dialog = within(await screen.findByRole('dialog'))
-    expect(dialog.getByRole('radio', { name: 'Abend' }).getAttribute('aria-checked')).toBe('true')
+    await waitFor(() => expect(slotField().textContent).toBe('Abend'))
     // The filter's group is the preset plan.
     expect(dialog.getByRole('radio', { name: 'WG' }).getAttribute('aria-checked')).toBe('true')
     fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
     fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', meal: 'dinner', groupId: 4, text: 'Essen gehen' })
+    expect(create).toHaveBeenCalledWith({ date: '2026-12-16', slotId: 43, groupId: 4, text: 'Essen gehen' })
     expect(list).toHaveBeenCalledTimes(2)
     within(await screen.findByRole('group', { name: 'Mi 16.12., Abend' })).getByText('Essen gehen')
   })
@@ -398,6 +511,7 @@ describe('Planner', () => {
     const dialog = within(await screen.findByRole('dialog'))
     fireEvent.click(dialog.getByRole('radio', { name: 'Freitext' }))
     fireEvent.change(dialog.getByRole('textbox', { name: 'Freitext' }), { target: { value: 'Essen gehen' } })
+    await chooseSlot('Mittag')
     fireEvent.click(dialog.getByRole('button', { name: 'Einplanen' }))
     await waitFor(() => expect(success).toHaveBeenCalledWith('Eingeplant: Mi 23.12., Mittag'))
   })
@@ -467,14 +581,18 @@ describe('Planner · Woche kopieren', () => {
     vi.spyOn(foodly, 'listGroups').mockResolvedValue([wg])
     renderPage('/planner?view=month&date=2026-12-16')
     await screen.findByTestId('month-grid')
-    expect(screen.queryByRole('button', { name: 'Weitere Aktionen' })).toBeNull()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Weitere Aktionen' }), { key: 'Enter' })
+    const monthMenu = await screen.findByRole('menu')
+    expect(within(monthMenu).getAllByRole('menuitem')).toHaveLength(1)
+    within(monthMenu).getByRole('menuitem', { name: 'Slots verwalten …' })
+    fireEvent.keyDown(monthMenu, { key: 'Escape' })
 
     fireEvent.click(screen.getByRole('radio', { name: 'Woche' }))
     const menuTrigger = await screen.findByRole('button', { name: 'Weitere Aktionen' })
     fireEvent.click(await openMenu())
     const dialog = within(await screen.findByRole('dialog', { name: 'Woche kopieren' }))
     // „Alle“ copies the own plan by default.
-    expect(dialog.getByRole('radio', { name: 'Ich' }).getAttribute('aria-checked')).toBe('true')
+    expect(dialog.getAllByRole('radio', { name: 'Ich' })[0].getAttribute('aria-checked')).toBe('true')
     fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // Its menu entry is gone: focus goes back to ⋯.
@@ -524,7 +642,7 @@ describe('Planner · Woche kopieren', () => {
     renderPage('/planner?plan=4')
     fireEvent.click(await openMenu())
     const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.click(dialog.getByRole('radio', { name: 'Ich' }))
+    fireEvent.click(dialog.getAllByRole('radio', { name: 'Ich' })[0])
     fireEvent.click(dialog.getByRole('button', { name: 'Kopieren' }))
     await waitFor(() => expect(success).toHaveBeenCalled())
     const [, options] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
@@ -555,7 +673,7 @@ describe('Planner · Woche kopieren', () => {
     const item = await openMenu()
     expect(item.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'Kopieren ist offline nicht möglich.',
+      'Kopieren und Slots verwalten ist offline nicht möglich.',
     )
     fireEvent.click(item)
     expect(screen.queryByRole('dialog')).toBeNull()

@@ -47,8 +47,8 @@ export function securityHeaders({ scriptHashes, api }: { scriptHashes: string[];
     '/app/version.json',
     '  Cache-Control: no-cache',
     '  Access-Control-Allow-Origin: *',
-    // Public recipe links (#516) and invites (#873) are for whoever has them, not for search engines.
-    ...['/r/*', '/invite/*'].flatMap((path) => [path, '  X-Robots-Tag: noindex']),
+    // Public links (#516, #881) and invites (#873) are for whoever has them, not for search engines.
+    ...['/r/*', '/c/*', '/invite/*'].flatMap((path) => [path, '  X-Robots-Tag: noindex']),
     // The app-shell worker (#539) must see a new index.html and sw.js at once; hashed bundles never change.
     // Separate paths: Cloudflare joins the values of every matching rule, so `/*` gets no Cache-Control.
     ...['/', '/index.html', '/sw.js'].flatMap((path) => [path, '  Cache-Control: no-cache']),

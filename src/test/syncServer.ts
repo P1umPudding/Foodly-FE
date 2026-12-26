@@ -319,6 +319,8 @@ export class SyncServer {
           this.rate(id, user, rating)
         }),
       setCategoryRecipes: () => Promise.resolve(undefined),
+      addToCategory: () => Promise.resolve(undefined),
+      removeFromCategory: () => Promise.resolve(undefined),
     }
   }
 }

@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { TooltipProvider } from '@postxl/ui-components'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Group, MealPlanEntry, UserCategory } from '../../api/protocol'
-import { groupByDayAndMeal } from '../../planner/grouping'
+import { groupByDayAndSlot } from '../../planner/grouping'
+import { allRows } from '../../test/mealSlots'
 import { categoryColorVars } from '../../lib/categoryColor'
 import { setCoarsePointer, setViewport } from '../../test/viewport'
 import { PlannerEntry } from './PlannerEntry'
@@ -24,6 +25,7 @@ const category = (id: number, recipes: number[], color: string): UserCategory =>
 const entry = (over: Partial<MealPlanEntry> & Pick<MealPlanEntry, 'id'>): MealPlanEntry => ({
   groupId: null,
   date: '2026-12-16',
+  slotId: 3,
   meal: 'dinner',
   position: 0,
   servings: null,
@@ -37,6 +39,7 @@ const recipe = (id: number, name: string | null, photo?: string) => ({
   name,
   mainImage: photo ? { id: 1, hash: photo, name: null } : null,
 })
+const dinner = allRows[2]
 const photos = () => document.querySelectorAll<HTMLImageElement>('img[loading="lazy"]')
 
 const wrap = (ui: ReactNode) =>
@@ -58,6 +61,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, recipe: recipe(3, 'Pfannkuchen') })}
         groupName={undefined}
+        row={dinner}
         variant="cell"
         onEdit={vi.fn()}
       />,
@@ -80,6 +84,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, recipe: recipe(3, 'Pfannkuchen') })}
         groupName={undefined}
+        row={dinner}
         variant="row"
         onEdit={vi.fn()}
       />,
@@ -94,6 +99,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, recipe: recipe(3, 'Pfannkuchen', 'abc') })}
         groupName={undefined}
+        row={dinner}
         variant="cell"
         onEdit={vi.fn()}
       />,
@@ -107,7 +113,13 @@ describe('PlannerEntry', () => {
     unmount()
     for (const over of [{ recipe: recipe(4, 'Suppe') }, { recipe: recipe(8, null, 'def') }, { text: 'Essen gehen' }]) {
       const view = wrap(
-        <PlannerEntry entry={entry({ id: 1, ...over })} groupName={undefined} variant="cell" onEdit={vi.fn()} />,
+        <PlannerEntry
+          entry={entry({ id: 1, ...over })}
+          groupName={undefined}
+          row={dinner}
+          variant="cell"
+          onEdit={vi.fn()}
+        />,
       )
       expect(document.querySelector('.bg-muted')).toBeNull()
       view.unmount()
@@ -119,6 +131,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, recipe: recipe(3, 'Pfannkuchen', 'xyz') })}
         groupName={undefined}
+        row={dinner}
         variant="row"
         onEdit={vi.fn()}
       />,
@@ -126,7 +139,15 @@ describe('PlannerEntry', () => {
     screen.getByText('Abend')
     expect(photos()).toHaveLength(1)
     unmount()
-    wrap(<PlannerEntry entry={entry({ id: 1, text: 'Reste' })} groupName={undefined} variant="row" onEdit={vi.fn()} />)
+    wrap(
+      <PlannerEntry
+        entry={entry({ id: 1, text: 'Reste' })}
+        groupName={undefined}
+        row={dinner}
+        variant="row"
+        onEdit={vi.fn()}
+      />,
+    )
     expect(document.querySelector('.bg-muted')).toBeNull()
   })
 
@@ -135,6 +156,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, text: 'Essen gehen' })}
         groupName={undefined}
+        row={dinner}
         variant="cell"
         onEdit={vi.fn()}
       />,
@@ -148,6 +170,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, recipe: recipe(8, null) })}
         groupName={undefined}
+        row={dinner}
         variant="row"
         onEdit={vi.fn()}
       />,
@@ -158,11 +181,13 @@ describe('PlannerEntry', () => {
 
   it('marks a group entry: icon with a label in the grid, the name as text in the phone row', () => {
     const groupEntry = entry({ id: 1, groupId: 4, text: 'Grillen' })
-    const { unmount } = wrap(<PlannerEntry entry={groupEntry} groupName="WG" variant="cell" onEdit={vi.fn()} />)
+    const { unmount } = wrap(
+      <PlannerEntry entry={groupEntry} groupName="WG" row={dinner} variant="cell" onEdit={vi.fn()} />,
+    )
     screen.getByRole('img', { name: 'Gruppe WG' })
     expect(screen.queryByText('Gruppe WG')).toBeNull()
     unmount()
-    wrap(<PlannerEntry entry={groupEntry} groupName="WG" variant="row" onEdit={vi.fn()} />)
+    wrap(<PlannerEntry entry={groupEntry} groupName="WG" row={dinner} variant="row" onEdit={vi.fn()} />)
     screen.getByText('Gruppe WG')
   })
 
@@ -170,14 +195,16 @@ describe('PlannerEntry', () => {
     const pancakes = entry({ id: 1, groupId: 4, recipe: recipe(3, 'Pfannkuchen') })
     const onEdit = vi.fn()
     setViewport(1200)
-    const { unmount } = wrap(<PlannerEntry entry={pancakes} groupName="WG" variant="cell" onEdit={onEdit} />)
+    const { unmount } = wrap(
+      <PlannerEntry entry={pancakes} groupName="WG" row={dinner} variant="cell" onEdit={onEdit} />,
+    )
     screen.getByRole('link', { name: 'Pfannkuchen' })
     fireEvent.click(screen.getByRole('button', { name: 'Pfannkuchen, Gruppe WG bearbeiten' }))
     expect(onEdit).toHaveBeenCalledTimes(1)
     unmount()
 
     setViewport(390)
-    wrap(<PlannerEntry entry={pancakes} groupName="WG" variant="row" onEdit={onEdit} />)
+    wrap(<PlannerEntry entry={pancakes} groupName="WG" row={dinner} variant="row" onEdit={onEdit} />)
     // No link nested in the button: the dialog has „Rezept öffnen“.
     expect(screen.queryByRole('link')).toBeNull()
     const row = screen.getByRole('button', { name: 'Pfannkuchen, Gruppe WG bearbeiten' })
@@ -193,6 +220,7 @@ describe('PlannerEntry', () => {
       <PlannerEntry
         entry={entry({ id: 1, groupId: 4, text: 'Grillen' })}
         groupName="WG"
+        row={dinner}
         variant="cell"
         onEdit={vi.fn()}
       />,
@@ -212,23 +240,23 @@ describe('WeekGrid', () => {
     const onAdd = vi.fn()
     wrap(
       <WeekGrid
-        days={groupByDayAndMeal(entries, from, to)}
+        days={groupByDayAndSlot(entries, allRows, from, to)}
         today="2026-12-16"
         groups={[wg]}
         onAdd={onAdd}
         onEdit={vi.fn()}
       />,
     )
-    const dinner = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
-    expect(within(dinner).queryByText('Gang 3')).toBeNull()
-    fireEvent.click(within(dinner).getByRole('button', { name: '+1 weitere' }))
-    within(dinner).getByText('Gang 3')
-    expect(within(dinner).queryByRole('button', { name: /weitere/ })).toBeNull()
+    const cell = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
+    expect(within(cell).queryByText('Gang 3')).toBeNull()
+    fireEvent.click(within(cell).getByRole('button', { name: '+1 weitere' }))
+    within(cell).getByText('Gang 3')
+    expect(within(cell).queryByRole('button', { name: /weitere/ })).toBeNull()
     // The button is gone, so focus goes to the opened cell rather than the page.
-    expect(document.activeElement).toBe(dinner)
+    expect(document.activeElement).toBe(cell)
     expect(screen.getAllByRole('group')).toHaveLength(21)
-    fireEvent.click(within(dinner).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' }))
-    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'dinner')
+    fireEvent.click(within(cell).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' }))
+    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), allRows[2])
   })
 
   it('gives only a cell’s first card a photo, and an empty cell one „+“ over the whole field', () => {
@@ -236,23 +264,23 @@ describe('WeekGrid', () => {
     const onAdd = vi.fn()
     wrap(
       <WeekGrid
-        days={groupByDayAndMeal(entries, from, to)}
+        days={groupByDayAndSlot(entries, allRows, from, to)}
         today="2026-12-16"
         groups={[]}
         onAdd={onAdd}
         onEdit={vi.fn()}
       />,
     )
-    const dinner = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
-    expect(within(dinner).getAllByRole('link')).toHaveLength(2)
+    const cell = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
+    expect(within(cell).getAllByRole('link')).toHaveLength(2)
     expect(photos()).toHaveLength(1)
     // One „+“ per meal, in the filled cell too.
-    within(dinner).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' })
+    within(cell).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' })
     const empty = screen.getByRole('button', { name: 'Mi 16.12., Mittag: einplanen' })
     expect(empty.className).toContain('grow')
     expect(empty.className).not.toContain('opacity-0')
     fireEvent.click(empty)
-    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'lunch')
+    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), allRows[1])
   })
 
   it('keeps the focus on „+“ while the cell fills up', () => {
@@ -260,8 +288,9 @@ describe('WeekGrid', () => {
       <MemoryRouter useTransitions={false}>
         <TooltipProvider>
           <WeekGrid
-            days={groupByDayAndMeal(
+            days={groupByDayAndSlot(
               Array.from({ length: n }, (_, i) => entry({ id: i + 1, position: i, text: `Gang ${i + 1}` })),
+              allRows,
               from,
               to,
             )}
@@ -285,23 +314,23 @@ describe('WeekGrid', () => {
   it('shows „Kein Zugriff“ as a card without a link', () => {
     wrap(
       <WeekGrid
-        days={groupByDayAndMeal([entry({ id: 1, recipe: recipe(8, null) })], from, to)}
+        days={groupByDayAndSlot([entry({ id: 1, recipe: recipe(8, null) })], allRows, from, to)}
         today="2026-12-16"
         groups={[]}
         onAdd={vi.fn()}
         onEdit={vi.fn()}
       />,
     )
-    const dinner = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
-    within(dinner).getByText('Kein Zugriff')
-    expect(within(dinner).queryByRole('link')).toBeNull()
-    within(dinner).getByRole('button', { name: 'Kein Zugriff bearbeiten' })
+    const cell = screen.getByRole('group', { name: 'Mi 16.12., Abend' })
+    within(cell).getByText('Kein Zugriff')
+    expect(within(cell).queryByRole('link')).toBeNull()
+    within(cell).getByRole('button', { name: 'Kein Zugriff bearbeiten' })
   })
 
   it('marks today in its column head', () => {
     wrap(
       <WeekGrid
-        days={groupByDayAndMeal([], from, to)}
+        days={groupByDayAndSlot([], allRows, from, to)}
         today="2026-12-16"
         groups={[]}
         onAdd={vi.fn()}
@@ -319,7 +348,7 @@ describe('WeekList', () => {
     const scroll = vi.fn()
     // jsdom has no scrollIntoView.
     Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true })
-    const days = groupByDayAndMeal([entry({ id: 1, text: 'Suppe' })], from, to)
+    const days = groupByDayAndSlot([entry({ id: 1, text: 'Suppe' })], allRows, from, to)
     const onAdd = vi.fn()
     const { rerender } = wrap(<WeekList days={days} today="2026-12-16" groups={[]} onAdd={onAdd} onEdit={vi.fn()} />)
     const heads = screen.getAllByRole('heading', { level: 3 })
@@ -338,7 +367,7 @@ describe('WeekList', () => {
     const breakfast = within(today).getByRole('button', { name: 'Mi 16.12., Frühstück: einplanen' })
     expect(breakfast.textContent).toBe('Frühstück planen')
     fireEvent.click(within(today).getByRole('button', { name: 'Mi 16.12., Mittag: einplanen' }))
-    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), 'lunch')
+    expect(onAdd).toHaveBeenCalledWith(new Date(2026, 11, 16), allRows[1])
     // A filled meal keeps a „+“ for a further entry.
     within(today).getByRole('button', { name: 'Mi 16.12., Abend: einplanen' })
     expect(scroll).toHaveBeenCalledTimes(1)

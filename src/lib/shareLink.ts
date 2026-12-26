@@ -25,6 +25,11 @@ export function publicLink(token: string): string | null {
   return base === null ? null : `${base}/r/${token}`
 }
 
+export function publicCategoryLink(token: string): string | null {
+  const base = appUrl()
+  return base === null ? null : `${base}/c/${token}`
+}
+
 // Offers a role on what it was made for (#873).
 export function inviteLink(token: string): string | null {
   const base = appUrl()

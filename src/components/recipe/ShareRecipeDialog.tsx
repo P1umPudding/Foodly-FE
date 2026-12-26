@@ -6,29 +6,9 @@
 // confirmation; the dialog then closes, because the rights in it have changed.
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
-import {
-  Alert,
-  AlertDescription,
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  SheetClose,
-  toast,
-} from '@postxl/ui-components'
-import { foodly, ApiError } from '../../api'
-import type { Recipe, RecipeMembers, ShareTarget, UserId } from '../../api/protocol'
+import { Alert, AlertDescription, Button } from '@postxl/ui-components'
+import { foodly } from '../../api'
+import type { Recipe, RecipeMembers, UserId } from '../../api/protocol'
 import { membersOf, myRole } from '../../api/views'
 import { useRequest } from '../../hooks/useRequest'
 import { useFocusOnOpen } from '../../hooks/useFocusOnOpen'
@@ -36,113 +16,31 @@ import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useOffline } from '../../hooks/useOffline'
 import { recipeLink, shareLink } from '../../lib/shareLink'
 import { plainTagText } from '../../lib/tagTokens'
-import { useCurrentUserId, useTags, useUserLookup } from '../../catalog/CatalogProvider'
-import { BottomSheet, BottomSheetRoot } from '../BottomSheet'
-import { Segment } from '../list/Segment'
-import { InviteLinks, isOpenInvite } from '../share/InviteLinks'
-import { PublicLinks } from '../share/PublicLinks'
-import { useLinks } from '../share/useLinks'
+import { useCurrentUserId, useTags } from '../../catalog/CatalogProvider'
+import { ShareKinds, useShareKinds } from '../share/ShareKinds'
+import { MakeOwnerDialog } from '../share/MakeOwnerDialog'
+import { ViaCategories } from '../share/ViaCategories'
+import { ShareShell, type ShareClose } from '../share/ShareShell'
+import { isDenied, SHARE_OFFLINE_HINT } from '../share/shareErrors'
+import {
+  applyChanges,
+  groupsOf,
+  lacksSomeone,
+  listsOf,
+  onlyKnown,
+  pickedAgain,
+  pickedFrom,
+  sameGroups,
+  samePeople,
+} from '../share/memberLists'
 import { PeoplePicker, type PickedGroup, type PickedPerson } from '../people/PeoplePicker'
 
 const TITLE = 'Rezept teilen'
 const DESCRIPTION = 'Lege fest, wer dieses Rezept sehen oder bearbeiten kann.'
 const VIEWER_DESCRIPTION = 'Sieh, wer Zugriff auf dieses Rezept hat, und lade weitere Personen ein.'
 const VIEWER_HINT = 'Du kannst weitere Personen zum Ansehen einladen. Entfernen können Besitzer und Bearbeiter.'
-export const SHARE_OFFLINE_HINT = 'Teilen geht nur online.'
 const SAVE_FAILED = 'Speichern hat nicht geklappt. Bitte versuch es noch einmal.'
 const NO_LONGER = 'Du kannst dieses Rezept nicht mehr teilen.'
-const TRANSFER_FAILED = 'Das hat nicht geklappt. Bitte versuch es noch einmal.'
-
-const OPEN_INVITES = 'Es gibt noch aktive Einladungslinks.'
-const INVITES_UNKNOWN = 'Ob es noch aktive Einladungslinks gibt, ließ sich nicht prüfen.'
-
-type Kind = 'people' | 'invite' | 'public'
-const KINDS: { value: Kind; label: string }[] = [
-  { value: 'people', label: 'Personen und Gruppen' },
-  { value: 'invite', label: 'Einladungslink' },
-  { value: 'public', label: 'Öffentlicher Link' },
-]
-
-const isDenied = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404)
-
-function initialPeople(recipe: Recipe): PickedPerson[] {
-  return [
-    ...recipe.editors.map((id): PickedPerson => ({ id, role: 'editor', initialRole: 'editor' })),
-    ...recipe.viewers
-      .filter((id) => !recipe.editors.includes(id))
-      .map((id): PickedPerson => ({ id, role: 'viewer', initialRole: 'viewer' })),
-  ]
-}
-
-function initialGroups(recipe: Recipe): PickedGroup[] {
-  const { editorGroups, viewerGroups } = membersOf(recipe)
-  return [
-    ...editorGroups.map((id): PickedGroup => ({ id, role: 'editor', initialRole: 'editor' })),
-    ...viewerGroups.map((id): PickedGroup => ({ id, role: 'viewer', initialRole: 'viewer' })),
-  ]
-}
-
-const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((id) => b.includes(id))
-
-const idsWith = (role: 'editor' | 'viewer', picked: (PickedPerson | PickedGroup)[]) =>
-  picked.filter((p) => p.role === role).map((p) => p.id)
-const listsOf = (people: PickedPerson[], groups: PickedGroup[]): RecipeMembers => ({
-  editors: idsWith('editor', people),
-  viewers: idsWith('viewer', people),
-  editorGroups: idsWith('editor', groups),
-  viewerGroups: idsWith('viewer', groups),
-})
-const samePeople = (a: RecipeMembers, b: RecipeMembers) =>
-  sameIds(a.editors, b.editors) && sameIds(a.viewers, b.viewers)
-const sameGroups = (a: RecipeMembers, b: RecipeMembers) =>
-  sameIds(a.editorGroups, b.editorGroups) && sameIds(a.viewerGroups, b.viewerGroups)
-
-type Lists = { editors: number[]; viewers: number[] }
-const groupsOf = (m: RecipeMembers): Lists => ({ editors: m.editorGroups, viewers: m.viewerGroups })
-const roleIn = (l: Lists, id: number) => (l.editors.includes(id) ? 'editor' : l.viewers.includes(id) ? 'viewer' : null)
-
-// `now` with what changed from `base` to `wanted`. Someone added here who got in meanwhile keeps the higher role.
-function mergeLists(now: Lists, base: Lists, wanted: Lists): Lists {
-  const ids = [...new Set([...now.editors, ...now.viewers, ...wanted.editors, ...wanted.viewers])]
-  const roleOfId = (id: number) => {
-    const [is, was, want] = [roleIn(now, id), roleIn(base, id), roleIn(wanted, id)]
-    if (want === was) return is
-    return was === null && is === 'editor' ? is : want
-  }
-  return {
-    editors: ids.filter((id) => roleOfId(id) === 'editor'),
-    viewers: ids.filter((id) => roleOfId(id) === 'viewer'),
-  }
-}
-
-function applyChanges(now: RecipeMembers, base: RecipeMembers, wanted: RecipeMembers): RecipeMembers {
-  const people = mergeLists(now, base, wanted)
-  const groups = mergeLists(groupsOf(now), groupsOf(base), groupsOf(wanted))
-  return { ...people, editorGroups: groups.editors, viewerGroups: groups.viewers }
-}
-
-// The picker's entries for lists read again while it is open. Whoever was there keeps their place.
-function pickedAgain<T extends PickedPerson | PickedGroup>(picked: T[], wanted: Lists, server: Lists): T[] {
-  const ids = new Set([...picked.map((p) => p.id), ...wanted.editors, ...wanted.viewers])
-  return [...ids].flatMap((id) => {
-    const role = roleIn(wanted, id)
-    return role ? [{ id, role, initialRole: roleIn(server, id) } as T] : []
-  })
-}
-
-const allIds = (l: Lists) => [...l.editors, ...l.viewers]
-const lacksSomeone = (wanted: Lists, server: Lists) => allIds(server).some((id) => roleIn(wanted, id) === null)
-
-function onlyKnown(members: RecipeMembers, ...known: RecipeMembers[]): RecipeMembers {
-  const people = new Set(known.flatMap((m) => [...m.editors, ...m.viewers]))
-  const groups = new Set(known.flatMap((m) => [...m.editorGroups, ...m.viewerGroups]))
-  return {
-    editors: members.editors.filter((id) => people.has(id)),
-    viewers: members.viewers.filter((id) => people.has(id)),
-    editorGroups: members.editorGroups.filter((id) => groups.has(id)),
-    viewerGroups: members.viewerGroups.filter((id) => groups.has(id)),
-  }
-}
 
 export function ShareRecipeDialog({
   open,
@@ -170,8 +68,8 @@ export function ShareRecipeDialog({
   const me = useCurrentUserId()
   const role = myRole(recipe, me)
   const addOnly = role !== 'owner' && role !== 'editor'
-  const [people, setPeople] = useState(() => initialPeople(recipe))
-  const [pickedGroups, setPickedGroups] = useState(() => initialGroups(recipe))
+  const [people, setPeople] = useState(() => pickedFrom<PickedPerson>(recipe))
+  const [pickedGroups, setPickedGroups] = useState(() => pickedFrom<PickedGroup>(groupsOf(membersOf(recipe))))
   // What the server holds, as far as this dialog knows: the recipe's lists on opening, then each PUT's answer. After
   // a half-done save (editors PUT ok, viewers PUT failed) the next „Speichern“ compares against this, not the old lists.
   const [saved, setSaved] = useState<RecipeMembers>(() => membersOf(recipe))
@@ -179,12 +77,6 @@ export function ShareRecipeDialog({
   const linkHintId = useId()
   const formId = useId()
   const [pending, setPending] = useState(false)
-  const [creatingInvite, setCreatingInvite] = useState(false)
-  const [creatingPublic, setCreatingPublic] = useState(false)
-  const creatingLink = creatingInvite || creatingPublic
-  const [kind, setKind] = useState<Kind>('people')
-  // Public links are asked for once they are looked at. A section stays mounted then, so switching drops nothing.
-  const [publicSeen, setPublicSeen] = useState(false)
   // 'failed': try again; 'gone': the right to share is gone or the recipe is no longer there (403/404), only closing is left.
   const [error, setError] = useState<'failed' | 'gone' | null>(null)
   // State lags a fast double submit; the ref doesn't.
@@ -194,8 +86,8 @@ export function ShareRecipeDialog({
   const [newOwner, setNewOwner] = useState<UserId | null>(null)
   const lists = listsOf(people, pickedGroups)
   const unsaved = !samePeople(lists, saved) || !sameGroups(lists, saved)
-  const target: ShareTarget = { kind: 'recipe', id: recipe.id }
-  const invites = useLinks(() => foodly.invites.list(target), [recipe.id], !addOnly)
+  const kinds = useShareKinds({ kind: 'recipe', id: recipe.id }, !addOnly)
+  const { creatingLink } = kinds
   const takesOut = lacksSomeone(lists, saved) || lacksSomeone(groupsOf(lists), groupsOf(saved))
 
   // The recipe may be an older copy: someone may have accepted an invite since. Read again on opening, under the changes
@@ -291,7 +183,7 @@ export function ShareRecipeDialog({
         loading: groups.status === 'loading',
       }}
       disabled={pending || error === 'gone'}
-      emptyText="Noch mit niemandem geteilt."
+      emptyText={recipe.categoryShare ? 'Noch mit niemandem direkt geteilt.' : 'Noch mit niemandem geteilt.'}
       searchRef={searchRef}
       listClassName={isDesktop ? 'max-h-80 overflow-y-auto' : undefined}
       // Only the owner, and only to someone who is a direct editor on the server and still one here: anyone else, the
@@ -309,7 +201,7 @@ export function ShareRecipeDialog({
   )
 
   const linksToo = !addOnly && error !== 'gone'
-  const shown = linksToo ? kind : 'people'
+  const shown = linksToo ? kinds.kind : 'people'
   const plainName = plainTagText(recipe.name, tags)
 
   const description = addOnly ? VIEWER_DESCRIPTION : DESCRIPTION
@@ -348,53 +240,16 @@ export function ShareRecipeDialog({
   )
 
   const body = (
-    <>
-      {linksToo && (
-        <Segment
-          aria-label="Art des Teilens"
-          value={kind}
-          onChange={(next) => {
-            setKind(next)
-            if (next === 'public') setPublicSeen(true)
-          }}
-          options={KINDS}
-          withLabels
-          full
-          // Two lines on the phone, where three labels don't fit side by side.
-          itemClassName="h-auto min-h-8 min-w-0 self-stretch py-1 leading-tight sm:flex-auto phone:whitespace-normal touch:min-h-10 phone:text-xs"
-        />
-      )}
-      <div hidden={shown !== 'people'} className="flex flex-col gap-4">
-        {hint}
-        {content}
-        {recipeLinkRow}
-      </div>
-      {linksToo && (
-        <div hidden={shown !== 'invite'}>
-          <InviteLinks
-            target={target}
-            title={plainName}
-            links={invites}
-            onPendingChange={setCreatingInvite}
-            locked={pending}
-          />
-        </div>
-      )}
-      {linksToo && publicSeen && (
-        <div hidden={shown !== 'public'}>
-          <PublicLinks target={target} title={plainName} onPendingChange={setCreatingPublic} locked={pending} />
-        </div>
-      )}
-      {linksToo && takesOut && (invites.status === 'error' || invites.list.some(isOpenInvite)) && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {invites.status === 'error' ? INVITES_UNKNOWN : OPEN_INVITES}
-        </p>
-      )}
-    </>
+    <ShareKinds kinds={kinds} enabled={linksToo} title={plainName} locked={pending} takesOut={takesOut}>
+      {hint}
+      {content}
+      {linksToo && <ViaCategories recipeId={recipe.id} owner={recipe.owner} me={me} />}
+      {recipeLinkRow}
+    </ShareKinds>
   )
 
   // Button wraps the Close, not the other way round: the postxl Button doesn't forwardRef.
-  const footer = (Close: typeof DialogClose | typeof SheetClose): ReactNode =>
+  const footer = (Close: ShareClose): ReactNode =>
     error === 'gone' ? (
       <Button asChild variant="outline">
         <Close data-gone-close>Schließen</Close>
@@ -425,7 +280,8 @@ export function ShareRecipeDialog({
 
   const makeOwnerDialog = newOwner !== null && (
     <MakeOwnerDialog
-      recipe={recipe}
+      name={plainName}
+      transfer={(to) => foodly.transferOwnership(recipe.id, to)}
       userId={newOwner}
       unsaved={unsaved}
       onCancel={() => setNewOwner(null)}
@@ -445,129 +301,23 @@ export function ShareRecipeDialog({
     />
   )
 
-  if (isDesktop) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        {/* No built-in ✕: it carries a native title tooltip; „Abbrechen“ and Escape close the dialog. */}
-        <DialogContent
-          showCloseButton={false}
-          onOpenAutoFocus={onOpenAutoFocus}
-          onCloseAutoFocus={onCloseAutoFocus}
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
-        >
-          <form id={formId} ref={formRef} onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>{TITLE}</DialogTitle>
-              <DialogDescription className="sr-only">{description}</DialogDescription>
-            </DialogHeader>
-            {body}
-            {notices}
-            <DialogFooter>{footer(DialogClose)}</DialogFooter>
-          </form>
-          {makeOwnerDialog}
-        </DialogContent>
-      </Dialog>
-    )
-  }
-
   return (
-    <BottomSheetRoot open={open} onOpenChange={onOpenChange}>
-      <BottomSheet
-        scroll
-        title={TITLE}
-        description={description}
-        onOpenAutoFocus={onOpenAutoFocus}
-        onCloseAutoFocus={onCloseAutoFocus}
-        // With the notices: at the end of the scroll region a failed save could go unseen.
-        footer={
-          <div className="flex flex-col gap-3 border-t px-4 py-3">
-            {notices}
-            <div className="flex justify-end gap-2">{footer(SheetClose)}</div>
-          </div>
-        }
-      >
-        <form id={formId} ref={formRef} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-          {body}
-        </form>
-        {makeOwnerDialog}
-      </BottomSheet>
-    </BottomSheetRoot>
-  )
-}
-
-function MakeOwnerDialog({
-  recipe,
-  userId,
-  unsaved,
-  onCancel,
-  onGone,
-  onDone,
-  onCloseAutoFocus,
-}: {
-  recipe: Recipe
-  userId: UserId
-  unsaved: boolean
-  onCancel: () => void
-  // 403/404: no longer mine or no longer there; the share dialog takes over with its „Schließen“.
-  onGone: () => void
-  onDone: (recipe: Recipe) => void
-  onCloseAutoFocus: (e: Event) => void
-}) {
-  const { byId: tags } = useTags()
-  const offline = useOffline()
-  const name = useUserLookup(userId).user?.name ?? 'Unbekannte Person'
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // State lags a fast double click; the ref doesn't.
-  const inFlight = useRef(false)
-
-  const confirm = async () => {
-    if (inFlight.current || offline) return
-    inFlight.current = true
-    setPending(true)
-    setError(null)
-    try {
-      const updated = await foodly.transferOwnership(recipe.id, userId)
-      toast.success(`${name} ist jetzt Besitzer`)
-      onDone(updated)
-    } catch (err) {
-      inFlight.current = false
-      setPending(false)
-      if (isDenied(err)) onGone()
-      else setError(TRANSFER_FAILED)
-    }
-  }
-
-  return (
-    <AlertDialog open onOpenChange={(next) => !next && !pending && onCancel()}>
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Zum Besitzer machen?</AlertDialogTitle>
-          <AlertDialogDescription>
-            <strong>{name}</strong> wird Besitzer von ‚{plainTagText(recipe.name, tags)}‘. Du bleibst Bearbeiter.
-            Rückgängig machen kann das danach nur {name}.{unsaved && ' Nicht gespeicherte Änderungen gehen verloren.'}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {offline && <p className="text-sm text-muted-foreground">{SHARE_OFFLINE_HINT}</p>}
-        {error && (
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Abbrechen</AlertDialogCancel>
-          {/* A plain Button, not AlertDialogAction: that one closes the dialog before the request has answered.
-              aria-disabled keeps the focus inside while it runs, as in DeleteRecipeDialog. */}
-          <Button
-            onClick={() => void confirm()}
-            aria-disabled={pending || offline || undefined}
-            className="gap-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
-          >
-            {pending && <Loader2 aria-hidden className="size-4 animate-spin" />}
-            Zum Besitzer machen
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ShareShell
+      open={open}
+      onOpenChange={onOpenChange}
+      isDesktop={isDesktop}
+      title={TITLE}
+      description={description}
+      formId={formId}
+      formRef={formRef}
+      onSubmit={(e) => void submit(e)}
+      onOpenAutoFocus={onOpenAutoFocus}
+      onCloseAutoFocus={onCloseAutoFocus}
+      notices={notices}
+      footer={footer}
+      confirmation={makeOwnerDialog}
+    >
+      {body}
+    </ShareShell>
   )
 }

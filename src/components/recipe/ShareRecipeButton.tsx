@@ -18,10 +18,12 @@ export function ShareRecipeButton({
   recipe,
   onSaved,
   onTransferred,
+  onClosed,
 }: {
   recipe: Recipe
   onSaved: (members: RecipeMembers) => void
   onTransferred: (recipe: Recipe) => void
+  onClosed?: () => void
 }) {
   const offline = useOffline()
   const hintId = useId()
@@ -66,7 +68,10 @@ export function ShareRecipeButton({
           <ShareRecipeDialog
             key={opening}
             open={open}
-            onClose={() => setOpen(false)}
+            onClose={() => {
+              setOpen(false)
+              onClosed?.()
+            }}
             recipe={recipe}
             onSaved={onSaved}
             onTransferred={onTransferred}

@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { foodly } from '../api'
 import { Home } from './Home'
+import { mealSlots } from '../test/mealSlots'
 import type { Recipe, RecipeSearchQuery, UserCategory } from '../api/protocol'
 
 const me = vi.hoisted(() => ({ current: { id: 1, name: 'Kolja Beispiel', profilePicture: null } as unknown }))
@@ -71,6 +72,7 @@ beforeEach(() => {
   vi.spyOn(foodly, 'listGroups').mockResolvedValue([])
   // "Heute geplant" (#671) loads on mount too; an empty day hides it.
   vi.spyOn(foodly.mealPlan, 'list').mockResolvedValue([])
+  vi.spyOn(foodly.mealPlan.slots, 'list').mockResolvedValue(mealSlots)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -143,6 +145,7 @@ describe('Home', () => {
         id: 1,
         groupId: null,
         date: '2026-11-12',
+        slotId: 2,
         meal: 'lunch',
         position: 0,
         servings: null,

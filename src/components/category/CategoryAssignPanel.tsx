@@ -1,4 +1,5 @@
 // Panel content behind the "+" chip of the recipe detail: tick the categories the recipe sits in, or create one.
+// Offers those the user may fill: their own and shared ones they edit (#885).
 // Shared by the detail's chips and the editor's field; the state lives in `useCategoryAssign` (see there).
 import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -13,6 +14,9 @@ import type { useCategories } from '../../catalog/CatalogProvider'
 import type { PanelVariant } from '../ResponsivePanel'
 import type { CategoryAssign } from './useCategoryAssign'
 import type { UserCategory } from '../../api/protocol'
+import { canAddTo } from '../../api/views'
+import { REMOVE_LOCKED_TEXT } from '../../api/categoryErrors'
+import { CategoryAudience, hasAudience } from './CategoryAudience'
 import { userErrorText } from '../../lib/errorMessage'
 
 // The name limit of the categories spec (same as the category dialog, K3).
@@ -58,7 +62,7 @@ export function CategoryAssignPanel({
           onRetry={onRetry}
         />
       ) : (
-        <AssignList list={list} assign={assign} variant={variant} />
+        <AssignList list={list.filter(canAddTo)} assign={assign} variant={variant} />
       )}
     </div>
   )
@@ -85,10 +89,18 @@ function AssignList({
               key={c.id}
               checked={assign.checked(c)}
               onToggle={() => assign.toggle(c)}
+              locked={!assign.canToggle(c)}
+              note={
+                !assign.canToggle(c) ? (
+                  REMOVE_LOCKED_TEXT
+                ) : assign.addsLater(c) && hasAudience(c) ? (
+                  <CategoryAudience category={c} />
+                ) : undefined
+              }
               busy={assign.pending.has(c.id) || assign.creating}
               {...categoryColorVars(c)}
             >
-              <CategoryLabel name={c.name} />
+              <CategoryLabel name={c.name} category={c} />
             </FilterCheckRow>
           ))}
         </div>

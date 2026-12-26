@@ -6,6 +6,7 @@ import { rest } from './rest'
 import { INGREDIENT_CATEGORIES, isIngredientCategory } from '../catalog/ingredientCategories'
 import type {
   IngredientCategory,
+  RecipeId,
   ShoppingItemId,
   ShoppingItemInput,
   ShoppingItemPatch,
@@ -57,6 +58,8 @@ export const shoppingRest = {
     rest.del(`/shopping-lists/${id}/items/${itemId}`),
   clearChecked: (id: ShoppingListId): Promise<ShoppingList> =>
     rest.post<ShoppingList>(`/shopping-lists/${id}/clear-checked`),
+  removeRecipe: (id: ShoppingListId, recipeId: RecipeId): Promise<ShoppingList> =>
+    rest.delAnswer<ShoppingList>(`/shopping-lists/${id}/recipes/${recipeId}`),
 }
 
 // --- Item rules for the mock. They mirror the backend's answers (422 UNPROCESSABLE).
@@ -120,6 +123,43 @@ export function mergedQuantity(a: Quantity, b: Quantity): Quantity | null {
   }
   // Like the backend: a sum the column can't hold stays a separate line.
   return fitsAmount(sum.amount) ? sum : null
+}
+
+// The sum of what recipes brought to an item; both null if one is unknown or they don't add up.
+export const totalQuantity = (parts: Quantity[]): Quantity =>
+  parts.length === 0
+    ? { amount: null, unit: null }
+    : parts.reduce((a, b) => mergedQuantity(a, b) ?? { amount: null, unit: null })
+
+// What is left of `whole` without `part`, possibly 0 or less; null if that can't be told.
+export function remainingQuantity(whole: Quantity, part: Quantity): { amount: number; unit: string | null } | null {
+  if (whole.amount === null || part.amount === null) return null
+  const base = (q: Quantity) => (q.unit === null ? undefined : DIMENSIONS[q.unit.toLowerCase()])
+  const [a, b] = [base(whole), base(part)]
+  const same = (whole.unit?.toLowerCase() ?? null) === (part.unit?.toLowerCase() ?? null)
+  if (!same && (!a || !b || a.base !== b.base)) return null
+  const rest = same ? whole.amount - part.amount : whole.amount * a!.factor - part.amount * b!.factor
+  // A half goes down, as in the backend: adding the part rounded that half up.
+  return { amount: Math.ceil(rest * 1000 - 0.5005) / 1000, unit: same ? whole.unit : a!.base }
+}
+
+// What is left of an item once a recipe with the share `removed` goes, or null if the item goes with it. `others`: the
+// shares of its other recipes.
+export function withoutShare(
+  { amount, unit }: Quantity,
+  manual: boolean,
+  removed: Quantity,
+  others: Quantity[],
+): Quantity | null {
+  const item = { amount, unit }
+  if (others.length === 0 && !manual) return null
+  const rest = remainingQuantity(item, removed)
+  if (!rest || (rest.amount > 0 && !fitsAmount(rest.amount))) return item
+  if (rest.amount > 0) return rest
+  // Bought less than planned: what the others need, if that is known.
+  if (others.length === 0) return null
+  const needed = totalQuantity(others)
+  return needed.amount === null ? item : needed
 }
 
 // The amount stays unrounded for the merge, as in the backend: 200 g + 1/3 kg = 533.333 g.

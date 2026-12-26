@@ -60,6 +60,7 @@ describe('category writes', () => {
       colorLight: '#ede9fe',
       colorDark: '#4c1d95',
       recipes: [recipeId],
+      myRecipes: [recipeId],
     })
     await mockRequest('categories.delete', { id: created.id })
   })

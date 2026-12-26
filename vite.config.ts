@@ -73,10 +73,11 @@ function swPrecachePlugin(): Plugin {
   }
 }
 
-// dnd-kit only in the editor chunk (#523). The pre-bundled @postxl/ui-components imports it too (unused, tree-shaken
-// away), and that static import from the entry would make Rollup put every dnd-kit module Foodly uses into the entry.
-// So the app's own dnd-kit imports, and the imports inside them, resolve to a separate copy (same files, own module
-// ids) that only the editor reaches. postxl's import stays as it is. Build only: in dev the chunks don't matter.
+// dnd-kit only in lazy chunks, those of the editor and of the planner's CopyAssignment (#523, #853). The pre-bundled
+// @postxl/ui-components imports it too (unused, tree-shaken away), and that static import from the entry would make
+// Rollup put every dnd-kit module Foodly uses into the entry. So the app's own dnd-kit imports, and the imports inside
+// them, resolve to a separate copy (same files, own module ids) that only those reach. postxl's import stays as it is.
+// Build only: in dev the chunks don't matter.
 // Hence, in the build, a postxl component built on dnd-kit would not see the app's DndContext (and vice versa).
 const EDITOR_COPY = '?foodly-editor'
 function editorOnlyDndKitPlugin(): Plugin {

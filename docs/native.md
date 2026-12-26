@@ -216,15 +216,28 @@ Foodly speichert und sendet keinen Ton; umwandeln tut ihn die Spracherkennung vo
 - **Neue Hülle:** seit `android/shell-version` 7. Eine ältere Hülle ohne Plugin zeigt den Knopf nicht. Ändert sich
   `OnDeviceSpeechPlugin.java`, muss `shell-version` steigen.
 
-## Kamera (Rezept aus Foto, QR-Code)
+## Kamera (Rezeptfotos, Rezept aus Foto, QR-Code)
 
 `src/native/camera.ts` (`@capacitor/camera`, #359): „Foto aufnehmen“ in „Rezept aus Foto“ fragt nativ nach Kamera oder
-Fotomediathek (`getPhoto` mit `CameraSource.Prompt`, Ergebnis als DataUrl). Im Web gibt es nur die Dateiauswahl, die
-auf dem Handy ebenfalls Kamera oder Galerie anbietet; das Plugin wird dort nie geladen. iOS braucht die vorhandenen
+Fotomediathek (`getPhoto` mit `CameraSource.Prompt`, Ergebnis als DataUrl). Im Web gibt es die
+Dateiauswahl, auf Android zusätzlich „Foto aufnehmen“ (siehe unten); das Plugin wird dort nie geladen. iOS braucht die vorhandenen
 Texte `NSCameraUsageDescription` und `NSPhotoLibraryUsageDescription`. Android braucht seit #419 die Berechtigung
 `CAMERA` im Manifest (Live-QR, siehe unten). Weil sie deklariert ist, fragt `@capacitor/camera` sie auch für „Foto
 aufnehmen“ zur Laufzeit ab; wer sie verweigert, kann dort noch aus der Galerie wählen. Auf dem Gerät noch nicht
 geprüft (Folge-Issue).
+
+„Fotos hinzufügen“ im Editor (#962): Auf Android bietet die Dateiauswahl die Kamera oft nicht an, in der App nie:
+Capacitors `BridgeWebChromeClient.onShowFileChooser` öffnet sie nur bei `capture` zusammen mit `image/*`. Deshalb öffnet
+die Fläche dort (`isAndroid()`, App und Browser) ein Menü:
+
+- „Foto aufnehmen“: in der App `takeCameraPhoto` (`getPhoto` mit `CameraSource.Camera`, ohne Rückfrage), im Browser ein
+  eigenes `<input accept="image/*" capture="environment">`. „Rezept aus Foto“ hat im Android-Browser denselben Knopf.
+- „Aus Galerie wählen“: die Dateiauswahl wie bisher, auch mehrere Bilder.
+- Kamera verweigert oder nicht vorhanden: Hinweis „Kein Zugriff auf die Kamera. …“. Das Plugin liefert dafür keine
+  Fehlercodes, `isCameraUnavailable` erkennt die Texte aus `LegacyCameraFlow.java` (bei Plugin-Updates prüfen).
+- Ein Browser mit „Desktopwebsite“ gibt sich nicht als Android aus und behält die einfache Dateiauswahl.
+
+iOS und Desktop öffnen direkt die Auswahl.
 
 „QR-Code scannen“ im URL-Import (#405) zeigt seit #419 auch nativ die Live-Vorschau (`QrScanner`, `getUserMedia` in der
 WebView, kein Barcode-Plugin; Owner-Entscheidung). Die WebView ist ein Secure Context (Android `androidScheme:
@@ -444,6 +457,13 @@ Am Gerät nach einem Mock-Build (`npm run cap:sync`), jeweils auf Android und iO
       zurück: Position bleibt. Im Handy-Browser (Chrome, Safari) genauso, dort ohne Pull-to-Refresh. Bekannt: Ein
       Schwung, der erst nach dem Loslassen den Rand erreicht, federt nicht.
 - [ ] iOS: „Fotos hinzufügen“ im Editor (Bereich „Bilder“) öffnet die Auswahl mit Kamera und Fotomediathek.
+- [ ] Android, App und Browser: „Fotos hinzufügen“ im Editor (#962), mit und ohne vorhandene Bilder:
+  - „Foto aufnehmen“ öffnet direkt die Kamera, danach kommt „Foto zuschneiden“. App: beim ersten Mal mit
+    Kamera-Abfrage.
+  - „Aus Galerie wählen“ öffnet die Auswahl, mehrere Bilder kommen in der gewählten Reihenfolge an.
+  - Zurück aus Kamera oder Auswahl: nichts ändert sich, kein Fehler.
+  - App, Kamera verweigert: Hinweis „Kein Zugriff auf die Kamera. …“, die Galerie funktioniert weiter.
+  - Browser: „Rezept aus Foto“ → „Foto aufnehmen“ öffnet die Kamera.
 - [ ] Foto zuschneiden (#867), im Editor und bei „Rezept aus Foto“:
   - Ein Foto hochkant aufnehmen: „Foto zuschneiden“ füllt den Bildschirm, das Foto steht richtig herum und ist ganz zu
     sehen, die Knöpfe liegen über der Systemleiste.

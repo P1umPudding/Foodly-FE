@@ -20,6 +20,7 @@ vi.mock('../components/category/RecipeCategoryChips', () => ({ RecipeCategoryChi
 const names: Record<number, string> = { 1: 'Ich', 2: 'Mara', 3: 'Jonas' }
 const session = vi.hoisted(() => ({ me: 1 as number | null }))
 vi.mock('../catalog/CatalogProvider', () => ({
+  useCategories: () => ({ list: [], status: 'ready' }),
   useIngredients: () => ({ byId: {}, status: 'ready' }),
   useRefreshCategories: () => () => {},
   useTags: () => ({ byId: {}, list: [], status: 'ready', hasLocal: () => false, refresh: () => {} }),

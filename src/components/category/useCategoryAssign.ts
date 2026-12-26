@@ -3,8 +3,11 @@
 // after Anlegen (`local`). Creating a category always goes to the server right away.
 import { useRef, useState } from 'react'
 import { useCategoryActions } from '../../catalog/useCategoryActions'
+import { categoryRecipeErrorText } from '../../api/categoryErrors'
+import { canRemoveFrom } from '../../api/views'
 import { firstFreeColor } from '../../lib/categoryColor'
 import { errorMessage } from '../../lib/errorMessage'
+import { tellIfOnlyForYou } from './onlyForYou'
 import type { RecipeId, UserCategory, UserCategoryId } from '../../api/protocol'
 
 export type AssignTarget =
@@ -24,16 +27,18 @@ export type CategoryAssign = {
   setNewName: (name: string) => void
   // Resolves true once the category exists.
   createAndAssign: () => Promise<boolean>
+  // False for a recipe someone else put into a category that isn't the user's.
+  canToggle: (category: UserCategory) => boolean
+  // The recipe is not in it yet: ticking it, or Anlegen, shows it to everyone in there.
+  addsLater: (category: UserCategory) => boolean
   toggle: (category: UserCategory) => void
 }
 
 // Kept in the caller, not in the panel: the panel's content unmounts on close, and a save still in flight must keep its
 // row busy (and a failed create its name) when the panel is opened again. The guards read refs, so a second click
 // before the re-render is ignored too.
-// Known gap: switching to another recipe while a save runs resets the busy rows, so ticking the same category there
-// before the answer arrives sends a list without the first recipe (last write wins, like two tabs; accepted).
 export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): CategoryAssign {
-  const { create, setRecipes } = useCategoryActions()
+  const { create, addRecipe, removeRecipe } = useCategoryActions()
   const [pending, setPending] = useState<ReadonlySet<UserCategoryId>>(new Set())
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<CategoryAssign['error']>(null)
@@ -49,6 +54,10 @@ export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): C
   const checked = (category: UserCategory) =>
     target.kind === 'recipe' ? category.recipes.includes(target.recipeId) : target.selected.includes(category.id)
 
+  const canToggle = (category: UserCategory) =>
+    target.kind === 'local' || !checked(category) || canRemoveFrom(category, target.recipeId)
+  const addsLater = (category: UserCategory) => target.kind === 'local' || !checked(category)
+
   // Closing dismisses a shown error. One that arrives after closing waits for the reopen, without an alert role.
   // Controlled so the panel stays open when the viewport crosses the breakpoint (its content remounts; the state
   // lives here, so nothing is lost).
@@ -57,8 +66,8 @@ export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): C
     setOpen(next)
     if (!next) setError(null)
   }
-  const fail = (e: unknown, fallback: string) => {
-    setError({ text: errorMessage(e, fallback), live: openRef.current })
+  const fail = (e: unknown, fallback: string, add = true) => {
+    setError({ text: categoryRecipeErrorText(e, add) ?? errorMessage(e, fallback), live: openRef.current })
   }
 
   const setPendingFor = (id: UserCategoryId, on: boolean) => {
@@ -68,7 +77,7 @@ export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): C
   }
 
   const toggle = (category: UserCategory) => {
-    if (pendingRef.current.has(category.id) || creatingRef.current) return
+    if (pendingRef.current.has(category.id) || creatingRef.current || !canToggle(category)) return
     if (target.kind === 'local') {
       const { selected, onChange } = target
       onChange(
@@ -78,13 +87,14 @@ export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): C
     }
     const { recipeId } = target
     // Not optimistic: the box shows the catalog, which only changes once the server answered.
-    const next = category.recipes.includes(recipeId)
-      ? category.recipes.filter((id) => id !== recipeId)
-      : [...category.recipes, recipeId]
+    const add = !checked(category)
     setPendingFor(category.id, true)
     setError(null)
-    setRecipes(category.id, next)
-      .catch((e: unknown) => fail(e, 'Speichern fehlgeschlagen'))
+    const write = add
+      ? addRecipe(category.id, recipeId).then((saved) => tellIfOnlyForYou(saved, [recipeId]))
+      : removeRecipe(category.id, recipeId)
+    write
+      .catch((e: unknown) => fail(e, 'Speichern fehlgeschlagen', add))
       .finally(() => setPendingFor(category.id, false))
   }
 
@@ -109,7 +119,7 @@ export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): C
         return true
       }
       try {
-        await setRecipes(created.id, [now.recipeId])
+        await addRecipe(created.id, now.recipeId)
       } catch (e) {
         fail(e, 'Zuordnen fehlgeschlagen')
       }
@@ -120,5 +130,18 @@ export function useCategoryAssign(target: AssignTarget, list: UserCategory[]): C
     }
   }
 
-  return { checked, pending, creating, error, open, onOpenChange, newName, setNewName, createAndAssign, toggle }
+  return {
+    checked,
+    pending,
+    creating,
+    error,
+    open,
+    onOpenChange,
+    newName,
+    setNewName,
+    createAndAssign,
+    canToggle,
+    addsLater,
+    toggle,
+  }
 }

@@ -10,7 +10,7 @@ import { foodly } from '../api'
 import { userImageSrc } from '../api/assets'
 import type { Group, UserId } from '../api/protocol'
 import { canViewRecipe, groupMemberIds } from '../api/views'
-import { useCategories, useCurrentUserId, useUsers } from '../catalog/CatalogProvider'
+import { useCategories, useCurrentUserId, useRefreshCategories, useUsers } from '../catalog/CatalogProvider'
 import { DeleteGroupDialog } from '../components/group/DeleteGroupDialog'
 import { GroupEditDialog } from '../components/group/GroupEditDialog'
 import { LeaveGroupDialog } from '../components/group/LeaveGroupDialog'
@@ -116,6 +116,8 @@ function GroupHead({
 }) {
   const isDesktop = useIsDesktop()
   const navigate = useNavigate()
+  // Categories shared with the group go with it.
+  const refreshCategories = useRefreshCategories()
   // Editing, deleting and leaving need the server.
   const offline = useOffline()
   const offlineHintId = useId()
@@ -275,7 +277,10 @@ function GroupHead({
           onClose={closeDialog}
           group={group}
           // replace: Back must not lead to the deleted group's NotFound.
-          onDeleted={() => void navigate('/', { replace: true })}
+          onDeleted={() => {
+            refreshCategories()
+            void navigate('/', { replace: true })
+          }}
           onCloseAutoFocus={restoreFocus}
         />
       )}
@@ -287,6 +292,7 @@ function GroupHead({
           group={group}
           onLeft={() => {
             toast.success('Gruppe verlassen')
+            refreshCategories()
             // replace: Back must not lead to the left group's NotFound.
             void navigate('/groups', { replace: true })
           }}

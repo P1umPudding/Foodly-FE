@@ -55,7 +55,7 @@ export function OfflineSync() {
   // create or category change leaves them holding ids that will never exist.
   useEffect(() => {
     return foodly.offline.onQueueEvent((event) => {
-      const touchesCategories = (k: string) => k === 'create' || k === 'categoryRecipes'
+      const touchesCategories = (k: string) => k === 'create' || k === 'categoryRecipe' || k === 'categoryRecipes'
       if (event.type === 'uploaded' && event.kinds.some(touchesCategories)) refreshCategories()
       if (event.type === 'conflict' && touchesCategories(event.kind)) refreshCategories()
     })

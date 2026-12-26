@@ -11,7 +11,8 @@ export function recipeMenuActions({
 }: {
   isDesktop: boolean
   owner: boolean
-  // A direct share: access through a group only ends by leaving the group (the server's 409, #600).
+  // A direct share, or access through a category, which the dialog then explains (#880). Access through a group only ends
+  // by leaving the group (the server's 409, #600).
   canLeave: boolean
   offlineEnabled: boolean
   wakeSupported: boolean
