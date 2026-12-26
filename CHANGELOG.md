@@ -2,6 +2,35 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.13.0 — 25.12.2026
+
+**Neu**
+- Kategorien teilen: mit Personen und Gruppen, als Betrachter oder Bearbeiter (#878, #879). Bearbeiter legen Rezepte
+  hinein und nehmen ihre eigenen wieder heraus (#885).
+- Kategorien per Einladungslink teilen (#882) oder über einen öffentlichen Link ohne Konto zeigen (#881).
+- Planer: eigene Slots für jeden Plan, mit Symbol, Farbe und Reihenfolge (#845, #848, #849), auf Wunsch mit ungefährer
+  Uhrzeit und Standard-Portionen (#850).
+- Planer: Ideen ohne festen Slot als „Überlegungen“ sammeln (#847). In Einkauf und Nährwerten zählen sie nicht von selbst
+  mit (#846).
+- Planer: eine Woche in einen anderen Plan kopieren (#852) und die Einträge vorher zuordnen (#853).
+- Einkauf: Liste nach Kategorien oder nach Rezepten ansehen (#887), ein Rezept samt seinen Mengen von der Liste nehmen
+  (#888).
+- Android: Rezeptfotos im Editor direkt mit der Kamera aufnehmen (#962).
+
+**Verbessert**
+- Teilen-Dialog am Rezept zeigt auch, wer es über eine Kategorie sieht (#880).
+- Planer: Der Monat zeigt die belegten Slots (#851).
+- Tags: „mit Symbol“ ist beim Anlegen immer sichtbar, danach führt „Symbol wählen“ direkt zur Auswahl (#964). Dort ist
+  klar zu sehen, ob Linie oder Emoji gewählt ist (#963).
+
+**Noch nicht auf einem echten Gerät getestet**
+- Kamera für Rezeptfotos (#962) und die Tag-Vorschläge bei offener Tastatur (#964). Die Prüfliste zur Kamera steht in
+  `docs/native.md`.
+
+**Technik**
+- Native Hülle bleibt Version 7: 0.13.0 kommt in der Android-App als Live-Update, wenn 0.12.0 als APK installiert ist.
+- Braucht Backend 0.8.0 oder neuer. Die Kategorie-Farbe auf der Einladungsseite braucht 0.8.1.
+
 ## 0.12.0 — 25.12.2026
 
 **Neu**
