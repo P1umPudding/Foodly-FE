@@ -38,6 +38,19 @@ describe('isFoodlyExport', () => {
     expect(parsed).toMatchObject({ format: 'foodly-export', version: 1, exportedAt: '2026-12-22T10:00:00.000Z' })
   })
 
+  it('still writes the free-text time as null, which older apps require (#971)', () => {
+    expect((file() as { recipes: object[] }).recipes[0]).toHaveProperty('time', null)
+  })
+
+  it.each([
+    ['a text', { time: 'über Nacht' }],
+    ['null', { time: null }],
+    ['none', {}],
+  ])('reads a file whose time is %s', (_, time) => {
+    const content = { ...file(), recipes: [{ ...toExportedRecipe(recipe(), 1), ...time }] }
+    expect(isFoodlyExport(content)).toBe(true)
+  })
+
   it('accepts a recipe without nutrition', () => {
     const parsed = JSON.parse(
       JSON.stringify(foodlyExport([toExportedRecipe(recipe({ nutrition: undefined }), 1)], now)),

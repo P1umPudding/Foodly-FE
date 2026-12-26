@@ -15,7 +15,6 @@ function preview(id: number, updatedAt: string | null, rating: RecipePreview['ra
     tags: [],
     source: null,
     rating,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

@@ -15,7 +15,6 @@ const RECIPE: PublicRecipe = {
   author: { displayName: 'Anna' },
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 2,

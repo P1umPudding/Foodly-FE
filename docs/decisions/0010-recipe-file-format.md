@@ -24,6 +24,9 @@ Immer ein ZIP:
   verweisen über `hash` darauf. Ohne Bilder, und für Bilder, die es auf dem Server nicht mehr gibt, fehlt auch der
   Verweis.
 
+Jedes Rezept enthält `"time": null`. Die Freitext-Zeit gibt es seit #971 nicht mehr, ältere Apps halten eine Datei ohne das
+Feld aber für ungültig. Beim Lesen wird `time` ignoriert und darf fehlen.
+
 Nicht enthalten: Kategorien und die private Notiz (persönlich, hängen nicht am Rezept), Kommentare.
 
 `isFoodlyExport` (`src/export/foodlyFormat.ts`) prüft eine geparste Datei vollständig; der Import nutzt denselben
@@ -51,7 +54,7 @@ denselben `images/<hash>.<ext>`, ohne Bilder die reine `.json`. Tag-Token in Tex
 | `notes` | `description` | ein Absatz je Notiz |
 | `mainImage`, `images` | `image` | relative Pfade, Hauptbild zuerst |
 | `createdAt`, `updatedAt` | `dateCreated`, `dateModified` | |
-| `time`, `rating` | entfällt | Freitext ohne Entsprechung; die eigene Bewertung ist keine `aggregateRating` |
+| `rating` | entfällt | die eigene Bewertung ist keine `aggregateRating` |
 
 `saltContent` ist keine schema.org-Eigenschaft (dort gibt es nur Natrium). Andere Apps übergehen sie, unser Parser
 (`src/import/jsonLd.ts`) liest damit den Salzwert ohne Rundungsfehler.
@@ -67,7 +70,7 @@ nur einmal im Speicher. Es lädt erst mit dem Export-Dialog.
 
 - Nativ schreibt `@capacitor/filesystem` die Datei in den Cache der App, danach öffnet sich das Teilen-Menü
   (`docs/native.md`). Das Plugin ändert die Hülle: `android/shell-version` 4.
-- Der schema.org-Weg verliert `time`, die eigene Bewertung, die Aufteilung der Zutaten auf Abschnitte, Tag-Symbole,
+- Der schema.org-Weg verliert die eigene Bewertung, die Aufteilung der Zutaten auf Abschnitte, Tag-Symbole,
   Nährwerte ohne Portionszahl und jede dritte Nachkommastelle der Nährwerte. Tags mit Komma im Namen zerfallen. Zur
   Sicherung ist das Foodly-Format da.
 - Import (#647, `src/import/recipeFile.ts`): ZIP bis 500 MB, `.json`, `.html` und der entpackte JSON-Teil bis 50 MB

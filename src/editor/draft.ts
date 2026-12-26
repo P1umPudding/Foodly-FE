@@ -53,10 +53,6 @@ export type Draft = {
   mainImage: ImageRef | null
   images: ImageRef[]
   sections: DraftSection[]
-  // Never edited, but kept: PUT is a full replace, so dropping it would wipe the
-  // string, and the detail page still falls back to it for old recipes without
-  // workMinutes/overallMinutes.
-  time: string | null
 }
 
 let counter = 0
@@ -93,7 +89,6 @@ export function emptyDraft(): Draft {
     mainImage: null,
     images: [],
     sections: [newSection()],
-    time: null,
   }
 }
 
@@ -128,7 +123,6 @@ export function toDraft(recipe: RecipeContent): Draft {
     notes: recipe.notes.map((text) => ({ key: nextKey(), text })),
     mainImage: recipe.mainImage,
     images: [...recipe.images],
-    time: recipe.time,
     sections: recipe.sections.map((section) => ({
       key: nextKey(),
       name: section.name ?? '',
@@ -165,7 +159,6 @@ export function toCreateRecipe(draft: Draft): CreateRecipe {
     name: draft.name.trim(),
     tags: draft.tags,
     source: orNull(draft.source),
-    time: draft.time,
     workMinutes: draft.workMinutes,
     overallMinutes: draft.overallMinutes,
     sizeNumber: draft.sizeMode === 'portions' && draft.sizeNumber !== null ? round2(draft.sizeNumber) : null,
@@ -245,7 +238,6 @@ export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
     source: text(draft.source),
     sizeText: text(draft.sizeText),
     sizeNote: text(draft.sizeNote),
-    time: draft.time === null ? null : text(draft.time),
     tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
     notes: draft.notes.map((note) => ({ ...note, text: text(note.text) })),
     sections: draft.sections.map((section) => ({

@@ -42,7 +42,6 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
     name: 'Pancakes',
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: 4,
@@ -194,7 +193,7 @@ describe('RecipeDetail head layout', () => {
   })
 
   it('has no inline styles in the head', async () => {
-    renderDetail('/recipes/5', { 5: recipe({ mainImage: ref(3), notes: ['x'], time: '20 Min.' }) })
+    renderDetail('/recipes/5', { 5: recipe({ mainImage: ref(3), notes: ['x'] }) })
     await heading()
     expect(header().querySelector('[style]')).toBeNull()
   })
@@ -219,14 +218,10 @@ describe('RecipeDetail time', () => {
     expect(await timeText({ workMinutes: 15 })).toBe('15 min Arbeit')
   })
 
-  it('falls back to the free-text time without minutes', async () => {
-    expect(await timeText({ time: '20 Min.' })).toBe('20 Min.')
-  })
-
-  it('prefers the minutes over the free-text time', async () => {
-    expect(await timeText({ time: '20 Min.', workMinutes: 15, overallMinutes: 45 })).toBe(
-      '15 min Arbeit · 45 min gesamt',
-    )
+  it('ignores the free-text time of an older copy (#971)', async () => {
+    const old = { time: '20 Min.' } as Partial<Recipe>
+    expect(await timeText(old)).toBeNull()
+    expect(screen.queryByText(/20 Min/)).toBeNull()
   })
 
   it('leaves the time out when nothing is set', async () => {

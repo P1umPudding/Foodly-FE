@@ -14,7 +14,6 @@ const preview: RecipePreview = {
   tags: ['t'],
   source: null,
   rating: [],
-  time: null,
   workMinutes: 10,
   overallMinutes: 20,
   sizeNumber: null,

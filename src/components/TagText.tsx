@@ -16,7 +16,7 @@ const TAG_ICON_SIZE = {
   xs: { height: 'h-3.5', square: 'size-3.5', align: '' }, // tag chips (14 px, docs/design.md)
   option: { height: 'h-4', square: 'size-4', align: '' }, // the rows of the tag suggestions (16 px, #771)
   sm: { height: 'h-[1.15em]', square: 'size-[1.15em]', align: 'align-[-0.22em]' }, // ingredients, steps, notes
-  md: { height: 'h-[1.2em]', square: 'size-[1.2em]', align: 'align-[-0.25em]' }, // time, portions, section headings
+  md: { height: 'h-[1.2em]', square: 'size-[1.2em]', align: 'align-[-0.25em]' }, // portions, section headings
   lg: { height: 'h-[1.2em]', square: 'size-[1.2em]', align: 'align-[-0.23em]' }, // title (optically centred on cap height)
 } as const
 

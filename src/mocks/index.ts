@@ -255,7 +255,6 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     name: input.name,
     tags: input.tags,
     source: input.source,
-    time: input.time,
     workMinutes: input.workMinutes,
     overallMinutes: input.overallMinutes,
     sizeNumber: input.sizeNumber,

@@ -60,7 +60,6 @@ it('deletes nothing while a change waits in the queue: it may name the image', a
     name: 'Offline',
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

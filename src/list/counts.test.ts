@@ -15,7 +15,6 @@ const base: Recipe = {
   tags: [],
   source: null,
   rating: [],
-  time: null,
   workMinutes: 10,
   overallMinutes: null,
   sizeNumber: null,

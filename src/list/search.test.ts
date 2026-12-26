@@ -13,7 +13,6 @@ const base: Recipe = {
   tags: ['Backen', 'Dessert'],
   source: null,
   rating: [],
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: null,

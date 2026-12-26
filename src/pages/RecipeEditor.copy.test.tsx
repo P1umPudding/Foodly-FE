@@ -47,7 +47,6 @@ function source(over: Partial<Recipe> = {}): Recipe {
     tags: [],
     source: 'https://example.org/linsen',
     rating: [],
-    time: null,
     workMinutes: 15,
     overallMinutes: 40,
     sizeNumber: 4,
