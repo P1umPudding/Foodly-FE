@@ -129,6 +129,11 @@ Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags
   Lightbox #613/#614, Editor #637/#638/#641/#642/#643, Autofokus #639, Ziehen #630, Offline-Speicher #640.
 - **Planer und Einkauf** (Daniel): Phase 10 und 11 unten, Backend #658 → #659, Breakdown für das Frontend folgt.
 
+**Stand 2026-12-28:** Live sind FE v0.13.0 und Backend v0.8.1 (26.12.). Damit sind die Epics Tag-Symbole (#695), Planer-Slots
+(#778) und Teilen (#866) fertig. In Arbeit: alte Rezeptfelder entfernen (Kolja, 25.12.), Backend #968–#970 und Frontend
+#971–#973, die PRs sind offen. Das Release danach löscht alte Daten endgültig: vorher ein frisches Backup prüfen, Backend
+zuerst. #974 (Übergangsfelder `time` und `svg`) bleibt geparkt. Das Original-Backend (`main`, `web-api`) ist unverändert.
+
 ---
 
 ## Phase 0 — Datenaufbereitung  (Querschnitt) ✅ erledigt
@@ -376,7 +381,7 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
 
 ---
 
-## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan), siehe unten
+## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan, erledigt), siehe unten
 
 Wunsch von Daniel (16.12.): ein Kalender mit Wochen- und Monatsansicht (keine eigene Tagesansicht). Pro Tag kann man für Frühstück, Mittag und Abend
 beliebig viele Einträge planen, als Rezept oder als Freitext. Es gibt einen persönlichen Plan und einen pro Gruppe, alle
@@ -391,7 +396,7 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
   #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
-### Planer: eigene Slots pro Plan (#778)  (im Bau, freigegeben von Kolja am 24.12.)
+### Planer: eigene Slots pro Plan (#778)  ✅ erledigt (live seit FE v0.13.0, 26.12.)
 
 Slots mit Icon, Farbe und Reihenfolge je Plan, Einträge ohne Slot („Überlegungen“), Kopieren in einen anderen Plan.
 Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen Q1–Q6 (Daniel, 23.12.) stehen dort.
@@ -399,7 +404,7 @@ Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen 
 - **Backend:** #841 (Modell, Migration, alte Apps) → #842 (Slots verwalten) → #843 (in anderen Plan kopieren), live seit v0.8.0.
 - **Frontend:** #844 → #845 → #846 → #847 → #848 → #849 und #850; #851 nach #847; #852 nach #847 → #853. Gates in der Spec.
 
-## Teilen: Kategorien und Einladungslinks (#866)  (geplant, Stand 2026-12-24, kein Baustart freigegeben)
+## Teilen: Kategorien und Einladungslinks (#866)  ✅ erledigt (live seit FE v0.13.0, 26.12.)
 
 Kategorien mit Personen und Gruppen teilen, dazu Einladungslinks mit Rolle und öffentliche Links, für Rezepte und
 Kategorien. Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`, dort auch die Entscheidungen P2–P7 (Daniel, 24.12.).
@@ -429,7 +434,7 @@ für den Katalog (ein Worker setzt sie als Backend-PR um). Spec: `docs/superpowe
 - **Nach #603:** #705 (API/Mocks/Tab) → #706 (Gemappt) und #707 (Freitexte, nach #701) → #708 (Aktionen, nach #702) → #709 und #710.
 - Tag-Nutzungsübersicht: #696 (geparkt bis zum Tag-Rework #695).
 
-## Tags mit eigenem Symbol (#695)  (fast fertig, Stand 2026-12-21: offen #772, #773; Backend live seit BE v0.5.1)
+## Tags mit eigenem Symbol (#695)  ✅ erledigt
 
 Ein Tag wird eine Variante aus Name und optionalem Symbol (Lucide, Tabler, Fluent Emoji). Die ID ist `Name` bzw. `Name~ref`, z. B. `Vegan~fluent:1f331`.
 Dazu kommen ein Symbol-Picker im Editor, Varianten im Filter und eine Lizenzseite. Spec: `superpowers/specs/2026-12-18-tag-symbole-design.md`.
@@ -526,13 +531,13 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 ---
 
-## Geplant, aber noch ohne Issue  (Stand 2026-12-16)
+## Geplant, aber noch ohne Issue  (Stand 2026-12-28)
 
 Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) kein offenes Issue:
 
 - **Foto-Import mit echter Texterkennung:** „Rezept aus Foto“ (#359) ist nur die Prüf-Ansicht; im REST-Modus liefert
   `foodly.recognizeRecipe` ein leeres Ergebnis (Stub, „Demo“). Geplant war OCR im Backend (PaddleOCR, Daniel 18.11.);
-  das Backend hat dafür noch nichts.
+  das Backend hat dafür noch nichts. Erster Schritt ist der Vergleich der Verfahren in #929 (geparkt, braucht Testfotos).
 - **Timer in Rezeptschritten:** strukturierte Schritte mit Dauer (Backend `Step.duration`, B10); heute nur die aus dem
   Text erkannten Zeit-Chips.
 - **Benachrichtigungen / Aktivitäten** („X hat ein Rezept mit dir geteilt“): Modell nicht besprochen.
@@ -541,6 +546,6 @@ Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) 
 - **Live-Bearbeitung** über WebSocket (`socket.ts` reserviert): nicht geplant.
 - **`UserRating` aus `protocol.ts` entfernen** (DB-only, steht dort nur auskommentiert): Aufräumen.
 
-Geparkt bzw. offen mit Issue: #529 Analyse-App (Aufteilung offen), #533, #424, #368, #521, #396/#413, Tech-Debt #456,
+Geparkt bzw. offen mit Issue: #696, #929, #974, #533, #424, #368, #521, #396/#413, Tech-Debt #456,
 followups #462, #472, #486, #487, #489–#491, PWA #408, Gerätetest #395.
 
