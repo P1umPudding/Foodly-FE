@@ -53,7 +53,6 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
     name: 'Pasta',
     tags: [],
     source: null,
-    time: '20 min',
     workMinutes: 20,
     overallMinutes: 40,
     sizeNumber: 4,
@@ -149,7 +148,7 @@ describe('RecipeEditor · new', () => {
 })
 
 describe('RecipeEditor · edit', () => {
-  it('autosaves a change and carries `time` through untouched', async () => {
+  it('autosaves a change', async () => {
     params = { id: '5' }
     vi.spyOn(foodly, 'getRecipe').mockResolvedValue(recipe())
     const update = vi.spyOn(foodly, 'updateRecipe').mockResolvedValue(recipe())
@@ -160,11 +159,7 @@ describe('RecipeEditor · edit', () => {
     typeText(screen.getByLabelText('Titel'), 'Pasta bianca')
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1), { timeout: 3000 })
-    expect(update).toHaveBeenCalledWith(
-      5,
-      expect.objectContaining({ name: 'Pasta bianca', time: '20 min' }),
-      expect.anything(),
-    )
+    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'Pasta bianca' }), expect.anything())
   })
 
   it('a recipe shared for editing: only the own categories, written on their own, never in the recipe PUT (#637)', async () => {

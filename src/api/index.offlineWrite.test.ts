@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
+import { toCreateRecipe, toDraft } from '../editor/draft'
 import type { CreateRecipe } from './protocol'
 import { clearOfflineStore, offlinePut } from './offline/db'
 
@@ -20,7 +21,6 @@ function recipe(id: number, name = `R${id}`) {
     tags: [],
     source: null,
     rating: [],
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,
@@ -36,7 +36,6 @@ const body = (name: string): CreateRecipe => ({
   name,
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: null,
@@ -189,6 +188,34 @@ describe('offline editing (REST)', () => {
     await foodly.offline.upload()
     expect(writes).toEqual(['PUT /recipes/5 zwei'])
     expect(foodly.offline.queueState().pending).toBe(0)
+  })
+
+  it('a stored recipe and a waiting queue from before #971 still work, their free-text time is not sent', async () => {
+    enableOffline()
+    const old = { time: '20 min + {Kochzeit} 25 min' }
+    await offlinePut('recipes', `${ME}:5`, {
+      userId: ME,
+      recipe: { ...recipe(5), ...old },
+      lastOpened: 1,
+      pinned: false,
+      bytes: 100,
+    })
+    await offlinePut('queue', String(ME), [
+      { seq: 1, kind: 'create', tempId: -1, input: { ...body('alt neu'), ...old } },
+      { seq: 2, kind: 'update', id: 6, input: { ...body('alt geändert'), ...old } },
+    ])
+    const foodly = await load()
+    online = false
+    const stored = await foodly.getRecipe(5)
+    await foodly.updateRecipe(5, toCreateRecipe(toDraft(stored)))
+
+    online = true
+    await foodly.offline.upload()
+    expect(writes).toEqual(['POST /recipes alt neu', 'PUT /recipes/6 alt geändert', 'PUT /recipes/5 R5'])
+    const bodies = fetchSpy.mock.calls.flatMap(([, init]) => (init?.body ? [String(init.body)] : []))
+    expect(bodies).toHaveLength(3)
+    for (const sent of bodies) expect(JSON.parse(sent)).not.toHaveProperty('time')
+    expect(foodly.offline.conflicts()).toEqual([])
   })
 
   it('an alias as the shown name is kept offline and uploaded (#608)', async () => {

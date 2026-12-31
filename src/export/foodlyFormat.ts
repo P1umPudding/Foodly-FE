@@ -37,7 +37,6 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
     tags: recipe.tags,
     source: recipe.source,
     rating: recipe.rating.filter((r) => r.user === userId).map(({ user, rating }) => ({ user, rating })),
-    time: recipe.time,
     workMinutes: recipe.workMinutes,
     overallMinutes: recipe.overallMinutes,
     sizeNumber: recipe.sizeNumber,
@@ -66,8 +65,15 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
 
 const exportedImage = ({ id, hash, name }: ImageRef): ImageRef => ({ id, hash, name })
 
+// `time`, the free text recipes had before #971, is still written as null: older apps reject a file without it. Reading
+// ignores it.
 export function foodlyExport(recipes: ExportedRecipe[], now: Date): FoodlyExport {
-  return { format: FOODLY_FORMAT, version: FOODLY_VERSION, exportedAt: now.toISOString(), recipes }
+  return {
+    format: FOODLY_FORMAT,
+    version: FOODLY_VERSION,
+    exportedAt: now.toISOString(),
+    recipes: recipes.map((r) => ({ ...r, time: null })),
+  }
 }
 
 type Check = (value: unknown) => boolean
@@ -127,7 +133,6 @@ const isRecipe = shape<Required<ExportedRecipe>>({
   tags: listOf(isString),
   source: orNull(isString),
   rating: listOf(shape<{ user: number; rating: number }>({ user: isNumber, rating: isNumber })),
-  time: orNull(isString),
   workMinutes: orNull(isNumber),
   overallMinutes: orNull(isNumber),
   sizeNumber: orNull(isNumber),

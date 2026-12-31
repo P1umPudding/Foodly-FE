@@ -43,7 +43,6 @@ const recipe = (name: string): Recipe => ({
   name,
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 4,

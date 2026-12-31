@@ -106,7 +106,6 @@ export function recipeText(input: CreateRecipe, ctx: Pick<DescribeContext, 'ingr
   const times = [
     input.workMinutes != null ? `Arbeitszeit ${input.workMinutes} min` : null,
     input.overallMinutes != null ? `Gesamtzeit ${input.overallMinutes} min` : null,
-    input.time,
   ].filter(Boolean)
   if (times.length) lines.push(`Zeit: ${times.join(', ')}`)
   for (const section of input.sections) {

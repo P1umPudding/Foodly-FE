@@ -4,6 +4,7 @@ import type { CreateRecipe, ImageRef, Ingredient, Recipe, Tag } from '../api/pro
 import { toCreateRecipe, toDraft } from '../editor/draft'
 import { exportRecipes, type ExportFormat } from '../export/exportRecipes'
 import { catalog as exportCatalog, image, recipe as fixture } from '../export/testRecipes'
+import { foodlyExport, toExportedRecipe } from '../export/foodlyFormat'
 import { importRecipes } from './importRecipes'
 import { readRecipeFile } from './recipeFile'
 
@@ -32,6 +33,10 @@ async function roundTrips(recipes: Recipe[], format: ExportFormat, catalog = SAM
     onProgress: () => {},
     signal: new AbortController().signal,
   })
+  return importFile(file, recipes.length, catalog)
+}
+
+async function importFile(file: Blob, count: number, catalog = SAME_SERVER) {
   let id = 100
   const createRecipe = vi.fn((_: CreateRecipe) => Promise.resolve({ id: id++ } as Recipe))
   const rateImported = vi.fn((_id: number, _rating: number) => Promise.resolve())
@@ -44,7 +49,7 @@ async function roundTrips(recipes: Recipe[], format: ExportFormat, catalog = SAM
     signal: new AbortController().signal,
   })
   expect(outcome).toEqual({
-    imported: recipes.length,
+    imported: count,
     missingImages: 0,
     missingRatings: 0,
     failed: [],
@@ -57,6 +62,19 @@ const roundTrip = async (recipe: Recipe, format: ExportFormat, catalog = SAME_SE
 const asCreated = (recipe: Recipe): CreateRecipe => ({
   ...toCreateRecipe(toDraft(recipe)),
   nutrition: recipe.nutrition,
+})
+
+it.each([
+  ['a text', { time: 'über Nacht' }],
+  ['null', { time: null }],
+  ['none', {}],
+])('Foodly: ignores the free-text time of a file (#971): %s', async (_, old) => {
+  const recipe = fixture({ mainImage: null, images: [] })
+  const recipes = [{ ...toExportedRecipe(recipe, 1), ...old }]
+  const file = new Blob([JSON.stringify({ ...foodlyExport([], new Date()), recipes })])
+  const [body] = (await importFile(file, 1)).bodies
+  expect(body).toEqual(asCreated(recipe))
+  expect(body).not.toHaveProperty('time')
 })
 
 describe('round trip', () => {
@@ -167,7 +185,6 @@ describe('round trip', () => {
     expect(body).toEqual({
       ...same,
       name: 'Linsen Vegan',
-      time: null,
       sizeText: 'Vegan Teller',
       sizeNote: null,
       nutrition: { ...recipe.nutrition, carbs: 40.13 },

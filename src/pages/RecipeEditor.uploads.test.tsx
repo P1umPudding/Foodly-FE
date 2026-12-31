@@ -41,7 +41,6 @@ const PASTA = {
   name: 'Pasta',
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 2,

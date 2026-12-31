@@ -36,7 +36,6 @@ export function recipeInput(name: string, change: Partial<CreateRecipe> = {}): C
     name,
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: 4,

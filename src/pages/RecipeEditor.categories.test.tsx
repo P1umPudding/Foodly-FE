@@ -54,7 +54,6 @@ function created(id: number): Recipe {
     name: 'Neu',
     tags: [],
     source: null,
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,
