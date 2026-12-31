@@ -152,7 +152,7 @@ beforeEach(async () => {
     }
     // Free tags (#567): a save creates them, GET /tags lists the ones on the user's recipes.
     if (url.endsWith('/tags?sort=usage'))
-      return jsonResponse(200, { data: [...new Set([...serverTags.values()].flat())].map((id) => ({ id, svg: null })) })
+      return jsonResponse(200, { data: [...new Set([...serverTags.values()].flat())].map((id) => ({ id })) })
     const match = url.match(/\/recipes\/(\d+)$/)
     const withTags = (id: number, name?: string) => ({ ...recipe(id, name), tags: serverTags.get(id) ?? [] })
     if (match && method === 'PUT') {
@@ -294,7 +294,7 @@ describe('offline editing (REST)', () => {
     await foodly.offline.upload()
     expect(writes).toEqual(['PUT /recipes/5 mit Tag'])
     expect((await foodly.getRecipe(5)).tags).toEqual(['Meal Prep'])
-    expect(await foodly.listTags()).toEqual([{ id: 'Meal Prep', svg: null }])
+    expect(await foodly.listTags()).toEqual([{ id: 'Meal Prep' }])
   })
 
   it('a tag variant created offline keeps its id through the sync: name and ref, nothing the server hands out (#772)', async () => {

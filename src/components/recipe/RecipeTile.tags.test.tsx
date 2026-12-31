@@ -20,13 +20,17 @@ vi.mock('../../hooks/useTagIcon', () => ({
   useTagIconState: (tag: Tag) => icons.state[tag.id],
 }))
 
-const symbol = (id: string): Tag => ({ id, svg: id.toLowerCase() })
-const text = (id: string): Tag => ({ id, svg: null })
+const symbol = (id: string, icon = 'fluent:1f331'): Tag => ({ id, icon })
+const text = (id: string): Tag => ({ id })
 tags.byId = Object.fromEntries(
-  [symbol('Vegan'), symbol('Schnell'), symbol('Dessert'), symbol('Scharf'), text('Backen'), text('Salat')].map((t) => [
-    t.id,
-    t,
-  ]),
+  [
+    symbol('Vegan', 'lucide:leaf'),
+    symbol('Schnell'),
+    symbol('Dessert'),
+    symbol('Scharf'),
+    text('Backen'),
+    text('Salat'),
+  ].map((t) => [t.id, t]),
 )
 
 const base: Recipe = {
@@ -72,12 +76,13 @@ afterEach(() => {
 })
 
 describe('RecipeTile tag badge', () => {
-  it('shows the symbols and „+n“ on a photo, white on the dark ground', () => {
-    icons.state = { Vegan: '/vegan.svg', Schnell: '/schnell.svg', Dessert: '/dessert.svg', Scharf: '/scharf.svg' }
+  it('shows the symbols and „+n“ on a photo, a line symbol white on the dark ground, an emoji in its colours', () => {
+    icons.state = { Vegan: '/l.svg#i-leaf', Schnell: '/schnell.svg', Dessert: '/dessert.svg', Scharf: '/scharf.svg' }
     renderTile({ ...base, mainImage: photo, tags: ['Vegan', 'Salat', 'Schnell', 'Dessert', 'Scharf'] })
     const symbols = within(badge()).getAllByRole('img')
     expect(symbols.map((s) => s.getAttribute('aria-label'))).toEqual(['Vegan', 'Schnell'])
-    expect(symbols[0].querySelector('img')?.className).toContain('brightness-0 invert')
+    expect(symbols[0].querySelector('svg')?.getAttribute('class')).toContain('text-white')
+    expect(symbols[1].querySelector('img')?.className).toBe('size-[13px]')
     expect(within(badge()).getByText('3 weitere Tags')).toBeTruthy()
     expect(badge().className).toEqual(expect.stringContaining('absolute'))
     expect(badge().className).toContain('bg-[rgb(60_60_60/0.45)]')

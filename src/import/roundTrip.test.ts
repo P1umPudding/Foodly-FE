@@ -8,7 +8,7 @@ import { foodlyExport, toExportedRecipe } from '../export/foodlyFormat'
 import { importRecipes } from './importRecipes'
 import { readRecipeFile } from './recipeFile'
 
-const tag = (id: string): Tag => ({ id, svg: null })
+const tag = (id: string): Tag => ({ id })
 const SAME_SERVER = {
   tags: [tag('Vegan'), tag('Suppe~fluent:1f372')],
   ingredients: [{ id: 7, name: 'Linse' }] as Ingredient[],

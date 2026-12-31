@@ -6,7 +6,7 @@ import { hasTagSymbol } from '../../api/tags'
 export type ListTags = { icons: TagId[]; text: TagId | null; more: number }
 
 // The catalog's entry, else the id alone: a variant's ref says it has a symbol even before the catalog knows it (#765).
-export const listTag = (id: TagId, byId: Record<TagId, Tag>): Tag => byId[id] ?? { id, svg: null }
+export const listTag = (id: TagId, byId: Record<TagId, Tag>): Tag => byId[id] ?? { id }
 export const hasSymbol = (tag: Tag): boolean => hasTagSymbol(tag)
 
 // With symbol tags: all three if there are exactly three, else up to two; the rest, text tags included, count as

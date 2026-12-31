@@ -74,4 +74,4 @@ export function recipe(over: Partial<Recipe> = {}): Recipe {
   }
 }
 
-export const catalog = { tags: { Vegan: { id: 'Vegan', svg: null } }, ingredients: {} }
+export const catalog = { tags: { Vegan: { id: 'Vegan' } }, ingredients: {} }

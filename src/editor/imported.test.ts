@@ -23,7 +23,7 @@ const recipe: ImportedRecipe = {
   rating: { value: 4.6, count: 1234 },
 }
 
-const tags = ['Hauptgericht', 'Schnell', 'Vegan'].map((id) => ({ id, svg: null })) as Tag[]
+const tags = ['Hauptgericht', 'Schnell', 'Vegan'].map((id) => ({ id })) as Tag[]
 
 describe('importedFromRecipe', () => {
   it('maps the fields, matches known tags case-insensitively and notes the rest', () => {

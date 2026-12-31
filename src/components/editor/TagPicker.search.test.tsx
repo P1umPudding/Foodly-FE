@@ -35,8 +35,8 @@ afterEach(() => {
 })
 
 const local: Tag[] = [
-  { id: 'Vegetarisch', svg: null, recipeCount: 4 },
-  { id: 'Pastinake', svg: null, recipeCount: 1 },
+  { id: 'Vegetarisch', recipeCount: 4 },
+  { id: 'Pastinake', recipeCount: 1 },
 ]
 
 function Picker({ onChange = vi.fn() }: { onChange?: (tags: TagId[]) => void }) {
@@ -80,8 +80,8 @@ const deferred = () => {
 describe('TagPicker · server search (#700)', () => {
   it('shows the local hits at once and mixes in the server hits after them, without duplicates (AC 1)', async () => {
     searchTags.mockResolvedValue([
-      { id: 'Pastagericht', svg: null, recipeCount: 3 },
-      { id: 'PASTINAKE', svg: null, recipeCount: 7 },
+      { id: 'Pastagericht', recipeCount: 3 },
+      { id: 'PASTINAKE', recipeCount: 7 },
     ])
     const { input } = await setup()
 
@@ -106,8 +106,8 @@ describe('TagPicker · server search (#700)', () => {
 
     fireEvent.change(input, { target: { value: 'gri' } })
     await waitFor(() => expect(searchTags).toHaveBeenCalledTimes(2))
-    await act(async () => second.resolve([{ id: 'Grillen', svg: null, recipeCount: 2 }]))
-    await act(async () => first.resolve([{ id: 'Gratin', svg: null, recipeCount: 5 }]))
+    await act(async () => second.resolve([{ id: 'Grillen', recipeCount: 2 }]))
+    await act(async () => first.resolve([{ id: 'Gratin', recipeCount: 5 }]))
 
     expect(optionTexts()).toEqual(['Grillen', '„Gri“ hinzufügen', '„Gri“ mit Symbol …'])
   })
@@ -127,8 +127,8 @@ describe('TagPicker · server search (#700)', () => {
     searchTags.mockImplementation((q) =>
       Promise.resolve(
         [
-          { id: 'Vegan', svg: 'vegan', recipeCount: 9 },
-          { id: 'BBQ & Grill', svg: 'bbq', recipeCount: 2 },
+          { id: 'Vegan', icon: 'fluent:1f331', recipeCount: 9 },
+          { id: 'BBQ & Grill', icon: 'fluent:1f331', recipeCount: 2 },
         ].filter((t) => t.id.toLowerCase().includes(q.toLowerCase())),
       ),
     )
@@ -168,7 +168,7 @@ describe('the hint on a new tag (#964)', () => {
   }
 
   it('taken before the search answered, a tag the server knows is not called new', async () => {
-    searchTags.mockImplementation((q) => Promise.resolve(q === 'Vegan' ? [{ id: 'Vegan', svg: null }] : []))
+    searchTags.mockImplementation((q) => Promise.resolve(q === 'Vegan' ? [{ id: 'Vegan' }] : []))
     const { input, onChange } = await setup()
     create(input, 'vegan')
     expect(onChange).toHaveBeenLastCalledWith(['Vegan'])
@@ -195,7 +195,7 @@ describe('the hint on a new tag (#964)', () => {
       fireEvent.change(input, { target: { value: 'veg' } })
       expect(scrollBy).toHaveBeenLastCalledWith({ top: 308, behavior: 'instant' })
       await waitFor(() => expect(searchTags).toHaveBeenCalled())
-      await act(async () => resolve([{ id: 'Vegan', svg: null }]))
+      await act(async () => resolve([{ id: 'Vegan' }]))
       expect(scrollBy).toHaveBeenLastCalledWith({ top: 408, behavior: 'instant' })
     } finally {
       vi.restoreAllMocks()
@@ -223,11 +223,11 @@ describe('tag catalog after an offline sync (#700, AC 5)', () => {
   it('takes the server spelling of a tag created offline and keeps no local duplicate', async () => {
     searchTags.mockResolvedValue([])
     // Before the upload the catalog carries the device's „pasta“ (withQueuedTags); the server knows „Pasta“.
-    const { input } = await setup([...local, { id: 'pasta', svg: null }])
+    const { input } = await setup([...local, { id: 'pasta' }])
     fireEvent.change(input, { target: { value: 'pasta' } })
     expect(optionTexts()).toEqual(['pasta', '„pasta“ mit Symbol …'])
 
-    listTags.mockResolvedValue([...local, { id: 'Pasta', svg: null, recipeCount: 1 }])
+    listTags.mockResolvedValue([...local, { id: 'Pasta', recipeCount: 1 }])
     await act(async () => synced.forEach((fn) => fn()))
     await waitFor(() => expect(optionTexts()).toEqual(['Pasta', '„Pasta“ mit Symbol …']))
   })

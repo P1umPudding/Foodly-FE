@@ -10,7 +10,7 @@ const catalog = {
   3: entry(3, 'Olivenöl', 'oele_fette'),
   4: entry(4, 'Margarine', 'oele_fette'),
 }
-const tags = { Vegan: { id: 'Vegan', svg: null } as unknown as Tag }
+const tags = { Vegan: { id: 'Vegan' } as unknown as Tag }
 const line = (over: Partial<RecipeIngredient>) =>
   ({ id: 1, amount: null, amountPrefix: null, unit: null, text: null, ingredient: null, ...over }) as RecipeIngredient
 const mehl = { id: 1, name: 'Mehl' } as unknown as RecipeIngredient['ingredient']

@@ -38,7 +38,7 @@ describe('mock meal plan data', () => {
     // Group 3 is someone else's.
     expect(entries.some((e) => e.groupId === 3)).toBe(false)
     const withRecipe = entries.find((e) => e.recipe?.id === 1)
-    expect(withRecipe?.recipe).toMatchObject({ name: 'Spaghetti {Vegan} Bolognese', mainImage: { id: 1 } })
+    expect(withRecipe?.recipe).toMatchObject({ name: 'Spaghetti {Vegan~lucide:leaf} Bolognese', mainImage: { id: 1 } })
   })
 
   it('refuses a range of more than 62 days', async () => {
