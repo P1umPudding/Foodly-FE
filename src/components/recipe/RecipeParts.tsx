@@ -47,20 +47,14 @@ export function RecipeTitle({ name, hasPhoto }: { name: string; hasPhoto: boolea
   )
 }
 
-// Minutes win over the legacy free-text `time`: the editor only maintains the minutes, so `time` is shown only for old
-// data without them. The free text may wrap, the minutes stay on one line like in the list.
-export function RecipeTime({ recipe }: { recipe: Pick<Recipe, 'time' | 'workMinutes' | 'overallMinutes'> }) {
+// On one line like in the list.
+export function RecipeTime({ recipe }: { recipe: Pick<Recipe, 'workMinutes' | 'overallMinutes'> }) {
   const minutes = formatRecipeTimes(recipe.workMinutes, recipe.overallMinutes)
-  const text = minutes ? (
-    <span className="whitespace-nowrap tabular-nums">{minutes}</span>
-  ) : (
-    recipe.time && <TagText value={recipe.time} />
-  )
-  if (!text) return null
+  if (!minutes) return null
   return (
     <span data-testid="recipe-time" className="inline-flex items-center gap-1.5">
       <Clock className="size-4 shrink-0" />
-      {text}
+      <span className="whitespace-nowrap tabular-nums">{minutes}</span>
     </span>
   )
 }

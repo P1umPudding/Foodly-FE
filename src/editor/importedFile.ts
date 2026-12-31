@@ -11,7 +11,6 @@ import {
   tagLength,
   tagName,
   TAG_MAX_LENGTH,
-  TAG_ICON_REF,
 } from '../api/tags'
 import type { ExportedRecipe } from '../export/foodlyFormat'
 import type { ImportedRecipe } from '../import/jsonLd'
@@ -83,7 +82,6 @@ export function importedFromExport(recipe: ExportedRecipe, catalog: ImportCatalo
   const rating = recipe.rating.find(({ user }) => user === catalog.me)?.rating
   return {
     draft,
-    nutrition: sizeError ? null : (recipe.nutrition ?? null),
     info: { kind: 'file' },
     ...(rating !== undefined && { rating }),
   }
@@ -143,10 +141,10 @@ function existingTag(id: TagId, known: readonly Tag[]): TagId | undefined {
   return known.find((tag) => tagKey(tagName(tag)) === tagKey(wanted))?.id
 }
 
-// The operator's own symbols (`svg:<hash>`) exist only on the server they came from.
+// Without an operator symbol from before (#973).
 function portable(id: TagId): TagId {
   const { name, icon } = parseTagId(id)
-  return tagIdFor(name, icon !== null && TAG_ICON_REF.test(icon) ? icon : null)
+  return tagIdFor(name, icon)
 }
 
 const distinct = (ids: readonly TagId[]): TagId[] => ids.filter((id, i) => ids.findIndex((o) => sameTag(o, id)) === i)

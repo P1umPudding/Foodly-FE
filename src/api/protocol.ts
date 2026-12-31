@@ -70,7 +70,6 @@ export type Recipe = {
   tags: TagId[]
   source: string | null
   rating: { user: UserId; rating: number }[]
-  time: string | null
   workMinutes: number | null
   overallMinutes: number | null
   // Recipe size. sizeNumber non-null = an editable portion count the scaler
@@ -86,9 +85,6 @@ export type Recipe = {
   images: ImageRef[] // weitere Bilder (Galerie), ohne das Hauptbild
 
   sections: Section[]
-  // Per portion; without a portion count for the whole recipe at base size. Only imports bring it (#358). The backend
-  // sends it in the detail (null = none), never in previews, so it stays optional.
-  nutrition?: Nutrition | null
 }
 
 // A read-only link to one recipe (#516), for anyone who has it.
@@ -106,7 +102,6 @@ export type PublicRecipe = Pick<
   | 'name'
   | 'tags'
   | 'source'
-  | 'time'
   | 'workMinutes'
   | 'overallMinutes'
   | 'sizeNumber'
@@ -115,16 +110,12 @@ export type PublicRecipe = Pick<
   | 'mainImage'
   | 'images'
   | 'sections'
-  | 'nutrition'
   | 'updatedAt'
 > & { author: { displayName: string }; sizeNote: string | null }
 
 // What a public category link shows (Backend #872): all its recipes at once, in the category's order, but only those whose
 // adder may share them publicly.
-export type PublicCategoryRecipe = Pick<
-  Recipe,
-  'id' | 'name' | 'tags' | 'time' | 'workMinutes' | 'overallMinutes' | 'mainImage'
->
+export type PublicCategoryRecipe = Pick<Recipe, 'id' | 'name' | 'tags' | 'workMinutes' | 'overallMinutes' | 'mainImage'>
 export type PublicCategory = Pick<UserCategory, 'name' | 'color' | 'colorLight' | 'colorDark'> & {
   owner: { displayName: string }
   recipes: PublicCategoryRecipe[]
@@ -167,18 +158,6 @@ export type InvitePreview = {
 export type AcceptedInvite = ShareTarget & {
   role: 'owner' | 'editor' | 'viewer' // the caller's role now
   changed: boolean // false: they already had this role or a higher one
-}
-
-// kcal and grams.
-export type Nutrition = {
-  kcal: number
-  fat: number
-  saturatedFat?: number
-  carbs: number
-  protein: number
-  sugar?: number
-  fiber?: number
-  salt?: number
 }
 
 export type SectionId = number
@@ -266,10 +245,9 @@ export type IngredientRef = {
 export type TagId = string
 export type Tag = {
   id: TagId // `Name` or `Name~ref` (#695); the name and symbol are parseTagId(id) when the fields below are missing
-  // Since Backend #763: the name and the symbol ref (`fluent:1f331`, `lucide:leaf`, `svg:<hash>`) split out.
+  // Since Backend #763: the name and the symbol ref (`fluent:1f331`, `lucide:leaf`) split out.
   name?: string
   icon?: string | null
-  svg: Hash | null // the operator's icon (`/tags/:id/icon`), for `svg:` variants
   // Since backend v0.3.0 (#567): the recipes the user can see with this tag, and their own among them. Missing on tags
   // created locally (#568) and in offline caches from before.
   recipeCount?: number
@@ -382,7 +360,6 @@ export type CreateRecipe = {
   name: string
   tags: TagId[]
   source: string | null
-  time: string | null
   workMinutes: number | null
   overallMinutes: number | null
   sizeNumber: number | null
@@ -393,8 +370,6 @@ export type CreateRecipe = {
   mainImage: ImageId | null
   images: ImageId[]
   sections: CreateSection[]
-  // Only sent with an import's values on create. Absent on PUT = the server keeps its value, null clears it.
-  nutrition?: Nutrition | null
 }
 
 // PUT only (#557): the `updatedAt` the client last got for this recipe. A different one on the server is 409

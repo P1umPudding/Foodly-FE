@@ -91,12 +91,12 @@ There's no server code and no secrets in the repo.
     no leading `#`, ≤ 40 characters), case-insensitive lookup and the canonical spelling of a new tag
     (`canonicalTagName`, #714; `newTagId` takes the spelling of a same-named variant instead, also for a new variant
     `Name~ref` from „„X“ mit Symbol …“, #772); a save creates unknown tags, there is no tag write of its own. A tag id is `Name` or
-    `Name~ref` with a symbol (#695): `parseTagId` splits it (at the first `~` before a valid ref, `TAG_ICON_REF`), `tagIdFor`
+    `Name~ref` with a symbol (#695): `parseTagId` splits it (at the first `~` before a valid ref, `TAG_ICON_REF`; an old
+    `Name~svg:<hash>` is just its name, #973), `tagIdFor`
     builds it; normalising, spelling and the 40-character limit apply to the name only, and shown is the name
     (`tagName`). A token with a ref renders without a catalog entry (`tokenTag` in `src/lib/tagTokens.ts`). `foodly.searchTags`
     searches all tags of all users (`GET /tags?q=&limit=`, #700) for the suggestions (`components/editor/useTagSearch`). `tagIcons.ts` — the symbol picker's catalogue (#769): `manifest.json`, the per-category indexes and the search index
-    (`loadIconSearch`, `matchIcons`, #770) under `tag-icons/`, each loaded once, a failed load forgotten for a retry. `assets.ts` — image/icon URLs; tag icons load as cached blobs
-    (the route needs the bearer, `<img>` can't send it), except `lucide`/`tabler`/`fluent` refs: static files under
+    (`loadIconSearch`, `matchIcons`, #770) under `tag-icons/`, each loaded once, a failed load forgotten for a retry. `assets.ts` — image/icon URLs; tag icons (`lucide`/`tabler`/`fluent` refs) are static files under
     `tag-icons/` (`iconUrl(ref)`, #768), which `TagSymbol` in `components/TagText.tsx` draws (line icons as
     `<svg><use href="…"/></svg>` in the text colour, from a sprite per set and first character, #793; emoji as `<img>`). `shrinkImage.ts` — photos are scaled to ≤ 2048 px JPEG
     before `uploadImage` sends them (#524); `profilePicture.ts` renders the cut square of a profile picture at 512 px (#576), `cropPhoto.ts` the free cut of a recipe photo (#867).

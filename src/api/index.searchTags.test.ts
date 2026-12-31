@@ -14,7 +14,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const tag = (id: string, recipeCount = 1) => ({ id, svg: null, recipeCount, ownCount: 0 })
+const tag = (id: string, recipeCount = 1) => ({ id, recipeCount, ownCount: 0 })
 
 it('asks GET /tags?q=…&limit=10 (#694)', async () => {
   const fetchSpy = vi

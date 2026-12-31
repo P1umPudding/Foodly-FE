@@ -5,9 +5,15 @@ import { DayNutrition } from './DayNutrition'
 import { PlanRecipesProvider } from '../../planner/planRecipes'
 import type { MealPlanEntry, Recipe, RecipeId } from '../../api/protocol'
 
-vi.mock('../../catalog/CatalogProvider', () => ({
-  useIngredients: () => ({ byId: {}, list: [], status: 'ready', retry: () => {} }),
-}))
+vi.mock('../../catalog/CatalogProvider', async () => {
+  const { ingredient } = await import('../../test/ingredients')
+  const none = { saturatedFat: null, sugar: null, fiber: null, salt: null }
+  const byId = {
+    1: ingredient(1, 'Linse', { nutritionPer100g: { ...none, kcal: 500, fat: 10, carbs: 60, protein: 20 } }),
+    2: ingredient(2, 'Salat', { nutritionPer100g: { ...none, kcal: 300, fat: 5, carbs: 30, protein: 10, sugar: 4 } }),
+  }
+  return { useIngredients: () => ({ byId, list: [], status: 'ready', retry: () => {} }) }
+})
 
 // The row loads once it is on screen: let every observed element intersect at once.
 class OnScreen {
@@ -49,20 +55,20 @@ const entry = (over: Partial<MealPlanEntry>): MealPlanEntry => ({
 })
 const planned = (id: RecipeId, name: string, servings: number | null) =>
   entry({ recipe: { id, name, mainImage: null }, servings })
+const grams = (id: number, amount: string) => ({ id, ingredient: { id, name: 'x' }, amount, unit: 'g' })
+// Per portion what the catalog says per 100 g.
 const RECIPES: Record<number, Recipe> = {
   1: {
     id: 1,
     name: 'Linsensuppe',
     sizeNumber: 4,
-    sections: [],
-    nutrition: { kcal: 500, fat: 10, carbs: 60, protein: 20 },
+    sections: [{ id: 1, name: null, steps: [], ingredients: [grams(1, '400')] }],
   },
   2: {
     id: 2,
     name: 'Salat',
     sizeNumber: 2,
-    sections: [],
-    nutrition: { kcal: 300, fat: 5, carbs: 30, protein: 10, sugar: 4 },
+    sections: [{ id: 1, name: null, steps: [], ingredients: [grams(2, '200')] }],
   },
 } as unknown as Record<number, Recipe>
 

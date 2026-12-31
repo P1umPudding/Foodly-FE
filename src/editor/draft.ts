@@ -53,10 +53,6 @@ export type Draft = {
   mainImage: ImageRef | null
   images: ImageRef[]
   sections: DraftSection[]
-  // Never edited, but kept: PUT is a full replace, so dropping it would wipe the
-  // string, and the detail page still falls back to it for old recipes without
-  // workMinutes/overallMinutes.
-  time: string | null
 }
 
 let counter = 0
@@ -93,7 +89,6 @@ export function emptyDraft(): Draft {
     mainImage: null,
     images: [],
     sections: [newSection()],
-    time: null,
   }
 }
 
@@ -128,7 +123,6 @@ export function toDraft(recipe: RecipeContent): Draft {
     notes: recipe.notes.map((text) => ({ key: nextKey(), text })),
     mainImage: recipe.mainImage,
     images: [...recipe.images],
-    time: recipe.time,
     sections: recipe.sections.map((section) => ({
       key: nextKey(),
       name: section.name ?? '',
@@ -165,7 +159,6 @@ export function toCreateRecipe(draft: Draft): CreateRecipe {
     name: draft.name.trim(),
     tags: draft.tags,
     source: orNull(draft.source),
-    time: draft.time,
     workMinutes: draft.workMinutes,
     overallMinutes: draft.overallMinutes,
     sizeNumber: draft.sizeMode === 'portions' && draft.sizeNumber !== null ? round2(draft.sizeNumber) : null,
@@ -234,19 +227,22 @@ export function appendIngredients(rows: DraftIngredient[], added: Omit<DraftIngr
 }
 
 // Another variant of a recipe tag (#773): on the recipe's tags and in every token of its texts, `{X}` stays `{X}` and
-// `{!X}` stays `{!X}`. A variant already on the recipe isn't added twice.
+// `{!X}` stays `{!X}`. The recipe gets it once, also when it's already there or `from` stands twice (`Vegan` and an old
+// `Vegan~svg:<hash>` are the same tag).
 export function replaceTag(draft: Draft, from: TagId, to: TagId): Draft {
   const text = (value: string) =>
     value.replace(TAG_TOKEN, (full, bang: string, id: string) => (sameTag(id, from) ? `{${bang}${to}}` : full))
   const present = draft.tags.some((t) => !sameTag(t, from) && sameTag(t, to))
+  const tags = present
+    ? draft.tags.filter((t) => !sameTag(t, from))
+    : [...new Set(draft.tags.map((t) => (sameTag(t, from) ? to : t)))]
   return {
     ...draft,
     name: text(draft.name),
     source: text(draft.source),
     sizeText: text(draft.sizeText),
     sizeNote: text(draft.sizeNote),
-    time: draft.time === null ? null : text(draft.time),
-    tags: present ? draft.tags.filter((t) => !sameTag(t, from)) : draft.tags.map((t) => (sameTag(t, from) ? to : t)),
+    tags,
     notes: draft.notes.map((note) => ({ ...note, text: text(note.text) })),
     sections: draft.sections.map((section) => ({
       ...section,

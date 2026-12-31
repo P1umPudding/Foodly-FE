@@ -35,7 +35,6 @@ const input: CreateRecipe = {
   name: 'Pasta',
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 4,

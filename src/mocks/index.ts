@@ -255,7 +255,6 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     name: input.name,
     tags: input.tags,
     source: input.source,
-    time: input.time,
     workMinutes: input.workMinutes,
     overallMinutes: input.overallMinutes,
     sizeNumber: input.sizeNumber,
@@ -263,7 +262,6 @@ function expand(input: CreateRecipe, id: RecipeId, owner: number, stamps: Stamps
     sizeNote: input.sizeNote ?? null,
     notes: input.notes,
     ...withImageRefs(input),
-    ...(input.nutrition !== undefined && { nutrition: input.nutrition }),
     sections: input.sections.map((section) => ({
       id: nextId++,
       name: section.name,
@@ -332,12 +330,12 @@ function storeTags(entries: TagId[]): TagId[] {
     const tag = findTag(mockData.tags, entry) ?? findTag(created, name)
     if (!tag && tagLength(name) > TAG_MAX_LENGTH)
       throw new ApiError(`tag must be at most ${TAG_MAX_LENGTH} characters`, 422, 'UNPROCESSABLE', true)
-    // A new variant needs a valid ref (#695); the operator's icons from before (`svg:`) exist but can't be created.
+    // A new variant needs a valid ref (#695); an operator icon from before counts as its name (#969).
     const icon = parseTagId(entry.trim()).icon
-    if (!tag && (entry.includes('~') ? !icon || icon.startsWith('svg:') : false))
+    if (!tag && entry.includes('~') && icon === null && parseTagId(entry.trim()).name === entry.trim())
       throw new ApiError('tag icon must be lucide, tabler or fluent', 422, 'UNPROCESSABLE', true)
     const id = tag?.id ?? canonicalTagName(name)
-    if (!tag) created.push({ id, svg: null })
+    if (!tag) created.push({ id })
     if (!out.includes(id)) out.push(id)
   }
   mockData.tags.push(...created)
@@ -349,13 +347,13 @@ function storeTags(entries: TagId[]): TagId[] {
 const HIDDEN_TAG_USES: Record<TagId, number> = { Pastagericht: 3 }
 // More uses on private recipes, for the numbers only: unlike the above they never drop a tag from the list. Vegan and
 // its 🌱 variant show the variants' numbers apart in the suggestions (#771): „Vegan · 12“, „🌱 Vegan · 42“.
-const MORE_TAG_USES: Record<TagId, number> = { Vegan: 8, 'Vegan~fluent:1f331': 41 }
+const MORE_TAG_USES: Record<TagId, number> = { Vegan: 12, 'Vegan~fluent:1f331': 41 }
 
 // The numbers are global, like the backend's since #694: `recipeCount` counts every recipe with the tag, `ownCount` the
 // user's own among them.
 function withCounts(tag: Tag): Tag {
   const using = mockData.recipes.filter((r) => r.tags.includes(tag.id))
-  // Like the backend since #763: the name and the symbol ref split out (`svg:` variants keep their `svg`).
+  // Like the backend since #763: the name and the symbol ref split out.
   const { name, icon } = parseTagId(tag.id)
   return {
     ...tag,
@@ -726,8 +724,6 @@ async function handleRequest(type: string, id: number | undefined, payload: unkn
       })
       Object.assign(updated, membersOf(existing))
       updated.rating = existing.rating
-      // Like the backend: an absent field keeps the value (the editor never sends it, #351), null clears it.
-      updated.nutrition = input.nutrition === undefined ? existing.nutrition : input.nutrition
       mockData.recipes[index] = updated
       return savedToWire(updated)
     }

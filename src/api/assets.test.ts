@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { seedSession } from '../test/auth'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from '../test/images'
 
 // STUBBED is fixed when stubs.ts loads, so each case sets the env first and
@@ -66,133 +65,55 @@ describe('recipe images in mock mode', () => {
   })
 })
 
-const vegan = { id: 'vegan', svg: 'abc123' }
+describe('tag icons', () => {
+  const emoji = { id: 'Vegan~fluent:1f331' }
 
-describe('tag icon URLs', () => {
-  it('builds the backend route from VITE_API_URL in REST mode', async () => {
-    vi.stubEnv('VITE_API_URL', 'https://api.example/v1')
-    const { tagImageSrc } = await loadAssets({ mock: false })
-    expect(tagImageSrc(vegan)).toBe('https://api.example/v1/tags/vegan/icon')
+  it('is at once the public file of an emoji, under the base path', async () => {
+    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false, base: '/foo/' })
+    expect(peekTagIcon(emoji)).toBe('/foo/tag-icons/fluent/1f331.svg')
+    expect(await loadTagIcon(emoji)).toBe('/foo/tag-icons/fluent/1f331.svg')
   })
 
-  it('encodes the tag id, which is the tag name', async () => {
-    vi.stubEnv('VITE_API_URL', '/api/v1')
-    const { tagImageSrc } = await loadAssets({ mock: false })
-    expect(tagImageSrc({ id: 'Süß/Sauer', svg: 'x' })).toBe('/api/v1/tags/S%C3%BC%C3%9F%2FSauer/icon')
+  it('requests nothing for a tag without a symbol or with an old operator one (#973)', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false })
+    const hash = 'ab'.repeat(32)
+    const old = { id: `Portionen~svg:${hash}`, name: 'Portionen', icon: `svg:${hash}`, svg: hash }
+    for (const tag of [{ id: 'Ofen' }, { id: 'Vegan', svg: hash }, old, { id: old.id }]) {
+      expect(peekTagIcon(tag)).toBeNull()
+      expect(await loadTagIcon(tag)).toBeNull()
+    }
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
   })
 
-  it('keeps the public mock file in mock mode', async () => {
-    const { tagImageSrc } = await loadAssets({ mock: true, base: '/foo/' })
-    expect(tagImageSrc(vegan)).toBe('/foo/tags/abc123.svg')
+  it('reports a broken file as no icon', async () => {
+    const { markTagIconBroken, peekTagIcon } = await loadAssets({ mock: true })
+    markTagIconBroken(emoji)
+    expect(peekTagIcon(emoji)).toBeNull()
   })
 })
 
-describe('tag icon loading', () => {
-  function fetchBlob(blob: Blob) {
-    return vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue({ ok: true, status: 200, blob: async () => blob } as unknown as Response)
-  }
+// Images become object URLs in the app's origin, so only known image types may (#498).
+describe('imageType', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
 
-  let created: Blob[]
-  const originalCreateObjectURL = URL.createObjectURL
-  beforeEach(() => {
-    created = []
-    URL.createObjectURL = vi.fn((blob: Blob) => {
-      created.push(blob)
-      return `blob:icon-${created.length}`
-    })
-  })
-  afterEach(() => {
-    URL.createObjectURL = originalCreateObjectURL
-    vi.restoreAllMocks()
-    localStorage.clear()
+  it.each(['text/html', 'application/javascript', 'image/gif'])('rejects %s', async (type) => {
+    const { imageType } = await loadAssets({ mock: false })
+    expect(imageType(type, bytes('<svg/>'), { svg: true })).toBeNull()
   })
 
-  it('loads the icon once with the bearer and caches the object URL', async () => {
-    const { accessToken } = seedSession()
-    const spy = fetchBlob(new Blob(['<svg/>'], { type: 'image/svg+xml' }))
-    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false })
-    expect(peekTagIcon(vegan)).toBeUndefined()
-    const [a, b] = await Promise.all([loadTagIcon(vegan), loadTagIcon(vegan)])
-    expect(a).toBe('blob:icon-1')
-    expect(b).toBe('blob:icon-1')
-    expect(await loadTagIcon(vegan)).toBe('blob:icon-1')
-    expect(peekTagIcon(vegan)).toBe('blob:icon-1')
-    expect(spy).toHaveBeenCalledTimes(1)
-    const [url, init] = spy.mock.calls[0]
-    expect(String(url)).toMatch(/\/tags\/vegan\/icon$/)
-    expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${accessToken}`)
+  it('takes a raster type as it is, an SVG only where the caller allows it', async () => {
+    const { imageType } = await loadAssets({ mock: false })
+    expect(imageType('image/PNG; charset=binary', bytes('x'))).toBe('image/png')
+    expect(imageType('image/svg+xml', bytes('<svg/>'))).toBeNull()
+    expect(imageType('image/svg+xml', bytes('<svg/>'), { svg: true })).toBe('image/svg+xml')
   })
 
-  it('caches a failed load as null without refetching', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: false,
-      status: 404,
-      json: async () => ({ error: { message: 'Tag has no icon' } }),
-    } as unknown as Response)
-    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false })
-    expect(await loadTagIcon(vegan)).toBeNull()
-    expect(await loadTagIcon(vegan)).toBeNull()
-    expect(peekTagIcon(vegan)).toBeNull()
-    expect(spy).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not request tags without an icon', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch')
-    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false })
-    expect(peekTagIcon({ id: 'Ofen', svg: null })).toBeNull()
-    expect(await loadTagIcon({ id: 'Ofen', svg: null })).toBeNull()
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('types an untyped blob as SVG so <img> renders it', async () => {
-    fetchBlob(new Blob(['<svg/>']))
-    const { loadTagIcon } = await loadAssets({ mock: false })
-    await loadTagIcon(vegan)
-    expect(created[0].type).toBe('image/svg+xml')
-  })
-
-  it.each(['text/html', 'application/javascript', 'image/gif'])('rejects a %s icon as a failed load', async (type) => {
-    fetchBlob(new Blob(['<script>alert(1)</script>'], { type }))
-    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: false })
-    expect(await loadTagIcon(vegan)).toBeNull()
-    expect(peekTagIcon(vegan)).toBeNull()
-    expect(created).toEqual([])
-  })
-
-  it('rejects an untyped body that is no SVG', async () => {
-    fetchBlob(new Blob(['<html><script>alert(1)</script></html>']))
-    const { loadTagIcon } = await loadAssets({ mock: false })
-    expect(await loadTagIcon(vegan)).toBeNull()
-    expect(created).toEqual([])
-  })
-
-  it('recognises an untyped SVG behind an XML declaration and a comment', async () => {
-    fetchBlob(new Blob(['<?xml version="1.0"?>\n<!-- icon -->\n<svg xmlns="http://www.w3.org/2000/svg"></svg>']))
-    const { loadTagIcon } = await loadAssets({ mock: false })
-    expect(await loadTagIcon(vegan)).toBe('blob:icon-1')
-    expect(created[0].type).toBe('image/svg+xml')
-  })
-
-  it('keeps raster icons with their own type', async () => {
-    fetchBlob(new Blob(['x'], { type: 'image/PNG; charset=binary' }))
-    const { loadTagIcon } = await loadAssets({ mock: false })
-    expect(await loadTagIcon(vegan)).toBe('blob:icon-1')
-    expect(created[0].type).toBe('image/png')
-  })
-
-  it('serves the public file synchronously in mock mode', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch')
-    const { loadTagIcon, peekTagIcon } = await loadAssets({ mock: true })
-    expect(peekTagIcon(vegan)).toMatch(/\/tags\/abc123\.svg$/)
-    expect(await loadTagIcon(vegan)).toMatch(/\/tags\/abc123\.svg$/)
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('reports a broken mock image as no icon', async () => {
-    const { markTagIconBroken, peekTagIcon } = await loadAssets({ mock: true })
-    markTagIconBroken(vegan)
-    expect(peekTagIcon(vegan)).toBeNull()
+  it('recognises an untyped SVG, also behind an XML declaration and a comment, and no other markup', async () => {
+    const { imageType } = await loadAssets({ mock: false })
+    const svg = '<?xml version="1.0"?>\n<!-- icon -->\n<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    expect(imageType('', bytes(svg), { svg: true })).toBe('image/svg+xml')
+    expect(imageType('', bytes('<html><script>alert(1)</script></html>'), { svg: true })).toBeNull()
   })
 })

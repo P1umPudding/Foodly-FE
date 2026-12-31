@@ -7,7 +7,6 @@ const input: CreateRecipe = {
   name: 'Testrezept',
   tags: [],
   source: null,
-  time: null,
   workMinutes: 10,
   overallMinutes: 20,
   sizeNumber: 2,
@@ -43,16 +42,6 @@ describe('mock writes', () => {
     expect(updated.id).toBe(created.id)
     expect(updated.name).toBe('Umbenannt')
     expect(mockData.recipes.filter((r) => r.id === created.id)).toHaveLength(1)
-  })
-
-  it('keeps imported nutrition across an update (the editor does not send it)', async () => {
-    const created = (await mockRequest('recipes.create', { input })) as Recipe
-    const stored = mockData.recipes.find((r) => r.id === created.id)!
-    stored.nutrition = { kcal: 100, fat: 1, carbs: 2, protein: 3 }
-
-    const updated = (await mockRequest('recipes.update', { id: created.id, input })) as Recipe
-
-    expect(updated.nutrition).toEqual({ kcal: 100, fat: 1, carbs: 2, protein: 3 })
   })
 
   it('rejects an update of an unknown recipe', async () => {

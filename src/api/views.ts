@@ -265,8 +265,7 @@ export function hasPortions(sizeNumber: number | null): boolean {
 }
 
 // Lists show the total time from minutes ("45 min", "1 h", "1 h 30 min"); the detail page combines work and total
-// time via formatRecipeTimes. No minutes → nothing, never the free-text `time` (it can be long, e.g.
-// "20 min + Kochzeit 25 min", and would break the one-line meta).
+// time via formatRecipeTimes. No minutes → nothing.
 export function formatMinutes(minutes: number | null): string | null {
   if (minutes === null || !Number.isFinite(minutes)) return null
   const m = Math.round(minutes)

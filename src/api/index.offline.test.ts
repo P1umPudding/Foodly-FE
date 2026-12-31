@@ -19,7 +19,6 @@ function recipe(id: number, name = `R${id}`) {
     tags: [],
     source: null,
     rating: [],
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,
@@ -46,8 +45,7 @@ beforeEach(async () => {
     const match = url.match(/\/recipes\/(\d+)$/)
     if (match) return jsonResponse(200, recipe(Number(match[1])))
     if (url.endsWith('/users/me')) return jsonResponse(200, { id: ME, name: 'Me', profilePicture: null })
-    if (url.endsWith('/tags?sort=usage'))
-      return jsonResponse(200, { data: [{ id: 'veg', name: 'vegetarisch', svg: null }] })
+    if (url.endsWith('/tags?sort=usage')) return jsonResponse(200, { data: [{ id: 'veg', name: 'vegetarisch' }] })
     throw new Error(`unexpected fetch ${url}`)
   })
 })

@@ -1,6 +1,6 @@
 // The „Foodly (vollständig)“ export file (#646): its shape, how a recipe gets into it, and the type guard the import
 // (#647) checks a parsed file with. Format and rules: docs/decisions/0010-recipe-file-format.md.
-import type { ImageRef, Nutrition, Recipe, RecipeIngredient, Section, UserId } from '../api/protocol'
+import type { ImageRef, Recipe, RecipeIngredient, Section, UserId } from '../api/protocol'
 
 export const FOODLY_FORMAT = 'foodly-export'
 export const FOODLY_VERSION = 1
@@ -37,7 +37,6 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
     tags: recipe.tags,
     source: recipe.source,
     rating: recipe.rating.filter((r) => r.user === userId).map(({ user, rating }) => ({ user, rating })),
-    time: recipe.time,
     workMinutes: recipe.workMinutes,
     overallMinutes: recipe.overallMinutes,
     sizeNumber: recipe.sizeNumber,
@@ -60,14 +59,20 @@ export function toExportedRecipe(recipe: Recipe, userId: UserId | null): Exporte
       })),
       steps: s.steps,
     })),
-    nutrition: recipe.nutrition ?? null,
   }
 }
 
 const exportedImage = ({ id, hash, name }: ImageRef): ImageRef => ({ id, hash, name })
 
+// `time`, the free text recipes had before #971, is still written as null: older apps reject a file without it. Reading
+// ignores it.
 export function foodlyExport(recipes: ExportedRecipe[], now: Date): FoodlyExport {
-  return { format: FOODLY_FORMAT, version: FOODLY_VERSION, exportedAt: now.toISOString(), recipes }
+  return {
+    format: FOODLY_FORMAT,
+    version: FOODLY_VERSION,
+    exportedAt: now.toISOString(),
+    recipes: recipes.map((r) => ({ ...r, time: null })),
+  }
 }
 
 type Check = (value: unknown) => boolean
@@ -109,16 +114,6 @@ const isSection = shape<Section>({
   ingredients: listOf(isIngredient),
   steps: listOf(isString),
 })
-const isNutrition = shape<Required<Nutrition>>({
-  kcal: isNumber,
-  fat: isNumber,
-  carbs: isNumber,
-  protein: isNumber,
-  saturatedFat: optional(isNumber),
-  sugar: optional(isNumber),
-  fiber: optional(isNumber),
-  salt: optional(isNumber),
-})
 const isRecipe = shape<Required<ExportedRecipe>>({
   id: isNumber,
   createdAt: orNull(isString),
@@ -127,7 +122,6 @@ const isRecipe = shape<Required<ExportedRecipe>>({
   tags: listOf(isString),
   source: orNull(isString),
   rating: listOf(shape<{ user: number; rating: number }>({ user: isNumber, rating: isNumber })),
-  time: orNull(isString),
   workMinutes: orNull(isNumber),
   overallMinutes: orNull(isNumber),
   sizeNumber: orNull(isNumber),
@@ -137,7 +131,6 @@ const isRecipe = shape<Required<ExportedRecipe>>({
   mainImage: orNull(isImage),
   images: listOf(isImage),
   sections: listOf(isSection),
-  nutrition: optional(orNull(isNutrition)),
 })
 
 export function isFoodlyExport(value: unknown): value is FoodlyExport {

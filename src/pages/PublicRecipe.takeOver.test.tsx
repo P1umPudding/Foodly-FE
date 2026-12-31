@@ -15,7 +15,6 @@ const RECIPE: PublicRecipe = {
   author: { displayName: 'Anna' },
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 2,
@@ -25,7 +24,6 @@ const RECIPE: PublicRecipe = {
   mainImage: null,
   images: [],
   sections: [],
-  nutrition: null,
   updatedAt: null,
 }
 const COPY = { id: 42 } as Recipe

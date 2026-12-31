@@ -4,10 +4,11 @@ import type { CreateRecipe, ImageRef, Ingredient, Recipe, Tag } from '../api/pro
 import { toCreateRecipe, toDraft } from '../editor/draft'
 import { exportRecipes, type ExportFormat } from '../export/exportRecipes'
 import { catalog as exportCatalog, image, recipe as fixture } from '../export/testRecipes'
+import { foodlyExport, toExportedRecipe } from '../export/foodlyFormat'
 import { importRecipes } from './importRecipes'
 import { readRecipeFile } from './recipeFile'
 
-const tag = (id: string): Tag => ({ id, svg: null })
+const tag = (id: string): Tag => ({ id })
 const SAME_SERVER = {
   tags: [tag('Vegan'), tag('Suppe~fluent:1f372')],
   ingredients: [{ id: 7, name: 'Linse' }] as Ingredient[],
@@ -32,6 +33,10 @@ async function roundTrips(recipes: Recipe[], format: ExportFormat, catalog = SAM
     onProgress: () => {},
     signal: new AbortController().signal,
   })
+  return importFile(file, recipes.length, catalog)
+}
+
+async function importFile(file: Blob, count: number, catalog = SAME_SERVER) {
   let id = 100
   const createRecipe = vi.fn((_: CreateRecipe) => Promise.resolve({ id: id++ } as Recipe))
   const rateImported = vi.fn((_id: number, _rating: number) => Promise.resolve())
@@ -44,7 +49,7 @@ async function roundTrips(recipes: Recipe[], format: ExportFormat, catalog = SAM
     signal: new AbortController().signal,
   })
   expect(outcome).toEqual({
-    imported: recipes.length,
+    imported: count,
     missingImages: 0,
     missingRatings: 0,
     failed: [],
@@ -54,9 +59,21 @@ async function roundTrips(recipes: Recipe[], format: ExportFormat, catalog = SAM
 }
 const roundTrip = async (recipe: Recipe, format: ExportFormat, catalog = SAME_SERVER): Promise<CreateRecipe> =>
   (await roundTrips([recipe], format, catalog)).bodies[0]
-const asCreated = (recipe: Recipe): CreateRecipe => ({
-  ...toCreateRecipe(toDraft(recipe)),
-  nutrition: recipe.nutrition,
+const asCreated = (recipe: Recipe): CreateRecipe => toCreateRecipe(toDraft(recipe))
+
+// Files as written before #971 and #972, with the fields recipes had then.
+it.each([
+  ['a text', { time: 'über Nacht', nutrition: { kcal: 650, fat: 28, carbs: 70, protein: 27 } }],
+  ['null', { time: null, nutrition: null }],
+  ['none, and a broken nutrition', { nutrition: { kcal: 'viel' } }],
+])('Foodly: ignores the old fields of a file, time %s', async (_, old) => {
+  const recipe = fixture({ mainImage: null, images: [] })
+  const recipes = [{ ...toExportedRecipe(recipe, 1), ...old }]
+  const file = new Blob([JSON.stringify({ ...foodlyExport([], new Date()), recipes })])
+  const [body] = (await importFile(file, 1)).bodies
+  expect(body).toEqual(asCreated(recipe))
+  expect(body).not.toHaveProperty('time')
+  expect(body).not.toHaveProperty('nutrition')
 })
 
 describe('round trip', () => {
@@ -86,7 +103,7 @@ describe('round trip', () => {
     expect((await roundTrips([fixture()], 'schema')).ratings).toEqual([])
   })
 
-  it('Foodly: a size in words keeps its nutrition, which is the whole recipe’s', async () => {
+  it('Foodly: a size in words stays', async () => {
     const recipe = fixture({ sizeNumber: null, sizeText: '26 cm Springform' })
     expect(await roundTrip(recipe, 'foodly')).toEqual(asCreated(recipe))
   })
@@ -157,7 +174,6 @@ describe('round trip', () => {
   it('Foodly: less than a quarter portion, which the editor refuses, becomes a size in words', async () => {
     const body = await roundTrip(fixture({ sizeNumber: 0.1, sizeText: 'Blech', sizeNote: '1 Form' }), 'foodly')
     expect(body).toMatchObject({ sizeNumber: null, sizeText: '0.1 Blech · 1 Form' })
-    expect(body).not.toHaveProperty('nutrition')
   })
 
   it('schema.org: the same up to the losses in docs/decisions/0010', async () => {
@@ -167,10 +183,8 @@ describe('round trip', () => {
     expect(body).toEqual({
       ...same,
       name: 'Linsen Vegan',
-      time: null,
       sizeText: 'Vegan Teller',
       sizeNote: null,
-      nutrition: { ...recipe.nutrition, carbs: 40.13 },
       sections: [
         {
           name: null,

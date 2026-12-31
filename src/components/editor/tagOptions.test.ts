@@ -3,11 +3,11 @@ import { takeTagName, tagOptions, tokenizable } from './tagOptions'
 import type { Tag, TagId } from '../../api/protocol'
 
 const list: Tag[] = [
-  { id: 'Vegetarisch', svg: 'v' },
-  { id: 'Vegan', svg: 'v' },
-  { id: 'Scharf', svg: null },
-  { id: '{kaputt}', svg: null },
-  { id: '!laut', svg: null },
+  { id: 'Vegetarisch', icon: 'fluent:1f331' },
+  { id: 'Vegan', icon: 'fluent:1f331' },
+  { id: 'Scharf' },
+  { id: '{kaputt}' },
+  { id: '!laut' },
 ]
 // Without „mit Symbol …“ (#772), which its own tests cover.
 const ids = (options: ReturnType<typeof tagOptions>) =>
@@ -15,7 +15,7 @@ const ids = (options: ReturnType<typeof tagOptions>) =>
 
 describe('tagOptions', () => {
   it('lists the most used tags for an empty query, in server order, at most 8', () => {
-    const many: Tag[] = Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, svg: null }))
+    const many: Tag[] = Array.from({ length: 12 }, (_, i) => ({ id: `t${i}` }))
     expect(ids(tagOptions(many, ''))).toEqual(['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7'])
     expect(ids(tagOptions(list, ' ', { excluded: (id) => id === 'Vegan' }))).toEqual([
       'Vegetarisch',
@@ -47,10 +47,10 @@ describe('tagOptions', () => {
 
 describe('tagOptions with the server hits (#700)', () => {
   const found: Tag[] = [
-    { id: 'VEGAN', svg: null, recipeCount: 9 },
-    { id: 'Pastagericht', svg: null, recipeCount: 3 },
-    { id: 'Pasta', svg: 'pasta', recipeCount: 12 },
-    { id: 'pasta', svg: null, recipeCount: 1 },
+    { id: 'VEGAN', recipeCount: 9 },
+    { id: 'Pastagericht', recipeCount: 3 },
+    { id: 'Pasta', icon: 'fluent:1f331', recipeCount: 12 },
+    { id: 'pasta', recipeCount: 1 },
   ]
 
   it('appends the hits the catalog lacks after the local ones, without duplicates, with their numbers', () => {
@@ -68,25 +68,25 @@ describe('tagOptions with the server hits (#700)', () => {
 
   it('leaves the hits out for an empty query, and hits that make no token in text fields', () => {
     expect(ids(tagOptions([], '', { found }))).toEqual([])
-    expect(ids(tagOptions([], 'x', { found: [{ id: '{x}', svg: null }], tokenOnly: true }))).toEqual(['+X'])
+    expect(ids(tagOptions([], 'x', { found: [{ id: '{x}' }], tokenOnly: true }))).toEqual(['+X'])
   })
 })
 
 describe('takeTagName', () => {
   it('takes an existing tag in its own spelling, else adds a new one', () => {
-    const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag))
+    const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag } : tag))
     expect(takeTagName(list, ' #vegan ', add)).toMatchObject({ id: 'Vegan', created: false })
     expect(takeTagName(list, 'Neu', add)).toMatchObject({ id: 'Neu', created: true })
     expect(add).toHaveBeenCalledWith('Neu')
   })
 
   it('takes a new name in its canonical spelling, a server hit in its own (#700, #714)', () => {
-    const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag, svg: null } : tag))
+    const add = vi.fn((tag: string | Tag) => (typeof tag === 'string' ? { id: tag } : tag))
     expect(takeTagName(list, 'LOW CARB', add)).toMatchObject({ id: 'Low carb', created: true })
-    const bbq: Tag = { id: 'BBQ & Grill', svg: 'bbq' }
+    const bbq: Tag = { id: 'BBQ & Grill', icon: 'fluent:1f331' }
     expect(takeTagName(list, 'bbq & grill', add, [bbq])).toMatchObject({ id: 'BBQ & Grill', created: true })
     expect(add).toHaveBeenLastCalledWith(bbq)
-    expect(takeTagName(list, 'vegan', add, [{ id: 'VEGAN', svg: null }])).toMatchObject({ id: 'Vegan', created: false })
+    expect(takeTagName(list, 'vegan', add, [{ id: 'VEGAN' }])).toMatchObject({ id: 'Vegan', created: false })
   })
 
   it('takes nothing empty, too long or without a valid token', () => {
@@ -98,10 +98,7 @@ describe('takeTagName', () => {
 })
 
 describe('tagOptions on the name (#766)', () => {
-  const variants: Tag[] = [
-    { id: 'Vegan', svg: 'vegan' },
-    { id: 'Vegan~fluent:1f331', svg: null },
-  ]
+  const variants: Tag[] = [{ id: 'Vegan', icon: 'fluent:1f331' }, { id: 'Vegan~fluent:1f331' }]
   it('finds variants by their name, never by their ref', () => {
     expect(ids(tagOptions(variants, 'veg'))).toEqual(['Vegan', 'Vegan~fluent:1f331', '+Veg'])
     expect(ids(tagOptions(variants, 'fluent'))).toEqual(['+Fluent'])
@@ -111,16 +108,13 @@ describe('tagOptions on the name (#766)', () => {
 
 describe('„mit Symbol …“ (#772)', () => {
   const symbol = (options: ReturnType<typeof tagOptions>) => options.find((o) => o.kind === 'symbol')
-  const variants: Tag[] = [
-    { id: 'BBQ', svg: null },
-    { id: 'Vegan~fluent:1f331', svg: null },
-  ]
+  const variants: Tag[] = [{ id: 'BBQ' }, { id: 'Vegan~fluent:1f331' }]
 
   it('comes last, also for a name that exists, in the spelling of an existing variant', () => {
     const options = tagOptions(variants, 'vegan')
     expect(options[options.length - 1]).toEqual({ kind: 'symbol', name: 'Vegan' })
     expect(symbol(tagOptions(variants, 'bbq'))).toEqual({ kind: 'symbol', name: 'BBQ' })
-    expect(symbol(tagOptions([], 'grill', { found: [{ id: 'grill~lucide:flame', svg: null }] }))).toEqual({
+    expect(symbol(tagOptions([], 'grill', { found: [{ id: 'grill~lucide:flame' }] }))).toEqual({
       kind: 'symbol',
       name: 'grill',
     })
@@ -138,18 +132,18 @@ describe('„mit Symbol …“ (#772)', () => {
 
 describe('the spelling of a new name follows a same-named variant (#772)', () => {
   it('„hinzufügen“ shows what goes in, normalised', () => {
-    expect(ids(tagOptions([{ id: 'BBQ~lucide:flame', svg: null }], 'bbq'))).toEqual(['BBQ~lucide:flame', '+BBQ'])
-    expect(symbol([{ id: 'Low  Carb', svg: null }], 'low carb')).toEqual({ kind: 'symbol', name: 'Low Carb' })
+    expect(ids(tagOptions([{ id: 'BBQ~lucide:flame' }], 'bbq'))).toEqual(['BBQ~lucide:flame', '+BBQ'])
+    expect(symbol([{ id: 'Low  Carb' }], 'low carb')).toEqual({ kind: 'symbol', name: 'Low Carb' })
   })
   const symbol = (tags: Tag[], q: string) => tagOptions(tags, q).find((o) => o.kind === 'symbol')
 })
 
 describe('takeTagName with a variant (#772)', () => {
   it('takes the spelling of a variant with the same name, else the canonical one', () => {
-    const add = vi.fn((tag: TagId | Tag) => ({ id: typeof tag === 'string' ? tag : tag.id, svg: null }))
-    const list: Tag[] = [{ id: 'BBQ', svg: null }]
+    const add = vi.fn((tag: TagId | Tag) => ({ id: typeof tag === 'string' ? tag : tag.id }))
+    const list: Tag[] = [{ id: 'BBQ' }]
     expect(takeTagName(list, 'bbq~lucide:flame', add)?.id).toBe('BBQ~lucide:flame')
     expect(takeTagName(list, 'vegan~fluent:1f331', add)?.id).toBe('Vegan~fluent:1f331')
-    expect(takeTagName([], 'pasta~fluent:1f35d', add, [{ id: 'pasta', svg: null }])?.id).toBe('pasta~fluent:1f35d')
+    expect(takeTagName([], 'pasta~fluent:1f35d', add, [{ id: 'pasta' }])?.id).toBe('pasta~fluent:1f35d')
   })
 })

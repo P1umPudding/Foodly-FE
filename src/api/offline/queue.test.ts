@@ -43,18 +43,6 @@ describe('enqueueOp', () => {
     expect(ops[0]).toMatchObject({ id: 1, input: { name: 'b' } })
   })
 
-  it('keeps the nutrition of a create when a later save leaves it out (absent = keep)', () => {
-    const nutrition = { kcal: 100, fat: 1, carbs: 2, protein: 3 }
-    let ops: QueuedOp[] = []
-    ops = enqueueOp(ops, { kind: 'create', tempId: -1, input: { ...body('a'), nutrition } })
-    ops = enqueueOp(ops, { kind: 'update', id: -1, input: body('b') })
-    expect(ops).toHaveLength(1)
-    expect(ops[0]).toMatchObject({ kind: 'create', input: { name: 'b', nutrition } })
-
-    ops = enqueueOp(ops, { kind: 'update', id: -1, input: { ...body('c'), nutrition: null } })
-    expect(ops[0]).toMatchObject({ input: { name: 'c', nutrition: null } })
-  })
-
   it('folds edits of an offline-created recipe into its create', () => {
     let ops = enqueueOp([], { kind: 'create', tempId: -1, input: body('neu') })
     ops = enqueueOp(ops, { kind: 'update', id: -1, input: body('neu 2') })

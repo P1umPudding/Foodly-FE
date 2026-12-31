@@ -3,7 +3,7 @@ import { plainTagText } from './tagTokens'
 
 describe('plainTagText', () => {
   it('reads a token as the name of its tag', () => {
-    const byId = { Vegan: { id: 'Vegan', svg: 'vegan' } }
+    const byId = { Vegan: { id: 'Vegan', icon: 'fluent:1f331' } }
     expect(plainTagText('{Vegan}, {!Vegan}, {Vegan~fluent:1f331}', byId)).toBe('Vegan, Vegan, Vegan')
   })
 

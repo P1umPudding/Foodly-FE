@@ -27,7 +27,7 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 - Phase 4 ohne Teilen: Rezept anlegen, bearbeiten, kopieren (✅ vorhanden),
   **löschen**, Kategorien verwalten (anlegen, umbenennen, sortieren, Rezepte zuordnen; Ziehen mit Auto-Scroll,
   Positionsansage und Gleit-Animation #380),
-  Bild-Upload und -Anzeige (`GET /images/{hash}`, FE #144), Tag-Icons über `GET /tags/{id}/icon` (G3).
+  Bild-Upload und -Anzeige (`GET /images/{hash}`, FE #144), Tag-Symbole als statische Dateien (#768, #973).
 - Phase 5 ohne Gruppen und „kürzlich hinzugefügt“: Kategorien, eigene zuletzt
   erstellte, „Jump back in“.
 - Phase 6 Mobile komplett.
@@ -37,7 +37,7 @@ Was das Backend noch nicht kann, ist gestubbt und mit „Demo“ markiert.
 |---|---|---|
 | Namen von Owner/Editoren | Mock-Liste wie heute | #10 (B2) |
 | ~~Rating abgeben~~ | entfällt: REST über `PUT`/`DELETE /recipes/{id}/ratings/me` (#476) | Fork #475 (B3) |
-| ~~Nährwerte importierter Rezepte~~ | entfällt: `nutrition` im `POST`-Body, Detail liefert es (#476) | Fork #475 |
+| ~~Nährwerte importierter Rezepte~~ | entfällt: seit #972 immer aus den Zutaten berechnet | #968 |
 | ~~„Zuletzt bearbeitet“ nur Seite 1~~ | entfällt: Server sortiert nach `updatedAt` (#476, #369) | Fork #475 (B15) |
 | ~~Teilen (Editoren/Viewer)~~ | gegen REST seit #480 (Backend im Fork, #479) | #12 (B4) |
 | ~~Gruppen-Kachel + `/groups/:id` (#347)~~ | gegen REST seit #481 (Backend im Fork, #479); F1 (a) abgelöst: Freigabe an Gruppen seit #600 | #13 (B5) |
@@ -129,6 +129,11 @@ Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags
   Lightbox #613/#614, Editor #637/#638/#641/#642/#643, Autofokus #639, Ziehen #630, Offline-Speicher #640.
 - **Planer und Einkauf** (Daniel): Phase 10 und 11 unten, Backend #658 → #659, Breakdown für das Frontend folgt.
 
+**Stand 2026-12-28:** Live sind FE v0.13.0 und Backend v0.8.1 (26.12.). Damit sind die Epics Tag-Symbole (#695), Planer-Slots
+(#778) und Teilen (#866) fertig. In Arbeit: alte Rezeptfelder entfernen (Kolja, 25.12.), Backend #968–#970 und Frontend
+#971–#973, die PRs sind offen. Das Release danach löscht alte Daten endgültig: vorher ein frisches Backup prüfen, Backend
+zuerst. #974 (Übergangsfelder `time` und `svg`) bleibt geparkt. Das Original-Backend (`main`, `web-api`) ist unverändert.
+
 ---
 
 ## Phase 0 — Datenaufbereitung  (Querschnitt) ✅ erledigt
@@ -217,7 +222,7 @@ verwalten, Teilen (#480) und der Tag-Picker mit freien Tags (#568/#569/#570). Na
 - Nach „Anlegen“ geht es zur Detailseite (ersetzt den Neu-Editor im Verlauf), nicht zum Bearbeiten (#406).
 - Rating abgeben, Notizen bearbeiten.
 - **Tag-/Emoji-Picker** (jederzeit öffenbar; bei `recipe.tags` am präsentesten,
-  aber auch in `time`, `steps` etc. verfügbar): zeigt **alle** Tags (erst die mit
+  aber auch in `sizeText`, `steps` etc. verfügbar): zeigt **alle** Tags (erst die mit
   Bild, dann die ohne), durchsuchbar. Auswahl fügt `{tagId}` an der Cursorstelle
   ein. **Toggle „Name statt Icon"** fügt stattdessen `{!tagId}` ein — der Toggle
   setzt sich beim Schließen/Neuöffnen wieder auf „Icon" zurück.
@@ -370,13 +375,13 @@ Laufende Erweiterung von Modell und Funktionsumfang, z.B.:
     selbst im Modell + die **Aggregation pro Rezept** (Summe über Zutaten ×
     Menge — braucht verlässliche Mengen/Einheiten, vgl. Mengenverzeichnis).
   - Platzhalter (#351): einklappbarer Abschnitt „Nährwerte“ auf der Detailseite (lazy), pro Portion und gesamt, aus
-    der statischen Tabelle `src/nutrition/` (Mock und REST gleich); optionales Rezeptfeld `nutrition` (Import, #358)
-    geht vor. Echte Daten/Dichten: #389.
+    der statischen Tabelle `src/nutrition/` (Mock und REST gleich). Echte Daten/Dichten: #389. Seit #972 immer aus den
+    Zutaten berechnet, gespeicherte Werte eines Imports gibt es nicht mehr.
 - (weiteres nach Bedarf)
 
 ---
 
-## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan), siehe unten
+## Phase 10 — Planer  ✅ erledigt (live seit FE v0.7.0, 19.12.); Nachfolger: Epic #778 (eigene Slots pro Plan, erledigt), siehe unten
 
 Wunsch von Daniel (16.12.): ein Kalender mit Wochen- und Monatsansicht (keine eigene Tagesansicht). Pro Tag kann man für Frühstück, Mittag und Abend
 beliebig viele Einträge planen, als Rezept oder als Freitext. Es gibt einen persönlichen Plan und einen pro Gruppe, alle
@@ -391,7 +396,7 @@ Spec: `superpowers/specs/2026-12-16-planer-einkauf-design.md`.
   #658, seit v0.4.0 auf Prod), der Stub nach ADR 0003 ist entfernt. Die Handy-Tab-Leiste wird
   Start · Rezepte · Planer · Einkauf · Profil, Gruppen kommen ins Profil (Daniel, 16.12.).
 
-### Planer: eigene Slots pro Plan (#778)  (im Bau, freigegeben von Kolja am 24.12.)
+### Planer: eigene Slots pro Plan (#778)  ✅ erledigt (live seit FE v0.13.0, 26.12.)
 
 Slots mit Icon, Farbe und Reihenfolge je Plan, Einträge ohne Slot („Überlegungen“), Kopieren in einen anderen Plan.
 Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen Q1–Q6 (Daniel, 23.12.) stehen dort.
@@ -399,7 +404,7 @@ Spec: `superpowers/specs/2026-12-23-planer-slots-design.md`. Die Entscheidungen 
 - **Backend:** #841 (Modell, Migration, alte Apps) → #842 (Slots verwalten) → #843 (in anderen Plan kopieren), live seit v0.8.0.
 - **Frontend:** #844 → #845 → #846 → #847 → #848 → #849 und #850; #851 nach #847; #852 nach #847 → #853. Gates in der Spec.
 
-## Teilen: Kategorien und Einladungslinks (#866)  (geplant, Stand 2026-12-24, kein Baustart freigegeben)
+## Teilen: Kategorien und Einladungslinks (#866)  ✅ erledigt (live seit FE v0.13.0, 26.12.)
 
 Kategorien mit Personen und Gruppen teilen, dazu Einladungslinks mit Rolle und öffentliche Links, für Rezepte und
 Kategorien. Spec: `superpowers/specs/2026-12-24-teilen-kategorien-links-design.md`, dort auch die Entscheidungen P2–P7 (Daniel, 24.12.).
@@ -429,7 +434,7 @@ für den Katalog (ein Worker setzt sie als Backend-PR um). Spec: `docs/superpowe
 - **Nach #603:** #705 (API/Mocks/Tab) → #706 (Gemappt) und #707 (Freitexte, nach #701) → #708 (Aktionen, nach #702) → #709 und #710.
 - Tag-Nutzungsübersicht: #696 (geparkt bis zum Tag-Rework #695).
 
-## Tags mit eigenem Symbol (#695)  (fast fertig, Stand 2026-12-21: offen #772, #773; Backend live seit BE v0.5.1)
+## Tags mit eigenem Symbol (#695)  ✅ erledigt
 
 Ein Tag wird eine Variante aus Name und optionalem Symbol (Lucide, Tabler, Fluent Emoji). Die ID ist `Name` bzw. `Name~ref`, z. B. `Vegan~fluent:1f331`.
 Dazu kommen ein Symbol-Picker im Editor, Varianten im Filter und eine Lizenzseite. Spec: `superpowers/specs/2026-12-18-tag-symbole-design.md`.
@@ -462,8 +467,8 @@ ein Import erzeugt einen Rezept-Entwurf, den man im Editier-Formular nachbessert
   Prüf-Ansicht im FE. Beides liefert nur einen Entwurf für den Editor. Backend-Issue
   [#28](https://github.com/klassenserver7b/Foodly-backend/issues/28), Details: `backend-questions.md` (B17).
 - **Umgesetzt als Platzhalter (FE #358):** „Aus URL importieren“ im Editor für neue Rezepte; Abruf vom Gerät (nativ
-  `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen; umschaltbar, Hinweis bei Sperre, #403), Parser `src/import/jsonLd.ts`, Nährwerte als
-  Stub (ADR 0003). Das Rezeptbild wird mit übernommen, wo der Abruf klappt (nativ immer, im Web nur bei CORS-freiem
+  `CapacitorHttp`, im Web meist CORS-blockiert → Seitenquelltext einfügen; umschaltbar, Hinweis bei Sperre, #403), Parser `src/import/jsonLd.ts`,
+  ohne Nährwerte (#972). Das Rezeptbild wird mit übernommen, wo der Abruf klappt (nativ immer, im Web nur bei CORS-freiem
   Bild-Server; png/jpeg/webp bis 10 MB, Typ per Dateisignatur, auch bei octet-stream, #417, sonst Hinweis im Editor, #394). Die Adresse lässt sich per QR-Code scannen (im
   Web live mit der Kamera oder aus einem Bild, nativ per Foto; Dekodieren mit `BarcodeDetector` oder lazy jsQR, #405).
   Server-Import (#28) folgt.
@@ -494,7 +499,7 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 ## Offene Punkte (später)
 
-- Tag-SVGs (`tag.svg` Hash) rendern: erledigt (#54, #352; Mock-SVGs in `public/tags/`).
+- ~~Tag-SVGs (`tag.svg` Hash) rendern~~: entfallen, Symbole kommen nur aus `lucide:`, `tabler:` und `fluent:` (#973).
 
 ### Daten-/Protokoll-Fragen (mit Backend klären)
 
@@ -526,13 +531,13 @@ speichern — mit der Option, die erkannten Felder vor dem Speichern zu
 
 ---
 
-## Geplant, aber noch ohne Issue  (Stand 2026-12-16)
+## Geplant, aber noch ohne Issue  (Stand 2026-12-28)
 
 Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) kein offenes Issue:
 
 - **Foto-Import mit echter Texterkennung:** „Rezept aus Foto“ (#359) ist nur die Prüf-Ansicht; im REST-Modus liefert
   `foodly.recognizeRecipe` ein leeres Ergebnis (Stub, „Demo“). Geplant war OCR im Backend (PaddleOCR, Daniel 18.11.);
-  das Backend hat dafür noch nichts.
+  das Backend hat dafür noch nichts. Erster Schritt ist der Vergleich der Verfahren in #929 (geparkt, braucht Testfotos).
 - **Timer in Rezeptschritten:** strukturierte Schritte mit Dauer (Backend `Step.duration`, B10); heute nur die aus dem
   Text erkannten Zeit-Chips.
 - **Benachrichtigungen / Aktivitäten** („X hat ein Rezept mit dir geteilt“): Modell nicht besprochen.
@@ -541,6 +546,6 @@ Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) 
 - **Live-Bearbeitung** über WebSocket (`socket.ts` reserviert): nicht geplant.
 - **`UserRating` aus `protocol.ts` entfernen** (DB-only, steht dort nur auskommentiert): Aufräumen.
 
-Geparkt bzw. offen mit Issue: #529 Analyse-App (Aufteilung offen), #533, #424, #368, #521, #396/#413, Tech-Debt #456,
+Geparkt bzw. offen mit Issue: #696, #929, #974, #533, #424, #368, #521, #396/#413, Tech-Debt #456,
 followups #462, #472, #486, #487, #489–#491, PWA #408, Gerätetest #395.
 

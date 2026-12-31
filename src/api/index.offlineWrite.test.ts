@@ -2,6 +2,9 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
 import { jsonResponse, seedSession } from '../test/auth'
+import { nutritionView } from '../nutrition/compute'
+import { ingredient } from '../test/ingredients'
+import { toCreateRecipe, toDraft } from '../editor/draft'
 import type { CreateRecipe } from './protocol'
 import { clearOfflineStore, offlinePut } from './offline/db'
 
@@ -20,7 +23,6 @@ function recipe(id: number, name = `R${id}`) {
     tags: [],
     source: null,
     rating: [],
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,
@@ -32,11 +34,30 @@ function recipe(id: number, name = `R${id}`) {
   }
 }
 
+const FLOUR = {
+  id: 1,
+  ingredient: { id: 7, name: 'Mehl' },
+  text: null,
+  amount: '200',
+  amountPrefix: null,
+  unit: 'g',
+  displayName: null,
+}
+const NO_VALUES = {
+  kcal: null,
+  fat: null,
+  saturatedFat: null,
+  carbs: null,
+  sugar: null,
+  protein: null,
+  fiber: null,
+  salt: null,
+}
+
 const body = (name: string): CreateRecipe => ({
   name,
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: null,
@@ -131,7 +152,7 @@ beforeEach(async () => {
     }
     // Free tags (#567): a save creates them, GET /tags lists the ones on the user's recipes.
     if (url.endsWith('/tags?sort=usage'))
-      return jsonResponse(200, { data: [...new Set([...serverTags.values()].flat())].map((id) => ({ id, svg: null })) })
+      return jsonResponse(200, { data: [...new Set([...serverTags.values()].flat())].map((id) => ({ id })) })
     const match = url.match(/\/recipes\/(\d+)$/)
     const withTags = (id: number, name?: string) => ({ ...recipe(id, name), tags: serverTags.get(id) ?? [] })
     if (match && method === 'PUT') {
@@ -191,6 +212,40 @@ describe('offline editing (REST)', () => {
     expect(foodly.offline.queueState().pending).toBe(0)
   })
 
+  it('a stored recipe and a waiting queue from before #971 and #972 still work, free-text time and nutrition are not sent', async () => {
+    enableOffline()
+    const old = { time: '20 min + {Kochzeit} 25 min', nutrition: { kcal: 1, fat: 1, carbs: 1, protein: 1 } }
+    await offlinePut('recipes', `${ME}:5`, {
+      userId: ME,
+      recipe: { ...recipe(5), ...old, sections: [{ id: 1, name: null, steps: [], ingredients: [FLOUR] }] },
+      lastOpened: 1,
+      pinned: false,
+      bytes: 100,
+    })
+    await offlinePut('queue', String(ME), [
+      { seq: 1, kind: 'create', tempId: -1, input: { ...body('alt neu'), ...old } },
+      { seq: 2, kind: 'update', id: 6, input: { ...body('alt geändert'), ...old } },
+    ])
+    const foodly = await load()
+    online = false
+    const stored = await foodly.getRecipe(5)
+    // Shown are the values of the ingredients: 200 g at 348 kcal per 100 g.
+    const flour = ingredient(7, 'Mehl', { nutritionPer100g: { ...NO_VALUES, kcal: 348 } })
+    expect(nutritionView(stored, 1, { 7: flour }).total.kcal).toBe(696)
+    await foodly.updateRecipe(5, toCreateRecipe(toDraft(stored)))
+
+    online = true
+    await foodly.offline.upload()
+    expect(writes).toEqual(['POST /recipes alt neu', 'PUT /recipes/6 alt geändert', 'PUT /recipes/5 R5'])
+    const bodies = fetchSpy.mock.calls.flatMap(([, init]) => (init?.body ? [String(init.body)] : []))
+    expect(bodies).toHaveLength(3)
+    for (const sent of bodies) {
+      expect(JSON.parse(sent)).not.toHaveProperty('time')
+      expect(JSON.parse(sent)).not.toHaveProperty('nutrition')
+    }
+    expect(foodly.offline.conflicts()).toEqual([])
+  })
+
   it('an alias as the shown name is kept offline and uploaded (#608)', async () => {
     enableOffline()
     const foodly = await load()
@@ -239,7 +294,7 @@ describe('offline editing (REST)', () => {
     await foodly.offline.upload()
     expect(writes).toEqual(['PUT /recipes/5 mit Tag'])
     expect((await foodly.getRecipe(5)).tags).toEqual(['Meal Prep'])
-    expect(await foodly.listTags()).toEqual([{ id: 'Meal Prep', svg: null }])
+    expect(await foodly.listTags()).toEqual([{ id: 'Meal Prep' }])
   })
 
   it('a tag variant created offline keeps its id through the sync: name and ref, nothing the server hands out (#772)', async () => {

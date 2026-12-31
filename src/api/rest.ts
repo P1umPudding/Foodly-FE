@@ -82,13 +82,6 @@ async function requestBinary<T>(method: 'POST' | 'PUT', path: string, blob: Blob
   return (await res.json()) as T
 }
 
-// Binary GETs (tag icons): the routes need the bearer, which an <img src> can't send.
-async function requestBlob(path: string): Promise<Blob> {
-  const res = await send(path, {})
-  if (!res.ok) throw await apiError(res)
-  return res.blob()
-}
-
 // The public routes (#516): no bearer and no refresh, so a link reads the same signed in or out and a broken session
 // can't get in its way.
 async function requestPublic<T>(path: string): Promise<T> {
@@ -110,7 +103,6 @@ export const rest = {
   patch: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>('PATCH', path, body, signal),
   postBinary: <T>(path: string, blob: Blob) => requestBinary<T>('POST', path, blob),
   putBinary: <T>(path: string, blob: Blob) => requestBinary<T>('PUT', path, blob),
-  getBlob: (path: string) => requestBlob(path),
   getPublic: <T>(path: string) => requestPublic<T>(path),
 }
 

@@ -28,7 +28,6 @@ function rec(id: number, name: string): Recipe {
     tags: [],
     source: null,
     rating: [],
-    time: null,
     workMinutes: null,
     overallMinutes: null,
     sizeNumber: null,

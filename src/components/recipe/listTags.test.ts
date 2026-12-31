@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { Tag } from '../../api/protocol'
 import { pickListTags } from './listTags'
 
-const tag = (id: string, svg: string | null): Tag => ({ id, svg })
+const tag = (id: string, icon: string | null): Tag => ({ id, icon })
 const byId = Object.fromEntries(
-  [tag('A', 'a'), tag('B', 'b'), tag('C', 'c'), tag('D', 'd'), tag('x', null), tag('y', null), tag('z', null)].map(
-    (t) => [t.id, t],
-  ),
+  [
+    tag('A', 'lucide:a'),
+    tag('B', 'lucide:b'),
+    tag('C', 'fluent:c'),
+    tag('D', 'tabler:d'),
+    tag('x', null),
+    tag('y', null),
+    tag('z', null),
+  ].map((t) => [t.id, t]),
 )
 
 describe('pickListTags', () => {

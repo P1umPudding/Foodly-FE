@@ -16,7 +16,7 @@ const retry = vi.fn()
 let ingredientsStatus = 'ready'
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => ({
-    byId: { Vegan: { id: 'Vegan', svg: null } },
+    byId: { Vegan: { id: 'Vegan' } },
     status: 'ready',
     retry,
     add: addTag,

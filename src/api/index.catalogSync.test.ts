@@ -109,11 +109,11 @@ it('transfers no unchanged catalog and replaces a changed one with its ETag', as
   expect(await cached('tags')).toEqual(tagData)
 
   const before = await storedTag('tags')
-  data.tags = list([{ id: 'Neu', svg: null }])
+  data.tags = list([{ id: 'Neu' }])
   requests = []
   await foodly.offline.sync()
   expect(statuses()).toEqual({ ...ALL(304), tags: 200 })
-  expect(await cached('tags')).toEqual([{ id: 'Neu', svg: null }])
+  expect(await cached('tags')).toEqual([{ id: 'Neu' }])
   expect(await storedTag('tags')).not.toBe(before)
 
   requests = []
@@ -123,7 +123,7 @@ it('transfers no unchanged catalog and replaces a changed one with its ETag', as
 
 it('the reads at app start keep the ETag too, so the sync after them transfers nothing', async () => {
   await synced()
-  data.tags = list([{ id: 'Neu', svg: null }])
+  data.tags = list([{ id: 'Neu' }])
   // A restart of the app.
   const { foodly } = await load()
   await Promise.all([foodly.me(), foodly.listTags(), foodly.listIngredients(), foodly.listCategories()])
@@ -131,7 +131,7 @@ it('the reads at app start keep the ETag too, so the sync after them transfers n
   requests = []
   await foodly.offline.sync()
   expect(statuses()).toEqual(ALL(304))
-  expect(await cached('tags')).toEqual([{ id: 'Neu', svg: null }])
+  expect(await cached('tags')).toEqual([{ id: 'Neu' }])
 })
 
 it('an ETag without its data is dropped and the catalog loaded', async () => {
@@ -162,9 +162,9 @@ it('a catalog changed on the device loses its ETag, so the server state comes ba
 
 it('the full sync sends no If-None-Match and heals a wrong copy', async () => {
   const { foodly } = await synced()
-  await offlinePut('meta', `${ME}:catalog:tags`, [{ id: 'Kaputt', svg: null }])
+  await offlinePut('meta', `${ME}:catalog:tags`, [{ id: 'Kaputt' }])
   await foodly.offline.sync()
-  expect(await cached('tags')).toEqual([{ id: 'Kaputt', svg: null }])
+  expect(await cached('tags')).toEqual([{ id: 'Kaputt' }])
 
   now += DAY
   requests = []
@@ -175,7 +175,7 @@ it('the full sync sends no If-None-Match and heals a wrong copy', async () => {
 
 it('is due once a day also without a cached recipe and with syncs in between', async () => {
   const { foodly } = await synced()
-  await offlinePut('meta', `${ME}:catalog:tags`, [{ id: 'Kaputt', svg: null }])
+  await offlinePut('meta', `${ME}:catalog:tags`, [{ id: 'Kaputt' }])
   for (let i = 0; i < 2; i++) {
     now += DAY / 2
     await foodly.offline.sync()
@@ -198,11 +198,11 @@ it('a 304 for a copy cleared meanwhile loads the catalog instead', async () => {
 
 it('a catalog the full sync could not load is loaded by the next one', async () => {
   const { foodly } = await synced()
-  await offlinePut('meta', `${ME}:catalog:tags`, [{ id: 'Kaputt', svg: null }])
+  await offlinePut('meta', `${ME}:catalog:tags`, [{ id: 'Kaputt' }])
   now += DAY
   failing = 'tags'
   await foodly.offline.sync()
-  expect(await cached('tags')).toEqual([{ id: 'Kaputt', svg: null }])
+  expect(await cached('tags')).toEqual([{ id: 'Kaputt' }])
   failing = null
   requests = []
   await foodly.offline.sync()
@@ -302,7 +302,7 @@ it('measures the bytes per sync (#626)', async () => {
     return { requests: requests.length, bytes: requests.reduce((n, r) => n + r.bytes, 0) }
   }
   const unchanged = await measure()
-  data.tags = list([...items('tags'), { id: 'Neu', svg: null }])
+  data.tags = list([...items('tags'), { id: 'Neu' }])
   const oneChange = await measure()
   now += DAY
   const before = await measure()

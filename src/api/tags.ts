@@ -8,30 +8,33 @@ import type { Tag, TagId } from './protocol'
 
 export const TAG_MAX_LENGTH = 40
 
-// A symbol a new variant can get, and the operator icons from before (`svg:<hash>`, readable, never created).
+// A tag's symbol.
 export const TAG_ICON_REF = /^(lucide|tabler|fluent):[a-z0-9-]{1,64}$/
-const LEGACY_ICON_REF = /^svg:[0-9a-f]{64}$/
-
-export const isTagIconRef = (ref: string) => TAG_ICON_REF.test(ref) || LEGACY_ICON_REF.test(ref)
+// The operator's symbols from before #973: ids with one can still sit in an offline store, a draft or an export file.
+const OLD_ICON_REF = /^svg:[0-9a-f]{64}$/
 
 // Split at the first `~` when what follows is a valid ref; otherwise the whole id is the name (an id from before, which
-// may still hold a `~`).
+// may still hold a `~`). An id with an old operator symbol is just its name.
 export function parseTagId(id: TagId): { name: string; icon: string | null } {
   const at = id.indexOf('~')
-  if (at > 0 && isTagIconRef(id.slice(at + 1))) return { name: id.slice(0, at), icon: id.slice(at + 1) }
+  const ref = id.slice(at + 1)
+  if (at > 0 && TAG_ICON_REF.test(ref)) return { name: id.slice(0, at), icon: ref }
+  if (at > 0 && OLD_ICON_REF.test(ref)) return { name: id.slice(0, at), icon: null }
   return { name: id, icon: null }
 }
 
 export const tagIdFor = (name: string, icon: string | null): TagId => (icon ? `${name}~${icon}` : name)
 
-// The tag's name and symbol: its own fields when the backend sends them, else from the id.
+// The tag's name and symbol: its own fields when the backend sends them, else from the id. A ref of no known set (an
+// older backend's `svg:<hash>`) is no symbol.
 export const tagName = (tag: Pick<Tag, 'id' | 'name'>): string => tag.name ?? parseTagId(tag.id).name
-export const tagIconRef = (tag: Pick<Tag, 'id' | 'icon'>): string | null =>
-  tag.icon !== undefined ? tag.icon : parseTagId(tag.id).icon
+export function tagIconRef(tag: Pick<Tag, 'id' | 'icon'>): string | null {
+  if (tag.icon === undefined) return parseTagId(tag.id).icon
+  return tag.icon !== null && TAG_ICON_REF.test(tag.icon) ? tag.icon : null
+}
 
-// A symbol to show: the operator's icon or a ref in the id. Whether it can be shown yet is TagIcon's business.
-export const hasTagSymbol = (tag: Pick<Tag, 'id' | 'icon' | 'svg'>): boolean =>
-  tag.svg !== null || tagIconRef(tag) !== null
+// Whether the symbol can be shown yet is TagIcon's business.
+export const hasTagSymbol = (tag: Pick<Tag, 'id' | 'icon'>): boolean => tagIconRef(tag) !== null
 
 // As the backend's normalize_tag: trim, drop one leading `#`, collapse inner whitespace; `~` is no longer allowed in a
 // name and goes. Applied to the name of an id with a ref, so ids pass through unharmed.

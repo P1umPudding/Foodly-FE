@@ -19,7 +19,6 @@ export function recipe(over: Partial<Recipe> = {}): Recipe {
       { user: 1, rating: 4 },
       { user: 23, rating: 2 },
     ],
-    time: 'über Nacht',
     workMinutes: 20,
     overallMinutes: 90,
     sizeNumber: 4,
@@ -71,9 +70,8 @@ export function recipe(over: Partial<Recipe> = {}): Recipe {
         steps: ['Hacken und streuen.'],
       },
     ],
-    nutrition: { kcal: 1250, fat: 12.5, carbs: 40.125, protein: 21, salt: 1.2 },
     ...over,
   }
 }
 
-export const catalog = { tags: { Vegan: { id: 'Vegan', svg: null } }, ingredients: {} }
+export const catalog = { tags: { Vegan: { id: 'Vegan' } }, ingredients: {} }

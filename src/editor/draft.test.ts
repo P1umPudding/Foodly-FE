@@ -27,7 +27,6 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
     name: 'Pasta',
     tags: ['Vegan'],
     source: 'Oma',
-    time: '20 min + {Kochzeit} 25 min',
     workMinutes: 20,
     overallMinutes: 45,
     sizeNumber: 4,
@@ -113,7 +112,6 @@ describe('toCreateRecipe', () => {
       name: 'Pasta',
       tags: ['Vegan'],
       source: 'Oma',
-      time: '20 min + {Kochzeit} 25 min',
       workMinutes: 20,
       overallMinutes: 45,
       sizeNumber: 4,
@@ -133,6 +131,12 @@ describe('toCreateRecipe', () => {
         },
       ],
     })
+  })
+
+  it('leaves out the free-text time an older copy still has (#971)', () => {
+    const old = { ...recipe({ workMinutes: null, overallMinutes: null }), time: '20 min + {Kochzeit} 25 min' }
+    expect(toDraft(old)).not.toHaveProperty('time')
+    expect(toCreateRecipe(toDraft(old))).not.toHaveProperty('time')
   })
 
   it('shows prefix and amount in one field and splits them again on save', () => {
@@ -368,7 +372,6 @@ describe('replaceTag (#773)', () => {
       name: `Pasta {${t}}`,
       tags: ['Scharf', t],
       source: `Oma {${t}}`,
-      time: `{${t}} 20 min`,
       sizeText: `1 {${t}}`,
       notes: [`{!${t}} und {Scharf}`],
       sections: [
@@ -406,6 +409,13 @@ describe('replaceTag (#773)', () => {
   it('a variant already on the recipe is not added twice', () => {
     const draft = replaceTag(toDraft(recipe({ tags: ['Vegan', 'Scharf', NEW], name: '{Vegan}' })), 'Vegan', NEW)
     expect(draft.tags).toEqual(['Scharf', NEW])
+    expect(draft.name).toBe(`{${NEW}}`)
+  })
+
+  it('a tag and its old variant (#973) become one', () => {
+    const old = `Vegan~svg:${'a'.repeat(64)}`
+    const draft = replaceTag(toDraft(recipe({ tags: ['Vegan', 'Scharf', old], name: `{${old}}` })), 'Vegan', NEW)
+    expect(draft.tags).toEqual([NEW, 'Scharf'])
     expect(draft.name).toBe(`{${NEW}}`)
   })
 })

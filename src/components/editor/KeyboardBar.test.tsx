@@ -16,15 +16,12 @@ vi.hoisted(() => vi.stubEnv('VITE_MOCK', '1'))
 afterAll(() => vi.unstubAllEnvs())
 vi.mock('../../catalog/CatalogProvider', () => ({
   useTags: () => {
-    const list: Tag[] = [
-      { id: 'Vegan', svg: null },
-      { id: 'Scharf', svg: null },
-    ]
+    const list: Tag[] = [{ id: 'Vegan' }, { id: 'Scharf' }]
     return {
       byId: Object.fromEntries(list.map((t) => [t.id, t])),
       list,
       status: 'ready',
-      add: (id: string) => ({ id, svg: null }),
+      add: (id: string) => ({ id }),
     }
   },
 }))

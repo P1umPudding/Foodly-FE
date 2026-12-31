@@ -12,7 +12,6 @@ const tile = (id: number, name: string, more: Partial<PublicCategoryRecipe> = {}
   id,
   name,
   tags: [],
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   mainImage: null,
@@ -34,7 +33,6 @@ const RECIPE: PublicRecipe = {
   author: { displayName: 'Ben' },
   tags: [],
   source: null,
-  time: null,
   workMinutes: null,
   overallMinutes: null,
   sizeNumber: 2,
@@ -44,7 +42,6 @@ const RECIPE: PublicRecipe = {
   mainImage: null,
   images: [],
   sections: [],
-  nutrition: null,
   updatedAt: null,
 }
 const UNKNOWN = 'Diesen Link gibt es nicht.'

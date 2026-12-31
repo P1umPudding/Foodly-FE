@@ -3,7 +3,7 @@ import { rest, collectPages, type Tagged } from './rest'
 import * as session from './auth'
 import type { AuthListener, AuthSession, SessionEnd } from './auth'
 import type { RecipeComment } from './comments'
-import { imageType, recipeImageSrc, registerMockUserImage, resetTagIconCache } from './assets'
+import { imageType, recipeImageSrc, registerMockUserImage } from './assets'
 import { clearUserStorage } from './userStorage'
 import { commentFromWire, previewToRecipe } from './adapters'
 import { dropTempStubData, setStubUser, takeTempNoteAndComments } from './stubs'
@@ -191,10 +191,9 @@ export async function bootstrap(): Promise<void> {
 // mocks load lazily). Constant, so session() keeps its identity like the REST snapshot.
 const MOCK_SESSION: AuthSession = { userId: 1 }
 
-// The next user must not inherit the last one's stub data or icons that failed with 401. Also on expiry,
+// The next user must not inherit the last one's stub data. Also on expiry,
 // on sign-out in another tab and on a direct switch to another user, which don't go through auth.signOut.
 function resetSessionCaches(): void {
-  resetTagIconCache()
   setStubUser(null)
 }
 
@@ -427,7 +426,7 @@ async function withQueuedTags(tags: Tag[]): Promise<Tag[]> {
   if (userId === null || !offlineEnabled()) return tags
   await ensureQueueLoaded(userId)?.catch(ignore)
   const added: Tag[] = []
-  for (const id of queuedTagNames()) if (!findTag([...tags, ...added], id)) added.push({ id, svg: null })
+  for (const id of queuedTagNames()) if (!findTag([...tags, ...added], id)) added.push({ id })
   return added.length > 0 ? [...tags, ...added] : tags
 }
 
