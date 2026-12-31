@@ -2,6 +2,19 @@
 
 Release-Ablauf und Versionsschema: `docs/decisions/0009-releases.md`, `docs/deployment.md` Abschnitt 6.
 
+## 0.14.0 — 31.12.2026
+
+**Geändert**
+- Nährwerte werden immer aus den Zutaten berechnet (#972, #396). Importierte Angaben entfallen, solche Rezepte zeigen
+  deshalb andere Zahlen als bisher. Öffentliche Rezeptseiten zeigen keine Nährwerte mehr.
+- Zeiten gibt es nur noch als Arbeitszeit und Gesamtzeit in Minuten (#971). Eine alte Zeitangabe als Text steht jetzt als
+  erste Notiz am Rezept („Zeit: …“).
+- Tag-Symbole kommen nur noch aus der Symbol-Auswahl (#973). Tags mit einem alten Symbol bleiben ohne Symbol erhalten.
+
+**Technik**
+- Native Hülle bleibt Version 7: 0.14.0 kommt in der Android-App als Live-Update, wenn 0.12.0 als APK installiert ist.
+- Backend 0.9.0 muss vorher live sein. Es übernimmt die alten Zeitangaben in die Notizen.
+
 ## 0.13.0 — 25.12.2026
 
 **Neu**

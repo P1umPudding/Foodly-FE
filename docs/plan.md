@@ -130,9 +130,9 @@ Aufräumen verwaister Bilder, Freigabe verlassen, Besitz übertragen, freie Tags
 - **Planer und Einkauf** (Daniel): Phase 10 und 11 unten, Backend #658 → #659, Breakdown für das Frontend folgt.
 
 **Stand 2026-12-28:** Live sind FE v0.13.0 und Backend v0.8.1 (26.12.). Damit sind die Epics Tag-Symbole (#695), Planer-Slots
-(#778) und Teilen (#866) fertig. In Arbeit: alte Rezeptfelder entfernen (Kolja, 25.12.), Backend #968–#970 und Frontend
-#971–#973, die PRs sind offen. Das Release danach löscht alte Daten endgültig: vorher ein frisches Backup prüfen, Backend
-zuerst. #974 (Übergangsfelder `time` und `svg`) bleibt geparkt. Das Original-Backend (`main`, `web-api`) ist unverändert.
+(#778) und Teilen (#866) fertig. Alte Rezeptfelder entfernen (Kolja, 25.12.) ist seit 31.12. auf `main`,
+Backend #968–#970 und Frontend #971–#973, und kommt mit Backend v0.9.0 und FE v0.14.0. Das löscht alte Daten endgültig:
+vorher ein frisches Backup prüfen, Backend zuerst. #974 (Übergangsfelder `time` und `svg`) bleibt geparkt. Das Original-Backend (`main`, `web-api`) ist unverändert.
 
 ---
 
@@ -537,7 +537,7 @@ Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) 
 
 - **Foto-Import mit echter Texterkennung:** „Rezept aus Foto“ (#359) ist nur die Prüf-Ansicht; im REST-Modus liefert
   `foodly.recognizeRecipe` ein leeres Ergebnis (Stub, „Demo“). Geplant war OCR im Backend (PaddleOCR, Daniel 18.11.);
-  das Backend hat dafür noch nichts. Erster Schritt ist der Vergleich der Verfahren in #929 (geparkt, braucht Testfotos).
+  das Backend hat dafür noch nichts. Erster Schritt ist der Vergleich der Verfahren in #929 (in Arbeit, Varianten A und B).
 - **Timer in Rezeptschritten:** strukturierte Schritte mit Dauer (Backend `Step.duration`, B10); heute nur die aus dem
   Text erkannten Zeit-Chips.
 - **Benachrichtigungen / Aktivitäten** („X hat ein Rezept mit dir geteilt“): Modell nicht besprochen.
@@ -546,6 +546,6 @@ Steht als Plan oder Idee in diesem Dokument, ist nicht umgesetzt und hat (noch) 
 - **Live-Bearbeitung** über WebSocket (`socket.ts` reserviert): nicht geplant.
 - **`UserRating` aus `protocol.ts` entfernen** (DB-only, steht dort nur auskommentiert): Aufräumen.
 
-Geparkt bzw. offen mit Issue: #696, #929, #974, #533, #424, #368, #521, #396/#413, Tech-Debt #456,
+Geparkt bzw. offen mit Issue: #696, #974, #533, #424, #368, #521, #413, Tech-Debt #456,
 followups #462, #472, #486, #487, #489–#491, PWA #408, Gerätetest #395.
 
