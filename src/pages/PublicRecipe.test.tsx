@@ -30,7 +30,6 @@ const RECIPE: PublicRecipe = {
       steps: ['Mit {Salz} mischen', '20 Minuten backen'],
     },
   ],
-  nutrition: null,
   updatedAt: null,
 }
 
@@ -67,6 +66,14 @@ describe('public recipe view (#516)', () => {
     expect(screen.getByText('Schmeckt auch kalt')).toBeTruthy()
     expect(me).not.toHaveBeenCalled()
     expect(tags).not.toHaveBeenCalled()
+  })
+
+  it('has no nutrition, also when an older server sends some (#972)', async () => {
+    const old = { ...RECIPE, nutrition: { kcal: 300, fat: 10, carbs: 40, protein: 8 } }
+    vi.spyOn(foodly, 'publicRecipe').mockResolvedValue(old)
+    open()
+    await screen.findByRole('heading', { level: 1, name: 'Ofengemüse' })
+    expect(screen.queryByText('Nährwerte')).toBeNull()
   })
 
   it('leaves out everything of the signed-in page, timers included', async () => {

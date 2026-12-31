@@ -24,7 +24,6 @@ describe('toExportedRecipe', () => {
       tags: r.tags,
       sections: r.sections,
       notes: r.notes,
-      nutrition: r.nutrition,
       mainImage: r.mainImage,
       images: r.images,
     })
@@ -51,11 +50,12 @@ describe('isFoodlyExport', () => {
     expect(isFoodlyExport(content)).toBe(true)
   })
 
-  it('accepts a recipe without nutrition', () => {
-    const parsed = JSON.parse(
-      JSON.stringify(foodlyExport([toExportedRecipe(recipe({ nutrition: undefined }), 1)], now)),
-    ) as unknown
-    expect(isFoodlyExport(parsed)).toBe(true)
+  it('ignores the nutrition older files have, whatever it holds (#972)', () => {
+    expect((file() as { recipes: object[] }).recipes[0]).not.toHaveProperty('nutrition')
+    for (const nutrition of [{ kcal: 1, fat: 1, carbs: 1, protein: 1 }, null, { kcal: 'viel' }, 'viel']) {
+      const content = { ...file(), recipes: [{ ...toExportedRecipe(recipe(), 1), nutrition }] }
+      expect(isFoodlyExport(content)).toBe(true)
+    }
   })
 
   it.each([
@@ -66,10 +66,6 @@ describe('isFoodlyExport', () => {
     ['no recipes', { ...file(), recipes: undefined }],
     ['a recipe without a name', { ...file(), recipes: [{ ...toExportedRecipe(recipe(), 1), name: null }] }],
     ['a broken section', { ...file(), recipes: [{ ...toExportedRecipe(recipe(), 1), sections: [{ id: 1 }] }] }],
-    [
-      'a broken nutrition value',
-      { ...file(), recipes: [{ ...toExportedRecipe(recipe(), 1), nutrition: { kcal: 'viel' } }] },
-    ],
   ])('rejects %s', (_, value) => {
     expect(isFoodlyExport(value)).toBe(false)
   })

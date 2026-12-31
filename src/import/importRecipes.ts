@@ -3,7 +3,7 @@
 import { ApiError } from '../api/http'
 import type { CreateRecipe, Hash, ImageRef, Recipe, RecipeId } from '../api/protocol'
 import { addImage, toCreateRecipe, type Draft } from '../editor/draft'
-import { draftFromImported, importedNutrition } from '../editor/imported'
+import { draftFromImported } from '../editor/imported'
 import type { ImportCatalog } from '../editor/importedFile'
 import { errorMessage } from '../lib/errorMessage'
 import type { FileRecipe } from './recipeFile'
@@ -120,13 +120,10 @@ async function importOne(
     signal.throwIfAborted()
     if (isOffline()) throw new Error(OFFLINE_TEXT)
     const body = toCreateRecipe(draft)
-    const nutrition = importedNutrition(imported, body)
-    created = await patiently(() => target.createRecipe({ ...body, ...(nutrition && { nutrition }) }), signal).catch(
-      (e: unknown) => {
-        if (signal.aborted && e === signal.reason) throw e
-        throw e instanceof ApiError && e.status < 500 ? e : new Error(UNCLEAR_TEXT)
-      },
-    )
+    created = await patiently(() => target.createRecipe(body), signal).catch((e: unknown) => {
+      if (signal.aborted && e === signal.reason) throw e
+      throw e instanceof ApiError && e.status < 500 ? e : new Error(UNCLEAR_TEXT)
+    })
   } catch (e) {
     // Best effort, like the editor's own cleanup; the server keeps an image another recipe uses. Awaited: the next recipe
     // may upload the same one.

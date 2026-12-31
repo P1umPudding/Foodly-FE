@@ -1,7 +1,6 @@
 // Recipe import (#358): finds the schema.org/Recipe in a page's JSON-LD and reads it into plain fields. Pure, no UI:
 // the editor maps the result to a draft (src/editor/imported.ts). Foreign HTML only ever goes through DOMParser, which
 // neither runs scripts nor loads anything, and is never put into the live document.
-import type { Nutrition } from '../api/protocol'
 
 export type ImportedSection = { name: string; steps: string[] }
 
@@ -26,7 +25,6 @@ export type ImportedRecipe = {
   author: string | null
   keywords: string[]
   rating: { value: number; count: number | null } | null
-  nutrition: Nutrition | null
 }
 
 export class NoRecipeError extends Error {
@@ -105,7 +103,7 @@ export function isoMinutes(value: unknown): number | null {
 const jsonNumber = (value: unknown): number | null | undefined =>
   typeof value !== 'number' ? undefined : Number.isFinite(value) && value >= 0 ? value : null
 
-// In text, "12,5 g" and "4.6" are decimals; "1.200 kcal" / "1,200 kcal" (groups of exactly three) are thousands.
+// In text, "12,5" and "4.6" are decimals; "1.200" / "1,200" (groups of exactly three) are thousands.
 const firstNumber = (value: unknown): number | null => {
   const n = jsonNumber(value)
   if (n !== undefined) return n
@@ -219,30 +217,6 @@ function readRating(value: unknown): ImportedRecipe['rating'] {
   return { value: rating, count: firstNumber(value.ratingCount ?? value.reviewCount) }
 }
 
-// Per portion (schema.org's servingSize is one portion). Stored only with the four values the type requires.
-function readNutrition(value: unknown): Nutrition | null {
-  if (!isObject(value)) return null
-  const num = (key: string) => firstNumber(value[key])
-  const kcal = num('calories')
-  const fat = num('fatContent')
-  const carbs = num('carbohydrateContent')
-  const protein = num('proteinContent')
-  if (kcal === null || fat === null || carbs === null || protein === null) return null
-  const nutrition: Nutrition = { kcal, fat, carbs, protein }
-  const saturatedFat = num('saturatedFatContent')
-  const sugar = num('sugarContent')
-  const fiber = num('fiberContent')
-  // Salt is about 2.5 × sodium. Sodium is usually in mg on German pages ("400 mg"), salt in g.
-  const sodium = num('sodiumContent')
-  const sodiumGrams = sodium !== null && /mg/i.test(plainText(value.sodiumContent)) ? sodium / 1000 : sodium
-  const salt = num('saltContent') ?? (sodiumGrams === null ? null : Math.round(sodiumGrams * 2.5 * 10) / 10)
-  if (saturatedFat !== null) nutrition.saturatedFat = saturatedFat
-  if (sugar !== null) nutrition.sugar = sugar
-  if (fiber !== null) nutrition.fiber = fiber
-  if (salt !== null) nutrition.salt = salt
-  return nutrition
-}
-
 export function extractRecipe(source: string): ImportedRecipe {
   if (source.length > MAX_SOURCE_LENGTH) throw new NoRecipeError()
   const [first] = findRecipes(jsonBlocks(source))
@@ -281,6 +255,5 @@ function readRecipe(recipe: Json): ImportedRecipe | null {
     author: namesOf(recipe.author).join(', ') || null,
     keywords: readKeywords(recipe),
     rating: readRating(recipe.aggregateRating),
-    nutrition: readNutrition(recipe.nutrition),
   }
 }

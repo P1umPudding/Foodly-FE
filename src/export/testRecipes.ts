@@ -70,7 +70,6 @@ export function recipe(over: Partial<Recipe> = {}): Recipe {
         steps: ['Hacken und streuen.'],
       },
     ],
-    nutrition: { kcal: 1250, fat: 12.5, carbs: 40.125, protein: 21, salt: 1.2 },
     ...over,
   }
 }

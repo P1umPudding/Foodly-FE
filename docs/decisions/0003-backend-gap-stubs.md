@@ -33,7 +33,7 @@ Namen kommen seitdem über `foodly.getUsers` → `GET /users?ids=`.)
    `GET /users/me/units`). Alte Daten unter `foodly.stub.myNotes` / `foodly.stub.comments` werden für echte Rezepte
    nicht mehr gelesen und nicht hochgeladen.
    `'ratings'` und `'nutrition'` (#358) sind seit #476 keine Stubs mehr: Bewertungen gehen über
-   `PUT`/`DELETE /recipes/{id}/ratings/me`, Nährwerte eines Imports im `POST`-Body (Fork #475). Alte Daten unter
+   `PUT`/`DELETE /recipes/{id}/ratings/me`, Nährwerte werden seit #972 nur noch aus den Zutaten berechnet. Alte Daten unter
    `foodly.stub.ratings` / `foodly.stub.nutrition` werden nicht mehr gelesen und nicht hochgeladen.
    `'recognizeRecipe'` (#359, Backend #28): Texterkennung auf Rezeptfotos; im REST-Modus ein leeres Ergebnis,
    die Prüf-Ansicht wird damit zum Formular für die manuelle Eingabe.

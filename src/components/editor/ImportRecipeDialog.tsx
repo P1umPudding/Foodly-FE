@@ -43,7 +43,7 @@ const CAMERA_FAILED = 'Die Kamera ließ sich nicht öffnen.'
 const TITLE = 'Aus URL importieren'
 // Any public page that embeds a schema.org Recipe works (#538); the site names are examples, there is no list.
 const HINT =
-  'Funktioniert mit den meisten Rezeptseiten, z. B. Chefkoch, Lecker und vielen Food-Blogs. Übernimmt Titel, Zutaten, Schritte, Zeiten und Nährwerte. Bitte danach prüfen.'
+  'Funktioniert mit den meisten Rezeptseiten, z. B. Chefkoch, Lecker und vielen Food-Blogs. Übernimmt Titel, Zutaten, Schritte und Zeiten. Bitte danach prüfen.'
 const LINK_CLASS = 'rounded-sm underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring'
 
 type Mode = 'url' | 'source'

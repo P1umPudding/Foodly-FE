@@ -9,7 +9,6 @@ import { parseSize, withSize } from '../../cook/size'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { plainTagText } from '../../lib/tagTokens'
 import { Lightbox } from '../recipe/Lightbox'
-import { NutritionSection } from '../recipe/NutritionSection'
 import { PortionScaler } from '../recipe/PortionScaler'
 import { RecipeHero, RecipeImages } from '../recipe/RecipeImages'
 import { HEAD_GRID, HERO_WIDTH, RecipeNotes, RecipeSource, RecipeTime, RecipeTitle } from '../recipe/RecipeParts'
@@ -85,9 +84,6 @@ export function PublicRecipeContent({
             timers={false}
           />
         ))}
-
-        {/* Only values the recipe brings: computing them needs the ingredient catalog. */}
-        {recipe.nutrition && <NutritionSection recipe={recipe} factor={factor} />}
 
         <RecipeImages images={images} onOpen={setLightboxIndex} />
         <RecipeSource source={recipe.source} />

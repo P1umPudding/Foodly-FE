@@ -82,11 +82,9 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
 
   if (op.kind === 'update') {
     const create = ops.find((o) => o.kind === 'create' && o.tempId === op.id && idle(o))
-    if (create)
-      return ops.map((o) => (o === create && o.kind === 'create' ? { ...o, input: mergedInput(o.input, op.input) } : o))
+    if (create) return ops.map((o) => (o === create && o.kind === 'create' ? { ...o, input: op.input } : o))
     const update = ops.find((o) => o.kind === 'update' && o.id === op.id && idle(o))
-    if (update)
-      return ops.map((o) => (o === update && o.kind === 'update' ? { ...o, input: mergedInput(o.input, op.input) } : o))
+    if (update) return ops.map((o) => (o === update && o.kind === 'update' ? { ...o, input: op.input } : o))
     return append(ops)
   }
   if (op.kind === 'rating') {
@@ -122,18 +120,15 @@ export function enqueueOp(ops: QueuedOp[], op: NewOp, inFlight: number | null = 
   return append(ops)
 }
 
-// A later save replaces the earlier one, except for a `nutrition` it leaves out: absent means "keep" on the server, so
-// the import's values sent with the create must survive an autosave merged into it.
-function mergedInput(earlier: CreateRecipe, later: CreateRecipe): CreateRecipe {
-  return later.nutrition === undefined && earlier.nutrition !== undefined
-    ? { ...later, nutrition: earlier.nutrition }
-    : later
-}
-
-// A queue from before #971 can still hold a recipe's free-text `time`, which is not sent any more.
+// An older queue can still hold a recipe's free-text `time` (before #971) and `nutrition` (before #972), which are not
+// sent any more.
 function withoutOldFields(op: QueuedOp): QueuedOp {
   if (op.kind !== 'create' && op.kind !== 'update') return op
-  const { time: _time, ...input } = op.input as CreateRecipe & { time?: unknown }
+  const {
+    time: _time,
+    nutrition: _nutrition,
+    ...input
+  } = op.input as CreateRecipe & Record<'time' | 'nutrition', unknown>
   return { ...op, input }
 }
 

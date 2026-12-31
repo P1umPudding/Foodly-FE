@@ -12,11 +12,10 @@ export function NutritionSection({
   recipe,
   factor,
 }: {
-  recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'>
+  recipe: Pick<Recipe, 'sections' | 'sizeNumber'>
   factor: number
 }) {
-  const hasIngredients = recipe.sections.some((s) => s.ingredients.length > 0)
-  if (!recipe.nutrition && !hasIngredients) return null
+  if (!recipe.sections.some((s) => s.ingredients.length > 0)) return null
   return (
     <Collapse className="group/nutri mt-10">
       <SectionTitle>

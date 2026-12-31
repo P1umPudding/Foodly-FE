@@ -5,9 +5,9 @@ import { toGrams } from '../glossary/grams'
 import { amountValue, hasPortions, ingredientParts } from '../api/views'
 import { TAG_TOKEN } from '../lib/tagTokens'
 import { parseTagId } from '../api/tags'
-import type { Ingredient, IngredientId, Nutrition, NutritionPer100g, Recipe } from '../api/protocol'
+import type { Ingredient, IngredientId, NutritionPer100g, Recipe } from '../api/protocol'
 
-export type NutrientKey = keyof Nutrition
+export type NutrientKey = keyof NutritionPer100g
 export const NUTRIENT_KEYS: NutrientKey[] = [
   'kcal',
   'fat',
@@ -49,9 +49,9 @@ function zero(): Totals {
   return { kcal: 0, fat: 0, saturatedFat: 0, carbs: 0, protein: 0, sugar: 0, fiber: 0, salt: 0 }
 }
 
-function scale(values: Partial<Totals>, factor: number): Partial<Totals> {
-  const out: Partial<Totals> = {}
-  for (const key of NUTRIENT_KEYS) if (values[key] !== undefined) out[key] = values[key] * factor
+function scale(values: Totals, factor: number): Totals {
+  const out = zero()
+  for (const key of NUTRIENT_KEYS) out[key] = values[key] * factor
   return out
 }
 
@@ -130,36 +130,22 @@ export function computeNutrition(
 }
 
 export type NutritionView = {
-  source: 'recipe' | 'computed'
-  total: Partial<Totals>
-  perPortion: Partial<Totals> | null
-  // Optional nutrients worth a row: from the source whenever given, computed ones only when above 0.
+  total: Totals
+  perPortion: Totals | null
+  // The optional nutrients only when above 0.
   keys: NutrientKey[]
   counted: number
   missing: MissingLines
 }
 
 export function nutritionView(
-  recipe: Pick<Recipe, 'sections' | 'sizeNumber' | 'nutrition'>,
+  recipe: Pick<Recipe, 'sections' | 'sizeNumber'>,
   factor: number,
   catalog: CatalogById,
 ): NutritionView {
   const portions = hasPortions(recipe.sizeNumber) ? (recipe.sizeNumber as number) : null
-  if (recipe.nutrition) {
-    const given: Partial<Totals> = {}
-    for (const key of NUTRIENT_KEYS) if (recipe.nutrition[key] !== undefined) given[key] = recipe.nutrition[key]
-    return {
-      source: 'recipe',
-      perPortion: portions === null ? null : given,
-      total: scale(given, (portions ?? 1) * factor),
-      keys: NUTRIENT_ORDER.filter((k) => given[k] !== undefined),
-      counted: 0,
-      missing: noneMissing(),
-    }
-  }
   const { base, counted, missing } = computeNutrition(recipe, catalog)
   return {
-    source: 'computed',
     perPortion: portions === null ? null : scale(base, 1 / portions),
     total: scale(base, factor),
     keys: NUTRIENT_ORDER.filter((k) => REQUIRED.includes(k) || base[k] > 0),
